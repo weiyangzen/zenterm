@@ -1,0 +1,7 @@
+ok: sub-gate trm_pty
+ok: sub-gate trm_vt
+ok: sub-gate trm_wsh
+ok: sub-gate trm_view
+ok: closure tests (release)
+FAIL: flood render rate 30.0 < 60 fps
+FAIL: leaf closure trm_closure
