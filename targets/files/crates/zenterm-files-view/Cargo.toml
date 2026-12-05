@@ -1,0 +1,27 @@
+[package]
+name = "zenterm-files-view"
+description = "GPUI hot-window-linked files explorer and zero-script preview/quick-edit views (BlockViewFactory kinds `files` and `preview`)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zenterm-files-model = { path = "../zenterm-files-model" }
+zenterm-file-preview = { path = "../zenterm-file-preview" }
+zenterm-view-api = { workspace = true, features = ["gpui"] }
+gpui = { workspace = true }
+zenterm-cwd = { workspace = true }
+zenterm-fs = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+parking_lot = { workspace = true }
+crossbeam-channel = { workspace = true }
+image = { version = "0.25.10", default-features = false }
+smallvec = "1.15"
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
