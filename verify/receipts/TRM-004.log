@@ -1,0 +1,28 @@
+ok: rustfmt zenterm-term-view
+ok: clippy -D warnings zenterm-term-view
+ok: cargo test zenterm-term-view
+ok: unsafe audit
+ok: token-driven styling
+ok: required behaviour tests present + passing
+ok: black-box acceptance: trm_view
+ok: golden render prompt/dark
+ok: golden sanity prompt/dark
+ok: golden render prompt/light
+ok: golden sanity prompt/light
+ok: golden render search/dark
+ok: golden sanity search/dark
+ok: golden render search/light
+ok: golden sanity search/light
+ok: golden render paste-confirm/dark
+ok: golden sanity paste-confirm/dark
+ok: golden render paste-confirm/light
+ok: golden sanity paste-confirm/light
+ok: golden render ime/dark
+ok: golden sanity ime/dark
+ok: golden render ime/light
+ok: golden sanity ime/light
+ok: scenes visually distinct
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_trm_view
