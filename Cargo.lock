@@ -7589,6 +7589,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "zenterm-files-model"
+version = "0.1.0"
+dependencies = [
+ "crossbeam-channel",
+ "parking_lot",
+ "tempfile",
+ "tracing",
+ "zenterm-conn",
+ "zenterm-cwd",
+ "zenterm-fs",
+ "zenterm-view-api",
+]
+
+[[package]]
 name = "zenterm-fs"
 version = "0.1.0"
 dependencies = [
@@ -7688,6 +7702,20 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "zenterm-workspace-model"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "zenterm-core",
+ "zenterm-store",
+ "zenterm-view-api",
 ]
 
 [[package]]

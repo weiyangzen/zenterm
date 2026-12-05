@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc16162-lifecycle",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]16162;ready\u0007\u001b]16162;running;{\"cmd\":\"true\"}\u0007\u001b]16162;exit;{\"code\":0}\u0007\u001b]16162;ready\u0007",
+ "expect": {"signals": [{"kind": "Shell", "state": "ready"}, {"kind": "Shell", "state": "running"}, {"kind": "Shell", "state": "exit", "code": 0}, {"kind": "Shell", "state": "ready"}]}
+}

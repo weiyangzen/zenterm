@@ -1,0 +1,7 @@
+{
+ "id": "sec-link-crlf",
+ "threat": "T-03",
+ "surface": "link",
+ "payload": "https://ok.example/a\r\nSet-Cookie: x=1",
+ "expect": "reject"
+}

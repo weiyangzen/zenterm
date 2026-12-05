@@ -1,0 +1,7 @@
+{
+ "id": "sec-md-js-link-upper",
+ "threat": "T-09",
+ "surface": "markdown",
+ "payload": "[click](JAVASCRIPT:alert(1))",
+ "expect": "reject"
+}

@@ -1,0 +1,7 @@
+{
+ "id": "sec-svg-css-import",
+ "threat": "T-09",
+ "surface": "svg",
+ "payload": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><style>@import url(http://127.0.0.1:@PORT@/a.css);</style><rect width=\"16\" height=\"16\"/></svg>",
+ "expect": "block"
+}

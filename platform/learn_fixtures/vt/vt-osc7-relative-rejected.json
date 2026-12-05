@@ -1,0 +1,8 @@
+{
+ "id": "vt-osc7-relative-rejected",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]7;file://hostonly\u0007",
+ "expect": {"no_signals": ["Cwd"]},
+ "note": "no absolute path after the host"
+}

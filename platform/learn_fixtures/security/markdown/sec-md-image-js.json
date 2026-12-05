@@ -1,0 +1,7 @@
+{
+ "id": "sec-md-image-js",
+ "threat": "T-09",
+ "surface": "markdown",
+ "payload": "![x](javascript:alert(1))",
+ "expect": "reject"
+}

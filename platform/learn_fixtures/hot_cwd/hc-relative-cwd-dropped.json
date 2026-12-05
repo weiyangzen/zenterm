@@ -1,0 +1,6 @@
+{
+ "id": "hc-relative-cwd-dropped",
+ "home": "/Users/fixture",
+ "steps": [{"op": "set_context", "ctx": {"workspace": {"id": "ws-1", "connection": {"kind": "local"}, "root": "/w/proj", "git_branch": null}, "tab": {"id": "tab-main", "connection": {"kind": "local"}, "root": "/w/proj", "git_branch": null}, "tab_term_blocks": ["blk-term-1"]}}, {"op": "set_focus", "block": "blk-term-1"}, {"op": "publish", "u": {"block_id": "blk-term-1", "connection": {"kind": "local"}, "cwd": "relative/dir", "source": "osc7", "shell_state": {"state": "ready"}, "has_cur_cwd": true, "agent_badge": null}}],
+ "expect": {"level": "tab_root", "connection": "local", "path": "/w/proj", "block": null}
+}

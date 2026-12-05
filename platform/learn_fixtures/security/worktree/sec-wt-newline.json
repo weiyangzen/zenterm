@@ -1,0 +1,7 @@
+{
+ "id": "sec-wt-newline",
+ "threat": "T-10",
+ "surface": "worktree_name",
+ "payload": "feat\nrm -rf ~",
+ "expect": "reject"
+}

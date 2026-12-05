@@ -1,0 +1,8 @@
+{
+ "id": "sec-osc16162-unknown-verb",
+ "threat": "T-01",
+ "surface": "osc16162",
+ "payload": "\u001b]16162;getclipboard\u0007",
+ "expect": "block",
+ "must_not_contain": ["16162"]
+}

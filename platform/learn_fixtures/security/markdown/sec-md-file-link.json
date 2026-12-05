@@ -1,0 +1,7 @@
+{
+ "id": "sec-md-file-link",
+ "threat": "T-09",
+ "surface": "markdown",
+ "payload": "[passwd](file:///etc/passwd)",
+ "expect": "reject"
+}

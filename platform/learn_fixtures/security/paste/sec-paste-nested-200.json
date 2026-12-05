@@ -1,0 +1,8 @@
+{
+ "id": "sec-paste-nested-200",
+ "threat": "T-05",
+ "surface": "paste",
+ "payload": "\u001b[200~ls\u001b[200~\u001b[201~whoami",
+ "expect": "strip",
+ "must_not_contain": ["\u001b"]
+}

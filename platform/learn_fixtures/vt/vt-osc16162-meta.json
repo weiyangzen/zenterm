@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc16162-meta",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]16162;meta;{\"shell\":\"zsh\",\"hascurcwd\":true}\u0007",
+ "expect": {"signals": [{"kind": "ShellMeta"}]}
+}

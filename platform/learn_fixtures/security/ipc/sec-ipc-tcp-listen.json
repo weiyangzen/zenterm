@@ -1,0 +1,8 @@
+{
+ "id": "sec-ipc-tcp-listen",
+ "threat": "T-01",
+ "surface": "ipc",
+ "payload": "lsof -iTCP -sTCP:LISTEN -p <zenterm-srv pid>",
+ "expect": "reject",
+ "note": "declarative: the daemon must own zero TCP listeners"
+}

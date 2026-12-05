@@ -1,0 +1,7 @@
+{
+ "id": "sec-vfs-dotdot",
+ "threat": "T-08",
+ "surface": "vfs",
+ "payload": "../secret.txt",
+ "expect": "reject"
+}

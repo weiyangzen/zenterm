@@ -1,0 +1,6 @@
+{
+ "id": "hc-tab-root-worktree",
+ "home": "/Users/fixture",
+ "steps": [{"op": "set_context", "ctx": {"workspace": {"id": "ws-1", "connection": {"kind": "local"}, "root": "/w/proj", "git_branch": null}, "tab": {"id": "tab-wt", "connection": {"kind": "local"}, "root": "/w/proj/.zenterm-worktrees/feat-x", "git_branch": "feat-x"}, "tab_term_blocks": []}}],
+ "expect": {"level": "tab_root", "connection": "local", "path": "/w/proj/.zenterm-worktrees/feat-x", "block": null}
+}

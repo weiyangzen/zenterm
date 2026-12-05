@@ -1,0 +1,8 @@
+{
+ "id": "sec-cd-ansi-c-quote",
+ "threat": "T-13",
+ "surface": "cd",
+ "payload": "$'\\x41'$(touch pwned)",
+ "expect": "reject",
+ "canary": "pwned"
+}
