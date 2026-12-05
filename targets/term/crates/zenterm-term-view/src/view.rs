@@ -287,6 +287,12 @@ impl TermBlockView {
         self.io.bytes_parsed()
     }
 
+    /// When the parser thread last put process output into the grid — the moment the
+    /// latest bytes became render-ready, independent of when the UI thread next runs.
+    pub fn last_parsed_at(&self) -> Option<Instant> {
+        self.io.last_parsed_at()
+    }
+
     /// When the grid was last painted and how many output bytes were parsed by then — the
     /// frame that shows a given byte is the first paint whose count covers it (latency and
     /// throughput probes).

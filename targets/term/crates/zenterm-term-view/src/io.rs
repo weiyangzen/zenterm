@@ -83,7 +83,12 @@ impl PaneIo {
         let (input, input_rx) = crossbeam_channel::unbounded::<Vec<u8>>();
         std::thread::Builder::new()
             .name("zenterm-term-writer".into())
-            .spawn(move || write_loop(writer, &input_rx))?;
+            .spawn(move || {
+                // Keystrokes go through this thread: keep it off the efficiency cores and
+                // ahead of background load, like the reader and parser threads.
+                zenterm_vt::raise_thread_priority();
+                write_loop(writer, &input_rx);
+            })?;
         let (bell, bell_rx) = unbounded();
         let queue = Arc::new(Queue::default());
         let sink = Sink {
@@ -129,6 +134,12 @@ impl PaneIo {
     /// Total bytes of process output parsed so far.
     pub fn bytes_parsed(&self) -> u64 {
         self.pipeline.bytes_parsed()
+    }
+
+    /// When the parser thread last put output into the grid (see
+    /// [`VtPipeline::last_parsed_at`]).
+    pub fn last_parsed_at(&self) -> Option<Instant> {
+        self.pipeline.last_parsed_at()
     }
 
     /// Block (bounded) until `bytes` of output were parsed — deterministic golden scenes.

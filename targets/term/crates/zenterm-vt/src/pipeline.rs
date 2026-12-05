@@ -15,7 +15,7 @@ use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::thread::{self, JoinHandle, Thread};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::{Mutex, MutexGuard};
 use rtrb::RingBuffer;
@@ -67,8 +67,10 @@ impl Default for PipelineConfig {
     }
 }
 
-/// Raise the calling thread to the highest normal (non-realtime) scheduling priority.
-fn raise_thread_priority() {
+/// Raise the calling thread to the highest normal (non-realtime) scheduling priority (the
+/// UI thread's level on macOS) — for threads on the keystroke → echo path. Failing to
+/// raise is logged and ignored.
+pub fn raise_thread_priority() {
     if let Err(e) = thread_priority::set_current_thread_priority(thread_priority::ThreadPriority::Max) {
         tracing::debug!(error = ?e, "could not raise terminal thread priority");
     }
@@ -81,6 +83,19 @@ struct Shared {
     reader_done: AtomicBool,
     finished: AtomicBool,
     bytes_parsed: AtomicU64,
+    /// Reference point of `parsed_at_ns`.
+    epoch: Instant,
+    /// When the latest batch was in the grid (ns since `epoch`; 0 = nothing parsed yet).
+    parsed_at_ns: AtomicU64,
+}
+
+impl Shared {
+    /// Record that a batch was just parsed into the grid (before its bytes are counted, so
+    /// a reader that sees the count also sees this time or a later one).
+    fn mark_parsed(&self) {
+        let ns = u64::try_from(self.epoch.elapsed().as_nanos()).unwrap_or(u64::MAX).max(1);
+        self.parsed_at_ns.store(ns, Ordering::Release);
+    }
 }
 
 /// A running pipeline. Dropping it stops the parser thread; the reader thread exits when the
@@ -115,6 +130,8 @@ impl VtPipeline {
             reader_done: AtomicBool::new(false),
             finished: AtomicBool::new(false),
             bytes_parsed: AtomicU64::new(0),
+            epoch: Instant::now(),
+            parsed_at_ns: AtomicU64::new(0),
         });
         let (producer, consumer) = RingBuffer::<u8>::new(config.ring_bytes.max(4096));
         let reader_handle: Arc<OnceLock<Thread>> = Arc::new(OnceLock::new());
@@ -171,7 +188,18 @@ impl VtPipeline {
 
     /// Total bytes parsed so far.
     pub fn bytes_parsed(&self) -> u64 {
-        self.shared.bytes_parsed.load(Ordering::Relaxed)
+        self.shared.bytes_parsed.load(Ordering::Acquire)
+    }
+
+    /// When the parser thread finished the latest batch, i.e. the moment its bytes were in
+    /// the grid (independent of when the UI next draws). `None` before the first batch.
+    /// Read after [`Self::bytes_parsed`]: the time is that of the batch which brought the
+    /// count there, or of a later one.
+    pub fn last_parsed_at(&self) -> Option<Instant> {
+        match self.shared.parsed_at_ns.load(Ordering::Acquire) {
+            0 => None,
+            ns => Some(self.shared.epoch + Duration::from_nanos(ns)),
+        }
     }
 
     /// Stop the parser, wait for it, and join the reader if it already finished.
@@ -278,7 +306,8 @@ fn parse_loop<S: PipelineSink>(
         };
         let len = chunk.len() as u64;
         chunk.commit_all();
-        shared.bytes_parsed.fetch_add(len, Ordering::Relaxed);
+        shared.mark_parsed();
+        shared.bytes_parsed.fetch_add(len, Ordering::Release);
         if let Some(reader) = reader.get() {
             reader.unpark();
         }
@@ -453,8 +482,12 @@ mod tests {
                 break;
             }
         };
+        assert_eq!(pipeline.last_parsed_at(), None, "nothing parsed yet");
+        let before = std::time::Instant::now();
         data_tx.send(b"a".to_vec()).expect("send");
         wait_wake(&rx);
+        let parsed_at = pipeline.last_parsed_at().expect("parse time recorded");
+        assert!(parsed_at >= before && parsed_at <= std::time::Instant::now());
         data_tx.send(b"b".to_vec()).expect("send");
         // Not re-armed: no wake for "b"; re-arm and the next batch wakes again.
         thread::sleep(Duration::from_millis(100));

@@ -24,7 +24,7 @@ pub use agent::detect_agent;
 pub use keys::encode_key;
 pub use link::{LinkVerdict, MAX_URI_BYTES, link_verdict};
 pub use paste::{CONFIRM_ABOVE_BYTES, PasteVerdict, sanitize_paste};
-pub use pipeline::{PipelineConfig, PipelineSink, SharedTerminal, VtPipeline};
+pub use pipeline::{PipelineConfig, PipelineSink, SharedTerminal, VtPipeline, raise_thread_priority};
 pub use sanitizer::{MAX_CSI_BYTES, Sanitizer};
 pub use terminal::{MAX_MARKS, MAX_REPLY_BYTES, MAX_SCROLLBACK, MAX_SEARCH_MATCHES, Terminal, VtListener};
 pub use types::{BlockedKind, DEFAULT_OSC52_MAX_BYTES, Osc52Policy, PromptMark, SanitizerPolicy, TermSignal};
