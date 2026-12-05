@@ -1,0 +1,22 @@
+[package]
+name = "zenterm-workspace-model"
+description = "Headless zenpi-faithful two-layer workspace / tab model (Layer-1 folders, Layer-2 Main/TermTab/GitWorktree tabs) persisted through zenterm-store, with argv-only git worktree management."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zenterm-core = { workspace = true }
+zenterm-store = { workspace = true }
+zenterm-view-api = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
