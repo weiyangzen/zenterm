@@ -287,6 +287,7 @@ impl WindowShell {
         on_click: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> AnyElement {
         let c = &self.colors;
+        let hover = !self.style.ignore_hover;
         let s = &self.tokens.spacing;
         div()
             .id(SharedString::from(id.to_owned()))
@@ -295,9 +296,12 @@ impl WindowShell {
             .items_center()
             .justify_center()
             .rounded(px(s.xs))
-            .hover(|d| d.bg(c.hover))
+            .when(hover, |d| d.hover(|d| d.bg(c.hover)))
             .when(!pinned, |d| {
-                d.invisible().group_hover(group.clone(), |d| d.visible())
+                // Without pointer hover (golden renders) unpinned buttons stay hidden, as
+                // they are whenever the pointer is elsewhere.
+                d.invisible()
+                    .when(hover, |d| d.group_hover(group.clone(), |d| d.visible()))
             })
             .child(icon(glyph, s.sm + s.xxs, c.text_muted))
             .on_click(cx.listener(move |this, _, window, cx| {

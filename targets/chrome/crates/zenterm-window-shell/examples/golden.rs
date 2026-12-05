@@ -7,8 +7,8 @@
 //! Scenes: `ws1`, `ws4`, `ws12` (Layer-1 overflow), `worktree` (Main + TermTab + two
 //! GitWorktree pills, one busy), `split` (4 panes, focus ring, 60 % inactive headers, rail),
 //! `zoom` (`Cmd+M` magnified pane). The window is opaque, 1280×800, deterministic (fixture
-//! store seeded in memory, fixed ids, Reduce Motion on, stub factories only), and prints
-//! `ZT_GOLDEN_READY` after the first painted frame.
+//! store seeded in memory, fixed ids, Reduce Motion on, pointer hover ignored, stub
+//! factories only), and prints `ZT_GOLDEN_READY` after the first painted frame.
 #![forbid(unsafe_code)]
 
 use gpui::{
@@ -584,6 +584,9 @@ fn main() {
         size: (1280.0, 800.0),
         // `--vibrancy` previews the normal frosted window (not part of the golden protocol).
         opaque: !args.iter().any(|a| a == "--vibrancy"),
+        // The capture must not depend on where the real mouse pointer is (rail buttons,
+        // pane-header buttons, tab `[×]` would otherwise light up under it).
+        ignore_hover: true,
     };
 
     Application::new().run(move |cx: &mut App| match open_main_window(cx, deps) {
