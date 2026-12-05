@@ -39,7 +39,7 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - capability: [b3-gate-lib, view-api-design-tokens, security-supply-chain-policy]
   - canon: [C-B3EHIVE-V3, C-B3EHIVE-CORE, C-HOST-M1ULTRA]
 
-- [_] [PLT-002] Build clean-room `zenterm-core` & `zenterm-store` (`#![forbid(unsafe_code)]`): native Rust domain types (`EntityId`, `MetaMap`, `Window`, `Workspace` with Layer-1 canonical `root_path`/`connection`/`display_alias`/`accent`/`order`, `Tab` with Layer-2 `Main`/`TermTab`/`GitWorktree` kind + `worktree_root`/`branch`, `LayoutState`, `Block`, `Job`), backed by `0600` owner-only SQLite WAL (`rusqlite`, prepared statements only, zero legacy `waveterm.db` baggage per `DEC-06`)
+- [x] [PLT-002] Build clean-room `zenterm-core` & `zenterm-store` (`#![forbid(unsafe_code)]`): native Rust domain types (`EntityId`, `MetaMap`, `Window`, `Workspace` with Layer-1 canonical `root_path`/`connection`/`display_alias`/`accent`/`order`, `Tab` with Layer-2 `Main`/`TermTab`/`GitWorktree` kind + `worktree_root`/`branch`, `LayoutState`, `Block`, `Job`), backed by `0600` owner-only SQLite WAL (`rusqlite`, prepared statements only, zero legacy `waveterm.db` baggage per `DEC-06`)
   - layer: L1
   - depends_on: [PLT-001, top#MST-002]
   - owned_paths: platform/crates/zenterm-core/, platform/crates/zenterm-store/, verify/gates/gate_plt_store.sh
@@ -49,7 +49,7 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - capability: [clean-object-store]
   - canon: [C-WAVE-OBJ]
 
-- [_] [PLT-003] Build hardened `zenterm-wps`, `zenterm-rpc`, `zenterm-secrets`, & `zenterm-config`: wildcard-scoped PubSub (`*`/`**` + bounded ringbuffer), zero-TCP local IPC strictly via `0600` Unix Domain Socket + kernel `LOCAL_PEERCRED`/`SO_PEERCRED` UID verification, length-prefixed typed RPC framing (`postcard`/JSON) with bounded frame limits, OS Keychain (`security-framework`/`secret-service`) + `secrecy::SecretString` redaction, and `notify`-watched TOML/JSON config engine with `"file": "$HOT_CWD"` default
+- [x] [PLT-003] Build hardened `zenterm-wps`, `zenterm-rpc`, `zenterm-secrets`, & `zenterm-config`: wildcard-scoped PubSub (`*`/`**` + bounded ringbuffer), zero-TCP local IPC strictly via `0600` Unix Domain Socket + kernel `LOCAL_PEERCRED`/`SO_PEERCRED` UID verification, length-prefixed typed RPC framing (`postcard`/JSON) with bounded frame limits, OS Keychain (`security-framework`/`secret-service`) + `secrecy::SecretString` redaction, and `notify`-watched TOML/JSON config engine with `"file": "$HOT_CWD"` default
   - layer: L1
   - depends_on: [PLT-002]
   - owned_paths: platform/crates/zenterm-wps/, platform/crates/zenterm-rpc/, platform/crates/zenterm-secrets/, platform/crates/zenterm-config/, verify/gates/gate_plt_rpc_config.sh
@@ -59,7 +59,7 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - capability: [secure-uds-rpc-config]
   - canon: [C-WAVE-WIDGETS]
 
-- [_] [PLT-004] Build `zenterm-layout` (`#![forbid(unsafe_code)]`): zero-alloc-hot-path pure-Rust binary split tiling tree (`LayoutNode`, proportional flex ratios, H/V splits, swap, `Cmd+M` magnify/zoom, ephemeral block promotion, `focused_node_id_stack` MRU history, drag-split drop geometry, and deterministic action replay passing `learn#LRN-006` layout fixtures)
+- [x] [PLT-004] Build `zenterm-layout` (`#![forbid(unsafe_code)]`): zero-alloc-hot-path pure-Rust binary split tiling tree (`LayoutNode`, proportional flex ratios, H/V splits, swap, `Cmd+M` magnify/zoom, ephemeral block promotion, `focused_node_id_stack` MRU history, drag-split drop geometry, and deterministic action replay passing `learn#LRN-006` layout fixtures)
   - layer: L1
   - depends_on: [PLT-002]
   - owned_paths: platform/crates/zenterm-layout/, verify/gates/gate_plt_layout.sh
@@ -69,7 +69,7 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - capability: [tiling-layout-engine]
   - canon: [C-WAVE-OBJ]
 
-- [_] [PLT-005] Build `zenterm-cwd` (`#![forbid(unsafe_code)]`, **Hot-Window CWD & Connection Resolution Bus**): tracks per-window/workspace/tab focused & MRU terminal `(connection, cwd, git_branch, source_kind)` from OSC 7, OSC 16162, `zenterm-sh`, and OS process-CWD fallbacks; enforces the deterministic 5-level zero-`~/` resolution chain (`focused term -> MRU term -> L2 tab/worktree root -> L1 workspace root -> ~` only if none exist) and emits debounced (`<= 50 ms`) `HotCwdChanged` events
+- [x] [PLT-005] Build `zenterm-cwd` (`#![forbid(unsafe_code)]`, **Hot-Window CWD & Connection Resolution Bus**): tracks per-window/workspace/tab focused & MRU terminal `(connection, cwd, git_branch, source_kind)` from OSC 7, OSC 16162, `zenterm-sh`, and OS process-CWD fallbacks; enforces the deterministic 5-level zero-`~/` resolution chain (`focused term -> MRU term -> L2 tab/worktree root -> L1 workspace root -> ~` only if none exist) and emits debounced (`<= 50 ms`) `HotCwdChanged` events
   - layer: L1
   - depends_on: [PLT-003, PLT-004]
   - owned_paths: platform/crates/zenterm-cwd/, verify/gates/gate_plt_hot_cwd.sh
@@ -79,7 +79,7 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - capability: [hot-cwd-bus]
   - canon: [C-WAVE-WIDGETS, C-WAVE-OSC]
 
-- [_] [PLT-006] Build hardened `zenterm-conn` & `zenterm-fs`: multiplexed `russh` + `russh-sftp` SSH connection manager (`~/.ssh/config`, strict `known_hosts` SHA-256 verification failing closed on MITM mismatch, TOFU callback, agent-forwarding OFF by default, keepalive/reconnect, WSL2 bridge) and canonical-path-contained async `VfsProvider` (`stat`, `read_dir`, `read_file`, atomic temp+fsync+rename `write_file`, `rename`, trash-first `remove`, `mkdir`, `watch`, `realpath`, symlink-loop & `O_NOFOLLOW` escape guards)
+- [x] [PLT-006] Build hardened `zenterm-conn` & `zenterm-fs`: multiplexed `russh` + `russh-sftp` SSH connection manager (`~/.ssh/config`, strict `known_hosts` SHA-256 verification failing closed on MITM mismatch, TOFU callback, agent-forwarding OFF by default, keepalive/reconnect, WSL2 bridge) and canonical-path-contained async `VfsProvider` (`stat`, `read_dir`, `read_file`, atomic temp+fsync+rename `write_file`, `rename`, trash-first `remove`, `mkdir`, `watch`, `realpath`, symlink-loop & `O_NOFOLLOW` escape guards)
   - layer: L1
   - depends_on: [PLT-003]
   - owned_paths: platform/crates/zenterm-conn/, platform/crates/zenterm-fs/, verify/gates/gate_plt_conn_fs.sh
