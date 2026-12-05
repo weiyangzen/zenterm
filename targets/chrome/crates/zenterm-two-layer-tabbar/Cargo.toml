@@ -1,0 +1,22 @@
+[package]
+name = "zenterm-two-layer-tabbar"
+description = "Chrome-grade two-layer (34 px workspaces + 30 px tabs/worktrees) GPUI top bar driven by DesignTokens, plus the headless non-colliding shortcut router and tab geometry."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+gpui = { workspace = true }
+tracing = { workspace = true }
+zenterm-core = { workspace = true }
+zenterm-view-api = { workspace = true }
+zenterm-workspace-model = { path = "../zenterm-workspace-model" }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+zenterm-store = { workspace = true }
+
+[lints]
+workspace = true
