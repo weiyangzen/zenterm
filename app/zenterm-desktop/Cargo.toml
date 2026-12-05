@@ -1,0 +1,43 @@
+[package]
+name = "zenterm-desktop"
+description = "The zenterm desktop app: thin assembly of the in-process daemon, the window shell and the term / files / widget block factories, plus probe and golden modes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "zenterm-desktop"
+path = "src/main.rs"
+
+[dependencies]
+gpui = { workspace = true }
+zenterm-srv = { workspace = true }
+zenterm-config = { workspace = true }
+zenterm-core = { workspace = true }
+zenterm-cwd = { workspace = true }
+zenterm-fs = { workspace = true }
+zenterm-conn = { workspace = true }
+zenterm-layout = { workspace = true }
+zenterm-store = { workspace = true }
+zenterm-wps = { workspace = true }
+zenterm-view-api = { workspace = true, features = ["gpui"] }
+zenterm-window-shell = { path = "../../targets/chrome/crates/zenterm-window-shell" }
+zenterm-term-view = { path = "../../targets/term/crates/zenterm-term-view" }
+zenterm-pty = { path = "../../targets/term/crates/zenterm-pty" }
+zenterm-files-view = { path = "../../targets/files/crates/zenterm-files-view" }
+zenterm-files-model = { path = "../../targets/files/crates/zenterm-files-model" }
+zenterm-file-preview = { path = "../../targets/files/crates/zenterm-file-preview" }
+zenterm-side-widgets = { path = "../../targets/files/crates/zenterm-side-widgets" }
+anyhow = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+parking_lot = { workspace = true }
+tempfile = { workspace = true }
+dirs = { workspace = true }
+tokio = { workspace = true }
+futures = "0.3"
+
+[lints]
+workspace = true
