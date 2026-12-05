@@ -27,6 +27,10 @@ pub enum Effect {
     Attention,
     /// Show a toast.
     Toast(Toast),
+    /// In-band `zt` request (`OSC 16162;zt;{json}`, verb allow-listed by the sanitizer), with
+    /// `"block"` filled in. The view hands it to the host's zt handler, else
+    /// [`TermSession::zt_fallback`] handles it locally.
+    ZtRequest(serde_json::Value),
 }
 
 /// What a paste request turned into.
@@ -215,7 +219,13 @@ impl TermSession {
                         out.push(Effect::Attention);
                     }
                 }
-                TermSignal::ZtRequest(req) => self.zt_request(&req, &mut out),
+                TermSignal::ZtRequest(mut req) => {
+                    if let Some(obj) = req.as_object_mut() {
+                        obj.entry("block")
+                            .or_insert_with(|| self.block_id.to_string().into());
+                    }
+                    out.push(Effect::ZtRequest(req));
+                }
                 TermSignal::Blocked(kind) => {
                     tracing::info!(kind = kind.name(), "terminal sequence blocked");
                     if self.blocked_seen.insert(kind) {
@@ -230,16 +240,21 @@ impl TermSession {
         out
     }
 
-    /// In-band `zt` requests (verbs already allow-listed by the sanitizer).
-    fn zt_request(&mut self, req: &serde_json::Value, out: &mut Vec<Effect>) {
+    /// Local handling of an in-band `zt` request when no host handler is installed:
+    /// `notify` → toast, `badge` → header badge (`icon`, or cleared with `clear`).
+    pub fn zt_fallback(&mut self, req: &serde_json::Value) -> Vec<Effect> {
         let text = |k: &str| req.get(k).and_then(serde_json::Value::as_str).map(str::to_owned);
+        let clean =
+            |s: String, max: usize| -> String { s.chars().filter(|c| !c.is_control()).take(max).collect() };
+        let mut out = Vec::new();
         match req.get("verb").and_then(serde_json::Value::as_str) {
             Some("notify") => {
-                let message = text("message")
-                    .or_else(|| text("text"))
-                    .or_else(|| text("title"))
-                    .unwrap_or_default();
-                let message: String = message.chars().filter(|c| !c.is_control()).take(200).collect();
+                let body = text("body").map(|b| clean(b, 200)).unwrap_or_default();
+                let message = match text("title").map(|t| clean(t, 80)) {
+                    Some(t) if !t.is_empty() && !body.is_empty() => format!("{t} — {body}"),
+                    Some(t) if !t.is_empty() => t,
+                    _ => body,
+                };
                 if !message.is_empty() {
                     out.push(Effect::Toast(Toast {
                         kind: ToastKind::Info,
@@ -248,13 +263,17 @@ impl TermSession {
                 }
             }
             Some("badge") => {
-                self.agent = text("badge")
-                    .or_else(|| text("name"))
-                    .map(|b| b.chars().filter(|c| !c.is_control()).take(24).collect());
+                let clear = req.get("clear").and_then(serde_json::Value::as_bool) == Some(true);
+                self.agent = if clear {
+                    None
+                } else {
+                    text("icon").map(|b| clean(b, 24))
+                };
                 out.push(Effect::HeaderChanged);
             }
-            other => tracing::debug!(verb = ?other, "in-band zt request ignored by the terminal pane"),
+            other => tracing::debug!(verb = ?other, "in-band zt request has no local handler"),
         }
+        out
     }
 
     /// The foreground process changed (polled from the PTY): refresh the agent badge.
@@ -291,10 +310,16 @@ impl TermSession {
         if path.is_empty() || path.chars().any(char::is_control) {
             return Err(HostError::Refused("path contains control characters".into()));
         }
+        let cmd = cd_command(self.shell, path);
+        if cmd.is_empty() {
+            return Err(HostError::Refused(
+                "path cannot be quoted safely for this shell".into(),
+            ));
+        }
         self.state = ShellState::Running {
             command: Some("cd".into()),
         };
-        Ok(cd_command(self.shell, path).into_bytes())
+        Ok(cmd.into_bytes())
     }
 
     /// Paste through the guard. Risky pastes are held for confirmation.
@@ -532,6 +557,29 @@ mod tests {
             matches!(s.shell_state(), ShellState::Running { .. }),
             "OSC 16162 wins once seen"
         );
+    }
+
+    #[test]
+    fn zt_requests_surface_with_block() {
+        let mut s = session(ShellKind::Zsh);
+        let fx = s.on_signals(vec![TermSignal::ZtRequest(
+            serde_json::json!({"verb": "notify", "body": "built"}),
+        )]);
+        let Some(Effect::ZtRequest(req)) = fx.first() else {
+            panic!("surfaced: {fx:?}")
+        };
+        assert_eq!(req["block"], "blk-1");
+        assert_eq!(
+            s.zt_fallback(req),
+            vec![Effect::Toast(Toast {
+                kind: ToastKind::Info,
+                message: "built".into()
+            })]
+        );
+        s.zt_fallback(&serde_json::json!({"verb": "badge", "icon": "rocket"}));
+        assert_eq!(s.header().badge.as_deref(), Some("rocket"));
+        s.zt_fallback(&serde_json::json!({"verb": "badge", "clear": true}));
+        assert_eq!(s.header().badge, None);
     }
 
     #[test]

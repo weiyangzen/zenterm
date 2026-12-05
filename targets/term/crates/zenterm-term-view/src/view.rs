@@ -73,6 +73,30 @@ pub fn init(cx: &mut App) {
     ]);
 }
 
+/// Host callback for in-band `zt` requests (`OSC 16162;zt;{json}`): receives the pane's
+/// block id and the request JSON (same shape as the daemon's `zt:<verb>` events, with
+/// `"block"` set), so the desktop can handle both paths identically.
+#[derive(Clone)]
+pub struct ZtHandler(pub Rc<ZtHandlerFn>);
+
+/// Signature of a [`ZtHandler`].
+pub type ZtHandlerFn = dyn Fn(&BlockId, serde_json::Value, &mut Window, &mut App);
+
+impl std::fmt::Debug for ZtHandler {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ZtHandler(..)")
+    }
+}
+
+/// Events a [`TermBlockView`] emits (`cx.subscribe` on the entity).
+#[derive(Clone, Debug, PartialEq)]
+pub enum TermEvent {
+    /// An in-band `zt` request arrived (emitted whether or not a [`ZtHandler`] is set).
+    ZtRequest(serde_json::Value),
+}
+
+impl gpui::EventEmitter<TermEvent> for TermBlockView {}
+
 /// How a pane behaves (factory options).
 #[derive(Clone, Debug)]
 pub struct ViewOptions {
@@ -96,6 +120,9 @@ pub struct ViewOptions {
     pub policy: SanitizerPolicy,
     /// Grid size to start the process with (before the first layout); default 24×80.
     pub spawn_size: Option<crate::backend::GridSize>,
+    /// Host handler for in-band `zt` requests; without one, `notify`/`badge` are handled in
+    /// the pane.
+    pub zt_handler: Option<ZtHandler>,
 }
 
 impl Default for ViewOptions {
@@ -111,6 +138,7 @@ impl Default for ViewOptions {
             settle_bytes: None,
             policy: SanitizerPolicy::default(),
             spawn_size: None,
+            zt_handler: None,
         }
     }
 }
@@ -316,6 +344,16 @@ impl TermBlockView {
                         .request(HostRequest::Attention { block_id: id.clone() }, window, cx);
                 }
                 Effect::Toast(t) => self.show_toast(t, cx),
+                Effect::ZtRequest(req) => {
+                    cx.emit(TermEvent::ZtRequest(req.clone()));
+                    match self.opts.zt_handler.clone() {
+                        Some(ZtHandler(h)) => h(&id, req, window, cx),
+                        None => {
+                            let fx = self.session.zt_fallback(&req);
+                            self.apply(fx, window, cx);
+                        }
+                    }
+                }
             }
         }
     }

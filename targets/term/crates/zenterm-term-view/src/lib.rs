@@ -26,6 +26,7 @@ pub mod grid;
 pub mod ime;
 pub mod io;
 pub mod keys;
+pub mod local;
 pub mod mouse;
 mod overlay;
 pub mod palette;
@@ -38,10 +39,9 @@ pub mod view;
 
 pub use backend::{BackendFactory, FakeBackend, GridSize, PtyBackend};
 pub use session::{Effect, LinkAction, PasteOutcome, TermSession, link_action};
-pub use view::{TermBlockView, ViewOptions, init};
+pub use view::{TermBlockView, TermEvent, ViewOptions, ZtHandler, init};
 
 use std::rc::Rc;
-use std::sync::Arc;
 
 use gpui::{AnyView, App, AppContext, Entity, FocusHandle, Window};
 use zenterm_view_api::host::{BlockView, BlockViewFactory, ShellHostApi};
@@ -67,28 +67,26 @@ impl Default for TermViewFactory {
     /// Local PTY running the user's login shell, default options.
     fn default() -> Self {
         Self {
-            backend: local_backend(),
+            backend: local::local_backend(),
             opts: ViewOptions::default(),
         }
     }
-}
-
-/// The default backend factory: a local PTY.
-fn local_backend() -> BackendFactory {
-    Arc::new(
-        |_spec: &BlockSpec, _size: GridSize| -> std::io::Result<Box<dyn PtyBackend>> {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                "local PTY backend is not available in this build",
-            ))
-        },
-    )
 }
 
 impl TermViewFactory {
     /// Use `backend` to start pane processes (remote channels, durable jobs, fakes).
     pub fn with_backend(mut self, backend: BackendFactory) -> Self {
         self.backend = backend;
+        self
+    }
+
+    /// Route in-band `zt` requests (`OSC 16162;zt;{json}`) to the host — the desktop handles
+    /// them exactly like the daemon's `zt:<verb>` events.
+    pub fn with_zt_handler(
+        mut self,
+        handler: impl Fn(&BlockId, serde_json::Value, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.opts.zt_handler = Some(ZtHandler(Rc::new(handler)));
         self
     }
 

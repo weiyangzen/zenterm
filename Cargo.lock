@@ -8539,8 +8539,12 @@ dependencies = [
  "parking_lot",
  "serde_json",
  "smallvec",
+ "tempfile",
  "tracing",
  "unicode-width",
+ "zenterm-config",
+ "zenterm-pty",
+ "zenterm-shell-integration",
  "zenterm-view-api",
  "zenterm-vt",
 ]
