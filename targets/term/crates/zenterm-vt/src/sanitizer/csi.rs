@@ -20,7 +20,7 @@ pub(super) fn benign_len(s: &[u8]) -> Option<usize> {
         match b {
             0x20..=0x3f => {}
             b't' => return None,
-            0x40..=0x7e if core_fix(&s[..=i]).is_some() => return None,
+            b'J' | b'l' if core_fix(&s[..=i]).is_some() => return None,
             0x40..=0x7e => return Some(i + 1),
             _ => return None,
         }
@@ -52,7 +52,7 @@ fn params(body: &[u8]) -> impl Iterator<Item = u32> + '_ {
 /// Cheap for every other sequence: only the final bytes `J` and `l` are inspected further.
 pub(crate) fn core_fix(seq: &[u8]) -> Option<CoreFix> {
     let (&final_byte, body) = seq.get(2..)?.split_last()?;
-    if body.iter().any(|b| (0x20..=0x2f).contains(b)) {
+    if !matches!(final_byte, b'J' | b'l') || body.iter().any(|b| (0x20..=0x2f).contains(b)) {
         return None;
     }
     match (final_byte, body.first()) {
