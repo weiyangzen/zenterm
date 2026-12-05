@@ -1,6 +1,6 @@
 //! Performance probes: key-to-photon latency, 100 MB flood, 10×5×4 stress, CJK IME.
 
-use super::{Probe, fake, first_term, ms, open_terms, pct, sleep, spread, until};
+use super::{Probe, fake, first_term, ms, open_terms, pct, sleep, spread, until, until_every};
 use crate::{golden::put_tab, hub::Hub};
 use futures::future::{Either, select};
 use gpui::{App, AppContext as _, AsyncApp, Entity, EntityInputHandler as _, Keystroke, WindowHandle};
@@ -33,10 +33,14 @@ fn sh(script: String, started: Arc<Mutex<Option<Instant>>>) -> BackendFactory {
     })
 }
 
-/// When `term` first painted a frame covering `bytes` parsed output bytes (polled).
-async fn painted(cx: &mut AsyncApp, term: &Entity<TermBlockView>, bytes: u64, ms: u64) -> Option<Instant> {
+/// When `term` first painted a frame covering `bytes` parsed output bytes, polled every
+/// `every` ms (the paint records its own time; polling only bounds how soon it is seen, and
+/// a slower poll keeps the probe's own wake-ups out of a throughput measurement).
+async fn painted(
+    cx: &mut AsyncApp, term: &Entity<TermBlockView>, bytes: u64, ms: u64, every: u64,
+) -> Option<Instant> {
     let at = |cx: &mut App| term.read(cx).last_paint().filter(|(_, n)| *n >= bytes).map(|(t, _)| t);
-    until(cx, ms, |cx| at(cx).is_some()).await;
+    until_every(cx, ms, every, |cx| at(cx).is_some()).await;
     cx.update(at).ok().flatten()
 }
 
@@ -59,7 +63,7 @@ pub fn latency(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<P
             let expect = term.read_with(cx, |t, _| t.bytes_parsed())? + 1;
             let sent = Instant::now();
             cx.update_window(handle.into(), |_, window, cx| window.dispatch_keystroke(key, cx))?;
-            let shown = painted(cx, &term, expect, 3000)
+            let shown = painted(cx, &term, expect, 3000, 1)
                 .await
                 .ok_or_else(|| anyhow::anyhow!("key {i} never painted"))?;
             // Render-ready: the parser thread had the echo in the grid (its own timestamp;
@@ -119,7 +123,7 @@ pub fn flood(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pro
     Ok(cx.spawn(async move |cx| {
         let _dir = dir;
         let term = first_term(cx, &hub).await?;
-        let shown = painted(cx, &term, total_bytes, 60_000).await;
+        let shown = painted(cx, &term, total_bytes, 60_000, 5).await;
         let read = term.read_with(cx, |t, _| t.bytes_parsed())?;
         let shown = shown.ok_or_else(|| anyhow::anyhow!("flood did not finish (parsed {read} bytes)"))?;
         let t0 = started.lock().ok_or_else(|| anyhow::anyhow!("flood process never started"))?;
