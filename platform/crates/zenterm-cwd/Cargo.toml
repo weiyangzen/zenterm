@@ -1,0 +1,17 @@
+[package]
+name = "zenterm-cwd"
+description = "Hot-Window CWD & Connection Resolution Bus (DEC-05): per-terminal state, MRU, deterministic 5-level resolution and debounced HotCwdChanged snapshots."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zenterm-view-api = { workspace = true }
+crossbeam-channel = { workspace = true }
+parking_lot = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
