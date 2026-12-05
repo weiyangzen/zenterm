@@ -61,9 +61,13 @@ if __zenterm_si_should_load
             functions -c fish_prompt __zenterm_orig_fish_prompt
             function fish_prompt
                 __zenterm_orig_fish_prompt
-                printf '\e]133;B\a' # __zenterm_prompt_b
+                __zenterm_prompt_b
             end
         end
+    end
+
+    function __zenterm_prompt_b
+        printf '\e]133;B\a'
     end
 
     function __zenterm_on_preexec --on-event fish_preexec
