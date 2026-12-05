@@ -1,0 +1,8 @@
+{
+ "id": "sec-rpc-len-8mib-plus-1",
+ "threat": "T-01",
+ "surface": "rpc",
+ "payload": "length prefix MAX_FRAME_BYTES+1",
+ "expect": "reject",
+ "payload_b64": "AIAAAXsidCI6"
+}

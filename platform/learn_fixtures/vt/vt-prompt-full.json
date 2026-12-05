@@ -1,0 +1,7 @@
+{
+ "id": "vt-prompt-full",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]7;file://box/w/proj\u0007\u001b]133;A\u0007\u001b]16162;ready\u0007proj $ ",
+ "expect": {"signals": [{"kind": "Cwd", "path": "/w/proj"}, {"kind": "Prompt", "mark": "A"}, {"kind": "Shell", "state": "ready"}], "lines": {"0": "proj $"}, "cursor": [0, 7]}
+}

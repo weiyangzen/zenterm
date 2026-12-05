@@ -80,7 +80,7 @@ flowchart TD
   - budget: loc<1200
   - canon: [C-B3EHIVE-V3, C-B3EHIVE-CORE, C-WAVETERM-UPSTREAM, C-HOST-M1ULTRA]
 
-- [ ] [MST-002] Wave-0 1:1 Learn & Security Threat-Model Closure Gate: master re-runs `learn` coverage (`source_manifest.tsv` 100% accounted), `check_depth.py`, non-author `why` review, Rust clean-room transform contract (`learn#LRN-005`), and behavioral + adversarial security golden fixtures (`learn#LRN-006`) before authorizing Wave-1 Rust builds
+- [x] [MST-002] Wave-0 1:1 Learn & Security Threat-Model Closure Gate: master re-runs `learn` coverage (`source_manifest.tsv` 100% accounted), `check_depth.py`, non-author `why` review, Rust clean-room transform contract (`learn#LRN-005`), and behavioral + adversarial security golden fixtures (`learn#LRN-006`) before authorizing Wave-1 Rust builds
   - layer: L1
   - depends_on: [MST-001, learn#LRN-005, learn#LRN-006]
   - owned_paths: blueprints/reports/wave0_learn_closure.md, verify/gates/gate_mst_wave0_learn.sh

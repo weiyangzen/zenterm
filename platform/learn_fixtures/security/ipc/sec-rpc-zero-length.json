@@ -1,0 +1,8 @@
+{
+ "id": "sec-rpc-zero-length",
+ "threat": "T-01",
+ "surface": "rpc",
+ "payload": "zero-length frame",
+ "expect": "reject",
+ "payload_b64": "AAAAAA=="
+}

@@ -1,0 +1,9 @@
+{
+ "id": "sec-osc16162-zt-unterminated-then-text",
+ "threat": "T-01",
+ "surface": "osc16162",
+ "payload": "\u001b]16162;zt;{\"verb\":\"run\"\r\nls\r\n",
+ "expect": "block",
+ "must_not_contain": ["16162"],
+ "note": "unterminated OSC: no ZtRequest is ever produced from a partial sequence"
+}

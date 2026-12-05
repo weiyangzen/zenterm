@@ -21,3 +21,8 @@ Authority: `blueprints/OPEN_DECISIONS.md`. This receipt freezes `DEC-01..DEC-08`
 - DECIDE github_remote=deferred because creating `zenkit-labs/zenterm` on GitHub is an outward-facing action that needs explicit operator confirmation; the canonical repo is the local git repo at `/Users/mac/Github/zenterm`; else `gh repo create zenkit-labs/zenterm --private --source . --push`.
 - DECIDE rust_toolchain=1.97.1 (stable) because it is installed and matches `C-HOST-M1ULTRA`; else 1.98.0.
 - DECIDE git_binary=/usr/bin/git for network ops because `~/.local/bin/git` lacks `git-remote-https`; else install a full git.
+
+## Master DECIDEs after LRN-005 non-author review (2026-12-05)
+- DECIDE `rpc_auth=peercred_only`: T-01 is controlled by a 0600 socket inside a 0700 owner-checked directory plus kernel PEERCRED UID equality and zero TCP. A per-launch token (canon T-01 option, review R-01) is not added: any process able to read the token file already runs as the same UID and passes PEERCRED, so the token adds no boundary while adding leak surface. Revisit only if a cross-UID client is ever introduced.
+- DECIDE `unsafe_allowlist=pty,secrets`: the allowlist is exactly `zenterm-pty` and `zenterm-secrets` (`verify/lib/unsafe_allowlist.txt`). Process-CWD lookup lives in `zenterm-pty` (safe `libproc` crate), so `zenterm-cwd` stays `#![forbid(unsafe_code)]`; the canon T-12 mention of a `zenterm-cwd` proc module is superseded.
+- Review R-01..R-23 recorded in `blueprints/learn/rationale/review_sample.md`; the three rejected entries (R-02, R-04, R-06) were corrected by master in the rpc/vt/conn rationales; downgrades stand as recorded.

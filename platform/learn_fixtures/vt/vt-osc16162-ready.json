@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc16162-ready",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]16162;ready\u0007% ",
+ "expect": {"signals": [{"kind": "Shell", "state": "ready"}], "lines": {"0": "%"}}
+}

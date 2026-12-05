@@ -1,0 +1,7 @@
+{
+ "id": "vt-cr-overwrite",
+ "rows": 5,
+ "cols": 40,
+ "input": "abcdef\rXY",
+ "expect": {"lines": {"0": "XYcdef"}, "cursor": [0, 2]}
+}

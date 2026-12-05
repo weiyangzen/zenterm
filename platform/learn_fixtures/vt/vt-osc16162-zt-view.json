@@ -1,0 +1,8 @@
+{
+ "id": "vt-osc16162-zt-view",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]16162;zt;{\"verb\":\"view\",\"path\":\"/tmp/readme.md\"}\u0007",
+ "expect": {"signals": [{"kind": "ZtRequest"}]},
+ "note": "allowed in-band zt verb"
+}

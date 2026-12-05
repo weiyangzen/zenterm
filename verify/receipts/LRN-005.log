@@ -1,0 +1,4 @@
+ok: traceability 1:1 over 518 in-scope rows (417 P0/harden rows mapped)
+ok: contract files, indexes, rationale, non-author review
+Depth check passed for 26 note(s).
+PASS gate_lrn_transform_contract

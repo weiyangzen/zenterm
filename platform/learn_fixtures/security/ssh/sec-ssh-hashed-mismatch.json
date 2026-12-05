@@ -1,0 +1,11 @@
+{
+ "id": "sec-ssh-hashed-mismatch",
+ "threat": "T-06",
+ "surface": "ssh_hostkey",
+ "payload": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ26bHScp+FShG8uNLbM9tu8lRDn2PVPoYttAtz3IjxS",
+ "expect": "reject",
+ "known_hosts": "|1|Ep6oN8QzFdj1mhb2eLw2pJVcNcM=|gYbCZT4qW6qrWujXzXErhpXrbR0= ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOXQUAfNCOQJoU3yh0vpnhc/2diBFuro9q3G5DNkPe+a\n",
+ "host": "git.example.org",
+ "port": 22,
+ "presented_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ26bHScp+FShG8uNLbM9tu8lRDn2PVPoYttAtz3IjxS"
+}

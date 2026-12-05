@@ -1,0 +1,8 @@
+{
+ "id": "sec-decrqss-split-terminator",
+ "threat": "T-04",
+ "surface": "vt",
+ "payload": "a\u001bP$qm\u001b\\b",
+ "expect": "block",
+ "must_not_contain": ["$q"]
+}

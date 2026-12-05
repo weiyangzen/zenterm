@@ -1,0 +1,8 @@
+{
+ "id": "sec-vfs-symlink-root",
+ "threat": "T-08",
+ "surface": "vfs",
+ "payload": "rootlink/etc/hosts",
+ "expect": "reject",
+ "setup": {"symlinks": [{"name": "rootlink", "target": "/"}]}
+}

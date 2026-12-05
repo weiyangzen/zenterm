@@ -1,0 +1,5 @@
+{
+ "id": "layout-split-close",
+ "actions": [{"action": "insert", "block": "00000000-0000-4000-8000-0000000000a1", "target": null, "dir": "right"}, {"action": "insert", "block": "00000000-0000-4000-8000-0000000000b2", "target": null, "dir": "right"}, {"action": "insert", "block": "00000000-0000-4000-8000-0000000000c3", "target": null, "dir": "down"}, {"action": "remove", "block": "00000000-0000-4000-8000-0000000000c3"}],
+ "expect": {"leaf_count": 2, "focused": "00000000-0000-4000-8000-0000000000b2", "magnified": null, "blocks": ["00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000b2"], "validate": "ok"}
+}

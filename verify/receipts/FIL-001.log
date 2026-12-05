@@ -1,0 +1,9 @@
+ok: rustfmt zenterm-files-model
+ok: clippy -D warnings zenterm-files-model
+ok: cargo test zenterm-files-model
+ok: unsafe audit
+ok: black-box acceptance: fil_hot_cwd_model
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_fil_hot_cwd_model

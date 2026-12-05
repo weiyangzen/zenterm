@@ -1,0 +1,7 @@
+{
+ "id": "vt-split-esc-at-chunk-end",
+ "rows": 5,
+ "cols": 40,
+ "input_chunks": ["ab\u001b", "]2;t\u0007cd"],
+ "expect": {"signals": [{"kind": "Title", "text": "t"}], "lines": {"0": "abcd"}}
+}
