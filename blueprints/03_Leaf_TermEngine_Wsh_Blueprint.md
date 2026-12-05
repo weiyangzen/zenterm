@@ -57,7 +57,7 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - capability: [secure-uds-rpc-config, hardened-ssh-vfs, term-sh-cli]
   - canon: [C-WAVETERM-UPSTREAM]
 
-- [ ] [TRM-004] Build `zenterm-term-view` (`#![forbid(unsafe_code)]`): 120 Hz GPUI Metal/Vulkan terminal pane implementing `zenterm-view-api::BlockViewFactory` (`view = "term"`), featuring CoreText/FreeType Retina glyph atlas + ligatures + pixel-perfect geometric box-drawing/powerline shaders, full CJK IME preedit/cursor anchor, subtle `2 px` left-gutter OSC 16162 prompt status ticks (exit 0 / nonzero / running pulse), floating `Cmd+F` search pill, OSC 8 hover URL tooltip + click confirm, dangerous multi-line paste confirmation toast, and clean active/dimmed pane header
+- [_] [TRM-004] Build `zenterm-term-view` (`#![forbid(unsafe_code)]`): 120 Hz GPUI Metal/Vulkan terminal pane implementing `zenterm-view-api::BlockViewFactory` (`view = "term"`), featuring CoreText/FreeType Retina glyph atlas + ligatures + pixel-perfect geometric box-drawing/powerline shaders, full CJK IME preedit/cursor anchor, subtle `2 px` left-gutter OSC 16162 prompt status ticks (exit 0 / nonzero / running pulse), floating `Cmd+F` search pill, OSC 8 hover URL tooltip + click confirm, dangerous multi-line paste confirmation toast, and clean active/dimmed pane header
   - layer: L3
   - depends_on: [TRM-002, TRM-003]
   - owned_paths: targets/term/crates/zenterm-term-view/, verify/gates/gate_trm_view.sh
