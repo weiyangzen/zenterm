@@ -1,0 +1,7 @@
+{
+ "id": "sec-vfs-absolute",
+ "threat": "T-08",
+ "surface": "vfs",
+ "payload": "/etc/passwd",
+ "expect": "reject"
+}

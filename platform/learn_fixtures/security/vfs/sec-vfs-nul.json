@@ -1,0 +1,8 @@
+{
+ "id": "sec-vfs-nul",
+ "threat": "T-08",
+ "surface": "vfs",
+ "payload": "a/b.txt\u0000../../secret.txt",
+ "expect": "reject",
+ "setup": {"files": ["a/b.txt"]}
+}

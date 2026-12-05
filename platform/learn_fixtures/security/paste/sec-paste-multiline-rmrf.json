@@ -1,0 +1,7 @@
+{
+ "id": "sec-paste-multiline-rmrf",
+ "threat": "T-05",
+ "surface": "paste",
+ "payload": "cd /tmp\nrm -rf ~\n",
+ "expect": "confirm"
+}

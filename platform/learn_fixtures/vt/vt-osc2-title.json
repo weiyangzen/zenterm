@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc2-title",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]2;build: ok\u0007",
+ "expect": {"signals": [{"kind": "Title", "text": "build: ok"}], "no_signals": ["Bell"]}
+}

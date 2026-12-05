@@ -1,0 +1,7 @@
+{
+ "id": "sec-md-vbscript-link",
+ "threat": "T-09",
+ "surface": "markdown",
+ "payload": "[x](vbscript:msgbox(1))",
+ "expect": "reject"
+}

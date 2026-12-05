@@ -1,0 +1,6 @@
+{
+ "id": "hc-home-only-when-nothing",
+ "home": "/Users/fixture",
+ "steps": [{"op": "set_context", "ctx": {"workspace": null, "tab": null, "tab_term_blocks": []}}, {"op": "set_focus", "block": "blk-files-1"}],
+ "expect": {"level": "home", "connection": "local", "path": "/Users/fixture", "block": null}
+}

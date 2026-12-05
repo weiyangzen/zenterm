@@ -1,0 +1,8 @@
+{
+ "id": "sec-decrqss-sgr",
+ "threat": "T-04",
+ "surface": "vt",
+ "payload": "\u001bP$q\"p\u001b\\",
+ "expect": "block",
+ "must_not_contain": ["$q"]
+}

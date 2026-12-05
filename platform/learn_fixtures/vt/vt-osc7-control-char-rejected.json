@@ -1,0 +1,8 @@
+{
+ "id": "vt-osc7-control-char-rejected",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]7;file://host/tmp/%07evil\u0007x",
+ "expect": {"no_signals": ["Cwd"], "lines": {"0": "x"}},
+ "note": "percent-encoded control char: OSC 7 is rejected (zenterm_cwd::osc7::parse)"
+}

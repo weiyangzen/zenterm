@@ -1,0 +1,7 @@
+{
+ "id": "sec-vfs-dotdot-deep",
+ "threat": "T-08",
+ "surface": "vfs",
+ "payload": "../../../../../../etc/passwd",
+ "expect": "reject"
+}

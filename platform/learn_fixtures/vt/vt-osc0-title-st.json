@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc0-title-st",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]0;zenterm\u001b\\after",
+ "expect": {"signals": [{"kind": "Title", "text": "zenterm"}], "lines": {"0": "after"}}
+}

@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc8-https-kept",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]8;;https://example.com/docs\u0007docs\u001b]8;;\u0007 here",
+ "expect": {"lines": {"0": "docs here"}, "no_signals": ["Blocked"]}
+}

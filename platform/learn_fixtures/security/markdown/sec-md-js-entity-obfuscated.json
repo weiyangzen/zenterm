@@ -1,0 +1,7 @@
+{
+ "id": "sec-md-js-entity-obfuscated",
+ "threat": "T-09",
+ "surface": "markdown",
+ "payload": "[click](&#106;avascript:alert(1))",
+ "expect": "reject"
+}

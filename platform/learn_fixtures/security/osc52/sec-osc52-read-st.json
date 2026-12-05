@@ -1,0 +1,8 @@
+{
+ "id": "sec-osc52-read-st",
+ "threat": "T-02",
+ "surface": "vt",
+ "payload": "\u001b]52;c;?\u001b\\",
+ "expect": "block",
+ "must_not_contain": ["52;"]
+}

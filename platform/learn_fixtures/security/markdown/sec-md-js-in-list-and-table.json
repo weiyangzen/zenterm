@@ -1,0 +1,7 @@
+{
+ "id": "sec-md-js-in-list-and-table",
+ "threat": "T-09",
+ "surface": "markdown",
+ "payload": "- [a](javascript:alert(1))\n\n| h |\n|---|\n| [b](javascript:alert(2)) |\n\n> **[c](javascript:alert(3))**",
+ "expect": "reject"
+}
