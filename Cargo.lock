@@ -8294,6 +8294,7 @@ dependencies = [
  "tracing",
  "zenterm-core",
  "zenterm-pty",
+ "zenterm-rpc",
  "zenterm-store",
 ]
 
