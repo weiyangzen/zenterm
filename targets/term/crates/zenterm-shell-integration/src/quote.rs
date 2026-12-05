@@ -246,10 +246,7 @@ mod tests {
         assert_eq!(quote_arg(ShellKind::Pwsh, "a'b"), "'a''b'");
         assert_eq!(quote_arg(ShellKind::Pwsh, "a\u{2019}b"), "'a\u{2019}\u{2019}b'");
         assert_eq!(quote_arg(ShellKind::Pwsh, "$env:x"), "'$env:x'");
-        assert_eq!(
-            quote_arg(ShellKind::Pwsh, "a\nb"),
-            "(''+'a'+[char]0x0A+'b')"
-        );
+        assert_eq!(quote_arg(ShellKind::Pwsh, "a\nb"), "(''+'a'+[char]0x0A+'b')");
     }
 
     #[test]

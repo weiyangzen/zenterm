@@ -159,16 +159,31 @@ else
     return $ret
   }
 
-  # Runs last in PROMPT_COMMAND: from here until the next prompt, the first
-  # DEBUG trap is the user's command line (preexec). Commands that run inside
-  # PROMPT_COMMAND itself never reach preexec, which also stops any recursion.
+  # Suffix kept at the end of PS1: OSC 133;B, plus an empty expansion whose
+  # array subscript arms preexec (_zenterm_at_prompt=1) at the moment bash
+  # draws the prompt -- i.e. after *every* PROMPT_COMMAND entry has run, so
+  # commands inside PROMPT_COMMAND (ours or the user's, in any order) can
+  # never be mistaken for the user's command line, and never recurse.
+  _zenterm_ps1_suffix='\[\033]133;B\007\]${_zenterm_arm[_zenterm_at_prompt=1]-}'
+
+  # Runs last in PROMPT_COMMAND: re-append the PS1 suffix if the user's
+  # PROMPT_COMMAND rebuilt PS1.
   _zenterm_prompt_end() {
     local ret=$?
-    case $PS1 in
-      *'\[\033]133;B\007\]'*) ;;
-      *) PS1=$PS1'\[\033]133;B\007\]' ;;
-    esac
-    _zenterm_at_prompt=1
+    if shopt -q promptvars; then
+      case $PS1 in
+        *"$_zenterm_ps1_suffix") ;;
+        *) PS1=${PS1//"$_zenterm_ps1_suffix"/}$_zenterm_ps1_suffix ;;
+      esac
+    else
+      # No prompt expansion: arm here (commands appended after us in
+      # PROMPT_COMMAND are then indistinguishable; best effort).
+      case $PS1 in
+        *'\[\033]133;B\007\]') ;;
+        *) PS1=$PS1'\[\033]133;B\007\]' ;;
+      esac
+      _zenterm_at_prompt=1
+    fi
     return $ret
   }
 
