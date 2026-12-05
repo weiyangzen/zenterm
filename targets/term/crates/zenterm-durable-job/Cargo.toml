@@ -10,16 +10,19 @@ publish.workspace = true
 name = "zenterm-jobd"
 path = "src/bin/zenterm-jobd.rs"
 
+# No async runtime anywhere in this tree: `zenterm-sh jobmanager` embeds the
+# server, and zenterm-pty's `ssh` feature (tokio) stays off.
 [dependencies]
-zenterm-pty = { path = "../zenterm-pty" }
+zenterm-pty = { path = "../zenterm-pty", default-features = false }
 zenterm-core = { workspace = true }
 zenterm-store = { workspace = true }
+zenterm-rpc = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 parking_lot = { workspace = true }
-nix = { version = "0.31", default-features = false, features = ["user", "socket"] }
+nix = { version = "0.31", default-features = false, features = ["user", "signal", "poll"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
