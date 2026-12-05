@@ -8241,7 +8241,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-config"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "crossbeam-channel",
  "dirs 6.0.0",
@@ -8256,7 +8256,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-conn"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "dirs 6.0.0",
@@ -8275,7 +8275,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -8285,7 +8285,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-cwd"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "crossbeam-channel",
  "parking_lot",
@@ -8297,7 +8297,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-desktop"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "dirs 6.0.0",
@@ -8330,7 +8330,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-durable-job"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "nix 0.31.4",
  "parking_lot",
@@ -8347,7 +8347,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-file-preview"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "csv",
  "flate2",
@@ -8403,7 +8403,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-files-model"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "crossbeam-channel",
  "parking_lot",
@@ -8417,7 +8417,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-files-view"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -8437,7 +8437,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-fs"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "libc",
  "russh-sftp",
@@ -8454,7 +8454,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-layout"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -8464,7 +8464,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-pty"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -8479,7 +8479,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-rpc"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "crossbeam-channel",
  "nix 0.31.4",
@@ -8494,7 +8494,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-secrets"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "parking_lot",
  "secrecy",
@@ -8504,7 +8504,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-sh"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -8516,7 +8516,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-shell-integration"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "portable-pty",
  "rustix 1.1.6",
@@ -8527,7 +8527,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-side-widgets"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "gpui",
@@ -8538,7 +8538,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-srv"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -8563,7 +8563,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-store"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "parking_lot",
  "rusqlite",
@@ -8577,7 +8577,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-term-view"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -8600,7 +8600,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-two-layer-tabbar"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "gpui",
@@ -8614,7 +8614,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-view-api"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "gpui",
@@ -8625,7 +8625,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-vt"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "alacritty_terminal",
  "base64",
@@ -8643,7 +8643,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-window-shell"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "gpui",
@@ -8662,7 +8662,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-workspace-model"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "sha2 0.10.9",
@@ -8676,7 +8676,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-wps"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "parking_lot",
  "serde",
