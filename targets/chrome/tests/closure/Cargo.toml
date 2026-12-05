@@ -1,0 +1,36 @@
+[package]
+name = "zenterm-chrome-closure"
+description = "Closure suite for the chrome leaf: Layer-1/Layer-2 lifecycles against real git repos, the worktree-name security corpus, shortcut-collision proof, layout invariance through the window shell, and mock BlockViewFactory mounting."
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+# Standalone: never a member of the root workspace.
+[workspace]
+
+[dependencies]
+anyhow = "1.0.105"
+serde_json = "1.0.154"
+tempfile = "3.27.0"
+zenterm-core = { path = "../../../../platform/crates/zenterm-core" }
+zenterm-store = { path = "../../../../platform/crates/zenterm-store" }
+
+[dev-dependencies]
+gpui = { version = "0.2.2", default-features = false, features = ["font-kit", "runtime_shaders", "test-support"] }
+zenterm-config = { path = "../../../../platform/crates/zenterm-config" }
+zenterm-cwd = { path = "../../../../platform/crates/zenterm-cwd" }
+zenterm-layout = { path = "../../../../platform/crates/zenterm-layout" }
+zenterm-view-api = { path = "../../../../platform/crates/zenterm-view-api", features = ["gpui"] }
+zenterm-workspace-model = { path = "../../crates/zenterm-workspace-model" }
+zenterm-two-layer-tabbar = { path = "../../crates/zenterm-two-layer-tabbar" }
+zenterm-window-shell = { path = "../../crates/zenterm-window-shell" }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev]
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 1

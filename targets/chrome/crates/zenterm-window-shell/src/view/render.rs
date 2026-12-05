@@ -204,6 +204,7 @@ impl WindowShell {
     fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = &self.tokens;
         let c = &self.colors;
+        let hover = !self.style.ignore_hover;
         let s = &t.spacing;
         div()
             .absolute()
@@ -229,7 +230,7 @@ impl WindowShell {
                     .border_1()
                     .border_color(c.hairline_strong)
                     .cursor_pointer()
-                    .hover(|d| d.bg(c.hover))
+                    .when(hover, |d| d.hover(|d| d.bg(c.hover)))
                     .text_size(px(t.typography.ui_size_small))
                     .text_color(c.text)
                     .child("Open Folder…")
