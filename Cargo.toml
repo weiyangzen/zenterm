@@ -5,6 +5,7 @@ resolver = "3"
 members = [
   "platform/crates/*",
   "targets/*/crates/*",
+  "app/*",
 ]
 exclude = ["packaging/vendor"]
 
