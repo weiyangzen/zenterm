@@ -268,6 +268,9 @@ impl Server {
     pub fn shutdown(self);
 }
 // Core RPC methods: "srv.ping" → {"pong":true}, "srv.version", "workspace.list", "block.list" {tab}, "cwd.hot" → HotCwdSnapshot,
-// "cwd.publish" {TermStateUpdate}, "event.publish" {topic,data}; leaves register more via server.router.register("term.", …).
+// "cwd.publish" {TermStateUpdate}, "cwd.focus" {"block": "<id>"|null}, "cwd.context" {ActiveContext}, "event.publish" {topic,data};
+// every HotCwdChanged is forwarded to RPC subscribers as topic "cwd:hot"; leaves register more via server.router.register("term.", …).
+// Test hook: env ZENTERM_TEST_EXPECT_UID=<uid> makes the daemon bind with bind_with_expected_uid (used by the gate to prove UID rejection).
+// Log file: data_dir()/srv.log created 0600; never log secrets.
 ```
 Binary `zenterm-srv` (headless): starts the server from env, logs to `data_dir()/srv.log` with secrets redacted, exits cleanly on SIGINT/SIGTERM.
