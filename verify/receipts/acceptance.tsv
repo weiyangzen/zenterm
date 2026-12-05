@@ -7,3 +7,4 @@ LRN-003	verify/gates/gate_lrn_frontend.sh	0	9212832ec300bb6a49d9c1c6c90bb664c0d4
 LRN-002	verify/gates/gate_lrn_backend.sh	0	dca4f58021a641617c7b4816ed06eabdcc34594de80d0dae637b2a2620a50174	aa2f2ab672d49ccb3666fd6cc2669865f12b174a	2026-12-05T17:22:14	0	zenterm-exec-spec/v1
 LRN-005	verify/gates/gate_lrn_transform_contract.sh	0	02f610aa9f47f4bc336b1f1d1de84bdbd0b3d27bd859ecc16f17b52b7ba2c8c1	b01d316089821328a0418dda3d2bd4c1890193d8	2026-12-05T17:44:09	0	zenterm-exec-spec/v1
 LRN-006	verify/gates/gate_lrn_diff_fixtures.sh	0	e21e64c9255aae1de86b14d072a159cf91eff258a6073b7f1cea362b20fc8096	8e8bdbf201533e0a22034cd881a9a719cee93ed8	2026-12-05T17:49:07	0	zenterm-exec-spec/v1
+MST-002	verify/gates/gate_mst_wave0_learn.sh	0	5ddef89eb806af155c29a63025c3b6e4ed19aa208faf552f7f7b99c2950e3ce2	dde982f217db01910adf50f3cc802c2a159c0a2a	2026-12-05T17:49:40	2	zenterm-exec-spec/v1
