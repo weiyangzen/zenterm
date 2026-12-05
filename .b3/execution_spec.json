@@ -1,0 +1,19 @@
+{
+  "spec_version": "zenterm-exec-spec/v1",
+  "skill": "execution-cron-builder (core v2, loop v2)",
+  "stack_manifest": "blueprints/blueprint_stack.json",
+  "parser": "validate_blueprint_stack.py ITEM_RE/FIELD_RE",
+  "item_id_rule": "^(MST|LRN|PLT|TRM|CHR|FIL)-[0-9]{3}$",
+  "gantt": "same-name *_Gantt.md via render_stack_gantt.py, regenerated on every accept/submit",
+  "owned_paths_policy": "dag_ordered",
+  "substrate": "in-session",
+  "workers": "Claude Code subagents, isolation=worktree (git branch per claim); master harvests by merge",
+  "lifecycle": "bounded",
+  "loop_shape": "single; repair = new subagent generation in a fresh worktree",
+  "nested_agents": {"allowed": false},
+  "caps": {"live_workers": 8, "integrations_per_tick": 4},
+  "acceptance": "master re-runs oracle via .b3/master.py accept ID; evidence row in verify/receipts/acceptance.tsv",
+  "guards": ["workers never edit blueprints/*.md checkboxes or verify/gates/* oracles of their own item", "cross-blueprint deps block acceptance, not work"],
+  "outward_effects": {"github_repo_create": "deferred: operator confirmation", "publish": "none"},
+  "tiers": {"T0": "gate script", "T1": "gate script + cargo test", "T2": "gate script + live GPUI/E2E evidence"}
+}

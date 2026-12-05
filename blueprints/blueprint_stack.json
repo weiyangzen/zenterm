@@ -1,0 +1,88 @@
+{
+  "schema_version": "b3ehive-blueprint-stack/v1",
+  "stack_id": "zenkit-labs-zenterm-v1",
+  "owned_paths_policy": "dag_ordered",
+  "default_budget_loc_cap": 5000,
+  "layers": [
+    "L0",
+    "L1",
+    "L2",
+    "L3",
+    "L4"
+  ],
+  "blueprints": [
+    {
+      "blueprint_id": "top",
+      "role": "master",
+      "path": "blueprints/00_Master_Blueprint.md",
+      "gantt": "blueprints/00_Master_Gantt.md",
+      "stable_id_pattern": "^MST-[0-9]{3}$"
+    },
+    {
+      "blueprint_id": "learn",
+      "role": "platform",
+      "path": "blueprints/01_Learn_WaveTerm_1to1_Blueprint.md",
+      "gantt": "blueprints/01_Learn_WaveTerm_1to1_Gantt.md",
+      "stable_id_pattern": "^LRN-[0-9]{3}$"
+    },
+    {
+      "blueprint_id": "plt",
+      "role": "platform",
+      "path": "blueprints/02_Platform_RustCore_Blueprint.md",
+      "gantt": "blueprints/02_Platform_RustCore_Gantt.md",
+      "stable_id_pattern": "^PLT-[0-9]{3}$"
+    },
+    {
+      "blueprint_id": "term",
+      "role": "leaf",
+      "path": "blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md",
+      "gantt": "blueprints/03_Leaf_TermEngine_Wsh_Gantt.md",
+      "stable_id_pattern": "^TRM-[0-9]{3}$"
+    },
+    {
+      "blueprint_id": "chrome",
+      "role": "leaf",
+      "path": "blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md",
+      "gantt": "blueprints/04_Leaf_TwoLayerChromeUI_Gantt.md",
+      "stable_id_pattern": "^CHR-[0-9]{3}$"
+    },
+    {
+      "blueprint_id": "files",
+      "role": "leaf",
+      "path": "blueprints/05_Leaf_HotCwdFiles_Widgets_Blueprint.md",
+      "gantt": "blueprints/05_Leaf_HotCwdFiles_Widgets_Gantt.md",
+      "stable_id_pattern": "^FIL-[0-9]{3}$"
+    }
+  ],
+  "mandatory_leaf_deps": [
+    "top#MST-001",
+    "top#MST-002",
+    "plt#PLT-001",
+    "plt#PLT-007"
+  ],
+  "promoted_capabilities": [
+    "waveterm-1to1-manifest",
+    "waveterm-backend-learn",
+    "waveterm-frontend-learn",
+    "zenpi-ux-security-canon",
+    "rust-transform-contract",
+    "waveterm-security-fixtures",
+    "b3-gate-lib",
+    "view-api-design-tokens",
+    "security-supply-chain-policy",
+    "clean-object-store",
+    "secure-uds-rpc-config",
+    "tiling-layout-engine",
+    "hot-cwd-bus",
+    "hardened-ssh-vfs",
+    "headless-daemon-runtime"
+  ],
+  "boundaries": {
+    "platform_root": "platform",
+    "leaf_roots": {
+      "term": "targets/term",
+      "chrome": "targets/chrome",
+      "files": "targets/files"
+    }
+  }
+}
