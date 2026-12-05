@@ -8305,6 +8305,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "zenterm-sh"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "zenterm-config",
+ "zenterm-rpc",
+]
+
+[[package]]
 name = "zenterm-side-widgets"
 version = "0.1.0"
 dependencies = [
