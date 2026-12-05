@@ -59,7 +59,7 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - capability: [secure-uds-rpc-config]
   - canon: [C-WAVE-WIDGETS]
 
-- [ ] [PLT-004] Build `zenterm-layout` (`#![forbid(unsafe_code)]`): zero-alloc-hot-path pure-Rust binary split tiling tree (`LayoutNode`, proportional flex ratios, H/V splits, swap, `Cmd+M` magnify/zoom, ephemeral block promotion, `focused_node_id_stack` MRU history, drag-split drop geometry, and deterministic action replay passing `learn#LRN-006` layout fixtures)
+- [_] [PLT-004] Build `zenterm-layout` (`#![forbid(unsafe_code)]`): zero-alloc-hot-path pure-Rust binary split tiling tree (`LayoutNode`, proportional flex ratios, H/V splits, swap, `Cmd+M` magnify/zoom, ephemeral block promotion, `focused_node_id_stack` MRU history, drag-split drop geometry, and deterministic action replay passing `learn#LRN-006` layout fixtures)
   - layer: L1
   - depends_on: [PLT-002]
   - owned_paths: platform/crates/zenterm-layout/, verify/gates/gate_plt_layout.sh
