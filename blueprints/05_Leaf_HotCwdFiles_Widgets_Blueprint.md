@@ -24,7 +24,7 @@ Deliver a blazing-fast, `#![forbid(unsafe_code)]` pure-Rust `files` explorer & p
 
 ## Checklist
 
-- [_] [FIL-001] Build `zenterm-files-model` (`#![forbid(unsafe_code)]`): Hot-Window-Linked directory controller subscribed to `zenterm-cwd` (`HotCwdChanged`), implementing the 5-level zero-`~/` resolver, `<= 100 ms` debounced `Following` ↔ `AutoPinnedFile` ↔ `ManualPinned` state machine across local/SSH/WSL `zenterm-fs`, history back/forward, hidden-files toggle, column sorting, incremental fuzzy filter, background `git status` overlay (`M`/`A`/`?`), canonical-path-contained trash-first file mutations, and OSC-16162-`ready`-gated safe-quoted bidirectional `cd hot term here` / `open split term here` RPC actions
+- [x] [FIL-001] Build `zenterm-files-model` (`#![forbid(unsafe_code)]`): Hot-Window-Linked directory controller subscribed to `zenterm-cwd` (`HotCwdChanged`), implementing the 5-level zero-`~/` resolver, `<= 100 ms` debounced `Following` ↔ `AutoPinnedFile` ↔ `ManualPinned` state machine across local/SSH/WSL `zenterm-fs`, history back/forward, hidden-files toggle, column sorting, incremental fuzzy filter, background `git status` overlay (`M`/`A`/`?`), canonical-path-contained trash-first file mutations, and OSC-16162-`ready`-gated safe-quoted bidirectional `cd hot term here` / `open split term here` RPC actions
   - layer: L2
   - depends_on: [top#MST-001, top#MST-002, plt#PLT-001, plt#PLT-007]
   - owned_paths: targets/files/crates/zenterm-files-model/, verify/gates/gate_fil_hot_cwd_model.sh
