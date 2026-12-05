@@ -1,0 +1,118 @@
+//! `zenterm-window-shell` — the zenterm desktop window.
+//!
+//! * **Window**: transparent titlebar with the traffic lights centred on the 34 px Layer-1
+//!   rail, `WindowBackgroundAppearance::Blurred` vibrancy behind Layer 1 (opaque for golden
+//!   renders), OS menus, Retina / fullscreen aware, Reduce Motion respected.
+//! * **Chrome**: the [`TwoLayerTabBar`](zenterm_two_layer_tabbar::TwoLayerTabBar) driven by
+//!   the [`WorkspaceModel`](zenterm_workspace_model::WorkspaceModel).
+//! * **Canvas**: one [`zenterm_layout::LayoutState`] per Layer-2 tab, laid out with
+//!   `compute_rects`, mounting arbitrary [`BlockView`](zenterm_view_api::BlockView)s from
+//!   the [`BlockViewRegistry`] (unknown kinds become placeholder panes); 24 px pane headers
+//!   (inactive at the tokens' 60 %), the 1.5 px focus ring, drag-to-split / swap with an
+//!   eased drop overlay, `Cmd+M` zoom and the ephemeral overlay.
+//! * **Widget rail**: slim, collapsible, term-first launcher (terminal, files, sysinfo,
+//!   processes, settings) creating blocks by view kind.
+//! * **Host**: [`ShellHostApi`](zenterm_view_api::ShellHostApi) wiring focus →
+//!   `HotCwdBus::set_focus`, active workspace / tab → `set_context`, terminal state →
+//!   `publish`; layouts and block specs persist per tab through `zenterm-store`.
+//!
+//! Keyboard: every chord goes through the tabbar's `route_keystroke` grammar; plain
+//! `Ctrl+*` (and anything unbound) always reaches the focused block.
+#![forbid(unsafe_code)]
+
+pub mod geometry;
+mod host;
+pub mod keys;
+pub mod motion;
+pub mod mount;
+pub mod state;
+mod view;
+mod window;
+
+pub use crate::state::{CloseBlock, ShellCore, TabPanes};
+pub use view::WindowShell;
+pub use window::{
+    ClosePane, Hide, HideOthers, Minimize, NewTermTab, NewWorktreeTab, OpenFolder, Quit, ShowAll, SplitDown,
+    SplitRight, ToggleFullScreen, ToggleRail, ToggleZoom, ZoomWindow, open_main_window,
+};
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use zenterm_config::Config;
+use zenterm_cwd::HotCwdBus;
+use zenterm_store::Store;
+use zenterm_view_api::DesignTokens;
+use zenterm_view_api::host::BlockViewRegistry;
+
+/// Window presentation.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindowStyle {
+    /// Fixed window title; `None` follows the active workspace.
+    pub title: Option<String>,
+    /// Initial logical size (centred on the main display).
+    pub size: (f32, f32),
+    /// Opaque background instead of the frosted vibrancy (golden renders).
+    pub opaque: bool,
+}
+
+impl Default for WindowStyle {
+    fn default() -> Self {
+        Self {
+            title: None,
+            size: (1280.0, 800.0),
+            opaque: false,
+        }
+    }
+}
+
+/// Everything the shell needs from the app.
+pub struct ShellDeps {
+    /// The shared store (workspaces, tabs, layouts, blocks).
+    pub store: Arc<Store>,
+    /// The hot-CWD bus.
+    pub cwd_bus: Arc<HotCwdBus>,
+    /// Block view factories by kind.
+    pub registry: BlockViewRegistry,
+    /// Theme tokens (Reduce Motion is resolved on top from `config` and the OS).
+    pub tokens: DesignTokens,
+    /// User configuration (widgets, reduce-motion override, …).
+    pub config: Config,
+    /// Folder opened when the store has no workspace yet.
+    pub launch_dir: Option<PathBuf>,
+    /// `$HOME`, for `~` contraction in chips.
+    pub home: Option<String>,
+    /// Window presentation.
+    pub style: WindowStyle,
+}
+
+impl ShellDeps {
+    /// Deps with tokens for `config.settings.theme` and the default window style.
+    pub fn new(
+        store: Arc<Store>,
+        cwd_bus: Arc<HotCwdBus>,
+        registry: BlockViewRegistry,
+        config: Config,
+    ) -> Self {
+        Self {
+            store,
+            cwd_bus,
+            registry,
+            tokens: DesignTokens::for_mode(config.settings.theme),
+            config,
+            launch_dir: None,
+            home: None,
+            style: WindowStyle::default(),
+        }
+    }
+}
+
+impl std::fmt::Debug for ShellDeps {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ShellDeps")
+            .field("registry", &self.registry)
+            .field("mode", &self.tokens.mode)
+            .field("launch_dir", &self.launch_dir)
+            .field("style", &self.style)
+            .finish_non_exhaustive()
+    }
+}

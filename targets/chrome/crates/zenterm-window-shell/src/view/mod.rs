@@ -1,0 +1,830 @@
+//! The GPUI [`WindowShell`] entity: owns the [`ShellCore`], the tab bar, the mounted block
+//! views and the transient UI state (drop overlay, toasts, rail collapse).
+
+mod colors;
+mod icons;
+mod pane;
+mod rail;
+mod render;
+
+use crate::geometry::{chrome_height, drop_preview, pane_area, rail_width};
+use crate::host::{Shared, ShellHost};
+use crate::keys::{KeyPlan, plan_chord, plan_route};
+use crate::motion::{RectTween, SLOW_MS};
+use crate::mount::mount;
+use crate::state::{CloseBlock, ShellCore};
+use crate::{ShellDeps, WindowStyle};
+use colors::Colors;
+use gpui::{
+    AppContext, Context, DragMoveEvent, Entity, FocusHandle, KeyDownEvent, PromptLevel, SharedString,
+    Subscription, Window,
+};
+use icons::Icon;
+use std::collections::HashSet;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+use zenterm_core::new_id;
+use zenterm_layout::{DropZone, Rect};
+use zenterm_two_layer_tabbar::{
+    Applied, ChromeRoute, LiveState, TabBarEvent, TabBarSnapshot, TabStatus, TwoLayerTabBar, apply_event,
+    chord_from_keystroke,
+};
+use zenterm_view_api::host::{BlockViewRegistry, HostRequest, ShellHostApi};
+use zenterm_view_api::{
+    BlockId, BlockSpec, BlockStatus, DesignTokens, Placement, Toast, ToastKind, view_kind,
+};
+use zenterm_workspace_model::{CloseOutcome, TabCloseOutcome};
+
+/// View kind opened by the rail's settings item (mounted through the registry like any
+/// other kind; a placeholder until a settings view is registered).
+pub(crate) const SETTINGS_KIND: &str = "settings";
+/// How long a toast stays up.
+const TOAST_TTL: Duration = Duration::from_secs(4);
+/// At most this many toasts are stacked.
+const MAX_TOASTS: usize = 3;
+
+/// One launcher in the widget rail.
+#[derive(Clone, Debug)]
+pub(crate) struct RailItem {
+    pub label: SharedString,
+    pub icon: Icon,
+    pub view: String,
+    pub file: Option<String>,
+}
+
+/// A transient notification.
+#[derive(Clone, Debug)]
+pub(crate) struct ToastEntry {
+    pub id: u64,
+    pub toast: Toast,
+}
+
+/// A pane being dragged by its header.
+#[derive(Clone, Debug)]
+pub(crate) struct DraggedPane {
+    pub block: BlockId,
+    pub title: SharedString,
+    pub icon: Icon,
+}
+
+/// Live drop-overlay state while a pane is dragged over the canvas.
+#[derive(Clone, Debug)]
+pub(crate) struct DropState {
+    pub target: Option<(BlockId, DropZone)>,
+    pub tween: RectTween,
+}
+
+/// The zenterm main window view.
+pub struct WindowShell {
+    core: ShellCore,
+    shared: Rc<Shared>,
+    host: Rc<dyn ShellHostApi>,
+    registry: BlockViewRegistry,
+    rail_items: Vec<RailItem>,
+    tokens: DesignTokens,
+    colors: Colors,
+    tabbar: Entity<TwoLayerTabBar>,
+    focus: FocusHandle,
+    style: WindowStyle,
+    home: Option<String>,
+    rail_collapsed: bool,
+    drop: Option<DropState>,
+    toasts: Vec<ToastEntry>,
+    next_toast: u64,
+    focused_view: Option<BlockId>,
+    _subscriptions: Vec<Subscription>,
+}
+
+/// Rail launchers: configured widgets (sorted by `order`), then settings.
+fn rail_items(config: &zenterm_config::Config) -> Vec<RailItem> {
+    let mut items: Vec<RailItem> = config
+        .widgets
+        .iter()
+        .map(|w| RailItem {
+            label: if w.label.is_empty() {
+                w.id.clone()
+            } else {
+                w.label.clone()
+            }
+            .into(),
+            icon: Icon::for_widget(&w.icon, &w.view),
+            view: w.view.clone(),
+            file: w.file.clone(),
+        })
+        .collect();
+    items.push(RailItem {
+        label: "Settings".into(),
+        icon: Icon::Gear,
+        view: SETTINGS_KIND.into(),
+        file: None,
+    });
+    items
+}
+
+impl WindowShell {
+    pub(crate) fn new(
+        core: ShellCore,
+        deps: ShellDeps,
+        tokens: DesignTokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let shared = Shared::new(tokens.clone());
+        let host: Rc<dyn ShellHostApi> = Rc::new(ShellHost {
+            shell: cx.entity().downgrade(),
+            shared: shared.clone(),
+            bus: core.bus().clone(),
+        });
+        let vibrancy = !deps.style.opaque;
+        let tabbar = cx.new(|cx| {
+            let mut bar = TwoLayerTabBar::new(tokens.clone(), TabBarSnapshot::default(), window, cx);
+            bar.set_vibrancy(vibrancy, cx);
+            bar
+        });
+        let sub = cx.subscribe_in(&tabbar, window, |this, _bar, ev: &TabBarEvent, window, cx| {
+            this.on_bar_event(ev, window, cx);
+        });
+        let mut this = Self {
+            core,
+            shared,
+            host,
+            registry: deps.registry,
+            rail_items: rail_items(&deps.config),
+            colors: Colors::new(&tokens),
+            tokens,
+            tabbar,
+            focus: cx.focus_handle(),
+            style: deps.style,
+            home: deps.home,
+            rail_collapsed: false,
+            drop: None,
+            toasts: Vec::new(),
+            next_toast: 0,
+            focused_view: None,
+            _subscriptions: vec![sub],
+        };
+        this.after_change(window, cx);
+        this
+    }
+
+    /// The headless state (model, layouts, bus).
+    pub fn core(&self) -> &ShellCore {
+        &self.core
+    }
+
+    /// Current tokens.
+    pub fn tokens(&self) -> &DesignTokens {
+        &self.tokens
+    }
+
+    /// Switch theme tokens live (Reduce Motion is preserved).
+    pub fn set_tokens(&mut self, tokens: DesignTokens, cx: &mut Context<Self>) {
+        let reduce = self.tokens.motion.reduce_motion;
+        let tokens = crate::motion::with_reduce_motion(tokens, reduce);
+        self.colors = Colors::new(&tokens);
+        *self.shared.tokens.borrow_mut() = tokens.clone();
+        self.tabbar.update(cx, |b, cx| b.set_tokens(tokens.clone(), cx));
+        self.tokens = tokens;
+        cx.notify();
+    }
+
+    /// Collapse / expand the widget rail.
+    pub fn toggle_rail(&mut self, cx: &mut Context<Self>) {
+        self.rail_collapsed = !self.rail_collapsed;
+        cx.notify();
+    }
+
+    // ----- synchronisation ------------------------------------------------------------
+
+    /// Re-derive everything after the model or a layout changed.
+    fn after_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.core.model_mut().drain_events();
+        if let Some(ws) = self.core.model().active()
+            && ws.attention > 0
+        {
+            self.core.model_mut().clear_attention(&ws.id);
+            self.core.model_mut().drain_events();
+        }
+        for gone in self.core.forget_closed() {
+            self.unmount(&gone, window, cx);
+        }
+        if let Err(e) = self.core.refresh() {
+            self.toast(ToastKind::Error, format!("Could not restore panes: {e:#}"), cx);
+        }
+        self.sync_mounts(window, cx);
+        self.sync_focus(window, cx);
+        self.sync_bar(cx);
+        self.sync_title(window);
+        cx.notify();
+    }
+
+    /// Mount views for every restored block; drop views whose block is gone.
+    fn sync_mounts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted: Vec<BlockSpec> = self.core.all_specs().cloned().collect();
+        let keep: HashSet<&BlockId> = wanted.iter().map(|s| &s.block_id).collect();
+        let stale: Vec<BlockId> = self
+            .shared
+            .views
+            .borrow()
+            .keys()
+            .filter(|b| !keep.contains(b))
+            .cloned()
+            .collect();
+        for b in stale {
+            self.unmount(&b, window, cx);
+        }
+        for spec in wanted {
+            if self.shared.views.borrow().contains_key(&spec.block_id) {
+                continue;
+            }
+            let id = spec.block_id.clone();
+            let view = mount(&self.registry, spec, self.host.clone(), &self.tokens, window, cx);
+            self.shared.views.borrow_mut().insert(id, Rc::from(view));
+        }
+    }
+
+    fn unmount(&mut self, block: &BlockId, _window: &mut Window, _cx: &mut Context<Self>) {
+        self.shared.views.borrow_mut().remove(block);
+        if self.focused_view.as_ref() == Some(block) {
+            self.focused_view = None;
+        }
+    }
+
+    /// The block that should hold keyboard focus: the overlay if shown, else the focused pane.
+    fn focus_target(&self) -> Option<BlockId> {
+        let (_, p) = self.core.active_panes()?;
+        p.layout.ephemeral.clone().or_else(|| p.layout.focused().cloned())
+    }
+
+    /// Move GPUI focus (and `set_focused`) to the focus target.
+    fn sync_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let target = self.focus_target();
+        if target == self.focused_view {
+            return;
+        }
+        if let Some(old) = self.focused_view.take().and_then(|b| self.shared.view(&b)) {
+            old.set_focused(false, window, cx);
+        }
+        match target.as_ref().and_then(|b| self.shared.view(b)) {
+            Some(v) => {
+                v.set_focused(true, window, cx);
+                let handle = v.focus_handle(cx);
+                window.focus(&handle);
+            }
+            None => window.focus(&self.focus),
+        }
+        self.focused_view = target;
+    }
+
+    /// Push a fresh snapshot (model + live block state) to the tab bar.
+    fn sync_bar(&mut self, cx: &mut Context<Self>) {
+        let live = self.live_state(cx);
+        let snap = TabBarSnapshot::from_model(self.core.model(), &live);
+        self.tabbar.update(cx, |b, cx| b.set_snapshot(snap, cx));
+    }
+
+    /// Per-tab running / error state (from block headers) and hot CWD for the tab bar.
+    fn live_state(&self, cx: &Context<Self>) -> LiveState {
+        let mut live = LiveState {
+            home: self.home.clone(),
+            ..Default::default()
+        };
+        let Some(ws) = self.core.model().active_id().cloned() else {
+            return live;
+        };
+        for tab in self.core.model().tabs(&ws) {
+            let Some(p) = self.core.panes(&tab.id) else {
+                continue;
+            };
+            let mut status = TabStatus::Idle;
+            for b in p.mounted_blocks() {
+                match self.shared.view(&b).map(|v| v.header(cx).status) {
+                    Some(BlockStatus::Error) => status = TabStatus::Error,
+                    Some(BlockStatus::Running) if status == TabStatus::Idle => status = TabStatus::Running,
+                    _ => {}
+                }
+            }
+            live.status.insert(tab.id.clone(), status);
+            let hot_term = p
+                .layout
+                .focus_stack
+                .iter()
+                .chain(p.specs.keys())
+                .find(|b| p.specs.get(*b).is_some_and(|s| s.view == view_kind::TERM));
+            if let Some(b) = hot_term {
+                let cwd = self
+                    .core
+                    .bus()
+                    .block_state(b)
+                    .map(|s| s.cwd)
+                    .or_else(|| p.specs.get(b).and_then(|s| s.cwd.clone()));
+                if let Some(cwd) = cwd {
+                    live.cwd.insert(tab.id.clone(), cwd);
+                }
+            }
+        }
+        live
+    }
+
+    fn sync_title(&self, window: &mut Window) {
+        if self.style.title.is_some() {
+            return;
+        }
+        let title = match self.core.model().active() {
+            Some(ws) => format!("{} — zenterm", ws.display_name()),
+            None => "zenterm".to_owned(),
+        };
+        window.set_window_title(&title);
+    }
+
+    // ----- notifications ---------------------------------------------------------------
+
+    fn toast(&mut self, kind: ToastKind, message: String, cx: &mut Context<Self>) {
+        match kind {
+            ToastKind::Error | ToastKind::Warning => tracing::warn!(%message, "shell toast"),
+            _ => tracing::debug!(%message, "shell toast"),
+        }
+        self.next_toast += 1;
+        let id = self.next_toast;
+        self.toasts.push(ToastEntry {
+            id,
+            toast: Toast { kind, message },
+        });
+        if self.toasts.len() > MAX_TOASTS {
+            self.toasts.remove(0);
+        }
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(TOAST_TTL).await;
+            let _ = this.update(cx, |s, cx| {
+                s.toasts.retain(|t| t.id != id);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    // ----- tab bar ---------------------------------------------------------------------
+
+    fn on_bar_event(&mut self, ev: &TabBarEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match ev {
+            TabBarEvent::OpenFolder => return self.pick_folder(window, cx),
+            TabBarEvent::Pane(p) => {
+                let plan = plan_route(
+                    ChromeRoute::Pane(p.clone()),
+                    self.pane_count(),
+                    self.has_overlay(),
+                );
+                return self.run_plan(plan, window, cx);
+            }
+            TabBarEvent::ContextMenu { target, .. } => {
+                let target = target.clone();
+                self.tabbar.update(cx, |b, cx| b.begin_rename(target, window, cx));
+                return;
+            }
+            _ => {}
+        }
+        match apply_event(self.core.model_mut(), ev) {
+            Ok(Applied::Workspace(CloseOutcome::NeedsQuitConfirmation)) => {
+                if let TabBarEvent::CloseWorkspace(id) = ev {
+                    self.confirm_quit(id.clone(), window, cx);
+                }
+            }
+            Ok(Applied::Workspace(CloseOutcome::QuitRequested)) => cx.quit(),
+            Ok(Applied::Tab(TabCloseOutcome::RefusedDirty { changed_files })) => {
+                if let TabBarEvent::CloseTab(id) = ev {
+                    self.confirm_dirty_close(id.clone(), changed_files, window, cx);
+                }
+            }
+            Ok(Applied::Tab(TabCloseOutcome::RefusedMain)) => self.toast(
+                ToastKind::Info,
+                "The main tab stays open with its workspace.".into(),
+                cx,
+            ),
+            Ok(_) => {}
+            Err(e) => self.toast(ToastKind::Error, format!("{e:#}"), cx),
+        }
+        self.after_change(window, cx);
+    }
+
+    /// Apply a bar event coming from a menu action.
+    fn bar_event(&mut self, ev: TabBarEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.on_bar_event(&ev, window, cx);
+    }
+
+    fn pick_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Open Workspace".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let Some(dir) = paths.into_iter().next() else {
+                return;
+            };
+            let _ = this.update_in(cx, |s, window, cx| {
+                if let Err(e) = s
+                    .core
+                    .model_mut()
+                    .open_folder(&dir, zenterm_view_api::ConnectionRef::Local)
+                {
+                    s.toast(ToastKind::Error, format!("{e:#}"), cx);
+                }
+                s.after_change(window, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn confirm_quit(
+        &mut self,
+        ws: zenterm_view_api::WorkspaceId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let rx = window.prompt(
+            PromptLevel::Warning,
+            "Close the last workspace?",
+            Some("zenterm will quit. The workspace and its layout are restored on next launch."),
+            &["Quit", "Cancel"],
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            if rx.await != Ok(0) {
+                return;
+            }
+            let _ = this.update_in(cx, |s, _window, cx| {
+                match s.core.model_mut().close_workspace(&ws, true) {
+                    Ok(CloseOutcome::QuitRequested) => cx.quit(),
+                    Ok(_) => {}
+                    Err(e) => s.toast(ToastKind::Error, format!("{e:#}"), cx),
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn confirm_dirty_close(
+        &mut self,
+        tab: zenterm_view_api::TabId,
+        changed: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let detail = format!(
+            "{changed} uncommitted or untracked file{} would be removed with the worktree.",
+            if changed == 1 { "" } else { "s" }
+        );
+        let rx = window.prompt(
+            PromptLevel::Warning,
+            "This worktree has changes",
+            Some(&detail),
+            &["Keep Worktree", "Remove Anyway"],
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            if rx.await != Ok(1) {
+                return;
+            }
+            let _ = this.update_in(cx, |s, window, cx| {
+                if let Err(e) = s.core.model_mut().close_tab(&tab, true) {
+                    s.toast(ToastKind::Error, format!("{e:#}"), cx);
+                }
+                s.after_change(window, cx);
+            });
+        })
+        .detach();
+    }
+
+    // ----- keyboard ----------------------------------------------------------------------
+
+    fn pane_count(&self) -> usize {
+        self.core
+            .active_panes()
+            .map_or(0, |(_, p)| p.layout.blocks().len())
+    }
+
+    fn has_overlay(&self) -> bool {
+        self.core
+            .active_panes()
+            .is_some_and(|(_, p)| p.layout.ephemeral.is_some())
+    }
+
+    /// Capture-phase key routing: chrome chords are handled here, everything else (all plain
+    /// `Ctrl+*`) continues to the focused block.
+    fn on_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let chord = chord_from_keystroke(&ev.keystroke);
+        let plan = plan_chord(&chord, self.pane_count(), self.has_overlay());
+        if plan == KeyPlan::PassThrough {
+            return;
+        }
+        cx.stop_propagation();
+        self.run_plan(plan, window, cx);
+    }
+
+    fn run_plan(&mut self, plan: KeyPlan, window: &mut Window, cx: &mut Context<Self>) {
+        match plan {
+            KeyPlan::PassThrough => {}
+            KeyPlan::Bar(route) => {
+                let snap = self.tabbar.read(cx).snapshot().clone();
+                for ev in zenterm_two_layer_tabbar::route_to_events(&snap, &route) {
+                    self.on_bar_event(&ev, window, cx);
+                }
+            }
+            KeyPlan::ClosePane => self.close_focused_pane(window, cx),
+            KeyPlan::Split { down } => self.split(down, window, cx),
+            KeyPlan::Magnify => self.toggle_zoom(window, cx),
+            KeyPlan::OpenFiles => self.open_kind(view_kind::FILES, None, Placement::SplitRight, window, cx),
+        }
+    }
+
+    // ----- pane commands -----------------------------------------------------------------
+
+    /// `Cmd+D` / `Cmd+Shift+D`: a new terminal inheriting the hot CWD.
+    pub(crate) fn split(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let placement = if down {
+            Placement::SplitDown
+        } else {
+            Placement::SplitRight
+        };
+        let spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), view_kind::TERM);
+        self.open_spec(spec, placement, window, cx);
+    }
+
+    /// `Cmd+M`.
+    pub(crate) fn toggle_zoom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Err(e) = self.core.toggle_magnify() {
+            tracing::debug!(error = %e, "nothing to magnify");
+        }
+        self.after_change(window, cx);
+    }
+
+    /// Close the overlay if shown, else the focused pane; the last pane closes the tab.
+    pub(crate) fn close_focused_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(b) = self.focus_target() {
+            self.close_block(&b, window, cx);
+        }
+    }
+
+    fn close_block(&mut self, block: &BlockId, window: &mut Window, cx: &mut Context<Self>) {
+        match self.core.close_block(block) {
+            Ok(CloseBlock::Closed { .. }) => self.after_change(window, cx),
+            Ok(CloseBlock::LastBlock { tab }) => self.bar_event(TabBarEvent::CloseTab(tab), window, cx),
+            Err(e) => self.toast(ToastKind::Error, format!("{e:#}"), cx),
+        }
+    }
+
+    /// Focus `block`, activating its tab first if needed.
+    pub(crate) fn focus_block(&mut self, block: &BlockId, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.core.tab_of(block)
+            && self.core.active_tab_id().as_ref() != Some(&tab)
+        {
+            if let Some(ws) = self.core.workspace_of(&tab)
+                && self.core.model().active_id() != Some(&ws)
+                && let Err(e) = self.core.model_mut().activate(&ws)
+            {
+                tracing::warn!(error = %e, "activate workspace for focus");
+            }
+            if let Err(e) = self.core.model_mut().activate_tab(&tab) {
+                tracing::warn!(error = %e, "activate tab for focus");
+            }
+        }
+        if self.core.focused().as_ref() == Some(block) && self.focused_view.as_ref() == Some(block) {
+            // Already the hot block; just take keyboard focus back (e.g. from a rename).
+            if let Some(v) = self.shared.view(block) {
+                let handle = v.focus_handle(cx);
+                if !handle.is_focused(window) {
+                    window.focus(&handle);
+                }
+            }
+            return;
+        }
+        if let Err(e) = self.core.focus(block) {
+            tracing::debug!(error = %e, "focus request for unknown block");
+        }
+        self.after_change(window, cx);
+    }
+
+    /// Open a block of `kind` (rail items, `Cmd+E`). Single-instance kinds focus an
+    /// existing pane in the active tab instead of opening a second one.
+    pub(crate) fn open_kind(
+        &mut self,
+        kind: &str,
+        file: Option<String>,
+        placement: Placement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if kind != view_kind::TERM
+            && let Some((_, p)) = self.core.active_panes()
+            && let Some(existing) = p
+                .mounted_blocks()
+                .into_iter()
+                .find(|b| p.specs.get(b).is_some_and(|s| s.view == kind))
+        {
+            return self.focus_block(&existing, window, cx);
+        }
+        let mut spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), kind);
+        if let Some(f) = file.filter(|f| f != zenterm_config::HOT_CWD) {
+            spec.cwd = Some(f);
+        }
+        self.open_spec(spec, placement, window, cx);
+    }
+
+    /// Open `spec` at `placement`. A missing cwd resolves through the hot-CWD chain (DEC-05).
+    pub(crate) fn open_spec(
+        &mut self,
+        mut spec: BlockSpec,
+        placement: Placement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if spec.cwd.is_none() {
+            let hot = self.core.bus().resolve();
+            spec.connection = hot.connection;
+            spec.cwd = Some(hot.cwd);
+        }
+        let tab = if placement == Placement::NewTab {
+            let Some(ws) = self.core.model().active_id().cloned() else {
+                return;
+            };
+            match self.core.model_mut().new_term_tab(&ws) {
+                Ok(t) => {
+                    if let Err(e) = self.core.refresh() {
+                        return self.toast(ToastKind::Error, format!("{e:#}"), cx);
+                    }
+                    Some(t)
+                }
+                Err(e) => return self.toast(ToastKind::Error, format!("{e:#}"), cx),
+            }
+        } else {
+            self.core.active_tab_id()
+        };
+        let Some(tab) = tab else { return };
+        let placement = if placement == Placement::NewTab {
+            Placement::ReplaceFocused
+        } else {
+            placement
+        };
+        if let Err(e) = self.core.add_block(&tab, spec, placement) {
+            self.toast(ToastKind::Error, format!("{e:#}"), cx);
+        }
+        self.after_change(window, cx);
+    }
+
+    /// A rail launcher was clicked.
+    pub(crate) fn activate_rail_item(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(item) = self.rail_items.get(ix).cloned() else {
+            return;
+        };
+        let placement = if item.view == SETTINGS_KIND {
+            Placement::Ephemeral
+        } else {
+            Placement::SplitRight
+        };
+        self.open_kind(&item.view, item.file, placement, window, cx);
+    }
+
+    /// Promote the overlay into the tree.
+    pub(crate) fn pin_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Err(e) = self.core.promote_ephemeral() {
+            tracing::debug!(error = %e, "no overlay to pin");
+        }
+        self.after_change(window, cx);
+    }
+
+    // ----- host requests (deferred from ShellHost) ---------------------------------------
+
+    pub(crate) fn handle_request(&mut self, req: HostRequest, window: &mut Window, cx: &mut Context<Self>) {
+        match req {
+            HostRequest::OpenBlock { spec, placement } => self.open_spec(spec, placement, window, cx),
+            HostRequest::CloseBlock { block_id } => self.close_block(&block_id, window, cx),
+            HostRequest::FocusBlock { block_id } => self.focus_block(&block_id, window, cx),
+            HostRequest::SendToBlock { block_id, cmd } => {
+                if let Some(v) = self.shared.view(&block_id)
+                    && let Err(e) = v.handle_command(cmd, window, cx)
+                {
+                    self.toast(ToastKind::Warning, e.to_string(), cx);
+                }
+            }
+            HostRequest::HeaderChanged { .. } => {
+                self.sync_bar(cx);
+                cx.notify();
+            }
+            HostRequest::Attention { block_id } => {
+                let ws = self
+                    .core
+                    .tab_of(&block_id)
+                    .and_then(|t| self.core.workspace_of(&t));
+                if let Some(ws) = ws
+                    && (self.core.model().active_id() != Some(&ws) || !window.is_window_active())
+                {
+                    self.core.model_mut().bump_attention(&ws);
+                    self.core.model_mut().drain_events();
+                    self.sync_bar(cx);
+                }
+            }
+            HostRequest::Notify(t) => self.toast(t.kind, t.message, cx),
+        }
+    }
+
+    /// A terminal published new state through the host (already applied to the bus).
+    pub(crate) fn on_term_state(&mut self, block: &BlockId, cwd: Option<&str>, cx: &mut Context<Self>) {
+        if let Some(cwd) = cwd
+            && let Err(e) = self.core.note_cwd(block, cwd)
+        {
+            tracing::warn!(error = %e, "persisting terminal cwd");
+        }
+        self.sync_bar(cx);
+        cx.notify();
+    }
+
+    // ----- drag to split / swap ----------------------------------------------------------
+
+    fn canvas_size(&self, window: &Window) -> (f32, f32) {
+        let vp = window.viewport_size();
+        (
+            (f32::from(vp.width) - rail_width(&self.tokens, self.rail_collapsed)).max(0.0),
+            (f32::from(vp.height) - chrome_height(&self.tokens)).max(0.0),
+        )
+    }
+
+    fn on_drag_move(&mut self, ev: &DragMoveEvent<DraggedPane>, window: &mut Window, cx: &mut Context<Self>) {
+        let dragged = ev.drag(cx).block.clone();
+        let pos = ev.event.position;
+        let b = ev.bounds;
+        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+        let area = pane_area(w, h, &self.tokens);
+        let gap = self.tokens.geometry.pane_gap;
+        let hit = if b.contains(&pos) {
+            let (lx, ly) = (f32::from(pos.x - b.origin.x), f32::from(pos.y - b.origin.y));
+            self.core
+                .active_panes()
+                .and_then(|(_, p)| p.layout.drop_target(area, gap, lx, ly))
+                .filter(|(t, _)| t != &dragged)
+        } else {
+            None
+        };
+        let target_rect = hit.as_ref().and_then(|(t, zone)| {
+            self.core
+                .rects(area, gap)
+                .into_iter()
+                .find(|(id, _)| id == t)
+                .map(|(_, r)| drop_preview(r, *zone, self.tokens.spacing.xs))
+        });
+        let now = Instant::now();
+        let ms = self.tokens.motion.effective(SLOW_MS);
+        let changed = match (&mut self.drop, target_rect) {
+            (Some(d), Some(r)) => {
+                let moved = d.target != hit;
+                if d.target.is_none() {
+                    d.tween = RectTween::at(r, now);
+                } else {
+                    d.tween.retarget(r, now, ms);
+                }
+                d.target = hit;
+                moved
+            }
+            (None, Some(r)) => {
+                self.drop = Some(DropState {
+                    target: hit,
+                    tween: RectTween::at(r, now),
+                });
+                true
+            }
+            (Some(d), None) => {
+                let had = d.target.is_some();
+                d.target = None;
+                had
+            }
+            (None, None) => false,
+        };
+        if changed {
+            cx.notify();
+        }
+        let _ = window;
+    }
+
+    fn on_drop(&mut self, dragged: &DraggedPane, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(DropState {
+            target: Some((target, zone)),
+            ..
+        }) = self.drop.take()
+        else {
+            return;
+        };
+        if let Err(e) = self.core.move_block(&dragged.block, &target, zone) {
+            tracing::debug!(error = %e, "drop rejected");
+        }
+        self.after_change(window, cx);
+    }
+
+    /// Current drop-overlay rect (canvas coords) and whether frames are still needed.
+    fn drop_overlay(&self, now: Instant) -> Option<(Rect, bool)> {
+        let d = self.drop.as_ref()?;
+        d.target.as_ref()?;
+        Some((d.tween.value(now), d.tween.is_animating(now)))
+    }
+}
