@@ -32,7 +32,7 @@ for t in aarch64-apple-darwin x86_64-unknown-linux-musl aarch64-unknown-linux-mu
   case $t in *musl) file "$b" | grep -q 'statically linked' || zt_fail "$b not static";; esac
   zt_ok "zenterm-sh $t: $sz bytes"
 done
-zt_step "Linux desktop compile check" env CARGO_TARGET_DIR="$ZT_ROOT/target/linux-check" cargo check -q -p zenterm-desktop --target x86_64-unknown-linux-gnu
+zt_step "Linux desktop compile check (zig cc)" env CARGO_TARGET_DIR="$ZT_ROOT/target/linux-check" cargo-zigbuild check -q -p zenterm-desktop --target x86_64-unknown-linux-gnu
 python3 - "$O/zenterm.cdx.json" <<'PY' || zt_fail "SBOM"
 import json, sys
 j = json.load(open(sys.argv[1]))
