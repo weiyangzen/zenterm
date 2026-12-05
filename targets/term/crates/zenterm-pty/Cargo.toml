@@ -1,0 +1,31 @@
+[package]
+name = "zenterm-pty"
+description = "Thin PTY layer for zenterm: local PTY spawn/resize/kill, foreground-process and cwd introspection, and multiplexed SSH PTY sessions."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["ssh"]
+# Server-side PTYs over zenterm-conn (multiplexed SSH channels) and WSL launch specs.
+ssh = ["dep:zenterm-conn", "dep:tokio"]
+
+[dependencies]
+portable-pty = "0.9"
+nix = { version = "0.31", default-features = false, features = ["signal"] }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+zenterm-conn = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libproc = "0.15"
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true }
+
+[lints]
+workspace = true
