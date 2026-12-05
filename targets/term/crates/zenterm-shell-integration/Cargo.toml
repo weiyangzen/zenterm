@@ -1,0 +1,17 @@
+[package]
+name = "zenterm-shell-integration"
+description = "Clean-room shell integration for zenterm (zsh, bash, fish, pwsh): OSC 7, OSC 16162 and OSC 133 hooks plus injection-proof quoting."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+zenterm-pty = { path = "../zenterm-pty" }
+
+[lints]
+workspace = true
