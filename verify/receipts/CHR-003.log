@@ -1,0 +1,36 @@
+ok: rustfmt zenterm-window-shell
+ok: clippy -D warnings zenterm-window-shell
+ok: cargo test zenterm-window-shell
+ok: unsafe audit
+ok: contract surface present
+ok: token-driven styling
+ok: required behaviour tests present + passing
+ok: golden render ws1/dark
+ok: golden sanity ws1/dark
+ok: golden render ws1/light
+ok: golden sanity ws1/light
+ok: golden render ws4/dark
+ok: golden sanity ws4/dark
+ok: golden render ws4/light
+ok: golden sanity ws4/light
+ok: golden render ws12/dark
+ok: golden sanity ws12/dark
+ok: golden render ws12/light
+ok: golden sanity ws12/light
+ok: golden render worktree/dark
+ok: golden sanity worktree/dark
+ok: golden render worktree/light
+ok: golden sanity worktree/light
+ok: golden render split/dark
+ok: golden sanity split/dark
+ok: golden render split/light
+ok: golden sanity split/light
+ok: golden render zoom/dark
+ok: golden sanity zoom/dark
+ok: golden render zoom/light
+ok: golden sanity zoom/light
+ok: scenes visually distinct
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_chr_window_shell
