@@ -47,7 +47,7 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - capability: [hot-cwd-bus, secure-uds-rpc-config, term-vt-osc]
   - canon: [C-WAVE-OSC]
 
-- [ ] [TRM-003] Build `zenterm-sh` (`zt` primary CLI, `#![forbid(unsafe_code)]`): clean static Rust helper binary (`<= 6 MB` stripped `musl` `x86_64`/`aarch64` + macOS native) talking over `0600` UDS/`PEERCRED` locally and `russh` mux remotely, implementing `view`, `edit`, `run`, `term`, `ssh`, `file`, `blocks`, `meta`, `notify`, `badge`, `focus`, `connserver`, `jobmanager`, and `rcfiles`
+- [_] [TRM-003] Build `zenterm-sh` (`zt` primary CLI, `#![forbid(unsafe_code)]`): clean static Rust helper binary (`<= 6 MB` stripped `musl` `x86_64`/`aarch64` + macOS native) talking over `0600` UDS/`PEERCRED` locally and `russh` mux remotely, implementing `view`, `edit`, `run`, `term`, `ssh`, `file`, `blocks`, `meta`, `notify`, `badge`, `focus`, `connserver`, `jobmanager`, and `rcfiles`
   - layer: L2
   - depends_on: [TRM-001]
   - owned_paths: targets/term/crates/zenterm-sh/, verify/gates/gate_trm_wsh.sh
