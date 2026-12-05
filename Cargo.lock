@@ -8296,6 +8296,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "zenterm-desktop"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "dirs 6.0.0",
+ "futures",
+ "gpui",
+ "parking_lot",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "zenterm-config",
+ "zenterm-conn",
+ "zenterm-core",
+ "zenterm-cwd",
+ "zenterm-file-preview",
+ "zenterm-files-model",
+ "zenterm-files-view",
+ "zenterm-fs",
+ "zenterm-layout",
+ "zenterm-pty",
+ "zenterm-side-widgets",
+ "zenterm-srv",
+ "zenterm-store",
+ "zenterm-term-view",
+ "zenterm-view-api",
+ "zenterm-window-shell",
+ "zenterm-wps",
+]
+
+[[package]]
 name = "zenterm-durable-job"
 version = "0.1.0"
 dependencies = [
