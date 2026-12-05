@@ -9,8 +9,8 @@
 //! Output flows through a bounded channel: a slow reader applies back-pressure
 //! to the SSH window instead of growing memory without bound.
 
-use crate::backend::TerminalProcess;
 use crate::PtySize;
+use crate::backend::TerminalProcess;
 use std::future::Future;
 use std::io::{self, Read, Write};
 use std::sync::{Arc, OnceLock};
@@ -78,7 +78,9 @@ pub struct RemoteSession {
 
 impl std::fmt::Debug for RemoteSession {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RemoteSession").field("status", &self.status.get()).finish()
+        f.debug_struct("RemoteSession")
+            .field("status", &self.status.get())
+            .finish()
     }
 }
 
@@ -90,7 +92,10 @@ impl RemoteSession {
     /// # Errors
     /// The SSH error from opening the channel or requesting the PTY/shell.
     pub async fn open(conn: &SshConnection, size: PtySize, env: &[(String, String)]) -> io::Result<Self> {
-        let pty = conn.open_shell(size.cols, size.rows, env).await.map_err(conn_err)?;
+        let pty = conn
+            .open_shell(size.cols, size.rows, env)
+            .await
+            .map_err(conn_err)?;
         Ok(Self::from_channel(&tokio::runtime::Handle::current(), pty))
     }
 
@@ -101,7 +106,11 @@ impl RemoteSession {
         let status = Arc::new(OnceLock::new());
         let task = rt.spawn(drive(channel, cmd_rx, out_tx, Arc::clone(&status)));
         Self {
-            reader: Some(Box::new(ChannelReader { rx: out_rx, pending: Vec::new(), pos: 0 })),
+            reader: Some(Box::new(ChannelReader {
+                rx: out_rx,
+                pending: Vec::new(),
+                pos: 0,
+            })),
             writer: Some(Box::new(ChannelWriter { tx: cmd_tx.clone() })),
             cmds: cmd_tx,
             status,
@@ -131,7 +140,10 @@ impl RemoteSession {
         if let Some(code) = self.status.get() {
             return Ok(Some(*code));
         }
-        Ok(self.task.is_finished().then(|| *self.status.get_or_init(|| NO_EXIT_STATUS)))
+        Ok(self
+            .task
+            .is_finished()
+            .then(|| *self.status.get_or_init(|| NO_EXIT_STATUS)))
     }
 
     /// Closes the channel. Succeeds if it is already closed.
@@ -295,7 +307,11 @@ mod tests {
     fn session(rt: &tokio::runtime::Runtime) -> (RemoteSession, Arc<std::sync::Mutex<Vec<PtySize>>>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let resizes = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let ch = Echo { events: rx, loopback: tx, resizes: Arc::clone(&resizes) };
+        let ch = Echo {
+            events: rx,
+            loopback: tx,
+            resizes: Arc::clone(&resizes),
+        };
         (RemoteSession::from_channel(rt.handle(), ch), resizes)
     }
 
@@ -332,7 +348,11 @@ mod tests {
     }
 
     fn bridges_io_body() {
-        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
         let (mut s, resizes) = session(&rt);
         let mut w = s.take_writer().unwrap();
         let mut r = s.take_reader().unwrap();
@@ -361,7 +381,11 @@ mod tests {
     }
 
     fn kill_body() {
-        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
         let (mut s, _) = session(&rt);
         let mut r = s.take_reader().unwrap();
         s.kill().unwrap();

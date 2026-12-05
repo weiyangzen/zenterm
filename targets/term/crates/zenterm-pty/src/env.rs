@@ -41,7 +41,10 @@ pub fn base_env_overrides(inherited: impl Fn(&str) -> Option<String>) -> Vec<(St
         ("TERM".to_owned(), "xterm-256color".to_owned()),
         ("COLORTERM".to_owned(), "truecolor".to_owned()),
         ("TERM_PROGRAM".to_owned(), TERM_PROGRAM.to_owned()),
-        ("TERM_PROGRAM_VERSION".to_owned(), env!("CARGO_PKG_VERSION").to_owned()),
+        (
+            "TERM_PROGRAM_VERSION".to_owned(),
+            env!("CARGO_PKG_VERSION").to_owned(),
+        ),
     ];
     // GUI apps launched from Finder/launchd get no locale; without one, shells
     // fall back to "C" and mangle UTF-8 input. Only fill the gap, never override.
@@ -63,7 +66,10 @@ mod tests {
         let v = base_env_overrides(|_| Some("en_GB.UTF-8".into()));
         assert!(v.contains(&("TERM_PROGRAM".into(), "zenterm".into())));
         assert!(v.contains(&("TERM".into(), "xterm-256color".into())));
-        assert!(!v.iter().any(|(k, _)| k == "LANG"), "existing locale must be kept");
+        assert!(
+            !v.iter().any(|(k, _)| k == "LANG"),
+            "existing locale must be kept"
+        );
     }
 
     #[test]

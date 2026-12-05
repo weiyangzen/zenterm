@@ -13,6 +13,9 @@ use std::time::{Duration, Instant};
 
 /// How long [`Pty::kill`] waits after `SIGHUP` before escalating to `SIGKILL`.
 const KILL_GRACE: Duration = Duration::from_millis(250);
+/// How long [`Pty::kill`] waits for the reap after `SIGKILL` before handing
+/// the child to a background reaper.
+const KILL_WAIT: Duration = Duration::from_secs(2);
 /// How long a dropped [`Pty`] gives its child to exit before `SIGKILL`.
 const DROP_GRACE: Duration = Duration::from_secs(1);
 const POLL: Duration = Duration::from_millis(10);
@@ -38,7 +41,10 @@ pub struct Pty {
 
 impl std::fmt::Debug for Pty {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Pty").field("pid", &self.pid).field("status", &self.status.get()).finish()
+        f.debug_struct("Pty")
+            .field("pid", &self.pid)
+            .field("status", &self.status.get())
+            .finish()
     }
 }
 
@@ -118,7 +124,10 @@ impl Pty {
     /// Process-group id of the terminal's foreground job (`tcgetpgrp` on the
     /// master). Equals the pid of the job's group leader.
     pub fn foreground_pid(&self) -> Option<u32> {
-        self.master.process_group_leader().and_then(|p| u32::try_from(p).ok()).filter(|&p| p > 0)
+        self.master
+            .process_group_leader()
+            .and_then(|p| u32::try_from(p).ok())
+            .filter(|&p| p > 0)
     }
 
     /// Command name of the foreground job (e.g. `"vim"`, `"claude"`, `"zsh"`).
@@ -135,47 +144,93 @@ impl Pty {
         let Some(child) = self.child.as_mut() else {
             return Ok(None); // an ExitWatcher owns the child and will record the code
         };
-        Ok(child.try_wait()?.map(|st| *self.status.get_or_init(|| exit_code(&st))))
+        Ok(child
+            .try_wait()?
+            .map(|st| *self.status.get_or_init(|| exit_code(&st))))
     }
 
     /// Moves the child handle into an [`ExitWatcher`] so a dedicated thread can
     /// block on the exit while this `Pty` stays usable (resize, kill,
     /// [`try_wait`](Pty::try_wait)). Returns `None` after the first call.
     pub fn take_exit_watcher(&mut self) -> Option<ExitWatcher> {
-        self.child.take().map(|child| ExitWatcher { child: Some(child), status: Arc::clone(&self.status) })
+        self.child.take().map(|child| ExitWatcher {
+            child: Some(child),
+            status: Arc::clone(&self.status),
+        })
     }
 
     /// Terminates the child: `SIGHUP` (the "terminal closed" signal) to the
     /// session leader and the foreground job, then `SIGKILL` to the session's
     /// process group if it is still alive after a short grace period.
     /// Succeeds if the child has already exited.
+    ///
+    /// An exiting process blocks in the kernel until its pending terminal
+    /// output has been consumed, so if the reader was never taken it is
+    /// drained (and discarded) from here on and
+    /// [`take_reader`](Pty::take_reader) returns `None` afterwards. `kill`
+    /// never blocks much longer than [`KILL_GRACE`] + [`KILL_WAIT`]: a child
+    /// that still has not been reaped by then (e.g. its output is stuck in a
+    /// taken reader nobody consumes) is handed to a background reaper, and its
+    /// code is reported later through [`try_wait`](Pty::try_wait).
     pub fn kill(&mut self) -> io::Result<()> {
         if self.try_wait()?.is_some() || self.pid == 0 {
             return Ok(());
         }
+        self.drain_untaken_reader();
         let leader = to_pid(self.pid);
         signal_ignoring_gone(kill(leader, Signal::SIGHUP))?;
         if let Some(fg) = self.foreground_pid().filter(|&fg| fg != self.pid) {
             signal_ignoring_gone(killpg(to_pid(fg), Signal::SIGHUP))?;
         }
-        let deadline = Instant::now() + KILL_GRACE;
-        while Instant::now() < deadline {
-            if self.try_wait()?.is_some() {
-                return Ok(());
-            }
-            if self.child.is_none() && !process_alive(leader) {
-                return Ok(());
-            }
-            std::thread::sleep(POLL);
+        if self.wait_gone(leader, KILL_GRACE)? {
+            return Ok(());
         }
         tracing::debug!(pid = self.pid, "child ignored SIGHUP; sending SIGKILL");
         let _ = killpg(leader, Signal::SIGKILL);
         signal_ignoring_gone(kill(leader, Signal::SIGKILL))?;
-        if let Some(child) = self.child.as_mut() {
-            let st = child.wait()?;
-            let _ = self.status.set(exit_code(&st));
+        if self.wait_gone(leader, KILL_WAIT)? {
+            return Ok(());
+        }
+        tracing::warn!(
+            pid = self.pid,
+            "child not reaped after SIGKILL; reaping in background"
+        );
+        if let Some(child) = self.child.take() {
+            reap_in_background(child, Arc::clone(&self.status), leader);
         }
         Ok(())
+    }
+
+    /// Polls for up to `limit` until the child has exited (or, when an
+    /// [`ExitWatcher`] owns it, disappeared). Returns whether it is gone.
+    fn wait_gone(&mut self, leader: Pid, limit: Duration) -> io::Result<bool> {
+        let deadline = Instant::now() + limit;
+        loop {
+            if self.try_wait()?.is_some() || (self.child.is_none() && !process_alive(leader)) {
+                return Ok(true);
+            }
+            if Instant::now() >= deadline {
+                return Ok(false);
+            }
+            std::thread::sleep(POLL);
+        }
+    }
+
+    /// Consumes and discards output nobody else will read, on a helper thread
+    /// that ends at hang-up.
+    fn drain_untaken_reader(&mut self) {
+        let Some(mut reader) = self.reader.take() else {
+            return;
+        };
+        let spawned = std::thread::Builder::new()
+            .name("zt-pty-drain".into())
+            .spawn(move || {
+                let mut buf = [0u8; 4096];
+                while matches!(reader.read(&mut buf), Ok(n) if n > 0) {}
+            });
+        if let Err(e) = spawned {
+            tracing::warn!(error = %e, "could not spawn pty drain thread");
+        }
     }
 }
 
@@ -204,7 +259,9 @@ pub struct ExitWatcher {
 
 impl std::fmt::Debug for ExitWatcher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ExitWatcher").field("status", &self.status.get()).finish()
+        f.debug_struct("ExitWatcher")
+            .field("status", &self.status.get())
+            .finish()
     }
 }
 
@@ -234,24 +291,26 @@ impl Drop for ExitWatcher {
 /// Waits for a hung-up child off-thread so it never lingers as a zombie,
 /// escalating to `SIGKILL` if it outlives [`DROP_GRACE`].
 fn reap_in_background(mut child: BoxedChild, status: Arc<OnceLock<i32>>, leader: Pid) {
-    let spawned = std::thread::Builder::new().name("zt-pty-reaper".into()).spawn(move || {
-        let deadline = Instant::now() + DROP_GRACE;
-        while Instant::now() < deadline {
-            match child.try_wait() {
-                Ok(Some(st)) => {
-                    let _ = status.set(exit_code(&st));
-                    return;
+    let spawned = std::thread::Builder::new()
+        .name("zt-pty-reaper".into())
+        .spawn(move || {
+            let deadline = Instant::now() + DROP_GRACE;
+            while Instant::now() < deadline {
+                match child.try_wait() {
+                    Ok(Some(st)) => {
+                        let _ = status.set(exit_code(&st));
+                        return;
+                    }
+                    Ok(None) => std::thread::sleep(POLL * 5),
+                    Err(_) => return,
                 }
-                Ok(None) => std::thread::sleep(POLL * 5),
-                Err(_) => return,
             }
-        }
-        let _ = killpg(leader, Signal::SIGKILL);
-        let _ = kill(leader, Signal::SIGKILL);
-        if let Ok(st) = child.wait() {
-            let _ = status.set(exit_code(&st));
-        }
-    });
+            let _ = killpg(leader, Signal::SIGKILL);
+            let _ = kill(leader, Signal::SIGKILL);
+            if let Ok(st) = child.wait() {
+                let _ = status.set(exit_code(&st));
+            }
+        });
     if let Err(e) = spawned {
         tracing::warn!(error = %e, "could not spawn pty reaper thread");
     }
@@ -351,7 +410,11 @@ mod tests {
     #[test]
     fn env_is_scrubbed_and_extended() {
         let d = tempfile::tempdir().unwrap();
-        let mut s = spec("/bin/sh", &["-c", "echo \"T=$TERM_PROGRAM M=${TMUX-unset} X=$ZT_X\"; echo END"], d.path());
+        let mut s = spec(
+            "/bin/sh",
+            &["-c", "echo \"T=$TERM_PROGRAM M=${TMUX-unset} X=$ZT_X\"; echo END"],
+            d.path(),
+        );
         s.env.push(("ZT_X".into(), "a b".into()));
         let mut p = Pty::spawn(&s).unwrap();
         let out = collect(p.take_reader().unwrap(), "END", Duration::from_secs(5));
@@ -372,8 +435,12 @@ mod tests {
     #[test]
     fn kill_escalates_past_ignored_sighup() {
         let d = tempfile::tempdir().unwrap();
-        let mut p =
-            Pty::spawn(&spec("/bin/sh", &["-c", "trap '' HUP; echo READY; sleep 30"], d.path())).unwrap();
+        let mut p = Pty::spawn(&spec(
+            "/bin/sh",
+            &["-c", "trap '' HUP; echo READY; sleep 30"],
+            d.path(),
+        ))
+        .unwrap();
         let out = collect(p.take_reader().unwrap(), "READY", Duration::from_secs(5));
         assert!(out.contains("READY"));
         let t0 = Instant::now();
