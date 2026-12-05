@@ -34,7 +34,7 @@ Deliver a blazing-fast, `#![forbid(unsafe_code)]` pure-Rust `files` explorer & p
   - capability: [hot-cwd-bus, hardened-ssh-vfs, secure-uds-rpc-config, hot-cwd-files-model]
   - canon: [C-WAVE-WIDGETS, C-WAVE-PREVIEW]
 
-- [ ] [FIL-002] Build `zenterm-file-preview` (`#![forbid(unsafe_code)]`): zero-script pure-Rust preview & quick-edit engine (`tree-sitter` syntax highlighting for top 25 dev languages, inline quick-edit buffer with dirty indicator / `Cmd+S` atomic temp+fsync+rename save / external-modification conflict guard / readonly check, safe CommonMark+GFM Markdown renderer with TOC and **zero raw HTML/JS execution**, `1 MiB` streaming CSV table, safe raster/SVG decoder blocking external SVG fetches, and `10 MiB` binary/oversize hex+tail guard)
+- [_] [FIL-002] Build `zenterm-file-preview` (`#![forbid(unsafe_code)]`): zero-script pure-Rust preview & quick-edit engine (`tree-sitter` syntax highlighting for top 25 dev languages, inline quick-edit buffer with dirty indicator / `Cmd+S` atomic temp+fsync+rename save / external-modification conflict guard / readonly check, safe CommonMark+GFM Markdown renderer with TOC and **zero raw HTML/JS execution**, `1 MiB` streaming CSV table, safe raster/SVG decoder blocking external SVG fetches, and `10 MiB` binary/oversize hex+tail guard)
   - layer: L2
   - depends_on: [FIL-001]
   - owned_paths: targets/files/crates/zenterm-file-preview/, verify/gates/gate_fil_preview.sh
