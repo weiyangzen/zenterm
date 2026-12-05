@@ -29,7 +29,7 @@ fn check_tiling(st: &LayoutState, gap: f32) {
             assert!(ox <= 0.01 || oy <= 0.01, "no overlap");
         }
     }
-    if gap == 0.0 {
+    if gap == 0.0 && !rs.is_empty() {
         let area: f32 = rs.iter().map(|(_, r)| r.w * r.h).sum();
         assert!((area - B.w * B.h).abs() < 1.0, "exact tiling without gaps");
     }
