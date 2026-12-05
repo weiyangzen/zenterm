@@ -8461,6 +8461,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "zenterm-config",
+ "zenterm-durable-job",
  "zenterm-rpc",
  "zenterm-shell-integration",
 ]
