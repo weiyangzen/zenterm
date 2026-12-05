@@ -19,3 +19,4 @@ FIL-001	verify/gates/gate_fil_hot_cwd_model.sh	0	2aaf5cd12d61186a0fa6b8d525cdbea
 FIL-002	verify/gates/gate_fil_preview.sh	0	210b7a56be0d01c261b0eef41a9a8696d83adfac9ed2de688e7d811a60991662	7ea3de7093c52d27ee87ca36137f541c99d22486	2026-12-05T17:57:12	75	zenterm-exec-spec/v1
 CHR-002	verify/gates/gate_chr_tabbar.sh	0	72b68ca9df02b167f0816054eb265133498f2d1eef340c5603d96aaaa7aea2cb	4d20c15df7daff4e5f4296938410617096c22867	2026-12-05T18:07:17	106	zenterm-exec-spec/v1
 FIL-003	verify/gates/gate_fil_view.sh	0	b85701bd059cd76f015aff0b441043df8a8f1a466f55ad71800049259275c7e7	ce0dfd04164712486b2f1df28d9ef3277004abfa	2026-12-05T18:30:43	134	zenterm-exec-spec/v1
+CHR-003	verify/gates/gate_chr_window_shell.sh	0	9c070561f57606536b5dc81e0e3d92960c5d1153b26f2822605cac8b72bc048f	96e46d5357ff8493cfc8d96aee06a1060d5db952	2026-12-05T18:37:03	40	zenterm-exec-spec/v1
