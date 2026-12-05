@@ -64,10 +64,13 @@ pub fn adopting(backend: BackendFactory) -> (BackendFactory, impl FnOnce(&Server
 
 /// Resolve the launch's first blocks (creating the first-run workspace, as the window
 /// would) and spawn their local shells on a helper thread.
-fn start(server: &Server, launch_dir: Option<PathBuf>, backend: BackendFactory) -> Option<JoinHandle<Spawned>> {
-    let specs = zenterm_window_shell::launch_specs(server.store.clone(), server.cwd.clone(), launch_dir.as_deref())
-        .inspect_err(|e| tracing::debug!(error = %e, "no early shells"))
-        .ok()?;
+fn start(
+    server: &Server, launch_dir: Option<PathBuf>, backend: BackendFactory,
+) -> Option<JoinHandle<Spawned>> {
+    let specs =
+        zenterm_window_shell::launch_specs(server.store.clone(), server.cwd.clone(), launch_dir.as_deref())
+            .inspect_err(|e| tracing::debug!(error = %e, "no early shells"))
+            .ok()?;
     let specs: Vec<BlockSpec> = specs
         .into_iter()
         .filter(|s| s.view == view_kind::TERM && s.connection.is_local() && s.cwd.is_some())
