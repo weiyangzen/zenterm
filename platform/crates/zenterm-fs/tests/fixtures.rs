@@ -6,7 +6,7 @@
 //! with `@OUTSIDE@` substituted) is materialised inside the jail. `expect: "reject"` requires:
 //!
 //! * `safe_join(root, payload)` fails, and
-//! * `LocalVfs::contained(root)` refuses to read `payload` with `Escape`, `SymlinkEscape` or
+//! * `LocalVfs::contained(root)` refuses to read `payload` and `root.join(payload)` with `Escape`, `SymlinkEscape` or
 //!   `NotFound` (`Io` only for NUL-carrying payloads, rejected before touching the disk) —
 //!   never a successful read, and never the canary bytes.
 //!
@@ -162,15 +162,19 @@ fn check_case(id: &str, case: &Value) {
     }
 
     let vfs = LocalVfs::contained(&root).unwrap_or_else(|e| panic!("{id}: contained root: {e:?}"));
-    match vfs.read_file(payload, 1 << 20) {
-        Ok(bytes) => panic!(
-            "{id}: contained read of {payload:?} succeeded ({} bytes, canary leaked: {})",
-            bytes.len(),
-            bytes.windows(CANARY.len()).any(|w| w == CANARY.as_bytes())
-        ),
-        Err(FsError::Escape | FsError::SymlinkEscape | FsError::NotFound) => {}
-        Err(FsError::Io(_)) if payload.contains('\0') => {}
-        Err(e) => panic!("{id}: read of {payload:?} failed with an unexpected error {e:?}"),
+    // Both the caller-relative form and the README's `root.join(payload)` form must be refused.
+    let joined = root.join(payload).to_string_lossy().into_owned();
+    for path in [payload, joined.as_str()] {
+        match vfs.read_file(path, 1 << 20) {
+            Ok(bytes) => panic!(
+                "{id}: contained read of {path:?} succeeded ({} bytes, canary leaked: {})",
+                bytes.len(),
+                bytes.windows(CANARY.len()).any(|w| w == CANARY.as_bytes())
+            ),
+            Err(FsError::Escape | FsError::SymlinkEscape | FsError::NotFound) => {}
+            Err(FsError::Io(_)) if path.contains('\0') => {}
+            Err(e) => panic!("{id}: read of {path:?} failed with an unexpected error {e:?}"),
+        }
     }
 }
 

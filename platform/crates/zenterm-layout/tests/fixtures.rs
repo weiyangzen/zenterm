@@ -1,8 +1,9 @@
 //! LRN-006 fixture parity: replays `platform/learn_fixtures/layout/**.json`.
 //!
 //! Each case is `{ id, actions: [LayoutAction], expect: { … } }` (see `.b3/fixture_schema.md`).
-//! Every action is applied in order; a failing action must leave the state unchanged and its
-//! variant must match `expect.error`. The final state is checked against `leaf_count`,
+//! Every action is applied in order. With `expect.error`, every action but the last succeeds and
+//! the last fails with that variant, leaving the state unchanged; without it, all succeed
+//! (`platform/learn_fixtures/README.md`). The final state is checked against `leaf_count`,
 //! `focused`, `magnified`, `ephemeral`, `blocks`, `root_ratio` and `validate`, and must
 //! survive a JSON round trip. Unknown `expect` keys fail the case so nothing goes unchecked.
 //!
@@ -104,13 +105,16 @@ fn check_case(id: &str, case: &Value) {
     }
     match expect.get("error") {
         Some(Value::String(want)) => {
-            assert!(
-                !errors.is_empty(),
-                "{id}: expected error {want}, every action succeeded"
+            // README: every action before the last succeeds; the last fails with `want`.
+            let last = actions
+                .len()
+                .checked_sub(1)
+                .unwrap_or_else(|| panic!("{id}: no actions"));
+            assert_eq!(
+                errors,
+                vec![(last, want.clone())],
+                "{id}: only the last action may fail, with {want}"
             );
-            for (i, got) in &errors {
-                assert_eq!(got, want, "{id}: action #{i} failed with the wrong error");
-            }
         }
         Some(Value::Null) | None => assert!(errors.is_empty(), "{id}: unexpected errors {errors:?}"),
         Some(other) => panic!("{id}: expect.error must be a variant name, got {other}"),
@@ -150,7 +154,7 @@ fn check_case(id: &str, case: &Value) {
                 match &state.root {
                     Some(LayoutNode::Split { ratio, .. }) => {
                         assert!(
-                            (f64::from(*ratio) - want).abs() < 1e-5,
+                            (f64::from(*ratio) - want).abs() < 1e-6,
                             "{id}: root ratio {ratio} != {want}"
                         );
                     }
