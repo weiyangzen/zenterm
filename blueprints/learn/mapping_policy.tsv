@@ -1,0 +1,88 @@
+source_glob	target_crates	mapping_mode	disposition	rationale
+cmd/server/*	zenterm-srv	one_to_one	harden_port	daemon entrypoint: ordered startup, single-instance lock, bounded shutdown become the zenterm-srv binary; zero TCP listeners
+cmd/wsh/*	zenterm-sh	one_to_many	clean_port	CLI root/main maps to the static zt binary; transport is zenterm-rpc client over 0600 UDS, never a web socket
+cmd/wsh/cmd/*	zenterm-sh,zenterm-conn,zenterm-rpc	many_to_one	clean_port	~49 subcommand files collapse into one clap-style command table in zenterm-sh; ssh/conn verbs delegate to zenterm-conn, data verbs to typed zenterm-rpc calls
+db/*	zenterm-store	many_to_one	redesign_clean	migration embedding collapses into one native schema v1 created at first run (DEC-06: no legacy db import)
+db/migrations-wstore/*	zenterm-store,zenterm-core	many_to_one	redesign_clean	11 upstream migration pairs are studied for entity invariants only; zenterm-store ships one forward schema; dropped tables (activity/history/events/aimeta) have no counterpart
+db/migrations-filestore/*	zenterm-store,zenterm-durable-job	many_to_one	redesign_clean	block file store schema informs the bounded output ring persisted for durable jobs; no generic blob filestore
+emain/*	zenterm-desktop,zenterm-window-shell	many_to_one	replace_redesign	Electron main/preload/IPC is replaced by one native GPUI process; capabilities become typed Rust calls; webview/builder/updater surfaces dropped
+frontend/*	zenterm-desktop,zenterm-window-shell	one_to_many	replace_redesign	renderer bootstrap replaced by native startup in zenterm-desktop; no DOM, no bundler
+frontend/app/*	zenterm-window-shell,zenterm-view-api	many_to_one	replace_redesign	root app view/theme become the GPUI window shell plus versioned DesignTokens
+frontend/app/asset/*	zenterm-window-shell,zenterm-two-layer-tabbar	generated_support	replace_redesign	SVG assets are not copied; icons come from zenterm's own icon atlas; brand marks dropped
+frontend/app/block/*	zenterm-window-shell,zenterm-view-api	one_to_many	replace_redesign	block frame/header/registry become pane headers in zenterm-window-shell and the BlockViewFactory registry contract in zenterm-view-api
+frontend/app/element/*	zenterm-window-shell,zenterm-view-api	many_to_one	replace_redesign	generic React widgets collapse into a small GPUI component set styled only from DesignTokens; markdown/search widgets move to their owning leaf
+frontend/app/element/markdown*	zenterm-file-preview,zenterm-fs	one_to_many	replace_redesign	markdown rendering becomes zero-HTML zero-JS native rendering in zenterm-file-preview; relative assets resolved through contained zenterm-fs paths
+frontend/app/element/search*	zenterm-term-view,zenterm-view-api	one_to_many	replace_redesign	search pill moves to the terminal view (Cmd+F) with token-driven styling
+frontend/app/hook/*	zenterm-window-shell	many_to_one	replace_redesign	React hooks have no analogue; behaviour folds into GPUI entity observation in the shell
+frontend/app/modals/*	zenterm-window-shell,zenterm-conn	many_to_one	replace_redesign	modal stack becomes a typed modal enum in the shell; connection picker reads zenterm-conn hosts
+frontend/app/monaco/*	zenterm-file-preview,zenterm-config	many_to_one	replace_redesign	Monaco/web workers dropped; native quick-edit and tree-sitter highlighting in zenterm-file-preview; config schemas are Rust types
+frontend/app/shadcn/lib/*	zenterm-files-model	many_to_one	replace_redesign	only the size/date formatting lesson survives, owned by the files model
+frontend/app/store/*	zenterm-desktop,zenterm-rpc,zenterm-window-shell	one_to_many	replace_redesign	global atom store and WS/HTTP clients split by owner: objects to workspace-model/store, transport to zenterm-rpc, wiring to zenterm-desktop
+frontend/app/store/ws*	zenterm-rpc,zenterm-srv	one_to_many	replace_redesign	websocket/wsh client layers collapse into in-process calls plus the 0600 UDS zenterm-rpc client for zt
+frontend/app/suggestion/*	zenterm-files-view,zenterm-files-model	one_to_many	replace_redesign	quick-open suggestion list becomes an in-process files-leaf filter
+frontend/app/tab/*	zenterm-two-layer-tabbar,zenterm-workspace-model	many_to_one	replace_redesign	single tab row + hidden workspace popover replaced by the always-visible two-layer tab bar (zenpi canon) over workspace-model state
+frontend/app/treeview/*	zenterm-files-view	many_to_one	replace_redesign	tree widget folds into the virtualized files table
+frontend/app/view/codeeditor/*	zenterm-file-preview	many_to_one	replace_redesign	code editor view becomes the native EditBuffer quick-edit with atomic conflict-checked save
+frontend/app/view/preview/*	zenterm-files-model,zenterm-file-preview,zenterm-files-view	one_to_many	replace_redesign	preview model splits into hot-CWD-following files model, classify/render preview engine, and GPUI files view; fixes the file:"~" start defect
+frontend/app/view/processviewer/*	zenterm-side-widgets	one_to_many	port_p1	process table widget with signal confirmation and pid-reuse check
+frontend/app/view/sysinfo/*	zenterm-side-widgets	many_to_one	port_p1	CPU/RAM plots over a fixed-capacity ring drawn as native paths
+frontend/app/view/term/*	zenterm-vt,zenterm-term-view	one_to_many	port_p0	xterm.js wrapper and OSC handlers split into headless VT parser/sanitizer (zenterm-vt) and the GPUI renderer (zenterm-term-view); OSC 7 feeds zenterm-cwd
+frontend/app/view/waveconfig/*	zenterm-window-shell	many_to_one	replace_redesign	settings editor becomes a native settings surface over typed zenterm-config; AI visual editor dropped
+frontend/app/waveenv/*	zenterm-view-api,zenterm-desktop	many_to_one	replace_redesign	environment injection boundary becomes zenterm-view-api traits wired once in zenterm-desktop
+frontend/app/workspace/*	zenterm-window-shell,zenterm-config	one_to_many	replace_redesign	workspace canvas + widget rail move into the shell; widget defaults (files at $HOT_CWD, never "~") live in zenterm-config
+frontend/layout/*	zenterm-layout,zenterm-window-shell	one_to_many	port_p0	tiling layout exports map to pure-data zenterm-layout plus the shell canvas
+frontend/layout/lib/*	zenterm-layout,zenterm-window-shell	one_to_many	port_p0	layout tree/model/actions become deterministic LayoutState::apply with atomic actions; DOM measurement and drag overlay move to the shell
+frontend/layout/tests/*	zenterm-layout	generated_support	port_p0	upstream tests are audit-only; LRN-006 authors independent action-replay traces for zenterm-layout
+frontend/types/*	zenterm-core,zenterm-wps,zenterm-window-shell	generated_support	replace_redesign	TS declaration/generated type files vanish: shared types are Rust structs in core/config/rpc and a closed event enum in wps
+frontend/util/*	zenterm-config,zenterm-fs,zenterm-window-shell	one_to_many	replace_redesign	grab-bag utilities split by owner (config, fs paths, key routing, fonts); HTTP/WS endpoint helpers dropped (zero TCP)
+pkg/*	zenterm-core	many_to_one	port_p1	default for small backend packages: helpers absorbed into zenterm-core or replaced by std/crates
+pkg/authkey/*	zenterm-rpc	one_to_one	harden_port	shared auth key replaced by kernel-verified peer uid on a 0600 UDS
+pkg/baseds/*	zenterm-rpc	many_to_one	harden_port	base wire structs become serde types in zenterm-rpc
+pkg/blockcontroller/*	zenterm-pty,zenterm-durable-job	one_to_many	harden_port	controller registry/shell controller split into the PTY wrapper and the durable job supervisor; tsunami controller dropped
+pkg/blocklogger/*	zenterm-durable-job,zenterm-pty	one_to_many	harden_port	per-block log output lands in the bounded job output ring
+pkg/eventbus/*	zenterm-wps	many_to_one	harden_port	frontend event bus folds into the single bounded broker
+pkg/filebackup/*	zenterm-fs	many_to_one	harden_port	pre-write backup becomes atomic temp+fsync+rename with conflict check in zenterm-fs
+pkg/filestore/*	zenterm-store	many_to_one	redesign_clean	write-cached blob store replaced by schema-v1 tables plus the durable-job ring; no generic circular file store
+pkg/genconn/*	zenterm-conn	many_to_one	harden_port	generic shell-client abstraction becomes the SshConnection exec/open_shell API
+pkg/ijson/*	zenterm-rpc	many_to_one	harden_port	incremental JSON patching kept only where a wire format needs it, bounds-checked
+pkg/jobcontroller/*	zenterm-durable-job,zenterm-store	one_to_many	harden_port	job supervisor state machine persisted as Job rows
+pkg/jobmanager/*	zenterm-durable-job,zenterm-pty	one_to_many	harden_port	detached job holder with bounded ring and 0600 PEERCRED attach socket
+pkg/panichandler/*	zenterm-srv	many_to_one	harden_port	panic isolation becomes task-boundary catch_unwind in the daemon
+pkg/remote/*	zenterm-conn,zenterm-secrets	many_to_one	harden_port	SSH client hardened: strict known_hosts failing closed before auth, agent forwarding off by default, secrets via keychain
+pkg/remote/conncontroller/*	zenterm-conn	many_to_one	harden_port	connection lifecycle state machine with keepalive and bounded reconnect
+pkg/remote/connparse/*	zenterm-fs,zenterm-conn	one_to_many	harden_port	connection/URI parsing becomes a typed VfsUri enum
+pkg/remote/fileshare/*	zenterm-fs,zenterm-conn	one_to_many	harden_port	remote file share becomes the Vfs trait with LocalVfs/SftpVfs and safe_join containment
+pkg/secretstore/*	zenterm-secrets	one_to_one	harden_port	file-backed secret store replaced by OS keychain with redaction helpers
+pkg/service/*	zenterm-srv,zenterm-rpc	one_to_many	redesign_clean	reflection-based HTTP services collapse into typed RPC methods served by zenterm-srv
+pkg/service/windowservice/*	zenterm-window-shell,zenterm-store	one_to_many	redesign_clean	window geometry persistence moves to the chrome shell over zenterm-store
+pkg/service/workspaceservice/*	zenterm-workspace-model,zenterm-srv	one_to_many	redesign_clean	workspace CRUD becomes Layer-1/Layer-2 commands in workspace-model
+pkg/shellexec/*	zenterm-pty,zenterm-shell-integration	one_to_many	harden_port	process spawn over PTY with explicit env and shell-integration launch prep
+pkg/streamclient/*	zenterm-rpc	many_to_one	harden_port	stream framing becomes bounded RPC streams with explicit cancellation
+pkg/suggestion/*	zenterm-files-model,zenterm-fs	one_to_many	port_p1	path completion over contained Vfs listing
+pkg/trimquotes/*	zenterm-config,zenterm-conn	one_to_many	port_p1	quote trimming absorbed by typed config/ssh parsing
+pkg/userinput/*	zenterm-conn	many_to_one	harden_port	user prompts (host key, passphrase) become the HostKeyPrompt trait
+pkg/util/*	zenterm-core	many_to_one	port_p1	utility packages replaced by std/crates or small tested helpers in zenterm-core
+pkg/util/procinfo/*	zenterm-pty	many_to_one	harden_port	process info via audited libproc/procfs calls in the PTY crate (foreground pid/name, cwd fallback)
+pkg/util/shellutil/*	zenterm-shell-integration	many_to_one	harden_port	shell detection/quoting/rc generation become zenterm-shell-integration with 0600 rc files
+pkg/util/shellutil/shellintegration/*	zenterm-shell-integration,zenterm-cwd	many_to_one	harden_port	rc scripts re-authored clean-room emitting OSC 7/133/16162; cwd signal feeds zenterm-cwd
+pkg/utilds/*	zenterm-core	one_to_many	port_p1	concurrent data structures replaced by std/crossbeam primitives in core
+pkg/wavebase/*	zenterm-config,zenterm-srv	one_to_many	harden_port	dir/env/lock bootstrap becomes zenterm-config paths (0700 dirs) and the daemon single-instance lock
+pkg/wavejwt/*	zenterm-rpc,zenterm-secrets	one_to_many	harden_port	JWT route tokens replaced by peer-credential identity; any token kept short-lived in keychain
+pkg/waveobj/*	zenterm-core	many_to_one	redesign_clean	untyped object/meta model becomes typed Rust entities with version counters
+pkg/wconfig/*	zenterm-config	one_to_many	harden_port	config loader becomes typed serde settings with last-good-config watcher; OSC52 read never allowed
+pkg/wconfig/defaultconfig/*	zenterm-config	many_to_one	harden_port	default JSON files become Rust Default impls; files widget defaults to $HOT_CWD
+pkg/wcore/*	zenterm-workspace-model,zenterm-store	one_to_many	redesign_clean	workspace/tab/block lifecycle orchestration becomes the two-layer workspace model over the store
+pkg/web/*	zenterm-rpc	many_to_one	harden_port	HTTP/WS server dropped (zero TCP); any surviving command dispatch goes through zenterm-rpc
+pkg/wps/*	zenterm-wps	one_to_one	harden_port	pubsub broker keeps scope grammar, adds bounded per-subscriber queues and server-stamped sender
+pkg/wshrpc/*	zenterm-rpc	many_to_one	harden_port	RPC types/meta become a closed serde command enum with length-prefixed frames capped at 8 MiB
+pkg/wshrpc/wshclient/*	zenterm-rpc,zenterm-srv	many_to_one	harden_port	generated client stubs replaced by typed RpcClient::call; in-process callers use direct calls
+pkg/wshrpc/wshremote/*	zenterm-rpc,zenterm-srv	one_to_many	harden_port	remote-side handlers kept minimal; sysinfo stream moves to side widgets
+pkg/wshrpc/wshserver/*	zenterm-srv,zenterm-rpc	one_to_many	harden_port	server handlers receive CallCtx with peer uid; sender always server-stamped
+pkg/wshutil/*	zenterm-rpc	many_to_one	harden_port	router/proxy/OSC-in-band RPC hardened: UDS+PEERCRED only, pty bytes never a command channel
+pkg/wsl/*	zenterm-conn	many_to_one	harden_port	WSL is tier-2/out of v1 platforms; connection abstraction lessons only
+pkg/wslconn/*	zenterm-conn,zenterm-fs	one_to_many	harden_port	WSL connection lessons folded into the generic connection/Vfs contract
+pkg/wstore/*	zenterm-store,zenterm-core	many_to_one	redesign_clean	object store becomes prepared-statement SQLite (0600 WAL) with versioned upserts
+*_test.go	inherit	generated_support	inherit	upstream Go tests are audit-only; LRN-006 authors independent fixtures for the owning crate
+*.test.ts*	inherit	generated_support	inherit	upstream TS tests are audit-only; LRN-006 authors independent fixtures for the owning crate
+*.scss	zenterm-view-api	generated_support	inherit	stylesheets become DesignTokens values; no CSS at runtime
+*.css	zenterm-view-api	generated_support	inherit	stylesheets become DesignTokens values; no CSS at runtime
