@@ -1,0 +1,405 @@
+//! PTY → render pipeline: reader thread → lock-free SPSC byte ring (`rtrb`) → parser thread
+//! (sanitizer + VT core under a fair mutex, dirty-row bitset) → UI woken at most once per frame.
+//!
+//! ```text
+//!  PTY reader ──read()──▶ [rtrb ring] ──▶ parser ──lock_fair──▶ Terminal ──▶ dirty rows
+//!                                            │                                   ▲
+//!                                            ├─ on_signals / on_pty_reply        │ UI locks,
+//!                                            └─ on_wake (once per frame) ────────┘ draws
+//! ```
+//!
+//! The UI calls [`VtPipeline::frame_started`] *before* it locks the terminal to draw; that
+//! re-arms exactly one wake-up, so bursts of output never queue more than one redraw.
+
+use std::io::{self, Read};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::thread::{self, JoinHandle, Thread};
+use std::time::Duration;
+
+use parking_lot::{Mutex, MutexGuard};
+use rtrb::RingBuffer;
+
+use crate::terminal::Terminal;
+use crate::types::TermSignal;
+
+/// The terminal shared between the parser thread and the UI.
+pub type SharedTerminal = Arc<Mutex<Terminal>>;
+
+/// Receives pipeline output on the parser thread. Implementations should hand work to the UI
+/// thread quickly (post a message), never block.
+pub trait PipelineSink: Send + 'static {
+    /// Signals extracted from a batch, in stream order.
+    fn on_signals(&mut self, _signals: Vec<TermSignal>) {}
+    /// Bytes the VT core wants written back to the PTY (DA/DSR replies).
+    fn on_pty_reply(&mut self, _bytes: Vec<u8>) {}
+    /// New content is ready; called at most once per [`VtPipeline::frame_started`].
+    fn on_wake(&mut self) {}
+    /// The PTY reached EOF (or failed) and every byte has been parsed.
+    fn on_eof(&mut self) {}
+}
+
+/// Pipeline sizing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PipelineConfig {
+    /// Ring capacity in bytes (back-pressure on the PTY beyond this).
+    pub ring_bytes: usize,
+    /// Size of one `read()` from the PTY.
+    pub read_chunk: usize,
+    /// Most bytes parsed per terminal lock (bounds how long the UI can wait for the lock).
+    pub parse_batch: usize,
+}
+
+impl Default for PipelineConfig {
+    fn default() -> Self {
+        Self {
+            ring_bytes: 4 * 1024 * 1024,
+            read_chunk: 64 * 1024,
+            parse_batch: 256 * 1024,
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Shared {
+    wake_armed: AtomicBool,
+    stop: AtomicBool,
+    reader_done: AtomicBool,
+    finished: AtomicBool,
+    bytes_parsed: AtomicU64,
+}
+
+/// A running pipeline. Dropping it stops the parser thread; the reader thread exits when the
+/// PTY reader returns EOF/error (close the PTY to unblock it).
+pub struct VtPipeline {
+    terminal: SharedTerminal,
+    shared: Arc<Shared>,
+    parser: Option<JoinHandle<()>>,
+    reader: Option<JoinHandle<()>>,
+}
+
+impl std::fmt::Debug for VtPipeline {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VtPipeline")
+            .field("shared", &self.shared)
+            .finish_non_exhaustive()
+    }
+}
+
+impl VtPipeline {
+    /// Start the reader and parser threads.
+    pub fn spawn<S: PipelineSink>(
+        reader: Box<dyn Read + Send>,
+        terminal: Terminal,
+        sink: S,
+        config: PipelineConfig,
+    ) -> io::Result<Self> {
+        let terminal = Arc::new(Mutex::new(terminal));
+        let shared = Arc::new(Shared {
+            wake_armed: AtomicBool::new(true),
+            stop: AtomicBool::new(false),
+            reader_done: AtomicBool::new(false),
+            finished: AtomicBool::new(false),
+            bytes_parsed: AtomicU64::new(0),
+        });
+        let (producer, consumer) = RingBuffer::<u8>::new(config.ring_bytes.max(4096));
+        let reader_handle: Arc<OnceLock<Thread>> = Arc::new(OnceLock::new());
+
+        let parser = {
+            let (terminal, shared, reader_handle) = (terminal.clone(), shared.clone(), reader_handle.clone());
+            let batch = config.parse_batch.max(1);
+            thread::Builder::new()
+                .name("zenterm-vt-parser".into())
+                .spawn(move || parse_loop(consumer, &terminal, &shared, &reader_handle, sink, batch))?
+        };
+        let reader = {
+            let (shared, parser_thread) = (shared.clone(), parser.thread().clone());
+            let chunk = config.read_chunk.max(1);
+            thread::Builder::new()
+                .name("zenterm-vt-reader".into())
+                .spawn(move || read_loop(reader, producer, &shared, &parser_thread, chunk))?
+        };
+        // The reader may already be running; it only needs this handle once the ring is full.
+        let _ = reader_handle.set(reader.thread().clone());
+        Ok(Self {
+            terminal,
+            shared,
+            parser: Some(parser),
+            reader: Some(reader),
+        })
+    }
+
+    /// The shared terminal (lock it to draw; keep the lock short).
+    pub fn terminal(&self) -> &SharedTerminal {
+        &self.terminal
+    }
+
+    /// Call at the start of every frame, before locking the terminal: re-arms one wake-up.
+    pub fn frame_started(&self) {
+        self.shared.wake_armed.store(true, Ordering::Release);
+    }
+
+    /// `true` once the PTY hit EOF and every byte was parsed.
+    pub fn is_finished(&self) -> bool {
+        self.shared.finished.load(Ordering::Acquire)
+    }
+
+    /// Total bytes parsed so far.
+    pub fn bytes_parsed(&self) -> u64 {
+        self.shared.bytes_parsed.load(Ordering::Relaxed)
+    }
+
+    /// Stop the parser, wait for it, and join the reader if it already finished.
+    pub fn shutdown(mut self) {
+        self.stop_threads();
+    }
+
+    fn stop_threads(&mut self) {
+        self.shared.stop.store(true, Ordering::Release);
+        if let Some(parser) = self.parser.take() {
+            parser.thread().unpark();
+            if parser.join().is_err() {
+                tracing::error!("zenterm-vt parser thread panicked");
+            }
+        }
+        // A reader still blocked in read() exits on PTY EOF; it is detached here.
+        if let Some(reader) = self.reader.take()
+            && reader.is_finished()
+        {
+            let _ = reader.join();
+        }
+    }
+}
+
+impl Drop for VtPipeline {
+    fn drop(&mut self) {
+        self.stop_threads();
+    }
+}
+
+fn read_loop(
+    mut reader: Box<dyn Read + Send>,
+    mut producer: rtrb::Producer<u8>,
+    shared: &Shared,
+    parser: &Thread,
+    chunk: usize,
+) {
+    let mut buf = vec![0u8; chunk];
+    'read: while !shared.stop.load(Ordering::Acquire) {
+        let n = match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => {
+                tracing::debug!(error = %e, "PTY read ended");
+                break;
+            }
+        };
+        let mut data = &buf[..n];
+        while !data.is_empty() {
+            let free = producer.slots();
+            if free == 0 {
+                if shared.stop.load(Ordering::Acquire) {
+                    break 'read;
+                }
+                parser.unpark();
+                thread::park_timeout(Duration::from_millis(2));
+                continue;
+            }
+            let k = free.min(data.len());
+            match producer.write_chunk_uninit(k) {
+                Ok(slot) => {
+                    slot.fill_from_iter(data[..k].iter().copied());
+                    data = &data[k..];
+                }
+                Err(_) => continue,
+            }
+            parser.unpark();
+        }
+    }
+    shared.reader_done.store(true, Ordering::Release);
+    parser.unpark();
+}
+
+fn parse_loop<S: PipelineSink>(
+    mut consumer: rtrb::Consumer<u8>,
+    terminal: &Mutex<Terminal>,
+    shared: &Shared,
+    reader: &OnceLock<Thread>,
+    mut sink: S,
+    batch: usize,
+) {
+    loop {
+        if shared.stop.load(Ordering::Acquire) {
+            return;
+        }
+        let available = consumer.slots();
+        if available == 0 {
+            if shared.reader_done.load(Ordering::Acquire) && consumer.slots() == 0 {
+                shared.finished.store(true, Ordering::Release);
+                sink.on_eof();
+                return;
+            }
+            thread::park_timeout(Duration::from_millis(50));
+            continue;
+        }
+        let Ok(chunk) = consumer.read_chunk(available.min(batch)) else {
+            continue;
+        };
+        let (first, second) = chunk.as_slices();
+        let (signals, replies) = {
+            let mut term = terminal.lock();
+            let mut signals = term.advance(first);
+            if !second.is_empty() {
+                signals.extend(term.advance(second));
+            }
+            let replies = term.take_pty_replies();
+            MutexGuard::unlock_fair(term);
+            (signals, replies)
+        };
+        let len = chunk.len() as u64;
+        chunk.commit_all();
+        shared.bytes_parsed.fetch_add(len, Ordering::Relaxed);
+        if let Some(reader) = reader.get() {
+            reader.unpark();
+        }
+        if !signals.is_empty() {
+            sink.on_signals(signals);
+        }
+        if !replies.is_empty() {
+            sink.on_pty_reply(replies);
+        }
+        if shared.wake_armed.swap(false, Ordering::AcqRel) {
+            sink.on_wake();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+
+    use super::*;
+    use crate::types::SanitizerPolicy;
+
+    enum Event {
+        Signals(Vec<TermSignal>),
+        Reply(Vec<u8>),
+        Wake,
+        Eof,
+    }
+
+    struct ChannelSink(mpsc::Sender<Event>);
+
+    impl PipelineSink for ChannelSink {
+        fn on_signals(&mut self, signals: Vec<TermSignal>) {
+            let _ = self.0.send(Event::Signals(signals));
+        }
+        fn on_pty_reply(&mut self, bytes: Vec<u8>) {
+            let _ = self.0.send(Event::Reply(bytes));
+        }
+        fn on_wake(&mut self) {
+            let _ = self.0.send(Event::Wake);
+        }
+        fn on_eof(&mut self) {
+            let _ = self.0.send(Event::Eof);
+        }
+    }
+
+    #[test]
+    fn drains_stream_and_coalesces_wakes() {
+        let mut input = b"\x1b]7;file:///w/x\x07\x1b[6n".to_vec();
+        for i in 0..200_000 {
+            input.extend_from_slice(format!("line {i}\r\n").as_bytes());
+        }
+        input.extend_from_slice(b"\x1b]16162;ready\x07done");
+        let total = input.len() as u64;
+        let (tx, rx) = mpsc::channel();
+        let config = PipelineConfig {
+            ring_bytes: 64 * 1024,
+            read_chunk: 8 * 1024,
+            parse_batch: 16 * 1024,
+        };
+        let pipeline = VtPipeline::spawn(
+            Box::new(io::Cursor::new(input)),
+            Terminal::new(10, 40, 1000, SanitizerPolicy::default()),
+            ChannelSink(tx),
+            config,
+        )
+        .expect("spawn");
+
+        let (mut signals, mut replies, mut wakes) = (Vec::new(), Vec::new(), 0);
+        loop {
+            match rx
+                .recv_timeout(Duration::from_secs(30))
+                .expect("pipeline progress")
+            {
+                Event::Signals(s) => signals.extend(s),
+                Event::Reply(r) => replies.extend(r),
+                Event::Wake => wakes += 1,
+                Event::Eof => break,
+            }
+        }
+        assert!(pipeline.is_finished());
+        assert_eq!(pipeline.bytes_parsed(), total);
+        assert_eq!(wakes, 1, "no frame_started: exactly one wake");
+        assert_eq!(replies, b"\x1b[1;1R");
+        assert!(
+            signals
+                .iter()
+                .any(|s| matches!(s, TermSignal::Cwd { path, .. } if path == "/w/x"))
+        );
+        assert!(signals.contains(&TermSignal::Shell(zenterm_view_api::ShellState::Ready)));
+        let term = pipeline.terminal().lock();
+        assert_eq!(term.line_text(9), "done");
+        assert_eq!(term.line_text(8), "line 199999");
+        drop(term);
+        pipeline.shutdown();
+    }
+
+    #[test]
+    fn frame_started_rearms_wake() {
+        struct Gate(mpsc::Receiver<Vec<u8>>);
+        impl Read for Gate {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                match self.0.recv() {
+                    Ok(data) => {
+                        buf[..data.len()].copy_from_slice(&data);
+                        Ok(data.len())
+                    }
+                    Err(_) => Ok(0),
+                }
+            }
+        }
+        let (data_tx, data_rx) = mpsc::channel();
+        let (tx, rx) = mpsc::channel();
+        let pipeline = VtPipeline::spawn(
+            Box::new(Gate(data_rx)),
+            Terminal::new(5, 20, 10, SanitizerPolicy::default()),
+            ChannelSink(tx),
+            PipelineConfig::default(),
+        )
+        .expect("spawn");
+        let wait_wake = |rx: &mpsc::Receiver<Event>| loop {
+            if let Event::Wake = rx.recv_timeout(Duration::from_secs(10)).expect("wake") {
+                break;
+            }
+        };
+        data_tx.send(b"a".to_vec()).expect("send");
+        wait_wake(&rx);
+        data_tx.send(b"b".to_vec()).expect("send");
+        // Not re-armed: no wake for "b"; re-arm and the next batch wakes again.
+        thread::sleep(Duration::from_millis(100));
+        assert!(rx.try_recv().is_err());
+        pipeline.frame_started();
+        data_tx.send(b"c".to_vec()).expect("send");
+        wait_wake(&rx);
+        assert_eq!(pipeline.terminal().lock().line_text(0), "abc");
+        drop(data_tx);
+        loop {
+            if let Event::Eof = rx.recv_timeout(Duration::from_secs(10)).expect("eof") {
+                break;
+            }
+        }
+    }
+}
