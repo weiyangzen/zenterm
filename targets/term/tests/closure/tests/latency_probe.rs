@@ -15,7 +15,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use zenterm_pty::{Pty, PtySize, SpawnSpec};
-use zenterm_term_closure::{Watchdog, percentile, wait_until};
+use zenterm_term_closure::{Watchdog, as_ui_thread, percentile, wait_until};
 use zenterm_vt::{PipelineConfig, PipelineSink, SanitizerPolicy, Terminal, VtPipeline, encode_key};
 
 const WARMUP: usize = 20;
@@ -72,6 +72,8 @@ fn newline(pipeline: &VtPipeline, writer: &mut dyn Write, typed: &str) {
 #[test]
 fn latency_probe() {
     let _w = Watchdog::new("latency_probe", 120);
+    // This thread plays the GPUI main (UI) thread that types and renders; see `as_ui_thread`.
+    as_ui_thread();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut spec = SpawnSpec::new("cat", vec![], dir.path());
     spec.size = PtySize::cells(24, 120);

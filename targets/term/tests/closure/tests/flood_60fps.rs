@@ -10,12 +10,18 @@
 //! the minimum frame rate actually achieved (60 when no frame ever missed its slot). It is
 //! CPU-side render readiness, not GPU/photon timing. Raw wake-up jitter of the frame loop and
 //! the worst lock wait / frame work are printed alongside for honesty.
+//!
+//! Scheduling mirrors the product: the pipeline's reader/parser threads raise themselves to
+//! interactive priority (`PipelineConfig::interactive_priority`, on by default — added after
+//! this probe showed 70–160 ms lock stalls on an oversubscribed host at default priority) and
+//! this thread runs at the UI thread's priority. The content is SGR-dense coloured build-log
+//! lines (one colour change every ~45 bytes), wrapping in a 200-column, 10k-scrollback grid.
 
 use std::io::{self, Read};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use zenterm_term_closure::Watchdog;
+use zenterm_term_closure::{Watchdog, as_ui_thread};
 use zenterm_vt::{PipelineConfig, PipelineSink, SanitizerPolicy, Terminal, VtPipeline};
 
 const TOTAL_BYTES: usize = 100 << 20;
@@ -82,6 +88,8 @@ fn wait_until(deadline: Instant) {
 #[test]
 fn flood_60fps() {
     let _w = Watchdog::new("flood_60fps", 120);
+    // This thread plays the GPUI main (UI) thread; see `as_ui_thread`.
+    as_ui_thread();
     let eof = Arc::new(OnceLock::new());
     let config = PipelineConfig {
         parse_batch: 64 * 1024,
