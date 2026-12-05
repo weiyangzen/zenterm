@@ -89,7 +89,7 @@ flowchart TD
   - budget: loc<1000
   - canon: [C-B3EHIVE-V3, C-WAVETERM-UPSTREAM]
 
-- [_] [MST-003] Wave-1 All-Leaf Closure, Security Audit & Visual Craft Gate: verify `term#TRM-005`, `chrome#CHR-004`, and `files#FIL-004` independent closure gates, run workspace-wide `cargo-deny` + `cargo-audit` + `#![forbid(unsafe_code)]` allowlist audit, confirm Dark/Light golden UI snapshots, and pass `b3ehive validate boundaries` (`0` sibling/reverse/Rule-of-Two violations)
+- [x] [MST-003] Wave-1 All-Leaf Closure, Security Audit & Visual Craft Gate: verify `term#TRM-005`, `chrome#CHR-004`, and `files#FIL-004` independent closure gates, run workspace-wide `cargo-deny` + `cargo-audit` + `#![forbid(unsafe_code)]` allowlist audit, confirm Dark/Light golden UI snapshots, and pass `b3ehive validate boundaries` (`0` sibling/reverse/Rule-of-Two violations)
   - layer: L3
   - depends_on: [MST-002, term#TRM-005, chrome#CHR-004, files#FIL-004]
   - owned_paths: blueprints/reports/wave1_leaves_closure.md, verify/gates/gate_mst_wave1_leaves.sh
