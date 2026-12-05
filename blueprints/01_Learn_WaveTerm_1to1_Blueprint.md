@@ -55,7 +55,7 @@ Extract 100% of WaveTerm's proven terminal, layout, RPC, SSH, and shell-integrat
   - capability: [waveterm-frontend-learn]
   - canon: [C-WAVETERM-UPSTREAM, C-WAVE-PREVIEW, C-WAVE-TABBAR, C-WAVE-WS-SWITCH]
 
-- [ ] [LRN-004] Execute `canon` + `why`-depth learn pass over `zenpi`'s two-layer workspace/worktree tab architecture (`src/project_workspace.rs`, `src/directory_picker.rs`, `src/tui.rs` L3520–4080 & L10510–10790) and freeze both the **Zenterm Visual Craft & Design Token Canon** ("做漂亮点") and the **Zenterm Security Threat-Model Canon** (UDS/`PEERCRED`, OSC 52/8/CSI-21t, bracketed-paste, SSH MITM, zero-JS preview)
+- [x] [LRN-004] Execute `canon` + `why`-depth learn pass over `zenpi`'s two-layer workspace/worktree tab architecture (`src/project_workspace.rs`, `src/directory_picker.rs`, `src/tui.rs` L3520–4080 & L10510–10790) and freeze both the **Zenterm Visual Craft & Design Token Canon** ("做漂亮点") and the **Zenterm Security Threat-Model Canon** (UDS/`PEERCRED`, OSC 52/8/CSI-21t, bracketed-paste, SSH MITM, zero-JS preview)
   - layer: L1
   - depends_on: [LRN-001]
   - owned_paths: blueprints/learn/canon/zenpi_two_layer_tabs.md, blueprints/learn/canon/zenterm_visual_craft_tokens.md, blueprints/learn/canon/zenterm_security_threat_model.md, verify/gates/gate_lrn_zenpi_canon.sh
