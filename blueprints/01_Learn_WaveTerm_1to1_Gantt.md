@@ -1,14 +1,14 @@
 # 01_Learn_WaveTerm_1to1 — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/01_Learn_WaveTerm_1to1_Blueprint.md` (`blueprint_id: learn`, `sha256: 12ea25a24107a8b3`).
+> **READ-ONLY PROJECTION** generated from `blueprints/01_Learn_WaveTerm_1to1_Blueprint.md` (`blueprint_id: learn`, `sha256: bd56236680121b71`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **6** | Accepted `[x]`: **3** | Submitted `[_]`: **0** | Open `[ ]`: **3**
+- Items: **6** | Accepted `[x]`: **4** | Submitted `[_]`: **0** | Open `[ ]`: **2**
 
 | Layer | Mark | ID | Title | Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
 | `L0` | `[x]` | `LRN-001` | Lock 1:1 `blueprints/learn/source_manifest.tsv` over external read-only WaveTerm reference (`2583a631`), classify 100% of rows in `disposition_matrix.tsv` (`harden_port`/`redesign_clean`/`port_p0`/`port_p1`/`replace_redesign`/`drop_out_of_scope` per locked `DEC-03`), and freeze `depth_map.tsv` + `route_decision.md` | `loc<2500` | `[top#MST-001]` | `verify/gates/gate_lrn_manifest.sh` |
-| `L1` | `[ ]` | `LRN-002` | Execute 1:1 `understand` pass (`what`/`how`/`why` per `depth_map.tsv`) on external WaveTerm Go backend (`cmd/wavesrv`, `cmd/wsh`, `pkg/`, `db/migrations-wstore`), documenting all concurrency, PTY/durable-job, SSH, RPC, and security-surface findings under `blueprints/learn/files/{cmd,pkg,db}/` + folder notes, passing `check_depth.py` | `loc<4500` | `[LRN-001]` | `verify/gates/gate_lrn_backend.sh` |
+| `L1` | `[x]` | `LRN-002` | Execute 1:1 `understand` pass (`what`/`how`/`why` per `depth_map.tsv`) on external WaveTerm Go backend (`cmd/wavesrv`, `cmd/wsh`, `pkg/`, `db/migrations-wstore`), documenting all concurrency, PTY/durable-job, SSH, RPC, and security-surface findings under `blueprints/learn/files/{cmd,pkg,db}/` + folder notes, passing `check_depth.py` | `loc<4500` | `[LRN-001]` | `verify/gates/gate_lrn_backend.sh` |
 | `L1` | `[x]` | `LRN-003` | Execute 1:1 `understand` pass (`what`/`how`/`why` per `depth_map.tsv`) on external WaveTerm Electron & React frontend (`emain/`, `frontend/layout/`, `frontend/app/tab/`, `frontend/app/workspace/`, `frontend/app/view/term/`, `frontend/app/view/preview/`, `frontend/app/store/`), explicitly tracing the `defwidget@files` `"~"` defect, single-row `WorkspaceSwitcher` bottleneck, and Electron/WebView security surfaces | `loc<4500` | `[LRN-001]` | `verify/gates/gate_lrn_frontend.sh` |
 | `L1` | `[x]` | `LRN-004` | Execute `canon` + `why`-depth learn pass over `zenpi`'s two-layer workspace/worktree tab architecture (`src/project_workspace.rs`, `src/directory_picker.rs`, `src/tui.rs` L3520–4080 & L10510–10790) and freeze both the **Zenterm Visual Craft & Design Token Canon** ("做漂亮点") and the **Zenterm Security Threat-Model Canon** (UDS/`PEERCRED`, OSC 52/8/CSI-21t, bracketed-paste, SSH MITM, zero-JS preview) | `loc<3000` | `[LRN-001]` | `verify/gates/gate_lrn_zenpi_canon.sh` |
 | `L1` | `[ ]` | `LRN-005` | Author clean-room Rust `transform`-mode contracts (`target_contract.md`, `mapping_policy.tsv`, `validation_policy.md`, `traceability_index.tsv`, `rationale/`, `file_learn_index.tsv`, `folder_learn_index.tsv`) mapping 100% of in-scope WaveTerm rows to clean-room Rust crates with zero unmapped P0 gaps, and pass non-author `review` on sampled `why`-depth `[V]`/`[I]` entries | `loc<4000` | `[LRN-002, LRN-003, LRN-004]` | `verify/gates/gate_lrn_transform_contract.sh` |
@@ -17,7 +17,7 @@
 ```mermaid
 flowchart LR
     LRN_001["LRN-001 [x]"]
-    LRN_002["LRN-002 [ ]"]
+    LRN_002["LRN-002 [x]"]
     LRN_003["LRN-003 [x]"]
     LRN_004["LRN-004 [x]"]
     LRN_005["LRN-005 [ ]"]

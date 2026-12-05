@@ -35,7 +35,7 @@ Extract 100% of WaveTerm's proven terminal, layout, RPC, SSH, and shell-integrat
   - capability: [waveterm-1to1-manifest]
   - canon: [C-B3EHIVE-CORE, C-WAVETERM-UPSTREAM]
 
-- [ ] [LRN-002] Execute 1:1 `understand` pass (`what`/`how`/`why` per `depth_map.tsv`) on external WaveTerm Go backend (`cmd/wavesrv`, `cmd/wsh`, `pkg/`, `db/migrations-wstore`), documenting all concurrency, PTY/durable-job, SSH, RPC, and security-surface findings under `blueprints/learn/files/{cmd,pkg,db}/` + folder notes, passing `check_depth.py`
+- [x] [LRN-002] Execute 1:1 `understand` pass (`what`/`how`/`why` per `depth_map.tsv`) on external WaveTerm Go backend (`cmd/wavesrv`, `cmd/wsh`, `pkg/`, `db/migrations-wstore`), documenting all concurrency, PTY/durable-job, SSH, RPC, and security-surface findings under `blueprints/learn/files/{cmd,pkg,db}/` + folder notes, passing `check_depth.py`
   - layer: L1
   - depends_on: [LRN-001]
   - owned_paths: blueprints/learn/files/cmd/, blueprints/learn/files/pkg/, blueprints/learn/files/db/, blueprints/learn/cmd/, blueprints/learn/pkg/, blueprints/learn/db/, verify/gates/gate_lrn_backend.sh
