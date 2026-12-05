@@ -2,9 +2,9 @@
 //! pane must follow within budget while keyboard focus stays in the terminal — locally and
 //! through a loopback SSH session.
 
-use super::ssh::{self, Remote};
+use super::ssh;
 use super::{Probe, open, pct, sleep, until};
-use crate::app::term_factory;
+use crate::app::{Proc, term_factory};
 use crate::hub::Hub;
 use gpui::{App, AppContext as _, AsyncApp, Entity, Focusable as _, WindowHandle};
 use std::rc::Rc;
@@ -13,9 +13,10 @@ use std::time::Instant;
 use zenterm_files_model::VfsFactory;
 use zenterm_files_view::{FilesView, FilesViewFactory};
 use zenterm_fs::{FsError, LocalVfs, Vfs};
-use zenterm_pty::{PtySize, RemoteSession};
+use zenterm_pty::RemoteSession;
 use zenterm_srv::Server;
-use zenterm_term_view::{BackendFactory, GridSize, PtyBackend, TermBlockView, ViewOptions};
+use zenterm_term_view::shell::ShellKind;
+use zenterm_term_view::{BackendFactory, GridSize, PtyBackend, TermBlockView, local};
 use zenterm_view_api::host::HostRequest;
 use zenterm_view_api::{BlockId, BlockSpec, ConnectionRef, Placement, ShellState, view_kind};
 use zenterm_window_shell::WindowShell;
@@ -34,20 +35,18 @@ impl VfsFactory for LocalEverywhere {
 
 /// Local blocks get the login shell; SSH blocks a shell channel on the loopback connection.
 fn backend(lb: Arc<ssh::Loopback>) -> BackendFactory {
-    let local = zenterm_term_view::local::local_backend();
+    let local = local::local_backend();
     Arc::new(move |spec: &BlockSpec, size: GridSize| {
         if spec.connection.is_local() {
             return local(spec, size);
         }
-        let size = PtySize {
-            rows: size.rows.max(1),
-            cols: size.cols.max(2),
-            pixel_width: 0,
-            pixel_height: 0,
-        };
-        let env = [("ZENTERM_BLOCK".to_owned(), spec.block_id.to_string())];
-        let session = lb.rt.block_on(RemoteSession::open(&lb.conn, size, &env))?;
-        Ok(Box::new(Remote(session)) as Box<dyn PtyBackend>)
+        let env = [(local::ENV_BLOCK.to_owned(), spec.block_id.to_string())];
+        let proc = lb.rt.block_on(RemoteSession::open(&lb.conn, size.into(), &env))?;
+        Ok(Box::new(Proc {
+            proc,
+            shell: ShellKind::Zsh,
+            bytes: None,
+        }) as Box<dyn PtyBackend>)
     })
 }
 
@@ -86,12 +85,19 @@ async fn rounds(
         if !synced {
             let (at, cwd) = cx.update(|cx| {
                 let c = files.read(cx).controller();
-                (format!("{:?} {:?}", c.model().location(), c.pill()), term.read(cx).session().cwd().map(str::to_owned))
+                (
+                    format!("{:?} {:?}", c.model().location(), c.pill()),
+                    term.read(cx).session().cwd().map(str::to_owned),
+                )
             })?;
-            anyhow::bail!("files pane never followed `cd {d}` on {conn} (files at {at}, terminal cwd {cwd:?})");
+            anyhow::bail!(
+                "files pane never followed `cd {d}` on {conn} (files at {at}, terminal cwd {cwd:?})"
+            );
         }
         out.push(t0.elapsed().as_secs_f64() * 1e3);
-        stole |= !cx.update_window(handle.into(), |_, window, cx| term.read(cx).focus_handle(cx).is_focused(window))?;
+        stole |= !cx.update_window(handle.into(), |_, window, cx| {
+            term.read(cx).focus_handle(cx).is_focused(window)
+        })?;
         sleep(cx, 250).await;
     }
     Ok((out, stole))
@@ -111,41 +117,58 @@ pub fn run(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe
     let (local_dirs, ssh_dirs) = (mk("local")?, mk("ssh")?);
     let lb = Arc::new(ssh::start(&tmp.path().join("known_hosts"))?);
     let ssh_conn = lb.conn.connection_ref();
-    let opts = ViewOptions {
-        blink: false,
-        static_pointer: true,
-        ..ViewOptions::default()
-    };
     let files = FilesViewFactory::default()
         .with_bus(server.cwd.clone())
         .with_vfs(Arc::new(LocalEverywhere));
-    let facs: Vec<Rc<dyn zenterm_view_api::host::BlockViewFactory>> =
-        vec![Rc::new(term_factory(hub, backend(lb.clone()), opts)), Rc::new(files)];
+    let facs: Vec<Rc<dyn zenterm_view_api::host::BlockViewFactory>> = vec![
+        Rc::new(term_factory(hub, backend(lb.clone()), super::quiet_opts())),
+        Rc::new(files),
+    ];
     let handle = open(cx, server, hub, facs)?;
     let hub = hub.clone();
     Ok(cx.spawn(async move |cx| {
         let _keep = (tmp, lb);
-        let local_id = super::first_term(cx, &hub).await?.read_with(cx, |t, _| t.block_id().clone())?;
+        let local_id = super::first_term(cx, &hub)
+            .await?
+            .read_with(cx, |t, _| t.block_id().clone())?;
         let term = ready_term(cx, &hub, &local_id).await?;
         let request = |cx: &mut AsyncApp, req: HostRequest| {
             cx.update_window(handle.into(), |_, window, cx| hub.request(req, window, cx))
         };
         let files_id = BlockId::new(zenterm_core::new_id(BlockId::PREFIX));
         let spec = BlockSpec::new(files_id.clone(), view_kind::FILES);
-        request(cx, HostRequest::OpenBlock { spec, placement: Placement::SplitRight })??;
+        request(
+            cx,
+            HostRequest::OpenBlock {
+                spec,
+                placement: Placement::SplitRight,
+            },
+        )??;
         until(cx, 5_000, |_| hub.entity::<FilesView>(&files_id).is_some()).await;
         let files = hub
             .entity::<FilesView>(&files_id)
             .ok_or_else(|| anyhow::anyhow!("files pane did not mount"))?;
-        request(cx, HostRequest::FocusBlock { block_id: local_id.clone() })??;
+        request(
+            cx,
+            HostRequest::FocusBlock {
+                block_id: local_id.clone(),
+            },
+        )??;
         sleep(cx, 300).await;
-        let (mut local, stole_l) = rounds(cx, handle, &files, &term, &ConnectionRef::Local, &local_dirs).await?;
+        let (mut local, stole_l) =
+            rounds(cx, handle, &files, &term, &ConnectionRef::Local, &local_dirs).await?;
 
         let ssh_id = BlockId::new(zenterm_core::new_id(BlockId::PREFIX));
         let spec = BlockSpec::new(ssh_id.clone(), view_kind::TERM)
             .with_connection(ssh_conn.clone())
             .with_cwd(std::env::temp_dir().to_string_lossy());
-        request(cx, HostRequest::OpenBlock { spec, placement: Placement::SplitDown })??;
+        request(
+            cx,
+            HostRequest::OpenBlock {
+                spec,
+                placement: Placement::SplitDown,
+            },
+        )??;
         let remote = ready_term(cx, &hub, &ssh_id).await?;
         request(cx, HostRequest::FocusBlock { block_id: ssh_id })??;
         sleep(cx, 300).await;

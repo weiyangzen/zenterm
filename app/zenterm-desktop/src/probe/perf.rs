@@ -1,7 +1,7 @@
 //! Performance probes: key-to-photon latency, 100 MB flood, 10×5×4 stress, CJK IME.
 
-use super::{Counted, Probe, first_term, ms, open, pct, sh, sleep, until};
-use crate::app::{ProcPty, term_factory};
+use super::{Probe, first_term, ms, open, pct, quiet_opts, sh, sleep, until};
+use crate::app::{Proc, spawn_argv, term_factory};
 use crate::golden::put_tab;
 use crate::hub::Hub;
 use gpui::{App, AppContext as _, EntityInputHandler as _, Keystroke};
@@ -15,7 +15,7 @@ use std::time::Instant;
 use zenterm_core::{AccentToken, Tab, Workspace};
 use zenterm_srv::Server;
 use zenterm_term_view::shell::ShellKind;
-use zenterm_term_view::{BackendFactory, FakeBackend, GridSize, PtyBackend, TermViewFactory, ViewOptions};
+use zenterm_term_view::{BackendFactory, FakeBackend, GridSize, PtyBackend, TermViewFactory};
 use zenterm_view_api::{BlockSpec, ConnectionRef, TabId, TabKind, WorkspaceId, view_kind};
 
 /// Keys typed before sampling starts (shell start-up, `stty`, caches).
@@ -27,20 +27,19 @@ const FLOOD_BYTES: usize = 100 * 1024 * 1024;
 /// In-band marker ending the flood (parsed strictly after every payload byte).
 const FLOOD_DONE: &str = "zt-flood-done";
 
-fn quiet_opts() -> ViewOptions {
-    ViewOptions {
-        blink: false,
-        static_pointer: true,
-        ..ViewOptions::default()
-    }
-}
-
 /// A backend factory running `argv` on a local PTY with counted output.
-fn counted_proc(argv: Vec<String>, bytes: Arc<AtomicU64>, started: Arc<Mutex<Option<Instant>>>) -> BackendFactory {
-    Arc::new(move |_: &BlockSpec, size: GridSize| {
+fn counted_proc(
+    argv: Vec<String>,
+    bytes: Arc<AtomicU64>,
+    started: Arc<Mutex<Option<Instant>>>,
+) -> BackendFactory {
+    Arc::new(move |spec: &BlockSpec, size: GridSize| {
         *started.lock() = Some(Instant::now());
-        let p = ProcPty::spawn(&argv, std::env::temp_dir(), vec![], size)?;
-        Ok(Box::new(Counted::new(Box::new(p), bytes.clone())) as Box<dyn PtyBackend>)
+        let p = spawn_argv(spec, &argv, size)?;
+        Ok(Box::new(Proc {
+            bytes: Some(bytes.clone()),
+            ..p
+        }) as Box<dyn PtyBackend>)
     })
 }
 
@@ -69,7 +68,12 @@ pub fn latency(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<P
             l.drained_at.set(None);
         }
     }));
-    let handle = open(cx, server, hub, vec![Rc::new(term_factory(hub, backend, quiet_opts()))])?;
+    let handle = open(
+        cx,
+        server,
+        hub,
+        vec![Rc::new(term_factory(hub, backend, quiet_opts()))],
+    )?;
     let hub = hub.clone();
     Ok(cx.spawn(async move |cx| {
         let term = first_term(cx, &hub).await?;
@@ -132,7 +136,10 @@ fn flood_file(path: &std::path::Path) -> std::io::Result<()> {
         f.write_all(&chunk.as_bytes()[..n])?;
         left -= n;
     }
-    write!(f, "\x1b[0m\r\n\x1b]16162;zt;{{\"verb\":\"notify\",\"body\":\"{FLOOD_DONE}\"}}\x07")?;
+    write!(
+        f,
+        "\x1b[0m\r\n\x1b]16162;zt;{{\"verb\":\"notify\",\"body\":\"{FLOOD_DONE}\"}}\x07"
+    )?;
     f.flush()
 }
 
@@ -145,7 +152,10 @@ pub fn flood(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pro
     let (bytes, started) = (Arc::new(AtomicU64::new(0)), Arc::new(Mutex::new(None)));
     let script = format!("stty raw -echo; exec cat '{}'", file.display());
     let backend = counted_proc(sh(&script), bytes.clone(), started.clone());
-    let (parsed, painted) = (Rc::new(Cell::new(None::<Instant>)), Rc::new(Cell::new(None::<Instant>)));
+    let (parsed, painted) = (
+        Rc::new(Cell::new(None::<Instant>)),
+        Rc::new(Cell::new(None::<Instant>)),
+    );
     let p = parsed.clone();
     let factory = TermViewFactory::default()
         .with_options(quiet_opts())
@@ -165,9 +175,14 @@ pub fn flood(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pro
     Ok(cx.spawn(async move |cx| {
         let _dir = dir;
         if !until(cx, 60_000, |_| painted.get().is_some()).await {
-            anyhow::bail!("flood did not finish (read {} bytes)", bytes.load(Ordering::Acquire));
+            anyhow::bail!(
+                "flood did not finish (read {} bytes)",
+                bytes.load(Ordering::Acquire)
+            );
         }
-        let t0 = started.lock().ok_or_else(|| anyhow::anyhow!("flood process never started"))?;
+        let t0 = started
+            .lock()
+            .ok_or_else(|| anyhow::anyhow!("flood process never started"))?;
         let (parse, paint) = (parsed.get(), painted.get());
         let since = |t: Option<Instant>| t.map_or(0.0, |t| (t - t0).as_secs_f64() * 1e3);
         let total = since(paint);
@@ -208,7 +223,10 @@ fn seed_stress(server: &Server, root: &std::path::Path) -> anyhow::Result<()> {
         store.put_workspace(&ws)?;
         for tab in tabs {
             let ids: Vec<String> = (0..4).map(|p| format!("blk-{}-{p}", tab.id)).collect();
-            let panes: Vec<_> = ids.iter().map(|id| (id.as_str(), view_kind::TERM, "zsh")).collect();
+            let panes: Vec<_> = ids
+                .iter()
+                .map(|id| (id.as_str(), view_kind::TERM, "zsh"))
+                .collect();
             put_tab(store, &ws, tab, &panes, 0.5)?;
         }
         win.workspace_order.push(ws.id);
@@ -250,7 +268,12 @@ pub fn stress(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pr
     let painted = Rc::new(Cell::new(Instant::now()));
     let p = painted.clone();
     hub.set_paint_hook(Rc::new(move |_, _| p.set(Instant::now())));
-    let handle = open(cx, server, hub, vec![Rc::new(term_factory(hub, backend, quiet_opts()))])?;
+    let handle = open(
+        cx,
+        server,
+        hub,
+        vec![Rc::new(term_factory(hub, backend, quiet_opts()))],
+    )?;
     let hub = hub.clone();
     Ok(cx.spawn(async move |cx| {
         let _dir = dir;
@@ -307,14 +330,21 @@ pub fn ime(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe
         *w.lock() = Some(fake.written());
         Ok(Box::new(fake) as Box<dyn PtyBackend>)
     });
-    let handle = open(cx, server, hub, vec![Rc::new(term_factory(hub, backend, quiet_opts()))])?;
+    let handle = open(
+        cx,
+        server,
+        hub,
+        vec![Rc::new(term_factory(hub, backend, quiet_opts()))],
+    )?;
     let hub = hub.clone();
     Ok(cx.spawn(async move |cx| {
         let term = first_term(cx, &hub).await?;
         sleep(cx, 100).await;
         let pty = written.lock().clone().ok_or_else(|| anyhow::anyhow!("no PTY"))?;
         cx.update_window(handle.into(), |_, window, cx| {
-            term.update(cx, |v, cx| v.replace_and_mark_text_in_range(None, "你", Some(1..1), window, cx));
+            term.update(cx, |v, cx| {
+                v.replace_and_mark_text_in_range(None, "你", Some(1..1), window, cx)
+            });
         })?;
         let marked = pty.lock().clone();
         cx.update_window(handle.into(), |_, window, cx| {
@@ -325,7 +355,10 @@ pub fn ime(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe
         let ok = marked.is_empty() && committed == "你好";
         let mut lines = vec![format!("ZT_IME_COMMIT={committed}")];
         if !ok {
-            lines.push(format!("ZT_PROBE_FAILED marked_bytes={} committed={committed:?}", marked.len()));
+            lines.push(format!(
+                "ZT_PROBE_FAILED marked_bytes={} committed={committed:?}",
+                marked.len()
+            ));
         }
         Ok(lines)
     }))

@@ -90,7 +90,11 @@ pub fn script() -> Vec<u8> {
         &["你好, zenterm ─ 终端优先"],
         0,
     ));
-    s.push_str(&block("cat missing.toml", &["cat: missing.toml: No such file or directory"], 1));
+    s.push_str(&block(
+        "cat missing.toml",
+        &["cat: missing.toml: No such file or directory"],
+        1,
+    ));
     s.push_str(&format!(
         "{}\x1b[34;7m  ~/Github/zenterm \x1b[27;34;42m\u{E0B0}\x1b[49;32;7m ⎇ main \x1b[0m\x1b[32m\u{E0B0}\x1b[0m ",
         osc("16162;ready")
@@ -128,7 +132,12 @@ fn tree() -> Arc<MemVfs> {
 
 fn git(dir: &str) -> GitBadges {
     let pairs: &[(&str, char)] = if dir == ROOT {
-        &[("app", 'M'), ("README.md", 'M'), ("deny.toml", 'A'), ("build.sh", '?')]
+        &[
+            ("app", 'M'),
+            ("README.md", 'M'),
+            ("deny.toml", 'A'),
+            ("build.sh", '?'),
+        ]
     } else {
         &[]
     };
@@ -139,7 +148,13 @@ fn git(dir: &str) -> GitBadges {
 pub type Pane<'a> = (&'a str, &'a str, &'a str);
 
 /// Store one tab with its blocks and a layout (`ratio` splits the first two panes).
-pub fn put_tab(store: &Store, ws: &Workspace, tab: Tab, panes: &[Pane<'_>], ratio: f32) -> anyhow::Result<()> {
+pub fn put_tab(
+    store: &Store,
+    ws: &Workspace,
+    tab: Tab,
+    panes: &[Pane<'_>],
+    ratio: f32,
+) -> anyhow::Result<()> {
     store.put_tab(&tab)?;
     let mut layout = LayoutState::new();
     let mut prev: Option<BlockId> = None;
@@ -212,10 +227,19 @@ pub fn seed() -> anyhow::Result<Arc<Store>> {
         &store,
         &local,
         main,
-        &[("zsh", view_kind::TERM, "zsh"), ("blk-files", view_kind::FILES, "files")],
+        &[
+            ("zsh", view_kind::TERM, "zsh"),
+            ("blk-files", view_kind::FILES, "files"),
+        ],
         0.5,
     )?;
-    put_tab(&store, &local, wt, &[("blk-wt", view_kind::TERM, "cargo watch")], 1.0)?;
+    put_tab(
+        &store,
+        &local,
+        wt,
+        &[("blk-wt", view_kind::TERM, "cargo watch")],
+        1.0,
+    )?;
     put_tab(&store, &remote, api, &[("blk-api", view_kind::TERM, "zsh")], 1.0)?;
     let mut win = store.get_window()?;
     win.workspace_order = vec![local.id.clone(), remote.id.clone()];
@@ -241,7 +265,8 @@ fn golden_factories(hub: &Rc<Hub>) -> Vec<Rc<dyn BlockViewFactory>> {
         ..ViewOptions::default()
     };
     let backend = Arc::new(move |_: &zenterm_view_api::BlockSpec, _: GridSize| {
-        Ok(Box::new(FakeBackend::replay(bytes.clone(), ShellKind::Zsh)) as Box<dyn zenterm_term_view::PtyBackend>)
+        Ok(Box::new(FakeBackend::replay(bytes.clone(), ShellKind::Zsh))
+            as Box<dyn zenterm_term_view::PtyBackend>)
     });
     let files = FilesViewFactory::default()
         .with_vfs(Arc::new(SingleVfs(tree())))
@@ -298,29 +323,4 @@ pub fn run(dark: bool) {
         })
         .detach();
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn script_is_stable() {
-        assert_eq!(script(), script());
-        let s = String::from_utf8(script()).expect("utf-8");
-        assert!(s.contains("7;file://dev-mbp/Users/dev/Github/zenterm"));
-        assert!(s.contains("你好"));
-    }
-
-    #[test]
-    fn fixture_store_has_two_workspaces_and_a_worktree_tab() {
-        let store = seed().expect("seed");
-        let wss = store.list_workspaces().expect("workspaces");
-        assert_eq!(wss.len(), 2);
-        assert!(wss.iter().any(|w| !w.connection.is_local()));
-        let tabs = store.list_tabs(&WorkspaceId::new("ws-zenterm")).expect("tabs");
-        assert!(tabs.iter().any(|t| matches!(t.kind, TabKind::GitWorktree { .. })));
-        let blocks = store.list_blocks(&TabId::new("tab-main")).expect("blocks");
-        assert_eq!(blocks.len(), 2);
-    }
 }

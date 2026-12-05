@@ -10,15 +10,11 @@ mod ssh;
 use crate::app::{self, Daemon};
 use crate::hub::Hub;
 use gpui::{App, Application, AsyncApp, Task, WindowHandle};
-use std::io::{self, Read};
 use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use zenterm_config::Config;
 use zenterm_srv::Server;
-use zenterm_term_view::shell::ShellKind;
-use zenterm_term_view::{GridSize, PtyBackend, TermBlockView};
+use zenterm_term_view::{TermBlockView, ViewOptions};
 use zenterm_view_api::host::BlockViewFactory;
 use zenterm_window_shell::{WindowShell, WindowStyle};
 
@@ -34,12 +30,10 @@ pub type Probe = Task<anyhow::Result<Vec<String>>>;
 pub fn run(name: &str) {
     // Never touch the user's data: an unset ZENTERM_HOME becomes a private temp dir.
     if std::env::var_os(zenterm_config::paths::ENV_HOME).is_none() {
-        {
-            let t = tempfile::tempdir().unwrap_or_else(|e| app::fatal(&format!("temp home: {e}")));
-            let code = reexec_with_home(t.path());
-            drop(t);
-            std::process::exit(code);
-        }
+        let t = tempfile::tempdir().unwrap_or_else(|e| app::fatal(&format!("temp home: {e}")));
+        let code = reexec_with_home(t.path());
+        drop(t);
+        std::process::exit(code);
     }
     std::thread::spawn(|| {
         std::thread::sleep(DEADLINE);
@@ -86,7 +80,12 @@ fn reexec_with_home(dir: &std::path::Path) -> i32 {
 
 /// Print the result, stop the daemon and exit.
 fn finish(r: anyhow::Result<Vec<String>>, cx: &mut App) {
-    if let Some(s) = cx.try_global::<Daemon>().is_some().then(|| cx.global_mut::<Daemon>().0.take()).flatten() {
+    if let Some(s) = cx
+        .try_global::<Daemon>()
+        .is_some()
+        .then(|| cx.global_mut::<Daemon>().0.take())
+        .flatten()
+    {
         s.shutdown();
     }
     match r {
@@ -116,6 +115,15 @@ pub fn open(
     let mut config = Config::default();
     config.settings.reduce_motion = Some(true);
     app::open_shell(cx, server, hub, factories, config, style)
+}
+
+/// Term options without timers or pointer dependence.
+pub fn quiet_opts() -> ViewOptions {
+    ViewOptions {
+        blink: false,
+        static_pointer: true,
+        ..ViewOptions::default()
+    }
 }
 
 /// Sleep without blocking the UI thread.
@@ -161,49 +169,4 @@ pub fn pct(v: &mut [f64], p: f64) -> f64 {
 /// `argv` running `script` with `/bin/sh -c`.
 pub fn sh(script: &str) -> Vec<String> {
     vec!["/bin/sh".into(), "-c".into(), script.into()]
-}
-
-/// A backend whose output bytes are counted as the PTY reader receives them.
-pub struct Counted {
-    inner: Box<dyn PtyBackend>,
-    bytes: Arc<AtomicU64>,
-}
-
-impl Counted {
-    /// Count `inner`'s output into `bytes`.
-    pub fn new(inner: Box<dyn PtyBackend>, bytes: Arc<AtomicU64>) -> Self {
-        Self { inner, bytes }
-    }
-}
-
-struct CountingReader(Box<dyn Read + Send>, Arc<AtomicU64>);
-
-impl Read for CountingReader {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.0.read(buf)?;
-        self.1.fetch_add(n as u64, Ordering::AcqRel);
-        Ok(n)
-    }
-}
-
-impl PtyBackend for Counted {
-    fn take_reader(&mut self) -> Option<Box<dyn Read + Send>> {
-        let r = self.inner.take_reader()?;
-        Some(Box::new(CountingReader(r, self.bytes.clone())))
-    }
-    fn take_writer(&mut self) -> Option<Box<dyn io::Write + Send>> {
-        self.inner.take_writer()
-    }
-    fn resize(&self, size: GridSize) -> io::Result<()> {
-        self.inner.resize(size)
-    }
-    fn shell(&self) -> ShellKind {
-        self.inner.shell()
-    }
-    fn try_wait(&mut self) -> Option<i32> {
-        self.inner.try_wait()
-    }
-    fn kill(&mut self) {
-        self.inner.kill();
-    }
 }

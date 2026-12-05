@@ -24,7 +24,7 @@ use std::io::Write as _;
 pub enum Mode {
     Normal,
     Probe(String),
-    Golden { scene: String, dark: bool },
+    Golden { dark: bool },
 }
 
 /// Parse the command line (`args` excludes the program name).
@@ -45,7 +45,7 @@ pub fn parse_mode(args: &[String]) -> Result<Mode, String> {
             Some("light") => false,
             Some(t) => return Err(format!("unknown theme {t:?}; expected dark|light")),
         };
-        return Ok(Mode::Golden { scene, dark });
+        return Ok(Mode::Golden { dark });
     }
     match args.first() {
         None => Ok(Mode::Normal),
@@ -74,11 +74,10 @@ pub fn run() {
     match parse_mode(&args) {
         Ok(Mode::Normal) => app::run_normal(),
         Ok(Mode::Probe(name)) => probe::run(&name),
-        Ok(Mode::Golden { dark, .. }) => golden::run(dark),
+        Ok(Mode::Golden { dark }) => golden::run(dark),
         Err(e) => {
             eprintln!("zenterm-desktop: {e}");
             std::process::exit(2);
         }
     }
 }
-

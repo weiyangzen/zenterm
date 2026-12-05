@@ -11,10 +11,11 @@ use zenterm_conn::russh::keys::PrivateKey;
 use zenterm_conn::russh::keys::ssh_key::private::Ed25519Keypair;
 use zenterm_conn::russh::server::{self, Auth as SrvAuth, ChannelOpenHandle, Msg, Session};
 use zenterm_conn::russh::{Channel, ChannelId};
-use zenterm_conn::{Auth, ConnOptions, KnownHosts, RejectUnknownHosts, SecretString, SshConnection, SshTarget};
-use zenterm_pty::{Pty, PtySize, RemoteSession};
-use zenterm_term_view::shell::ShellKind;
-use zenterm_term_view::{GridSize, PtyBackend};
+use zenterm_conn::{
+    Auth, ConnOptions, KnownHosts, RejectUnknownHosts, SecretString, SshConnection, SshTarget,
+};
+use zenterm_pty::{Pty, PtySize};
+use zenterm_term_view::{GridSize, local};
 use zenterm_view_api::{BlockId, BlockSpec, view_kind};
 
 /// A running loopback server plus an authenticated client connection.
@@ -78,7 +79,7 @@ impl server::Handler for Peer {
         };
         let run = zenterm_config::paths::runtime_dir().join("ssh-loopback");
         let spawned = zenterm_config::paths::ensure_private_dir(&run)
-            .and_then(|()| zenterm_term_view::local::spawn_spec(&spec, size, &zenterm_term_view::local::user_shell(), &run))
+            .and_then(|()| local::spawn_spec(&spec, size, &local::user_shell(), &run))
             .and_then(|(s, _)| Pty::spawn(&s));
         let Ok(mut pty) = spawned else {
             return session.channel_failure(channel);
@@ -105,7 +106,12 @@ impl server::Handler for Peer {
         session.channel_success(channel)
     }
 
-    async fn data(&mut self, _channel: ChannelId, data: &[u8], _session: &mut Session) -> Result<(), Self::Error> {
+    async fn data(
+        &mut self,
+        _channel: ChannelId,
+        data: &[u8],
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
         if let Some(w) = self.input.as_mut() {
             let _ = w.write_all(data).and_then(|()| w.flush());
         }
@@ -195,33 +201,14 @@ pub fn start(known_hosts: &Path) -> anyhow::Result<Loopback> {
         ..ConnOptions::default()
     };
     let auth = Auth::Password(SecretString::from(password));
-    let conn = rt.block_on(SshConnection::connect(&target, auth, &opts, Arc::new(RejectUnknownHosts)))?;
+    let conn = rt.block_on(SshConnection::connect(
+        &target,
+        auth,
+        &opts,
+        Arc::new(RejectUnknownHosts),
+    ))?;
     Ok(Loopback {
         rt,
         conn: Arc::new(conn),
     })
-}
-
-/// A terminal backend on a remote shell channel.
-pub struct Remote(pub RemoteSession);
-
-impl PtyBackend for Remote {
-    fn take_reader(&mut self) -> Option<Box<dyn Read + Send>> {
-        self.0.take_reader()
-    }
-    fn take_writer(&mut self) -> Option<Box<dyn Write + Send>> {
-        self.0.take_writer()
-    }
-    fn resize(&self, s: GridSize) -> std::io::Result<()> {
-        self.0.resize(pty_size(u32::from(s.cols), u32::from(s.rows)))
-    }
-    fn shell(&self) -> ShellKind {
-        ShellKind::Zsh
-    }
-    fn try_wait(&mut self) -> Option<i32> {
-        self.0.try_wait().ok().flatten()
-    }
-    fn kill(&mut self) {
-        let _ = self.0.kill();
-    }
 }
