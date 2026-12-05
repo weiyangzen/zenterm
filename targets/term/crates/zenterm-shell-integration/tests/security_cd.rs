@@ -196,3 +196,49 @@ fn cd_fixtures_typed_into_interactive_zsh() {
         typed_into(ShellKind::Zsh, z);
     }
 }
+
+/// Adversarial directory names (absolute paths), run by `/bin/sh -c`.
+#[test]
+fn adversarial_absolute_paths_land_exactly() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = canon(tmp.path());
+    let names = [
+        "a b",
+        "x'; touch PWNED; '",
+        "$(touch PWNED)",
+        "`touch PWNED`",
+        "-rf",
+        "semi;colon",
+        "back\\slash",
+        "\u{4f60}\u{597d}",
+        "bang'!x",
+        "tab\there",
+        "esc\x1b[31m",
+        "ctrl-u\x15touch PWNED",
+        "new\nline",
+        "cr\rtouch PWNED",
+    ];
+    for name in names {
+        let dir = base.join(name);
+        fs::create_dir_all(&dir).unwrap();
+        let cmd = cd_command(ShellKind::Bash, dir.to_str().unwrap());
+        let script = format!(
+            "cd {}; {}\nprintf '%s' \"$PWD\"",
+            quote(&base),
+            cmd.trim_end_matches('\r')
+        );
+        let o = Command::new("/bin/sh").arg("-c").arg(&script).output().unwrap();
+        assert!(canaries(&base, "PWNED").is_empty(), "injection via {name:?}");
+        if !has_control(name) || cfg!(target_os = "macos") {
+            assert_eq!(
+                Path::new(String::from_utf8_lossy(&o.stdout).as_ref()),
+                dir,
+                "{name:?}"
+            );
+        }
+    }
+}
+
+fn quote(p: &Path) -> String {
+    zenterm_shell_integration::quote_arg(ShellKind::Other, p.to_str().unwrap())
+}
