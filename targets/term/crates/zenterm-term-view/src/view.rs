@@ -162,6 +162,23 @@ const TOAST_FOR: Duration = Duration::from_secs(4);
 const SEARCH_REFRESH: Duration = Duration::from_millis(200);
 /// Pulse frame interval (~30 fps is plenty for a 1.6 s sine).
 const PULSE_FRAME: Duration = Duration::from_millis(33);
+/// Output parsed since the last painted frame beyond which the pane is being flooded.
+const FLOOD_BYTES: u64 = 512 * 1024;
+/// Frame interval while flooded (~40 fps): nobody reads megabytes of scrolling text per
+/// frame, and every frame not drawn leaves CPU to the process producing the output.
+const FLOOD_FRAME: Duration = Duration::from_millis(25);
+
+/// How long to hold back the repaint for new output: zero normally; while a flood streams
+/// in (at least [`FLOOD_BYTES`] parsed since the last paint at `last_paint`), until
+/// [`FLOOD_FRAME`] has passed since that paint.
+fn flood_wait(last_paint: Option<(Instant, u64)>, parsed: u64, now: Instant) -> Duration {
+    match last_paint {
+        Some((at, painted)) if parsed.saturating_sub(painted) >= FLOOD_BYTES => {
+            FLOOD_FRAME.saturating_sub(now.saturating_duration_since(at))
+        }
+        _ => Duration::ZERO,
+    }
+}
 
 /// The terminal pane.
 pub struct TermBlockView {
@@ -190,6 +207,8 @@ pub struct TermBlockView {
     _tasks: Vec<Task<()>>,
     _subs: Vec<Subscription>,
     pulse_task: Option<Task<()>>,
+    /// The deferred repaint while output floods in (see [`FLOOD_FRAME`]).
+    flood_task: Option<Task<()>>,
     blink_task: Option<Task<()>>,
     toast_task: Option<Task<()>>,
 }
@@ -265,6 +284,7 @@ impl TermBlockView {
             _tasks: tasks,
             _subs: subs,
             pulse_task: None,
+            flood_task: None,
             blink_task: None,
             toast_task: None,
         };
@@ -353,7 +373,29 @@ impl TermBlockView {
                 self.search.refresh(&self.io.terminal().lock());
                 self.last_search = Instant::now();
             }
+            self.repaint_output(cx);
+        }
+    }
+
+    /// Repaint for new output: next frame, or — while a flood is streaming in — once
+    /// [`FLOOD_FRAME`] has passed since the last paint.
+    fn repaint_output(&mut self, cx: &mut Context<Self>) {
+        let wait = if self.exited {
+            Duration::ZERO
+        } else {
+            flood_wait(self.render.last_paint, self.io.bytes_parsed(), Instant::now())
+        };
+        if wait.is_zero() {
+            self.flood_task = None;
             cx.notify();
+        } else if self.flood_task.is_none() {
+            self.flood_task = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(wait).await;
+                let _ = this.update(cx, |v, cx| {
+                    v.flood_task = None;
+                    cx.notify();
+                });
+            }));
         }
     }
 
@@ -1090,5 +1132,28 @@ impl EntityInputHandler for TermBlockView {
         _: &mut Context<Self>,
     ) -> Option<usize> {
         None
+    }
+}
+
+#[cfg(test)]
+mod flood_tests {
+    use super::*;
+
+    #[test]
+    fn floods_repaint_at_a_reduced_rate() {
+        let t0 = Instant::now();
+        let ms = |n| t0 + Duration::from_millis(n);
+        // Normal output, or nothing painted yet: repaint on the next frame.
+        assert_eq!(flood_wait(None, 10 * FLOOD_BYTES, t0), Duration::ZERO);
+        assert_eq!(flood_wait(Some((t0, 0)), FLOOD_BYTES - 1, ms(1)), Duration::ZERO);
+        // A flood: hold the repaint until a flood frame has passed since the last paint.
+        assert_eq!(
+            flood_wait(Some((t0, 0)), FLOOD_BYTES, ms(5)),
+            FLOOD_FRAME - Duration::from_millis(5)
+        );
+        assert_eq!(
+            flood_wait(Some((t0, 0)), FLOOD_BYTES, t0 + FLOOD_FRAME),
+            Duration::ZERO
+        );
     }
 }
