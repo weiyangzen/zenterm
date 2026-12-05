@@ -5970,6 +5970,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "zenterm-layout"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "zenterm-view-api",
+]
+
+[[package]]
 name = "zenterm-view-api"
 version = "0.1.0"
 dependencies = [

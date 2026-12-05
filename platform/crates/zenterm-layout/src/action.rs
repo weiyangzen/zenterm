@@ -1,0 +1,44 @@
+//! The closed set of layout mutations.
+use crate::{BlockId, Direction, DropZone, NodeId};
+use serde::{Deserialize, Serialize};
+
+/// A layout mutation, applied with [`crate::LayoutState::apply`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum LayoutAction {
+    /// Split `target` (default: the focused block) and put `block` on side
+    /// `dir`. Into an empty layout, `block` becomes the root. The new block is
+    /// focused.
+    Insert {
+        block: BlockId,
+        target: Option<BlockId>,
+        dir: Direction,
+    },
+    /// Remove a block (tree leaf or the ephemeral overlay); its parent split
+    /// collapses into the sibling. If it was focused, the next MRU entry is.
+    /// The last tree block cannot be removed ([`crate::LayoutError::LastBlock`]).
+    Remove { block: BlockId },
+    /// Focus a block, moving it to the front of the MRU stack.
+    Focus { block: BlockId },
+    /// Focus the nearest pane (by center distance) lying entirely on side `dir`
+    /// of the focused pane. No neighbour on that side is a no-op.
+    FocusDirection { dir: Direction },
+    /// Set a split's first-child share; clamped to `MIN_RATIO..=MAX_RATIO`.
+    Resize { node: NodeId, ratio: f32 },
+    /// Exchange the positions of two blocks.
+    Swap { a: BlockId, b: BlockId },
+    /// Magnify `block`, or un-magnify it if it already is magnified.
+    ToggleMagnify { block: BlockId },
+    /// Show `block` as the ephemeral overlay (replacing any previous one).
+    SetEphemeral { block: BlockId },
+    /// Insert the ephemeral block into the tree next to the focused block on
+    /// side `dir` and focus it.
+    PromoteEphemeral { dir: Direction },
+    /// Drag-and-drop: side zones re-insert `block` next to `target`; `Center`
+    /// swaps the two.
+    Move {
+        block: BlockId,
+        target: BlockId,
+        zone: DropZone,
+    },
+}
