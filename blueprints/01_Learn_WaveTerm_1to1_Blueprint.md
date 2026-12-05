@@ -75,7 +75,7 @@ Extract 100% of WaveTerm's proven terminal, layout, RPC, SSH, and shell-integrat
   - capability: [rust-transform-contract]
   - canon: [C-WAVETERM-UPSTREAM]
 
-- [_] [LRN-006] Build Frozen Behavioral & Adversarial Security Golden Fixture Suite (`platform/learn_fixtures/`): VT/OSC 7/52/8/133/16162 streams, binary `LayoutState` action replay traces, 5-level hot-CWD transition vectors, AND security attack corpora (OSC 52 `?` exfil & `> 64 KiB` bombs, OSC 8 `javascript:`/`file:` spoof links, `CSI 21 t` leaks, `\x1b[201~` bracketed-paste escape injections, `../../` & symlink VFS escapes, Markdown `<script>` XSS payloads, bad SSH host keys)
+- [x] [LRN-006] Build Frozen Behavioral & Adversarial Security Golden Fixture Suite (`platform/learn_fixtures/`): VT/OSC 7/52/8/133/16162 streams, binary `LayoutState` action replay traces, 5-level hot-CWD transition vectors, AND security attack corpora (OSC 52 `?` exfil & `> 64 KiB` bombs, OSC 8 `javascript:`/`file:` spoof links, `CSI 21 t` leaks, `\x1b[201~` bracketed-paste escape injections, `../../` & symlink VFS escapes, Markdown `<script>` XSS payloads, bad SSH host keys)
   - layer: L1
   - depends_on: [LRN-005]
   - owned_paths: platform/learn_fixtures/, verify/gates/gate_lrn_diff_fixtures.sh
