@@ -136,9 +136,11 @@ impl WindowShell {
             bus: core.bus().clone(),
         });
         let vibrancy = !deps.style.opaque;
+        let hover = !deps.style.ignore_hover;
         let tabbar = cx.new(|cx| {
             let mut bar = TwoLayerTabBar::new(tokens.clone(), TabBarSnapshot::default(), window, cx);
             bar.set_vibrancy(vibrancy, cx);
+            bar.set_hover_enabled(hover, cx);
             bar
         });
         let sub = cx.subscribe_in(&tabbar, window, |this, _bar, ev: &TabBarEvent, window, cx| {
@@ -170,6 +172,13 @@ impl WindowShell {
     /// The headless state (model, layouts, bus).
     pub fn core(&self) -> &ShellCore {
         &self.core
+    }
+
+    /// [`BlockView::kind`](zenterm_view_api::host::BlockView::kind) of the view mounted for
+    /// `block` ([`PLACEHOLDER_KIND`](crate::mount::PLACEHOLDER_KIND) for unknown kinds or
+    /// failed factories); `None` if nothing is mounted for it.
+    pub fn mounted_kind(&self, block: &BlockId) -> Option<&'static str> {
+        self.shared.view(block).map(|v| v.kind())
     }
 
     /// Current tokens.

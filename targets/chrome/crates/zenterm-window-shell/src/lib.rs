@@ -53,6 +53,10 @@ pub struct WindowStyle {
     pub size: (f32, f32),
     /// Opaque background instead of the frosted vibrancy (golden renders).
     pub opaque: bool,
+    /// Ignore the pointer for presentation: no hover highlights, hover-revealed buttons or
+    /// tooltips anywhere in the window, so a frame never depends on where the mouse happens
+    /// to be (golden renders). Clicks and drags still work.
+    pub ignore_hover: bool,
 }
 
 impl Default for WindowStyle {
@@ -61,6 +65,7 @@ impl Default for WindowStyle {
             title: None,
             size: (1280.0, 800.0),
             opaque: false,
+            ignore_hover: false,
         }
     }
 }
