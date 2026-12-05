@@ -7,9 +7,9 @@ use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::CursorShape;
 use gpui::{
-    App, Bounds, ContentMask, Context, Element, ElementId, ElementInputHandler, Entity, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, PathBuilder, Pixels, Point, ShapedLine, StrikethroughStyle,
-    Style, TextRun, UnderlineStyle, Window, fill, outline, point, px, relative, size,
+    App, Bounds, ContentMask, Context, Element, ElementId, ElementInputHandler, Entity, GlobalElementId,
+    Hsla, InspectorElementId, IntoElement, LayoutId, PathBuilder, Pixels, Point, ShapedLine,
+    StrikethroughStyle, Style, TextRun, UnderlineStyle, Window, fill, outline, point, px, relative, size,
 };
 use unicode_width::UnicodeWidthChar;
 

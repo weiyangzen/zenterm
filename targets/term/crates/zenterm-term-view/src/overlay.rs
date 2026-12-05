@@ -84,7 +84,7 @@ impl TermBlockView {
             .child(glyph)
     }
 
-    fn render_header(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_header(&self) -> AnyElement {
         let t = &self.theme;
         let header = self.session.header();
         let location = header.location.unwrap_or_default();
@@ -106,7 +106,6 @@ impl TermBlockView {
                 .child(div().size(px(6.0)).rounded_full().bg(t.accent))
                 .child(SharedString::from(b))
         });
-        let _ = cx;
         div()
             .flex()
             .flex_none()
@@ -552,9 +551,8 @@ impl WhenHover for gpui::Stateful<Div> {
 }
 
 impl Render for TermBlockView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_pulse(cx);
-        let _ = window;
         let scrolled = self.io.terminal().lock().display_offset();
         let link_cursor = self.hover.is_some();
         let canvas_bg = self.theme.canvas;
@@ -588,7 +586,7 @@ impl Render for TermBlockView {
             .on_action(cx.listener(|v, a: &ScrollPageUp, w, cx| v.page_up(a, w, cx)))
             .on_action(cx.listener(|v, a: &ScrollPageDown, w, cx| v.page_down(a, w, cx)))
             .on_action(cx.listener(|v, a: &ConfirmPaste, w, cx| v.confirm_paste_action(a, w, cx)))
-            .children(self.opts.show_header.then(|| self.render_header(cx)))
+            .children(self.opts.show_header.then(|| self.render_header()))
             .child(
                 div()
                     .relative()
