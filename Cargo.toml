@@ -4,6 +4,7 @@ resolver = "3"
 # cargo rejects globs with zero matches.
 members = [
   "platform/crates/*",
+  "targets/*/crates/*",
 ]
 
 [workspace.package]

@@ -7569,6 +7569,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "zenterm-workspace-model"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "zenterm-core",
+ "zenterm-store",
+ "zenterm-view-api",
+]
+
+[[package]]
 name = "zenterm-wps"
 version = "0.1.0"
 dependencies = [
