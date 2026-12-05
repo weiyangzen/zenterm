@@ -1,0 +1,21 @@
+[package]
+name = "zenterm-view-api"
+description = "Cross-leaf contract: BlockViewFactory/BlockView/ShellHostApi (feature gpui), HotCwdSnapshot, TwoLayerChromeEvent, and shared Dark/Light DesignTokens."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+gpui = ["dep:gpui", "dep:anyhow"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+gpui = { workspace = true, optional = true }
+anyhow = { workspace = true, optional = true }
+
+[lints]
+workspace = true

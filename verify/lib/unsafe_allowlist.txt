@@ -1,0 +1,4 @@
+# crates permitted to contain `unsafe` (thin audited OS shims only). Every unsafe
+# block/fn/impl must be preceded by a `// SAFETY:` comment within 3 lines.
+zenterm-pty
+zenterm-secrets
