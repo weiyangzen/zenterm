@@ -76,9 +76,19 @@ pub fn raise_thread_priority() {
     }
 }
 
+/// A read at least this large that is also the largest seen so far counts as part of a
+/// burst (the PTY had more queued than one read returns; macOS caps PTY reads at 1 KiB).
+const BURST_READ: usize = 1024;
+/// During a burst the reader wakes the parser once per this many bytes, not per read.
+const BURST_SIGNAL_BYTES: usize = 64 * 1024;
+/// Longest the parser lets a burst accumulate before parsing what arrived.
+const BURST_GATHER: Duration = Duration::from_millis(1);
+
 #[derive(Debug)]
 struct Shared {
     wake_armed: AtomicBool,
+    /// The reader's latest read was part of a burst (see [`BURST_READ`]).
+    burst: AtomicBool,
     stop: AtomicBool,
     reader_done: AtomicBool,
     finished: AtomicBool,
@@ -126,6 +136,7 @@ impl VtPipeline {
         let terminal = Arc::new(Mutex::new(terminal));
         let shared = Arc::new(Shared {
             wake_armed: AtomicBool::new(true),
+            burst: AtomicBool::new(false),
             stop: AtomicBool::new(false),
             reader_done: AtomicBool::new(false),
             finished: AtomicBool::new(false),
@@ -238,6 +249,12 @@ fn read_loop(
     chunk: usize,
 ) {
     let mut buf = vec![0u8; chunk];
+    // Wake-ups are what a flood costs beyond parsing: a PTY hands out ~1 KiB per read, and
+    // waking the parser for each read means a park/unpark pair per KiB on both threads.
+    // A read into an empty ring (an idle parser: a keystroke echo, the first output) or a
+    // short read (the end of a burst) wakes it at once; during a burst the parser gathers
+    // reads for up to `BURST_GATHER` and is woken every `BURST_SIGNAL_BYTES`.
+    let (mut largest, mut unsignaled) = (0usize, 0usize);
     'read: while !shared.stop.load(Ordering::Acquire) {
         let n = match reader.read(&mut buf) {
             Ok(0) => break,
@@ -248,6 +265,10 @@ fn read_loop(
                 break;
             }
         };
+        largest = largest.max(n);
+        let burst = n >= BURST_READ && n == largest;
+        shared.burst.store(burst, Ordering::Release);
+        let was_empty = producer.slots() == producer.buffer().capacity();
         let mut data = &buf[..n];
         while !data.is_empty() {
             // One memcpy into the ring (wrapping at most once); no per-chunk allocation.
@@ -261,6 +282,10 @@ fn read_loop(
                 continue;
             }
             data = rest;
+        }
+        unsignaled += n;
+        if was_empty || !burst || unsignaled >= BURST_SIGNAL_BYTES {
+            unsignaled = 0;
             parser.unpark();
         }
     }
@@ -290,6 +315,16 @@ fn parse_loop<S: PipelineSink>(
             thread::park_timeout(Duration::from_millis(50));
             continue;
         }
+        // Mid-burst with little queued: let more arrive (bounded) and parse it in one batch.
+        let available = if available < BURST_SIGNAL_BYTES
+            && shared.burst.load(Ordering::Acquire)
+            && !shared.reader_done.load(Ordering::Acquire)
+        {
+            thread::park_timeout(BURST_GATHER);
+            consumer.slots()
+        } else {
+            available
+        };
         let Ok(chunk) = consumer.read_chunk(available.min(batch)) else {
             continue;
         };
@@ -454,20 +489,22 @@ mod tests {
         );
     }
 
-    #[test]
-    fn frame_started_rearms_wake() {
-        struct Gate(mpsc::Receiver<Vec<u8>>);
-        impl Read for Gate {
-            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-                match self.0.recv() {
-                    Ok(data) => {
-                        buf[..data.len()].copy_from_slice(&data);
-                        Ok(data.len())
-                    }
-                    Err(_) => Ok(0),
+    /// A PTY stand-in: each read returns the next message (EOF once the sender is gone).
+    struct Gate(mpsc::Receiver<Vec<u8>>);
+    impl Read for Gate {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            match self.0.recv() {
+                Ok(data) => {
+                    buf[..data.len()].copy_from_slice(&data);
+                    Ok(data.len())
                 }
+                Err(_) => Ok(0),
             }
         }
+    }
+
+    #[test]
+    fn frame_started_rearms_wake() {
         let (data_tx, data_rx) = mpsc::channel();
         let (tx, rx) = mpsc::channel();
         let pipeline = VtPipeline::spawn(
@@ -502,5 +539,35 @@ mod tests {
                 break;
             }
         }
+    }
+
+    #[test]
+    fn burst_ending_on_a_full_read_is_parsed_without_more_input() {
+        let (data_tx, data_rx) = mpsc::channel::<Vec<u8>>();
+        let pipeline = VtPipeline::spawn(
+            Box::new(Gate(data_rx)),
+            Terminal::new(5, 20, 10, SanitizerPolicy::default()),
+            ChannelSink(mpsc::channel().0),
+            PipelineConfig::default(),
+        )
+        .expect("spawn");
+        // Full-size reads (a burst) and then silence, not EOF: the reader blocks in read()
+        // and never signals again, so the parser must pick the tail up by itself.
+        let total = 64 * BURST_READ;
+        for _ in 0..64 {
+            data_tx.send(vec![b'x'; BURST_READ]).expect("send");
+        }
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while pipeline.bytes_parsed() < total as u64 && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(pipeline.bytes_parsed(), total as u64);
+        // A short read after the burst (a keystroke echo) is parsed too.
+        data_tx.send(b"!".to_vec()).expect("send");
+        while pipeline.bytes_parsed() < total as u64 + 1 && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(pipeline.bytes_parsed(), total as u64 + 1);
+        drop(data_tx);
     }
 }

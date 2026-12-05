@@ -109,13 +109,18 @@ pub async fn sleep(cx: &AsyncApp, ms: u64) {
 }
 
 /// Poll `f` every millisecond until it holds (`true`) or `ms` elapse (`false`).
-pub async fn until(cx: &mut AsyncApp, ms: u64, mut f: impl FnMut(&mut App) -> bool) -> bool {
+pub async fn until(cx: &mut AsyncApp, ms: u64, f: impl FnMut(&mut App) -> bool) -> bool {
+    until_every(cx, ms, 1, f).await
+}
+
+/// Poll `f` every `every` milliseconds until it holds (`true`) or `ms` elapse (`false`).
+pub async fn until_every(cx: &mut AsyncApp, ms: u64, every: u64, mut f: impl FnMut(&mut App) -> bool) -> bool {
     let end = Instant::now() + Duration::from_millis(ms);
     while Instant::now() < end {
         if cx.update(&mut f).unwrap_or(false) {
             return true;
         }
-        sleep(cx, 1).await;
+        sleep(cx, every).await;
     }
     false
 }
