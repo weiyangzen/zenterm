@@ -186,11 +186,8 @@ fn load_validate_and_watch() {
 fn paths_honor_zenterm_home() {
     let d = tempfile::tempdir().unwrap();
     // SAFETY-free: single test touching env in this binary section
+    // the assertions run in the child process (paths_child), which has ZENTERM_HOME set
     unsafe_free_set_env(d.path());
-    let s = zenterm_config::paths::socket_path();
-    assert!(s.starts_with(d.path()), "{s:?}");
-    assert!(s.as_os_str().len() < 100, "sun_path budget");
-    assert!(zenterm_config::paths::db_path().starts_with(d.path()));
 }
 fn unsafe_free_set_env(p: &std::path::Path) {
     // edition 2024 marks set_var unsafe; run a child process instead to keep this test safe
