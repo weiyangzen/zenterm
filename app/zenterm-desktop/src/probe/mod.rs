@@ -38,6 +38,11 @@ pub fn run(name: &str) {
     let name = name.to_owned();
     Application::new().run(move |cx: &mut App| {
         let server = server();
+        // Every probe starts from an empty store (a reused ZENTERM_HOME would restore the
+        // workspaces of earlier runs); the shell then opens one terminal at the launch dir.
+        for ws in server.store.list_workspaces().unwrap_or_default() {
+            let _ = server.store.delete_workspace(&ws.id);
+        }
         let hub = Rc::new(Hub::default());
         let probe = match name.as_str() {
             "latency" => perf::latency(&server, &hub, cx),
