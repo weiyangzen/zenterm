@@ -24,7 +24,7 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
 
 ## Checklist
 
-- [ ] [CHR-001] Build `zenterm-workspace-model` (`#![forbid(unsafe_code)]`): `zenpi`-faithful two-layer workspace & sub-tab state engine backed by `zenterm-store` (`Layer-1` workspaces with canonicalized path identity, display alias, curated OKLCH accent token, `MAX_WORKSPACES = 64`, duplicate-folder select-existing, single-workspace close & last-workspace quit guard, atomic `0600` checkpoint; `Layer-2` tabs supporting `Main`, `TermTab`, and `GitWorktree` via argv-only `git worktree add/remove` with strict `^[A-Za-z0-9._-]{1,48}$` name validation and dirty-tree refusal per `DEC-04`)
+- [_] [CHR-001] Build `zenterm-workspace-model` (`#![forbid(unsafe_code)]`): `zenpi`-faithful two-layer workspace & sub-tab state engine backed by `zenterm-store` (`Layer-1` workspaces with canonicalized path identity, display alias, curated OKLCH accent token, `MAX_WORKSPACES = 64`, duplicate-folder select-existing, single-workspace close & last-workspace quit guard, atomic `0600` checkpoint; `Layer-2` tabs supporting `Main`, `TermTab`, and `GitWorktree` via argv-only `git worktree add/remove` with strict `^[A-Za-z0-9._-]{1,48}$` name validation and dirty-tree refusal per `DEC-04`)
   - layer: L2
   - depends_on: [top#MST-001, top#MST-002, plt#PLT-001, plt#PLT-007]
   - owned_paths: targets/chrome/crates/zenterm-workspace-model/, verify/gates/gate_chr_workspace_model.sh
