@@ -39,7 +39,7 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - capability: [b3-gate-lib, view-api-design-tokens, security-supply-chain-policy]
   - canon: [C-B3EHIVE-V3, C-B3EHIVE-CORE, C-HOST-M1ULTRA]
 
-- [ ] [PLT-002] Build clean-room `zenterm-core` & `zenterm-store` (`#![forbid(unsafe_code)]`): native Rust domain types (`EntityId`, `MetaMap`, `Window`, `Workspace` with Layer-1 canonical `root_path`/`connection`/`display_alias`/`accent`/`order`, `Tab` with Layer-2 `Main`/`TermTab`/`GitWorktree` kind + `worktree_root`/`branch`, `LayoutState`, `Block`, `Job`), backed by `0600` owner-only SQLite WAL (`rusqlite`, prepared statements only, zero legacy `waveterm.db` baggage per `DEC-06`)
+- [_] [PLT-002] Build clean-room `zenterm-core` & `zenterm-store` (`#![forbid(unsafe_code)]`): native Rust domain types (`EntityId`, `MetaMap`, `Window`, `Workspace` with Layer-1 canonical `root_path`/`connection`/`display_alias`/`accent`/`order`, `Tab` with Layer-2 `Main`/`TermTab`/`GitWorktree` kind + `worktree_root`/`branch`, `LayoutState`, `Block`, `Job`), backed by `0600` owner-only SQLite WAL (`rusqlite`, prepared statements only, zero legacy `waveterm.db` baggage per `DEC-06`)
   - layer: L1
   - depends_on: [PLT-001, top#MST-002]
   - owned_paths: platform/crates/zenterm-core/, platform/crates/zenterm-store/, verify/gates/gate_plt_store.sh
