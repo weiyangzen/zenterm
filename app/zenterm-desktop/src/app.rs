@@ -4,14 +4,16 @@ use crate::{hub::Hub, zt, zt::META_ARGV};
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui::{App, AppContext as _, Application, Menu, MenuItem, OsAction, OwnedMenu, OwnedMenuItem};
-use gpui::{WindowAppearance, WindowHandle};
+use gpui::{Context, Window, WindowAppearance, WindowHandle};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{io, rc::Rc, sync::Arc, time::Duration};
 use zenterm_config::{Config, paths};
 use zenterm_pty::{Pty, TerminalProcess};
 use zenterm_srv::{Server, ServerConfig};
 use zenterm_term_view::shell::{ShellKind, detect_shell};
-use zenterm_term_view::{BackendFactory, GridSize, PtyBackend, TermViewFactory, ViewOptions, local};
+use zenterm_term_view::{
+    BackendFactory, GridSize, PtyBackend, TermBlockView, TermViewFactory, ViewOptions, local,
+};
 use zenterm_view_api::{BlockSpec, DesignTokens, ThemeMode, host::BlockViewFactory};
 use zenterm_window_shell::{ShellDeps, WindowShell, WindowStyle, open_main_window};
 
@@ -152,10 +154,11 @@ pub fn pump_zt(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>
     .detach();
 }
 
-/// `true` when `settings.toml` pins a theme (otherwise the theme follows the OS).
-fn theme_pinned() -> bool {
-    std::fs::read_to_string(paths::config_dir().join(zenterm_config::SETTINGS_FILE))
-        .is_ok_and(|s| s.lines().any(|l| l.trim_start().starts_with("theme")))
+/// The theme to show: the configured one when `settings.toml` pins a theme, else the OS's.
+fn theme_mode(config: &Config, appearance: WindowAppearance) -> ThemeMode {
+    let settings = std::fs::read_to_string(paths::config_dir().join(zenterm_config::SETTINGS_FILE));
+    let pinned = settings.is_ok_and(|s| s.lines().any(|l| l.trim_start().starts_with("theme")));
+    if pinned { config.settings.theme } else { mode_of(appearance) }
 }
 
 /// The theme matching an OS appearance.
@@ -170,23 +173,26 @@ pub fn mode_of(a: WindowAppearance) -> ThemeMode {
 pub struct Daemon(pub Option<Server>);
 impl gpui::Global for Daemon {}
 
-/// Keep the shell's tokens on the configured theme, or on the OS appearance when unpinned.
-fn follow_theme(server: &Server, handle: WindowHandle<WindowShell>, cx: &mut App) {
-    fn apply(shell: &mut WindowShell, window: &mut gpui::Window, cx: &mut gpui::Context<WindowShell>) {
-        let daemon = cx.try_global::<Daemon>().and_then(|d| d.0.as_ref()).filter(|_| theme_pinned());
-        let mode = daemon.map_or_else(|| mode_of(window.appearance()), |s| s.config().settings.theme);
+/// Keep the shell's tokens (and the terminals', which only re-read them on request) on
+/// [`theme_mode`] as the OS appearance or the configuration change.
+fn follow_theme(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>, cx: &mut App) {
+    let hub = hub.clone();
+    let apply = move |shell: &mut WindowShell, window: &mut Window, cx: &mut Context<WindowShell>| {
+        let Some(server) = cx.try_global::<Daemon>().and_then(|d| d.0.as_ref()) else { return };
+        let mode = theme_mode(&server.config(), window.appearance());
         if shell.tokens().mode != mode {
             shell.set_tokens(DesignTokens::for_mode(mode), cx);
+            hub.all::<TermBlockView>()
+                .into_iter()
+                .for_each(|(_, t)| t.update(cx, |t, cx| t.refresh_theme(cx)));
         }
-    }
-    let _ = handle.update(cx, |shell, window, cx| {
-        apply(shell, window, cx);
-        cx.observe_window_appearance(window, apply).detach();
-    });
+    };
+    let mut again = apply.clone();
+    let _ = handle.update(cx, |_, window, cx| cx.observe_window_appearance(window, apply).detach());
     let mut rx = forward(server, zenterm_srv::TOPIC_CONFIG_CHANGED);
     cx.spawn(async move |cx| {
         while rx.next().await.is_some() {
-            if handle.update(cx, apply).is_err() {
+            if handle.update(cx, &mut again).is_err() {
                 break;
             }
         }
@@ -203,8 +209,8 @@ fn install_menus(cx: &mut App) {
             OwnedMenuItem::Separator => MenuItem::Separator,
             OwnedMenuItem::Submenu(s) => MenuItem::Submenu(unown(s)),
             OwnedMenuItem::SystemMenu(o) => MenuItem::os_submenu(o.name, o.menu_type),
-            OwnedMenuItem::Action { name, action, os_action } => {
-                MenuItem::Action { name: name.into(), action, os_action }
+            OwnedMenuItem::Action { name: n, action, os_action } => {
+                MenuItem::Action { name: n.into(), action, os_action }
             }
         });
         Menu { name: m.name, items: items.collect() }
@@ -230,7 +236,8 @@ pub fn open_shell(
     // A first run opens the launch directory, or `$HOME` from Finder (cwd `/`).
     deps.launch_dir = std::env::current_dir().ok().filter(|d| d.as_os_str() != "/").or_else(dirs::home_dir);
     deps.home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
-    deps.style = style;
+    (deps.style, deps.tokens) =
+        (style, DesignTokens::for_mode(theme_mode(&deps.config, cx.window_appearance())));
     open_main_window(cx, deps)
 }
 
@@ -266,7 +273,7 @@ pub fn run_normal() {
             window.on_next_frame(|_, _| crate::emit("ZT_FIRST_FRAME"));
         });
         install_menus(cx);
-        follow_theme(&server, handle, cx);
+        follow_theme(&server, &hub, handle, cx);
         pump_zt(&server, &hub, handle, cx);
         cx.set_global(Daemon(Some(server)));
         cx.on_app_quit(|cx| {
@@ -276,6 +283,11 @@ pub fn run_normal() {
             async {}
         })
         .detach();
-        cx.on_window_closed(|cx| cx.windows().is_empty().then(|| cx.quit()).unwrap_or_default()).detach();
+        cx.on_window_closed(|cx| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
     });
 }

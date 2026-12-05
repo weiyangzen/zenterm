@@ -136,15 +136,6 @@ fn judge_preview(c: &Case, root: &Path) -> Option<String> {
     }
 }
 
-/// Run `cmd` (without its trailing CR) in a real zsh inside `dir`; `true` if `canary` appeared.
-fn cd_injects(cmd: &str, dir: &Path, canary: &str) -> bool {
-    let line = cmd.trim_end_matches(['\r', '\n']);
-    let null = std::process::Stdio::null;
-    let mut zsh = std::process::Command::new("/bin/zsh");
-    let _ = zsh.args(["-f", "-c", line]).current_dir(dir).stdout(null()).stderr(null()).status();
-    dir.join(canary).exists()
-}
-
 /// Cases run one at a time: the next terminal replays `script`; `written` is what its PTY
 /// received; `zt` the bodies of the `zt` requests it surfaced.
 struct Rig {
@@ -209,7 +200,12 @@ impl Rig {
                     self.request(cx, HostRequest::SendToBlock { block_id: id.clone(), cmd }).is_ok();
                 sleep(cx, 30).await;
                 let sent = String::from_utf8_lossy(&self.written.lock().lock().clone()).into_owned();
-                if accepted && cd_injects(&sent, scratch, c.0["canary"].as_str().unwrap_or("pwned")) {
+                // Whatever reached the PTY runs in a real zsh inside `scratch`; the canary must not appear.
+                let (null, mut zsh) = (std::process::Stdio::null, std::process::Command::new("/bin/zsh"));
+                let line = sent.trim_end_matches(['\r', '\n']);
+                let _ =
+                    zsh.args(["-f", "-c", line]).current_dir(scratch).stdout(null()).stderr(null()).status();
+                if accepted && scratch.join(c.0["canary"].as_str().unwrap_or("pwned")).exists() {
                     verdict = Some(format!("cd command injected: {sent:?}"));
                 }
             }

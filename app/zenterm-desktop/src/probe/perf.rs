@@ -1,6 +1,6 @@
 //! Performance probes: key-to-photon latency, 100 MB flood, 10×5×4 stress, CJK IME.
 
-use super::{Probe, fake, first_term, ms, open_terms, pct, sh, sleep, spread, until};
+use super::{Probe, fake, first_term, ms, open_terms, pct, sleep, spread, until};
 use crate::{app::Proc, app::spawn_argv, golden::put_tab, hub::Hub};
 use futures::future::{Either, select};
 use gpui::{App, AppContext as _, AsyncApp, EntityInputHandler as _, Keystroke, WindowHandle};
@@ -23,13 +23,13 @@ const FLOOD_BYTES: usize = 100 * 1024 * 1024;
 const FLOOD_DONE: &str = "zt-flood-done";
 const FLOOD_END: &str = "\x1b[0m\r\n\x1b]16162;zt;{\"verb\":\"notify\",\"body\":\"zt-flood-done\"}\x07";
 
-/// A backend factory running `argv` on a local PTY with counted output.
+/// A backend factory running `script` (`/bin/sh -c`) on a local PTY with counted output.
 fn counted_proc(
-    argv: Vec<String>, bytes: Arc<AtomicU64>, started: Arc<Mutex<Option<Instant>>>,
+    script: String, bytes: Arc<AtomicU64>, started: Arc<Mutex<Option<Instant>>>,
 ) -> BackendFactory {
     Arc::new(move |spec: &BlockSpec, size: GridSize| {
         *started.lock() = Some(Instant::now());
-        let p = spawn_argv(spec, &argv, size)?;
+        let p = spawn_argv(spec, &["/bin/sh".into(), "-c".into(), script.clone()], size)?;
         Ok(Box::new(Proc { bytes: Some(bytes.clone()), ..p }) as Box<dyn PtyBackend>)
     })
 }
@@ -48,7 +48,7 @@ struct Lat {
 /// sample runs from dispatch to the paint of the terminal frame that holds the echo.
 pub fn latency(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe> {
     let bytes = Arc::new(AtomicU64::new(0));
-    let backend = counted_proc(sh("stty raw -echo; exec cat"), bytes.clone(), Arc::default());
+    let backend = counted_proc("stty raw -echo; exec cat".into(), bytes.clone(), Arc::default());
     let lat = Rc::new(Lat::default());
     let l = lat.clone();
     hub.set_paint_hook(Rc::new(move |_, _| {
@@ -105,7 +105,7 @@ pub fn flood(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pro
     std::fs::write(&file, data)?;
     let (bytes, started) = (Arc::new(AtomicU64::new(0)), Arc::new(Mutex::new(None)));
     let script = format!("stty raw -echo; exec cat '{}'", file.display());
-    let backend = counted_proc(sh(&script), bytes.clone(), started.clone());
+    let backend = counted_proc(script, bytes.clone(), started.clone());
     let (parsed, painted) = (Rc::new(Cell::new(None::<Instant>)), Rc::new(Cell::new(None::<Instant>)));
     let (p, d) = (parsed.clone(), painted.clone());
     let factory = TermViewFactory::default().with_options(crate::app::quiet_opts()).with_backend(backend);

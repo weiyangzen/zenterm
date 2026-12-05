@@ -156,8 +156,3 @@ pub fn spread(v: &mut [f64]) -> String {
     let [a, b, c, d] = [0.5, 0.95, 0.99, 1.0].map(|p| pct(v, p));
     format!("p50={a:.1} p95={b:.1} p99={c:.1} max={d:.1} n={n}")
 }
-
-/// `argv` running `script` with `/bin/sh -c`.
-pub fn sh(script: &str) -> Vec<String> {
-    vec!["/bin/sh".into(), "-c".into(), script.into()]
-}

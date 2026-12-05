@@ -27,6 +27,8 @@ pub const ROOT: &str = "/Users/dev/Github/zenterm";
 /// Fixed "now": 2026-03-14 10:00:00 UTC.
 const NOW_MS: i64 = 1_773_482_400_000;
 const MIN: i64 = 60_000;
+const PROMPT: &str =
+    "\x1b[34;7m  ~/Github/zenterm \x1b[27;34;42m\u{E0B0}\x1b[49;32;7m ⎇ main \x1b[0m\x1b[32m\u{E0B0}\x1b[0m ";
 
 fn osc(s: &str) -> String {
     format!("\x1b]{s}\x07")
@@ -34,30 +36,27 @@ fn osc(s: &str) -> String {
 
 /// The replayed zsh session (shell integration included) under a Powerline prompt.
 pub fn script() -> Vec<u8> {
-    let prompt = format!(
-        "{}\x1b[34;7m  ~/Github/zenterm \x1b[27;34;42m\u{E0B0}\x1b[49;32;7m ⎇ main \x1b[0m\x1b[32m\u{E0B0}\x1b[0m ",
-        osc("16162;ready")
-    );
+    let prompt = osc("16162;ready") + PROMPT;
     let mut s =
         osc(&format!("7;file://dev-mbp{ROOT}")) + &osc("16162;meta;{\"shell\":\"zsh\",\"hascurcwd\":true}");
-    let exit = |s: &mut String, code: Option<i32>| {
-        if let Some(c) = code {
-            s.push_str(&osc(&format!("16162;exit;{{\"code\":{c}}}")));
-        }
-    };
     let mut code = None;
-    for line in include_str!("../fixtures/golden-session.txt").replace("\\e", "\x1b").lines() {
+    // A final empty `$ ` closes the last block and leaves the cursor at a fresh prompt.
+    for line in include_str!("../fixtures/golden-session.txt").replace("\\e", "\x1b").lines().chain(["$ "]) {
         if let Some(cmd) = line.strip_prefix("$ ") {
-            exit(&mut s, code.replace(0));
-            s.push_str(&format!("{prompt}{cmd}\r\n{}", osc(&format!("16162;running;{{\"cmd\":\"{cmd}\"}}"))));
+            if let Some(c) = code.replace(0) {
+                s += &osc(&format!("16162;exit;{{\"code\":{c}}}"));
+            }
+            s += &prompt;
+            if !cmd.is_empty() {
+                s += &format!("{cmd}\r\n{}", osc(&format!("16162;running;{{\"cmd\":\"{cmd}\"}}")));
+            }
         } else if let Some(c) = line.strip_prefix("? ") {
             code = c.parse().ok();
         } else {
-            s.push_str(&format!("{line}\r\n"));
+            s += &format!("{line}\r\n");
         }
     }
-    exit(&mut s, code);
-    (s + &prompt).into_bytes()
+    s.into_bytes()
 }
 
 /// The embedded files tree and its git badges.
