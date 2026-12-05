@@ -1,14 +1,14 @@
 # 02_Platform_RustCore — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: 62db4c759bf9c7ad`).
+> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: 4445fd58e76df370`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **7** | Accepted `[x]`: **1** | Submitted `[_]`: **2** | Open `[ ]`: **4**
+- Items: **7** | Accepted `[x]`: **1** | Submitted `[_]`: **3** | Open `[ ]`: **3**
 
 | Layer | Mark | ID | Title | Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
 | `L0` | `[x]` | `PLT-001` | Bootstrap pure-Rust Cargo workspace (`Cargo.toml`, `rust-toolchain.toml`, workspace `#![forbid(unsafe_code)]` lint + `clippy -D warnings` + `rustfmt`, `deny.toml` for `cargo-deny`/`cargo-audit`), shared `verify/lib/` oracle & security-audit helpers, and `platform/crates/zenterm-view-api/` defining `BlockViewFactory`, `BlockView`, `ShellHostApi`, `HotCwdSnapshot`, `TwoLayerChromeEvent`, and shared Dark/Light `DesignTokens` (surfaces, vibrancy hints, OKLCH workspace palette, hairlines, spacing, typography) | `loc<3000` | `[top#MST-001]` | `verify/gates/gate_plt_workspace.sh` |
-| `L1` | `[ ]` | `PLT-002` | Build clean-room `zenterm-core` & `zenterm-store` (`#![forbid(unsafe_code)]`): native Rust domain types (`EntityId`, `MetaMap`, `Window`, `Workspace` with Layer-1 canonical `root_path`/`connection`/`display_alias`/`accent`/`order`, `Tab` with Layer-2 `Main`/`TermTab`/`GitWorktree` kind + `worktree_root`/`branch`, `LayoutState`, `Block`, `Job`), backed by `0600` owner-only SQLite WAL (`rusqlite`, prepared statements only, zero legacy `waveterm.db` baggage per `DEC-06`) | `loc<3500` | `[PLT-001, top#MST-002]` | `verify/gates/gate_plt_store.sh` |
+| `L1` | `[_]` | `PLT-002` | Build clean-room `zenterm-core` & `zenterm-store` (`#![forbid(unsafe_code)]`): native Rust domain types (`EntityId`, `MetaMap`, `Window`, `Workspace` with Layer-1 canonical `root_path`/`connection`/`display_alias`/`accent`/`order`, `Tab` with Layer-2 `Main`/`TermTab`/`GitWorktree` kind + `worktree_root`/`branch`, `LayoutState`, `Block`, `Job`), backed by `0600` owner-only SQLite WAL (`rusqlite`, prepared statements only, zero legacy `waveterm.db` baggage per `DEC-06`) | `loc<3500` | `[PLT-001, top#MST-002]` | `verify/gates/gate_plt_store.sh` |
 | `L1` | `[ ]` | `PLT-003` | Build hardened `zenterm-wps`, `zenterm-rpc`, `zenterm-secrets`, & `zenterm-config`: wildcard-scoped PubSub (`*`/`**` + bounded ringbuffer), zero-TCP local IPC strictly via `0600` Unix Domain Socket + kernel `LOCAL_PEERCRED`/`SO_PEERCRED` UID verification, length-prefixed typed RPC framing (`postcard`/JSON) with bounded frame limits, OS Keychain (`security-framework`/`secret-service`) + `secrecy::SecretString` redaction, and `notify`-watched TOML/JSON config engine with `"file": "$HOT_CWD"` default | `loc<4500` | `[PLT-002]` | `verify/gates/gate_plt_rpc_config.sh` |
 | `L1` | `[_]` | `PLT-004` | Build `zenterm-layout` (`#![forbid(unsafe_code)]`): zero-alloc-hot-path pure-Rust binary split tiling tree (`LayoutNode`, proportional flex ratios, H/V splits, swap, `Cmd+M` magnify/zoom, ephemeral block promotion, `focused_node_id_stack` MRU history, drag-split drop geometry, and deterministic action replay passing `learn#LRN-006` layout fixtures) | `loc<3500` | `[PLT-002]` | `verify/gates/gate_plt_layout.sh` |
 | `L1` | `[_]` | `PLT-005` | Build `zenterm-cwd` (`#![forbid(unsafe_code)]`, **Hot-Window CWD & Connection Resolution Bus**): tracks per-window/workspace/tab focused & MRU terminal `(connection, cwd, git_branch, source_kind)` from OSC 7, OSC 16162, `zenterm-sh`, and OS process-CWD fallbacks; enforces the deterministic 5-level zero-`~/` resolution chain (`focused term -> MRU term -> L2 tab/worktree root -> L1 workspace root -> ~` only if none exist) and emits debounced (`<= 50 ms`) `HotCwdChanged` events | `loc<2500` | `[PLT-003, PLT-004]` | `verify/gates/gate_plt_hot_cwd.sh` |
@@ -18,7 +18,7 @@
 ```mermaid
 flowchart LR
     PLT_001["PLT-001 [x]"]
-    PLT_002["PLT-002 [ ]"]
+    PLT_002["PLT-002 [_]"]
     PLT_003["PLT-003 [ ]"]
     PLT_004["PLT-004 [_]"]
     PLT_005["PLT-005 [_]"]
