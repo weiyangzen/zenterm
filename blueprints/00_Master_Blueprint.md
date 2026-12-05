@@ -98,7 +98,7 @@ flowchart TD
   - budget: loc<1000
   - canon: [C-B3EHIVE-V3]
 
-- [ ] [MST-004] Assemble thin `app/zenterm-desktop/` pure-Rust GPUI binary wiring `zenterm-srv` + `chrome` shell + `term` and `files` `BlockViewFactory` registrations, and pass full cross-leaf Performance + Security + Craft E2E Acceptance (`<= 100 ms` cold start, `<= 45 MB` idle RSS, `<= 4 ms` key-to-photon, `100 MB` flood `< 1.0 s`, 10-workspace × 5-tab × 4-pane stress, live local+SSH hot-CWD sync `<= 100 ms` with zero focus steal, zero TCP ports bound, OSC 52/8/paste/SSH-MITM/path-traversal exploit rejections, CJK IME, and Dark/Light golden renders)
+- [_] [MST-004] Assemble thin `app/zenterm-desktop/` pure-Rust GPUI binary wiring `zenterm-srv` + `chrome` shell + `term` and `files` `BlockViewFactory` registrations, and pass full cross-leaf Performance + Security + Craft E2E Acceptance (`<= 100 ms` cold start, `<= 45 MB` idle RSS, `<= 4 ms` key-to-photon, `100 MB` flood `< 1.0 s`, 10-workspace × 5-tab × 4-pane stress, live local+SSH hot-CWD sync `<= 100 ms` with zero focus steal, zero TCP ports bound, OSC 52/8/paste/SSH-MITM/path-traversal exploit rejections, CJK IME, and Dark/Light golden renders)
   - layer: L4
   - depends_on: [MST-003]
   - owned_paths: app/zenterm-desktop/, verify/gates/gate_mst_desktop_e2e.sh

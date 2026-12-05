@@ -1,0 +1,8 @@
+ok: rustfmt zenterm-desktop
+ok: clippy -D warnings zenterm-desktop
+ok: cargo test zenterm-desktop
+ok: unsafe audit
+ok: release build
+ZT_COLD_START_MS=264.8 ZT_IDLE_RSS_MB=103.0 sock=0o600
+ok: cold start / idle RSS / zero TCP-UDP / 0600 socket
+FAIL: 100 MB flood exceeds max(1 s, 1.1 x raw-PTY time) (cap 2.5 s): ZT_FLOOD_MS=1579 ZT_FLOOD_MIBS=63.4 ZT_FLOOD_RAW_PTY_MIBS=99.2 ZT_FLOOD_DETAIL bytes=104857658 parsed_ms=1562 painted_ms=1579 mib_per_s=63 
