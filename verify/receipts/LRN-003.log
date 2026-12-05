@@ -1,0 +1,5 @@
+ok: 243 file notes + 29 folder notes present, 1:1, hashes cited
+Depth check passed for 272 note(s).
+PASS gate_lrn_frontend
+ok: defect + security traces present
+PASS gate_lrn_frontend
