@@ -67,7 +67,7 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - capability: [view-api-design-tokens, tiling-layout-engine, term-gpu-view]
   - canon: [C-WAVE-OSC, C-HOST-M1ULTRA]
 
-- [_] [TRM-005] Terminal Leaf Performance, Conformance & Security Fuzz Closure Gate: run `vttest` automated vectors, `100 MB` stdout flood (`< 1.0 s`, `>= 60 fps`), `<= 4 ms` p95 key-to-photon probe, CJK IME composition test, **adversarial escape-sequence & paste-injection security suite** against `learn#LRN-006` attack fixtures (OSC 52 `?`, `> 64 KiB` bomb, OSC 8 `javascript:`, `CSI 21 t`, `\x1b[201~` spoof), SSH + durable reconnect E2E, `zenterm-sh` `<= 6 MB` size check, and `#![forbid(unsafe_code)]` boundary audit
+- [x] [TRM-005] Terminal Leaf Performance, Conformance & Security Fuzz Closure Gate: run `vttest` automated vectors, `100 MB` stdout flood (`< 1.0 s`, `>= 60 fps`), `<= 4 ms` p95 key-to-photon probe, CJK IME composition test, **adversarial escape-sequence & paste-injection security suite** against `learn#LRN-006` attack fixtures (OSC 52 `?`, `> 64 KiB` bomb, OSC 8 `javascript:`, `CSI 21 t`, `\x1b[201~` spoof), SSH + durable reconnect E2E, `zenterm-sh` `<= 6 MB` size check, and `#![forbid(unsafe_code)]` boundary audit
   - layer: L3
   - depends_on: [TRM-004]
   - owned_paths: targets/term/tests/, verify/gates/gate_trm_closure.sh
