@@ -45,6 +45,8 @@ done
 # 5. SBOM (CycloneDX JSON for the desktop app's full dependency graph)
 cargo cyclonedx --format json --spec-version 1.5 --manifest-path app/zenterm-desktop/Cargo.toml >/dev/null
 SB="$(ls app/zenterm-desktop/*.cdx.json | head -1)"; mv "$SB" "$OUT/zenterm.cdx.json"
+# cargo-cyclonedx also writes one SBOM per workspace member; keep only the app SBOM.
+find platform targets app -name "*.cdx.json" -not -path "*/target/*" -delete
 
 (cd "$OUT" && shasum -a 256 Zenterm-$VERSION-arm64.dmg zenterm-sh-* zenterm.cdx.json > SHA256SUMS)
 echo "release bundle ready in $OUT"
