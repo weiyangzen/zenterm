@@ -284,7 +284,15 @@ impl TermBlockView {
                 marks,
             }
         };
-        let FrameSnapshot { offset, colors, fresh, selection, cursor, cursor_cell, marks } = frame;
+        let FrameSnapshot {
+            offset,
+            colors,
+            fresh,
+            selection,
+            cursor,
+            cursor_cell,
+            marks,
+        } = frame;
         let palette = Palette::new(&theme.tokens.terminal, Some(&colors));
         for (r, content) in fresh {
             let paint = paint_row(&content, &theme, m, window);

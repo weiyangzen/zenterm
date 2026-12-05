@@ -10,7 +10,13 @@ use zenterm_vt::{Sanitizer, SanitizerPolicy, Terminal};
 fn build_line() -> Vec<u8> {
     let mut line = Vec::new();
     for i in 0..64 {
-        let seg = format!("\x1b[3{}m[{:>5}] compiling crate_{} v0.1.{} \x1b[0m", i % 8, i, i, i);
+        let seg = format!(
+            "\x1b[3{}m[{:>5}] compiling crate_{} v0.1.{} \x1b[0m",
+            i % 8,
+            i,
+            i,
+            i
+        );
         line.extend_from_slice(seg.as_bytes());
     }
     line.extend_from_slice(b"\r\n");

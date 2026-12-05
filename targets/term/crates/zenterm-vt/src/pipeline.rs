@@ -103,7 +103,9 @@ impl Shared {
     /// Record that a batch was just parsed into the grid (before its bytes are counted, so
     /// a reader that sees the count also sees this time or a later one).
     fn mark_parsed(&self) {
-        let ns = u64::try_from(self.epoch.elapsed().as_nanos()).unwrap_or(u64::MAX).max(1);
+        let ns = u64::try_from(self.epoch.elapsed().as_nanos())
+            .unwrap_or(u64::MAX)
+            .max(1);
         self.parsed_at_ns.store(ns, Ordering::Release);
     }
 }

@@ -204,9 +204,16 @@ fn load_core(store: Arc<Store>, bus: Arc<HotCwdBus>, launch_dir: Option<&Path>) 
 /// run exactly as [`open_main_window`] will — the workspace it creates is persisted, so the
 /// window then restores it. Lets start-up work for those blocks (e.g. spawning their
 /// processes) begin on another thread while the window is being created.
-pub fn launch_specs(store: Arc<Store>, bus: Arc<HotCwdBus>, launch_dir: Option<&Path>) -> anyhow::Result<Vec<BlockSpec>> {
+pub fn launch_specs(
+    store: Arc<Store>,
+    bus: Arc<HotCwdBus>,
+    launch_dir: Option<&Path>,
+) -> anyhow::Result<Vec<BlockSpec>> {
     let core = load_core(store, bus, launch_dir)?;
-    Ok(core.active_panes().map(|(_, p)| p.specs.values().cloned().collect()).unwrap_or_default())
+    Ok(core
+        .active_panes()
+        .map(|(_, p)| p.specs.values().cloned().collect())
+        .unwrap_or_default())
 }
 
 /// Open the main zenterm window.
@@ -217,7 +224,11 @@ pub fn launch_specs(store: Arc<Store>, bus: Arc<HotCwdBus>, launch_dir: Option<&
 pub fn open_main_window(cx: &mut App, deps: ShellDeps) -> anyhow::Result<WindowHandle<WindowShell>> {
     let reduce = resolve_reduce_motion(deps.config.settings.reduce_motion, os_reduce_motion);
     let tokens = with_reduce_motion(deps.tokens.clone(), reduce);
-    let core = load_core(deps.store.clone(), deps.cwd_bus.clone(), deps.launch_dir.as_deref())?;
+    let core = load_core(
+        deps.store.clone(),
+        deps.cwd_bus.clone(),
+        deps.launch_dir.as_deref(),
+    )?;
 
     let options = window_options(&deps.style, &tokens, cx);
     let handle = cx.open_window(options, move |window, cx| {
