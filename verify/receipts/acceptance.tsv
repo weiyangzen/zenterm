@@ -26,3 +26,4 @@ TRM-001	verify/gates/gate_trm_pty.sh	0	f89d36e4a7c8817c6b3e737f83ea84a5fe39457b5
 TRM-002	verify/gates/gate_trm_vt.sh	0	6576295f82249f15716d95ff8b6f31c0beef09e126a7ff62a617955089b837e1	5af4b37d45bca59320136c3dc81b8397c4d16b2f	2026-12-05T20:24:57	9	zenterm-exec-spec/v1
 TRM-003	verify/gates/gate_trm_wsh.sh	0	034d44eb4904f4c93e96c79602fcb7674336f77a455908a96c3178d17a9e06ba	5af4b37d45bca59320136c3dc81b8397c4d16b2f	2026-12-05T20:25:07	36	zenterm-exec-spec/v1
 TRM-004	verify/gates/gate_trm_view.sh	0	c7d52cdf864ce179ecd72093139a9cf0e4fd0feecebc881de2e2f5d0950863c3	aaa182094f9614df884d0796b477436a0a67dc9f	2026-12-05T20:32:10	128	zenterm-exec-spec/v1
+TRM-005	verify/gates/gate_trm_closure.sh	0	f6c30853b7e607ee5f70d83e4c153f31d9ef8a18ce19f69acaf0c50c66cb2dfd	d3366214eb22f14204ca6b0697a67ae521326828	2026-12-05T21:42:59	312	zenterm-exec-spec/v1
