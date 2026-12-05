@@ -7,9 +7,9 @@ use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::CursorShape;
 use gpui::{
-    App, Bounds, ContentMask, Element, ElementId, ElementInputHandler, Entity, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, PathBuilder, Pixels, Point, ShapedLine, StrikethroughStyle, Style,
-    TextRun, UnderlineStyle, Window, fill, outline, point, px, relative, size,
+    App, Bounds, ContentMask, Context, Element, ElementId, ElementInputHandler, Entity, GlobalElementId, Hsla,
+    InspectorElementId, IntoElement, LayoutId, PathBuilder, Pixels, Point, ShapedLine, StrikethroughStyle,
+    Style, TextRun, UnderlineStyle, Window, fill, outline, point, px, relative, size,
 };
 use unicode_width::UnicodeWidthChar;
 
@@ -155,7 +155,11 @@ fn paint_shape(origin: Point<Pixels>, shape: &Shape, color: Hsla, window: &mut W
         Shape::Polygon(pts) => {
             let mut b = PathBuilder::fill();
             for (i, p) in pts.iter().enumerate() {
-                if i == 0 { b.move_to(at(*p)) } else { b.line_to(at(*p)) }
+                if i == 0 {
+                    b.move_to(at(*p))
+                } else {
+                    b.line_to(at(*p))
+                }
             }
             b.close();
             if let Ok(path) = b.build() {
@@ -165,7 +169,11 @@ fn paint_shape(origin: Point<Pixels>, shape: &Shape, color: Hsla, window: &mut W
         Shape::Stroke { points, width } => {
             let mut b = PathBuilder::stroke(px(*width));
             for (i, p) in points.iter().enumerate() {
-                if i == 0 { b.move_to(at(*p)) } else { b.line_to(at(*p)) }
+                if i == 0 {
+                    b.move_to(at(*p))
+                } else {
+                    b.line_to(at(*p))
+                }
             }
             if let Ok(path) = b.build() {
                 window.paint_path(path, color);
@@ -215,7 +223,7 @@ impl TermBlockView {
     }
 
     /// Paint one frame of the grid into `bounds`.
-    pub(crate) fn paint_grid(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+    pub(crate) fn paint_grid(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let m = self.ensure_metrics(window);
         self.layout_grid(bounds, m);
         let theme = self.theme.clone();
@@ -254,7 +262,10 @@ impl TermBlockView {
 
         // 2. Selection and search highlights (under the text).
         let span_quad = |r: usize, c0: usize, c1: usize| {
-            Bounds::new(point(cell_x(c0), row_y(r)), size(cw * (c1.saturating_sub(c0)) as f32, lh))
+            Bounds::new(
+                point(cell_x(c0), row_y(r)),
+                size(cw * (c1.saturating_sub(c0)) as f32, lh),
+            )
         };
         if let Some(sel) = t.selection.as_ref().and_then(|s| s.to_range(t)) {
             for r in 0..rows {
@@ -262,8 +273,16 @@ impl TermBlockView {
                 if line < sel.start.line.0 || line > sel.end.line.0 {
                     continue;
                 }
-                let c0 = if sel.is_block || line == sel.start.line.0 { sel.start.column.0 } else { 0 };
-                let c1 = if sel.is_block || line == sel.end.line.0 { sel.end.column.0 + 1 } else { cols };
+                let c0 = if sel.is_block || line == sel.start.line.0 {
+                    sel.start.column.0
+                } else {
+                    0
+                };
+                let c1 = if sel.is_block || line == sel.end.line.0 {
+                    sel.end.column.0 + 1
+                } else {
+                    cols
+                };
                 window.paint_quad(fill(span_quad(r, c0, c1.min(cols)), theme.selection));
             }
         }
@@ -277,7 +296,9 @@ impl TermBlockView {
                 let b = span_quad(r as usize, s, e.min(cols));
                 if Some((line, s, e)) == current {
                     window.paint_quad(fill(b, theme.match_current).corner_radii(px(2.0)));
-                    window.paint_quad(outline(b, theme.warning, gpui::BorderStyle::Solid).corner_radii(px(2.0)));
+                    window.paint_quad(
+                        outline(b, theme.warning, gpui::BorderStyle::Solid).corner_radii(px(2.0)),
+                    );
                 } else {
                     window.paint_quad(fill(b, theme.match_bg).corner_radii(px(2.0)));
                 }
@@ -310,7 +331,10 @@ impl TermBlockView {
         if let Some(h) = &self.hover {
             let y = row_y(h.row) + lh - px(1.5);
             window.paint_quad(fill(
-                Bounds::new(point(cell_x(h.cols.start), y), size(cw * h.cols.len() as f32, px(1.0))),
+                Bounds::new(
+                    point(cell_x(h.cols.start), y),
+                    size(cw * h.cols.len() as f32, px(1.0)),
+                ),
                 theme.link,
             ));
         }
@@ -323,7 +347,10 @@ impl TermBlockView {
             let (crow, ccol) = (crow as usize, cursor.point.column.0.min(cols.saturating_sub(1)));
             let cell = &t.grid()[Line(cursor.point.line.0)][Column(ccol)];
             let wide = cell.flags.contains(Flags::WIDE_CHAR);
-            let cb = Bounds::new(point(cell_x(ccol), row_y(crow)), size(cw * if wide { 2.0 } else { 1.0 }, lh));
+            let cb = Bounds::new(
+                point(cell_x(ccol), row_y(crow)),
+                size(cw * if wide { 2.0 } else { 1.0 }, lh),
+            );
             self.render.cursor_cell = Some(Bounds::new(cb.origin, size(cw, lh)));
             if self.preedit.is_active() {
                 self.paint_preedit(cb.origin, m, &palette, window, cx);
@@ -337,7 +364,11 @@ impl TermBlockView {
         // 6. Prompt gutter ticks.
         let marks = term.prompt_marks();
         let ticks = compute_ticks(&marks, cursor.point.line.0);
-        let phase = pulse_phase(self.started.elapsed().as_millis() as u64, theme.tokens.motion.pulse_ms, theme.reduce_motion);
+        let phase = pulse_phase(
+            self.started.elapsed().as_millis() as u64,
+            theme.tokens.motion.pulse_ms,
+            theme.reduce_motion,
+        );
         let mut running = false;
         for tick in ticks {
             let (r0, r1) = (tick.start + offset, tick.end + offset);
@@ -348,10 +379,15 @@ impl TermBlockView {
             running |= tick.state == TickState::Running;
             let y0 = row_y(r0) + px(2.0);
             let y1 = row_y(r1 + 1) - px(2.0);
-            let b = Bounds::new(point(snap(bounds.left() + px(INSET), m.scale), y0), size(theme.tick_width(), (y1 - y0).max(px(2.0))));
+            let b = Bounds::new(
+                point(snap(bounds.left() + px(INSET), m.scale), y0),
+                size(theme.tick_width(), (y1 - y0).max(px(2.0))),
+            );
             window.paint_quad(fill(b, c(tick_color(tick.state, &theme.tokens, phase))).corner_radii(px(1.0)));
         }
         self.render.needs_pulse = running && !theme.reduce_motion;
+        drop(term);
+        self.sync_pulse(cx);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -377,7 +413,9 @@ impl TermBlockView {
         }
         let bar = px(2.0);
         match shape {
-            CursorShape::Beam => window.paint_quad(fill(Bounds::new(cb.origin, size(bar, cb.size.height)), color)),
+            CursorShape::Beam => {
+                window.paint_quad(fill(Bounds::new(cb.origin, size(bar, cb.size.height)), color))
+            }
             CursorShape::Underline => window.paint_quad(fill(
                 Bounds::new(point(cb.left(), cb.bottom() - bar), size(cb.size.width, bar)),
                 color,
@@ -393,7 +431,10 @@ impl TermBlockView {
                         underline: None,
                         strikethrough: None,
                     };
-                    let line = window.text_system().shape_line(ch.to_string().into(), m.font_size, &[run], None);
+                    let line =
+                        window
+                            .text_system()
+                            .shape_line(ch.to_string().into(), m.font_size, &[run], None);
                     let x = cb.left() + (cb.size.width - line.width).max(px(0.0)) / 2.0;
                     let _ = line.paint(point(x, cb.top()), m.line_h, window, cx);
                 }
@@ -404,7 +445,14 @@ impl TermBlockView {
     /// IME composition at the cursor: covers the cells, draws each character centred in its
     /// cells, a 1 px underline under the whole preedit and a 2 px accent underline under the
     /// active clause.
-    fn paint_preedit(&self, at: Point<Pixels>, m: Metrics, palette: &Palette<'_>, window: &mut Window, cx: &mut App) {
+    fn paint_preedit(
+        &self,
+        at: Point<Pixels>,
+        m: Metrics,
+        palette: &Palette<'_>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let text = self.preedit.text();
         let cells = crate::ime::cell_width(text).max(1);
         let w = m.cell_w * cells as f32;
@@ -420,20 +468,31 @@ impl TermBlockView {
                 underline: None,
                 strikethrough: None,
             };
-            let line = window.text_system().shape_line(ch.to_string().into(), m.font_size, &[run], None);
+            let line = window
+                .text_system()
+                .shape_line(ch.to_string().into(), m.font_size, &[run], None);
             let x = at.x + m.cell_w * col as f32 + (m.cell_w * n as f32 - line.width).max(px(0.0)) / 2.0;
             let _ = line.paint(point(x, at.y), m.line_h, window, cx);
             col += n;
         }
         let base = at.y + m.line_h - px(1.0);
-        window.paint_quad(fill(Bounds::new(point(at.x, base), size(w, px(1.0))), self.theme.text_secondary));
+        window.paint_quad(fill(
+            Bounds::new(point(at.x, base), size(w, px(1.0))),
+            self.theme.text_secondary,
+        ));
         let sel = self.preedit.selected_range();
         let x0 = at.x + m.cell_w * self.preedit.cells_before(sel.start) as f32;
         let x1 = at.x + m.cell_w * self.preedit.cells_before(sel.end) as f32;
         if sel.is_empty() {
-            window.paint_quad(fill(Bounds::new(point(x0, at.y + px(1.0)), size(px(1.5), m.line_h - px(2.0))), self.theme.accent));
+            window.paint_quad(fill(
+                Bounds::new(point(x0, at.y + px(1.0)), size(px(1.5), m.line_h - px(2.0))),
+                self.theme.accent,
+            ));
         } else {
-            window.paint_quad(fill(Bounds::new(point(x0, base - px(1.0)), size(x1 - x0, px(2.0))), self.theme.accent));
+            window.paint_quad(fill(
+                Bounds::new(point(x0, base - px(1.0)), size(x1 - x0, px(2.0))),
+                self.theme.accent,
+            ));
         }
     }
 }
@@ -506,7 +565,8 @@ impl Element for TermElement {
         let focus = self.view.read(cx).focus.clone();
         window.handle_input(&focus, ElementInputHandler::new(bounds, self.view.clone()), cx);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            self.view.update(cx, |view, cx| view.paint_grid(bounds, window, cx));
+            self.view
+                .update(cx, |view, cx| view.paint_grid(bounds, window, cx));
         });
     }
 }

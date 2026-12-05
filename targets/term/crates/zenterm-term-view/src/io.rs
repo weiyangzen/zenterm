@@ -70,7 +70,10 @@ pub struct PaneIo {
 
 impl PaneIo {
     /// Start the pipeline and writer for `backend`. Returns the doorbell the UI awaits.
-    pub fn start(mut backend: Box<dyn PtyBackend>, terminal: Terminal) -> io::Result<(Self, UnboundedReceiver<()>)> {
+    pub fn start(
+        mut backend: Box<dyn PtyBackend>,
+        terminal: Terminal,
+    ) -> io::Result<(Self, UnboundedReceiver<()>)> {
         let reader = backend
             .take_reader()
             .ok_or_else(|| io::Error::other("PTY reader already taken"))?;
@@ -175,7 +178,11 @@ mod tests {
         let script = b"\x1b]7;file:///tmp/w\x07hello\x1b[6n".to_vec();
         let fake = FakeBackend::replay(script.clone(), ShellKind::Zsh);
         let written = fake.written();
-        let (io, _bell) = PaneIo::start(Box::new(fake), Terminal::new(5, 20, 10, SanitizerPolicy::default())).expect("start");
+        let (io, _bell) = PaneIo::start(
+            Box::new(fake),
+            Terminal::new(5, 20, 10, SanitizerPolicy::default()),
+        )
+        .expect("start");
         assert!(io.wait_parsed(script.len() as u64, Duration::from_secs(5)));
         assert_eq!(io.terminal().lock().line_text(0), "hello");
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -190,7 +197,10 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         let w = written.lock().clone();
-        assert!(w.starts_with(b"\x1b[1;6R"), "DSR reply goes straight back to the PTY: {w:?}");
+        assert!(
+            w.starts_with(b"\x1b[1;6R"),
+            "DSR reply goes straight back to the PTY: {w:?}"
+        );
         assert!(w.ends_with(b"ls\r"));
     }
 }

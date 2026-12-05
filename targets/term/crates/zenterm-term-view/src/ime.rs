@@ -55,14 +55,21 @@ impl Preedit {
 
     /// `selected_text_range` for the platform (UTF-16).
     pub fn selected_range(&self) -> Range<usize> {
-        if self.is_active() { self.selected.clone() } else { 0..0 }
+        if self.is_active() {
+            self.selected.clone()
+        } else {
+            0..0
+        }
     }
 
     /// `replace_and_mark_text_in_range`: replace `range` (default: whole preedit) with
     /// `text` and mark it. `selected` is relative to `text`.
     pub fn set_marked(&mut self, range: Option<Range<usize>>, text: &str, selected: Option<Range<usize>>) {
         let range = range.unwrap_or_else(|| 0..utf16_len(&self.text));
-        let (a, b) = (byte_at_utf16(&self.text, range.start), byte_at_utf16(&self.text, range.end));
+        let (a, b) = (
+            byte_at_utf16(&self.text, range.start),
+            byte_at_utf16(&self.text, range.end),
+        );
         let (a, b) = (a.min(b), b.max(a));
         let start_units = utf16_len(&self.text[..a]);
         self.text.replace_range(a..b, text);

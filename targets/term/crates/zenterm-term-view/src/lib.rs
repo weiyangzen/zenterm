@@ -75,12 +75,14 @@ impl Default for TermViewFactory {
 
 /// The default backend factory: a local PTY.
 fn local_backend() -> BackendFactory {
-    Arc::new(|_spec: &BlockSpec, _size: GridSize| -> std::io::Result<Box<dyn PtyBackend>> {
-        Err(std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            "local PTY backend is not available in this build",
-        ))
-    })
+    Arc::new(
+        |_spec: &BlockSpec, _size: GridSize| -> std::io::Result<Box<dyn PtyBackend>> {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "local PTY backend is not available in this build",
+            ))
+        },
+    )
 }
 
 impl TermViewFactory {
@@ -117,7 +119,7 @@ impl TermViewFactory {
         let size = self.opts.spawn_size.unwrap_or(SPAWN_SIZE);
         let backend = (self.backend)(&spec, size)?;
         let shell = backend.shell();
-        let terminal = Terminal::new(size.rows, size.cols, self.opts.scrollback, self.opts.policy.clone());
+        let terminal = Terminal::new(size.rows, size.cols, self.opts.scrollback, self.opts.policy);
         let (io, bell) = io::PaneIo::start(backend, terminal)?;
         let opts = self.opts.clone();
         Ok(cx.new(|cx| TermBlockView::new(spec, host, io, bell, shell, opts, window, cx)))

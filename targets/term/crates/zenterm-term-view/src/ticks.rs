@@ -41,7 +41,11 @@ pub fn compute(marks: &[(i32, PromptMark)], cursor_line: i32) -> Vec<Tick> {
         if !o.ran && o.state.is_none() {
             return;
         }
-        let state = o.state.unwrap_or(if live { TickState::Running } else { TickState::Unknown });
+        let state = o.state.unwrap_or(if live {
+            TickState::Running
+        } else {
+            TickState::Unknown
+        });
         ticks.push(Tick {
             start: o.start,
             end: end.max(o.start),
@@ -85,7 +89,11 @@ pub fn compute(marks: &[(i32, PromptMark)], cursor_line: i32) -> Vec<Tick> {
         }
     }
     if let Some(o) = open.take() {
-        let end = if o.state.is_some() { o.last.min(cursor_line) } else { cursor_line };
+        let end = if o.state.is_some() {
+            o.last.min(cursor_line)
+        } else {
+            cursor_line
+        };
         close(o, end, true, &mut ticks);
     }
     ticks
@@ -137,15 +145,39 @@ mod tests {
         assert_eq!(
             ticks,
             vec![
-                Tick { start: 0, end: 3, state: TickState::Ok },
-                Tick { start: 4, end: 6, state: TickState::Err(2) },
-                Tick { start: 7, end: 10, state: TickState::Running },
+                Tick {
+                    start: 0,
+                    end: 3,
+                    state: TickState::Ok
+                },
+                Tick {
+                    start: 4,
+                    end: 6,
+                    state: TickState::Err(2)
+                },
+                Tick {
+                    start: 7,
+                    end: 10,
+                    state: TickState::Running
+                },
             ]
         );
         for t in [DesignTokens::dark(), DesignTokens::light()] {
-            assert_eq!(tick_color(TickState::Ok, &t, 1.0), t.semantic.success, "emerald exit 0");
-            assert_eq!(tick_color(TickState::Err(2), &t, 1.0), t.semantic.error, "coral nonzero");
-            assert_eq!(tick_color(TickState::Running, &t, 1.0), t.focus_ring, "accent running");
+            assert_eq!(
+                tick_color(TickState::Ok, &t, 1.0),
+                t.semantic.success,
+                "emerald exit 0"
+            );
+            assert_eq!(
+                tick_color(TickState::Err(2), &t, 1.0),
+                t.semantic.error,
+                "coral nonzero"
+            );
+            assert_eq!(
+                tick_color(TickState::Running, &t, 1.0),
+                t.focus_ring,
+                "accent running"
+            );
             assert_eq!(tick_color(TickState::Unknown, &t, 1.0), t.text.muted.alpha(0.5));
             // Pulse dims to 40%, but Reduce Motion pins it static at 100%.
             assert!(tick_color(TickState::Running, &t, 0.0).a < t.focus_ring.a);
@@ -160,6 +192,13 @@ mod tests {
         assert!(compute(&[(0, PromptStart), (0, CommandStart)], 0).is_empty());
         // Missing end mark on an older block → unknown.
         let t = compute(&[(0, PromptStart), (1, OutputStart), (3, PromptStart)], 3);
-        assert_eq!(t, vec![Tick { start: 0, end: 2, state: TickState::Unknown }]);
+        assert_eq!(
+            t,
+            vec![Tick {
+                start: 0,
+                end: 2,
+                state: TickState::Unknown
+            }]
+        );
     }
 }
