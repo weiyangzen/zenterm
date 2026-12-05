@@ -123,7 +123,7 @@ impl FilesView {
     /// Periodic background tick. Applies hot-CWD snapshots WITHOUT touching focus.
     fn tick(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let tokens = self.host.tokens(cx);
-        if tokens.mode != self.theme.tokens.mode || *self.theme.tokens != tokens {
+        if *self.theme.tokens != tokens {
             self.theme = Theme::new(tokens);
             if let Some(p) = &self.preview {
                 let th = self.theme.clone();
@@ -163,10 +163,12 @@ impl FilesView {
                 UiEffect::ScrollTo(i) => self.scroll.scroll_to_item(i, ScrollStrategy::Top),
                 UiEffect::Focus(FocusTarget::Table) => window.focus(&self.focus),
                 UiEffect::OpenPreview(path) => self.open_preview(&path, cx),
-                UiEffect::ClosePreview => {
+                // Never drop unsaved quick-edits: a dirty pane stays open (re-sync or not).
+                UiEffect::ClosePreview if !self.preview.as_ref().is_some_and(|p| p.read(cx).is_dirty()) => {
                     self.preview = None;
                     self.preview_sub = None;
                 }
+                UiEffect::ClosePreview => {}
             }
         }
         if (self.ctl.model().location(), self.ctl.pill()) != before {
