@@ -1,0 +1,134 @@
+//! The slim, collapsible, term-first widget rail on the right edge.
+
+use super::icons::{Icon, icon};
+use super::pane::TooltipView;
+use super::{SETTINGS_KIND, WindowShell};
+use crate::geometry::rail_width;
+use gpui::{
+    AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*, px,
+};
+
+/// Side of a rail button (on the 4 px grid, centred in the 40 px rail).
+const BUTTON: f32 = 28.0;
+
+impl WindowShell {
+    pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> AnyElement {
+        let t = &self.tokens;
+        let c = &self.colors;
+        let s = &t.spacing;
+        let w = rail_width(t, self.rail_collapsed);
+        let base = div()
+            .id("widget-rail")
+            .w(px(w))
+            .h_full()
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .py(px(s.sm))
+            .gap(px(s.xs))
+            .bg(c.rail)
+            .border_l_1()
+            .border_color(c.hairline);
+        if self.rail_collapsed {
+            return base
+                .justify_end()
+                .child(self.rail_toggle(Icon::ChevronLeft, "Show widgets  ⌘\\", cx))
+                .into_any_element();
+        }
+        let focused_kind = self
+            .focus_target()
+            .and_then(|b| self.core.spec(&b).map(|s| s.view.clone()));
+        let mut launchers = Vec::new();
+        let mut settings = None;
+        for (ix, item) in self.rail_items.iter().enumerate() {
+            let active = focused_kind.as_deref() == Some(item.view.as_str());
+            let el = self.rail_button(ix, item.icon, item.label.clone(), active, cx);
+            if item.view == SETTINGS_KIND {
+                settings = Some(el);
+            } else {
+                launchers.push(el);
+            }
+        }
+        base.children(launchers)
+            .child(div().flex_1())
+            .children(settings)
+            .child(
+                div()
+                    .w(px(s.md + s.sm))
+                    .h(px(t.geometry.hairline))
+                    .my(px(s.xxs))
+                    .bg(c.hairline),
+            )
+            .child(self.rail_toggle(Icon::ChevronRight, "Hide widgets  ⌘\\", cx))
+            .into_any_element()
+    }
+
+    fn rail_button(
+        &self,
+        ix: usize,
+        glyph: Icon,
+        label: SharedString,
+        active: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let c = &self.colors;
+        let t = &self.tokens;
+        let s = &t.spacing;
+        let inset = (t.geometry.widget_rail_width - BUTTON) / 2.0;
+        let (tip_colors, tip_tokens) = (self.colors.clone(), self.tokens.clone());
+        div()
+            .id(("rail-item", ix))
+            .relative()
+            .size(px(BUTTON))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(t.geometry.tab_radius))
+            .cursor_pointer()
+            .hover(|d| d.bg(c.hover))
+            .when(active, |d| d.bg(c.selected))
+            .child(icon(glyph, s.lg, if active { c.text } else { c.text_secondary }))
+            .when(active, |d| {
+                // Accent indicator flush with the rail's leading hairline.
+                d.child(
+                    div()
+                        .absolute()
+                        .left(px(-inset))
+                        .top(px((BUTTON - s.lg) / 2.0))
+                        .w(px(t.geometry.gutter_tick_width))
+                        .h(px(s.lg))
+                        .rounded_full()
+                        .bg(c.ring),
+                )
+            })
+            .tooltip(move |_window, cx| {
+                TooltipView::build(label.clone(), tip_colors.clone(), tip_tokens.clone(), cx).into()
+            })
+            .on_click(cx.listener(move |this, _, window: &mut Window, cx| {
+                this.activate_rail_item(ix, window, cx);
+            }))
+            .into_any_element()
+    }
+
+    fn rail_toggle(&self, glyph: Icon, tip: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        let c = &self.colors;
+        let s = &self.tokens.spacing;
+        let (tip_colors, tip_tokens) = (self.colors.clone(), self.tokens.clone());
+        div()
+            .id("rail-toggle")
+            .size(px(s.lg + s.xs))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(s.xs))
+            .cursor_pointer()
+            .hover(|d| d.bg(c.hover))
+            .child(icon(glyph, s.md, c.text_muted))
+            .tooltip(move |_window, cx| {
+                TooltipView::build(tip.into(), tip_colors.clone(), tip_tokens.clone(), cx).into()
+            })
+            .on_click(cx.listener(|this, _, _window, cx| this.toggle_rail(cx)))
+            .into_any_element()
+    }
+}

@@ -1,0 +1,205 @@
+//! Opening the main window: window options (transparent titlebar, canon traffic-light
+//! position, vibrancy), OS menus and the app-level actions.
+
+use crate::motion::{os_reduce_motion, resolve_reduce_motion, with_reduce_motion};
+use crate::state::ShellCore;
+use crate::view::WindowShell;
+use crate::{ShellDeps, WindowStyle};
+use anyhow::Context as _;
+use gpui::{
+    App, AppContext, Bounds, Global, KeyBinding, Menu, MenuItem, Point, SystemMenuType, TitlebarOptions,
+    WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, actions, point, px,
+    size,
+};
+use zenterm_view_api::{ConnectionRef, DesignTokens, view_kind};
+use zenterm_workspace_model::WorkspaceModel;
+
+actions!(
+    zenterm_shell,
+    [
+        /// Quit the app.
+        Quit,
+        /// Hide the app.
+        Hide,
+        /// Hide other apps.
+        HideOthers,
+        /// Show all apps.
+        ShowAll,
+        /// Open a folder as a new Layer-1 workspace.
+        OpenFolder,
+        /// New terminal tab in the active workspace.
+        NewTermTab,
+        /// New `git worktree` tab in the active workspace.
+        NewWorktreeTab,
+        /// Split the focused pane to the right.
+        SplitRight,
+        /// Split the focused pane downwards.
+        SplitDown,
+        /// Close the focused pane (then the tab).
+        ClosePane,
+        /// Magnify / restore the focused pane.
+        ToggleZoom,
+        /// Collapse / expand the widget rail.
+        ToggleRail,
+        /// Enter / leave fullscreen.
+        ToggleFullScreen,
+        /// Minimize the window.
+        Minimize,
+        /// Zoom (maximize) the window.
+        ZoomWindow,
+    ]
+);
+
+/// Canon §2: traffic lights are 12 px discs whose first centre sits at x = 20 px, vertically
+/// centred on the 34 px Layer-1 rail.
+const TRAFFIC_LIGHT_FIRST_CENTER_X: f32 = 20.0;
+/// AppKit standard window buttons: 14 × 14 pt frames (measured on macOS 26 golden captures).
+const TRAFFIC_LIGHT_FRAME: (f32, f32) = (14.0, 14.0);
+
+/// Where GPUI must place the close button's frame so the disc centres land on canon.
+pub(crate) fn traffic_light_origin(tokens: &DesignTokens) -> Point<gpui::Pixels> {
+    let cy = tokens.geometry.l1_height / 2.0;
+    point(
+        px(TRAFFIC_LIGHT_FIRST_CENTER_X - TRAFFIC_LIGHT_FRAME.0 / 2.0),
+        px(cy - TRAFFIC_LIGHT_FRAME.1 / 2.0),
+    )
+}
+
+struct MenusInstalled;
+impl Global for MenusInstalled {}
+
+/// Install the app menus, app-level actions and their non-colliding key equivalents once.
+fn install_menus(cx: &mut App) {
+    if cx.has_global::<MenusInstalled>() {
+        return;
+    }
+    cx.set_global(MenusInstalled);
+    cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
+    cx.on_action(|_: &Hide, cx: &mut App| cx.hide());
+    cx.on_action(|_: &HideOthers, cx: &mut App| cx.hide_other_apps());
+    cx.on_action(|_: &ShowAll, cx: &mut App| cx.unhide_other_apps());
+    // Only chords outside the chrome grammar get key equivalents; everything else is
+    // routed by the shell through `route_keystroke` so the PTY keeps `Ctrl+*`.
+    cx.bind_keys([
+        KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("cmd-h", Hide, None),
+        KeyBinding::new("alt-cmd-h", HideOthers, None),
+        KeyBinding::new("ctrl-cmd-f", ToggleFullScreen, None),
+        KeyBinding::new("cmd-\\", ToggleRail, None),
+    ]);
+    cx.set_menus(vec![
+        Menu {
+            name: "zenterm".into(),
+            items: vec![
+                MenuItem::os_submenu("Services", SystemMenuType::Services),
+                MenuItem::separator(),
+                MenuItem::action("Hide zenterm", Hide),
+                MenuItem::action("Hide Others", HideOthers),
+                MenuItem::action("Show All", ShowAll),
+                MenuItem::separator(),
+                MenuItem::action("Quit zenterm", Quit),
+            ],
+        },
+        Menu {
+            name: "Shell".into(),
+            items: vec![
+                MenuItem::action("Open Folder…", OpenFolder),
+                MenuItem::separator(),
+                MenuItem::action("New Terminal Tab", NewTermTab),
+                MenuItem::action("New Worktree Tab", NewWorktreeTab),
+                MenuItem::separator(),
+                MenuItem::action("Split Right", SplitRight),
+                MenuItem::action("Split Down", SplitDown),
+                MenuItem::separator(),
+                MenuItem::action("Close Pane", ClosePane),
+            ],
+        },
+        Menu {
+            name: "View".into(),
+            items: vec![
+                MenuItem::action("Zoom Pane", ToggleZoom),
+                MenuItem::action("Toggle Widget Rail", ToggleRail),
+                MenuItem::separator(),
+                MenuItem::action("Enter Full Screen", ToggleFullScreen),
+            ],
+        },
+        Menu {
+            name: "Window".into(),
+            items: vec![
+                MenuItem::action("Minimize", Minimize),
+                MenuItem::action("Zoom", ZoomWindow),
+            ],
+        },
+    ]);
+}
+
+/// Window options for `style` (vibrancy unless opaque, canon traffic lights).
+pub(crate) fn window_options(style: &WindowStyle, tokens: &DesignTokens, cx: &App) -> WindowOptions {
+    let bounds = Bounds::centered(None, size(px(style.size.0), px(style.size.1)), cx);
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: Some(TitlebarOptions {
+            title: Some(style.title.clone().unwrap_or_else(|| "zenterm".into()).into()),
+            appears_transparent: true,
+            traffic_light_position: Some(traffic_light_origin(tokens)),
+        }),
+        focus: true,
+        show: true,
+        kind: WindowKind::Normal,
+        is_movable: true,
+        window_background: if style.opaque || !tokens.vibrancy.enabled {
+            WindowBackgroundAppearance::Opaque
+        } else {
+            WindowBackgroundAppearance::Blurred
+        },
+        app_id: Some("dev.zenterm".into()),
+        window_min_size: Some(size(px(640.0), px(400.0))),
+        ..Default::default()
+    }
+}
+
+/// Open the main zenterm window.
+///
+/// Loads the workspace model from `deps.store` (opening `deps.launch_dir` when the store is
+/// empty), restores the active workspace's layouts, wires the hot-CWD bus and mounts block
+/// views from `deps.registry`.
+pub fn open_main_window(cx: &mut App, deps: ShellDeps) -> anyhow::Result<WindowHandle<WindowShell>> {
+    install_menus(cx);
+    let reduce = resolve_reduce_motion(deps.config.settings.reduce_motion, os_reduce_motion);
+    let tokens = with_reduce_motion(deps.tokens.clone(), reduce);
+
+    let mut model = WorkspaceModel::load(deps.store.clone()).context("loading workspaces")?;
+    if model.workspaces().is_empty()
+        && let Some(dir) = &deps.launch_dir
+    {
+        model
+            .open_folder(dir, ConnectionRef::Local)
+            .with_context(|| format!("opening launch folder {}", dir.display()))?;
+    }
+    model.drain_events();
+    // Terminal first: a fresh tab always starts with one terminal pane.
+    let mut core = ShellCore::new(model, deps.cwd_bus.clone(), view_kind::TERM);
+    core.refresh().context("restoring layouts")?;
+
+    let options = window_options(&deps.style, &tokens, cx);
+    let handle = cx.open_window(options, move |window, cx| {
+        cx.new(|cx| WindowShell::new(core, deps, tokens, window, cx))
+    })?;
+    cx.activate(true);
+    Ok(handle)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn traffic_lights_centre_on_the_l1_rail() {
+        let t = DesignTokens::dark();
+        let o = traffic_light_origin(&t);
+        let cx = f32::from(o.x) + TRAFFIC_LIGHT_FRAME.0 / 2.0;
+        let cy = f32::from(o.y) + TRAFFIC_LIGHT_FRAME.1 / 2.0;
+        assert_eq!(cx, 20.0);
+        assert_eq!(cy, 17.0, "centre y == l1_height / 2 (canon)");
+    }
+}
