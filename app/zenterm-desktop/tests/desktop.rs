@@ -23,18 +23,12 @@ fn args(a: &[&str]) -> Vec<String> {
 fn modes_parse() {
     assert_eq!(parse_mode(&[]), Ok(Mode::Normal));
     assert_eq!(parse_mode(&args(&["-psn_0_1234"])), Ok(Mode::Normal));
-    assert_eq!(
-        parse_mode(&args(&["--probe", "flood"])),
-        Ok(Mode::Probe("flood".into()))
-    );
+    assert_eq!(parse_mode(&args(&["--probe", "flood"])), Ok(Mode::Probe("flood".into())));
     assert_eq!(
         parse_mode(&args(&["--golden", "main", "--theme", "light"])),
         Ok(Mode::Golden { dark: false })
     );
-    assert_eq!(
-        parse_mode(&args(&["--golden", "main"])),
-        Ok(Mode::Golden { dark: true })
-    );
+    assert_eq!(parse_mode(&args(&["--golden", "main"])), Ok(Mode::Golden { dark: true }));
 }
 
 #[test]
@@ -51,10 +45,7 @@ fn bad_arguments_are_rejected() {
 
 #[test]
 fn view_opens_a_preview_of_the_path() {
-    let r = plan(
-        &Hub::default(),
-        &json!({"verb": "view", "path": "/tmp/a.md", "block": "blk-1"}),
-    );
+    let r = plan(&Hub::default(), &json!({"verb": "view", "path": "/tmp/a.md", "block": "blk-1"}));
     let Ok(HostRequest::OpenBlock { spec, placement }) = r else {
         panic!("expected OpenBlock, got {r:?}");
     };
@@ -66,14 +57,8 @@ fn view_opens_a_preview_of_the_path() {
 #[test]
 fn notify_becomes_a_clean_toast() {
     let hub = Hub::default();
-    let r = plan(
-        &hub,
-        &json!({"verb": "notify", "title": "build", "body": "ok\u{1b}[2J"}),
-    );
-    let toast = Toast {
-        kind: ToastKind::Info,
-        message: "build — ok[2J".into(),
-    };
+    let r = plan(&hub, &json!({"verb": "notify", "title": "build", "body": "ok\u{1b}[2J"}));
+    let toast = Toast { kind: ToastKind::Info, message: "build — ok[2J".into() };
     assert_eq!(r, Ok(HostRequest::Notify(toast)));
     assert!(plan(&hub, &json!({"verb": "notify"})).is_err());
 }
@@ -81,36 +66,12 @@ fn notify_becomes_a_clean_toast() {
 #[test]
 fn focus_badge_and_meta_target_blocks() {
     let hub = Hub::default();
-    let focus = plan(
-        &hub,
-        &json!({"verb": "focus", "target": "blk-9", "block": "blk-1"}),
-    );
-    assert_eq!(
-        focus,
-        Ok(HostRequest::FocusBlock {
-            block_id: BlockId::new("blk-9")
-        })
-    );
-    let badge = plan(
-        &hub,
-        &json!({"verb": "badge", "icon": "claude", "block": "blk-1"}),
-    );
-    assert_eq!(
-        badge,
-        Ok(HostRequest::HeaderChanged {
-            block_id: BlockId::new("blk-1")
-        })
-    );
-    let meta = plan(
-        &hub,
-        &json!({"verb": "meta.set", "target": "blk-2", "meta": {"k": 1}}),
-    );
-    assert_eq!(
-        meta,
-        Ok(HostRequest::HeaderChanged {
-            block_id: BlockId::new("blk-2")
-        })
-    );
+    let focus = plan(&hub, &json!({"verb": "focus", "target": "blk-9", "block": "blk-1"}));
+    assert_eq!(focus, Ok(HostRequest::FocusBlock { block_id: BlockId::new("blk-9") }));
+    let badge = plan(&hub, &json!({"verb": "badge", "icon": "claude", "block": "blk-1"}));
+    assert_eq!(badge, Ok(HostRequest::HeaderChanged { block_id: BlockId::new("blk-1") }));
+    let meta = plan(&hub, &json!({"verb": "meta.set", "target": "blk-2", "meta": {"k": 1}}));
+    assert_eq!(meta, Ok(HostRequest::HeaderChanged { block_id: BlockId::new("blk-2") }));
     assert!(plan(&hub, &json!({"verb": "focus"})).is_err());
 }
 
@@ -122,10 +83,7 @@ fn term_run_ssh_open_terminals() {
         other => panic!("{req} must open a terminal, got {other:?}"),
     };
     let run = open(json!({"verb": "run", "argv": ["cargo", "test"], "cwd": "/tmp"}));
-    assert_eq!(
-        (run.view.as_str(), run.cwd.as_deref()),
-        (view_kind::TERM, Some("/tmp"))
-    );
+    assert_eq!((run.view.as_str(), run.cwd.as_deref()), (view_kind::TERM, Some("/tmp")));
     assert_eq!(run.meta[META_ARGV], json!(["cargo", "test"]));
     let sh = open(json!({"verb": "run", "shell_cmd": "make -j8"}));
     assert_eq!(sh.meta[META_ARGV], json!(["/bin/sh", "-c", "make -j8"]));
@@ -203,8 +161,5 @@ fn golden_store_has_two_workspaces_and_a_worktree_tab() {
     assert!(wss.iter().any(|w| !w.connection.is_local()));
     let tabs = store.list_tabs(&WorkspaceId::new("ws-zenterm")).expect("tabs");
     assert!(tabs.iter().any(|t| matches!(t.kind, TabKind::GitWorktree { .. })));
-    assert_eq!(
-        store.list_blocks(&TabId::new("tab-main")).expect("blocks").len(),
-        2
-    );
+    assert_eq!(store.list_blocks(&TabId::new("tab-main")).expect("blocks").len(), 2);
 }

@@ -3,18 +3,12 @@
 //! production client (`zenterm_conn::SshConnection` + `zenterm_pty::RemoteSession`) with a
 //! strictly pinned host key and a per-run random password.
 
-use std::io::{Read, Write};
-use std::path::Path;
-use std::sync::Arc;
-use std::time::Duration;
-use zenterm_conn::russh::keys::PrivateKey;
-use zenterm_conn::russh::keys::ssh_key::private::Ed25519Keypair;
+use std::{io::Read, io::Write, path::Path, sync::Arc, time::Duration};
+use zenterm_conn::russh::keys::{PrivateKey, ssh_key::private::Ed25519Keypair};
 use zenterm_conn::russh::server::{self, Auth as SrvAuth, ChannelOpenHandle, Msg, Session};
 use zenterm_conn::russh::{Channel, ChannelId};
-use zenterm_conn::{
-    Auth, ConnOptions, KnownHosts, RejectUnknownHosts, SecretString, SshConnection, SshTarget,
-};
-use zenterm_pty::{Pty, PtySize};
+use zenterm_conn::{Auth, ConnOptions, KnownHosts, RejectUnknownHosts, SecretString};
+use zenterm_conn::{SshConnection, SshTarget};
 use zenterm_term_view::{GridSize, local};
 use zenterm_view_api::{BlockId, BlockSpec, view_kind};
 
@@ -24,11 +18,10 @@ pub struct Loopback {
     pub conn: Arc<SshConnection>,
 }
 
-/// One server-side SSH connection: at most one PTY shell.
+/// One server-side SSH connection: at most one shell (fixed 120×40; the PTY dies with it).
 struct Peer {
     password: String,
-    size: PtySize,
-    pty: Option<Pty>,
+    _pty: Option<zenterm_pty::Pty>,
     input: Option<Box<dyn Write + Send>>,
 }
 
@@ -36,11 +29,7 @@ impl server::Handler for Peer {
     type Error = zenterm_conn::russh::Error;
 
     async fn auth_password(&mut self, _user: &str, password: &str) -> Result<SrvAuth, Self::Error> {
-        Ok(if password == self.password {
-            SrvAuth::Accept
-        } else {
-            SrvAuth::reject()
-        })
+        Ok(if password == self.password { SrvAuth::Accept } else { SrvAuth::reject() })
     }
 
     async fn channel_open_session(
@@ -53,34 +42,14 @@ impl server::Handler for Peer {
         Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
-    async fn pty_request(
-        &mut self,
-        channel: ChannelId,
-        _term: &str,
-        cols: u32,
-        rows: u32,
-        _pw: u32,
-        _ph: u32,
-        _modes: &[(zenterm_conn::russh::Pty, u32)],
-        session: &mut Session,
-    ) -> Result<(), Self::Error> {
-        self.size = pty_size(cols, rows);
-        session.channel_success(channel)
-    }
-
     async fn shell_request(&mut self, channel: ChannelId, session: &mut Session) -> Result<(), Self::Error> {
         let spec = BlockSpec::new(BlockId::new("ssh-loopback"), view_kind::TERM)
             .with_cwd(std::env::temp_dir().to_string_lossy());
-        let size = GridSize {
-            rows: self.size.rows,
-            cols: self.size.cols,
-            ..GridSize::default()
-        };
+        let size = GridSize { rows: 40, cols: 120, ..GridSize::default() };
         let run = zenterm_config::paths::runtime_dir().join("ssh-loopback");
         let spawned = zenterm_config::paths::ensure_private_dir(&run)
             .and_then(|()| local::spawn_spec(&spec, size, &local::user_shell(), &run))
-            .and_then(|(s, _)| Pty::spawn(&s));
+            .and_then(|(s, _)| zenterm_pty::Pty::spawn(&s));
         let Ok(mut pty) = spawned else {
             return session.channel_failure(channel);
         };
@@ -101,7 +70,7 @@ impl server::Handler for Peer {
                 let _ = handle.close(channel).await;
             });
         });
-        self.pty = Some(pty);
+        self._pty = Some(pty);
         self.input = input;
         session.channel_success(channel)
     }
@@ -117,46 +86,11 @@ impl server::Handler for Peer {
         }
         Ok(())
     }
-
-    async fn window_change_request(
-        &mut self,
-        _channel: ChannelId,
-        cols: u32,
-        rows: u32,
-        _pw: u32,
-        _ph: u32,
-        _session: &mut Session,
-    ) -> Result<(), Self::Error> {
-        if let Some(p) = &self.pty {
-            let _ = p.resize(pty_size(cols, rows));
-        }
-        Ok(())
-    }
-}
-
-impl Drop for Peer {
-    fn drop(&mut self) {
-        if let Some(p) = self.pty.as_mut() {
-            let _ = p.kill();
-        }
-    }
-}
-
-fn pty_size(cols: u32, rows: u32) -> PtySize {
-    PtySize {
-        rows: u16::try_from(rows).unwrap_or(24).max(1),
-        cols: u16::try_from(cols).unwrap_or(80).max(2),
-        pixel_width: 0,
-        pixel_height: 0,
-    }
 }
 
 /// Start the server and connect to it (host key pinned in `known_hosts` beforehand).
 pub fn start(known_hosts: &Path) -> anyhow::Result<Loopback> {
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_all()
-        .build()?;
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
     let mut seed = [0u8; 32];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut seed)?;
     let key = PrivateKey::from(Ed25519Keypair::from_seed(&seed));
@@ -173,12 +107,7 @@ pub fn start(known_hosts: &Path) -> anyhow::Result<Loopback> {
     let pw = password.clone();
     rt.spawn(async move {
         while let Ok((sock, _)) = listener.accept().await {
-            let peer = Peer {
-                password: pw.clone(),
-                size: pty_size(80, 24),
-                pty: None,
-                input: None,
-            };
+            let peer = Peer { password: pw.clone(), _pty: None, input: None };
             let cfg = config.clone();
             tokio::spawn(async move {
                 if let Ok(running) = server::run_stream(cfg, sock, peer).await {
@@ -201,14 +130,6 @@ pub fn start(known_hosts: &Path) -> anyhow::Result<Loopback> {
         ..ConnOptions::default()
     };
     let auth = Auth::Password(SecretString::from(password));
-    let conn = rt.block_on(SshConnection::connect(
-        &target,
-        auth,
-        &opts,
-        Arc::new(RejectUnknownHosts),
-    ))?;
-    Ok(Loopback {
-        rt,
-        conn: Arc::new(conn),
-    })
+    let conn = rt.block_on(SshConnection::connect(&target, auth, &opts, Arc::new(RejectUnknownHosts)))?;
+    Ok(Loopback { rt, conn: Arc::new(conn) })
 }

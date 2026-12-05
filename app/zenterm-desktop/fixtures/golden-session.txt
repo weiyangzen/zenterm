@@ -1,0 +1,22 @@
+$ git status -sb
+\e[32m## main\e[0m...\e[31morigin/main\e[0m [ahead 2]
+ \e[31mM\e[0m app/zenterm-desktop/src/app.rs
+ \e[31mM\e[0m README.md
+\e[31m??\e[0m app/zenterm-desktop/tests/
+$ ls --color
+\e[1;34mapp\e[0m/  \e[1;34mplatform\e[0m/  \e[1;34mtargets\e[0m/  \e[1;34mverify\e[0m/  Cargo.toml  README.md  \e[32mbuild.sh\e[0m
+$ cargo test -p zenterm-desktop
+\e[1;32m    Finished\e[0m `test` profile [optimized] in 2.41s
+\e[1;32m     Running\e[0m unittests src/main.rs
+running 4 tests
+test zt::tests::notify_becomes_a_clean_toast ... \e[32mok\e[0m
+test zt::tests::hostile_requests_are_refused ... \e[32mok\e[0m
+test hub::tests::badge_overlays_header ... \e[32mok\e[0m
+test golden::tests::script_is_stable ... \e[32mok\e[0m
+
+test result: \e[32mok\e[0m. 4 passed; 0 failed; finished in 0.02s
+$ echo "你好, zenterm ─ 终端优先"
+你好, zenterm ─ 终端优先
+$ cat missing.toml
+cat: missing.toml: No such file or directory
+? 1

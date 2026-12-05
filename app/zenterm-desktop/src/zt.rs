@@ -27,8 +27,7 @@ fn text(req: &Value, key: &str, max: usize) -> Option<String> {
 fn ssh_word(s: &str) -> bool {
     !s.is_empty()
         && !s.starts_with('-')
-        && s.chars()
-            .all(|c| c.is_ascii_alphanumeric() || "._-:[]%".contains(c))
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-:[]%".contains(c))
 }
 
 /// Argv for `zt ssh` (system OpenSSH client), or `None` when the target is unsafe.
@@ -54,12 +53,8 @@ pub fn run_argv(req: &Value) -> Option<Vec<String>> {
     if let Some(cmd) = req.get("shell_cmd").and_then(Value::as_str) {
         return Some(vec!["/bin/sh".into(), "-c".into(), cmd.to_owned()]);
     }
-    let argv: Vec<String> = req
-        .get("argv")?
-        .as_array()?
-        .iter()
-        .map(|v| v.as_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
+    let argv: Vec<String> =
+        req.get("argv")?.as_array()?.iter().map(|v| v.as_str().map(str::to_owned)).collect::<Option<_>>()?;
     (!argv.is_empty()).then_some(argv)
 }
 
@@ -86,12 +81,7 @@ pub fn plan(hub: &Hub, req: &Value) -> Result<HostRequest, HostError> {
             .or_else(|| source.clone())
             .ok_or_else(|| HostError::Other("no target block".into()))
     };
-    let open = |spec| {
-        Ok(HostRequest::OpenBlock {
-            spec,
-            placement: Placement::SplitRight,
-        })
-    };
+    let open = |spec| Ok(HostRequest::OpenBlock { spec, placement: Placement::SplitRight });
     match req.get("verb").and_then(Value::as_str).unwrap_or_default() {
         verb @ ("view" | "edit") => {
             let path = text(req, "path", 4096).ok_or(HostError::Unsupported)?;
@@ -99,8 +89,7 @@ pub fn plan(hub: &Hub, req: &Value) -> Result<HostRequest, HostError> {
             if let Some(src) = source.as_ref().and_then(|b| hub.spec(b)) {
                 spec.connection = src.connection;
             }
-            spec.meta
-                .insert(zenterm_files_view::META_FILE.into(), Value::String(path.clone()));
+            spec.meta.insert(zenterm_files_view::META_FILE.into(), Value::String(path.clone()));
             spec.meta.insert("edit".into(), Value::Bool(verb == "edit"));
             spec.cwd = Some(path);
             open(spec)
@@ -115,10 +104,7 @@ pub fn plan(hub: &Hub, req: &Value) -> Result<HostRequest, HostError> {
             if message.is_empty() {
                 return Err(HostError::Other("empty notification".into()));
             }
-            Ok(HostRequest::Notify(Toast {
-                kind: ToastKind::Info,
-                message,
-            }))
+            Ok(HostRequest::Notify(Toast { kind: ToastKind::Info, message }))
         }
         "badge" | "meta.set" => Ok(HostRequest::HeaderChanged { block_id: target()? }),
         "focus" => Ok(HostRequest::FocusBlock { block_id: target()? }),
