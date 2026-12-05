@@ -44,7 +44,7 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
   - capability: [view-api-design-tokens, hot-cwd-bus, two-layer-chrome-tabbar]
   - canon: [C-ZENPI-TUI, C-WAVE-TABBAR]
 
-- [ ] [CHR-003] Build `zenterm-window-shell` (`#![forbid(unsafe_code)]`): native GPUI desktop window shell (macOS vibrancy, OS menus, Retina DPI/fullscreen, Reduce Motion compliance), Wave binary tiling split-pane canvas driven by `zenterm-layout` (crisp `1.5 px` active-pane focus ring, `60%` dimmed inactive headers, smooth drag-to-split/swap drop overlay, `Cmd+M` zoom, ephemeral overlay, arbitrary `BlockViewFactory` slot mounting), and slim collapsible right term-first widget rail (`terminal`, `files`, optional `sysinfo`/`processes`, settings)
+- [_] [CHR-003] Build `zenterm-window-shell` (`#![forbid(unsafe_code)]`): native GPUI desktop window shell (macOS vibrancy, OS menus, Retina DPI/fullscreen, Reduce Motion compliance), Wave binary tiling split-pane canvas driven by `zenterm-layout` (crisp `1.5 px` active-pane focus ring, `60%` dimmed inactive headers, smooth drag-to-split/swap drop overlay, `Cmd+M` zoom, ephemeral overlay, arbitrary `BlockViewFactory` slot mounting), and slim collapsible right term-first widget rail (`terminal`, `files`, optional `sysinfo`/`processes`, settings)
   - layer: L3
   - depends_on: [CHR-002]
   - owned_paths: targets/chrome/crates/zenterm-window-shell/, verify/gates/gate_chr_window_shell.sh
