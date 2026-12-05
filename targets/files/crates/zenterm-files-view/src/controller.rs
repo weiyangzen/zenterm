@@ -159,9 +159,9 @@ impl FilesController {
     pub fn new(host: HotCwdSnapshot, vfs: Arc<dyn VfsFactory>, opts: ControllerOptions) -> Self {
         let (model, link) = match opts.bus {
             Some(bus) => {
-                let model = FilesModel::new(bus, Arc::clone(&vfs));
+                let model = FilesModel::new(Arc::clone(&bus), Arc::clone(&vfs));
                 let rx = model.subscribe();
-                (model, HotLink::Shared(rx))
+                (model, HotLink::Shared { rx, bus })
             }
             None => {
                 let bus = mirror_bus(&host);

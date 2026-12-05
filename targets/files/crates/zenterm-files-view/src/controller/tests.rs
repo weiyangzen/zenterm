@@ -192,3 +192,38 @@ fn rows_format_and_filter() {
     assert_eq!(c.rows(1..2)[0].name.as_ref(), "Cargo.toml");
     assert!(c.move_selection(1).contains(&UiEffect::ScrollTo(0)));
 }
+
+#[test]
+fn shared_bus_follows_inside_the_debounce_window() {
+    let v = fs();
+    // A long debounce: only the leading edge is emitted during the test.
+    let bus = zenterm_cwd::HotCwdBus::with_debounce("/", std::time::Duration::from_secs(5));
+    let publish = |cwd: &str| {
+        bus.publish(zenterm_view_api::TermStateUpdate {
+            block_id: "term-1".into(),
+            connection: ConnectionRef::Local,
+            cwd: Some(cwd.into()),
+            source: CwdSource::Osc7,
+            shell_state: Some(ShellState::Ready),
+            has_cur_cwd: true,
+            agent_badge: None,
+        });
+    };
+    publish("/p");
+    bus.set_focus(Some("term-1".into()));
+    let opts = ControllerOptions {
+        bus: Some(bus.clone()),
+        clock: Clock::Fixed(10_000),
+        ..Default::default()
+    };
+    let mut c = FilesController::new(
+        snap("/", ShellState::Ready, 0),
+        Arc::new(SingleVfs(v.clone())),
+        opts,
+    );
+    assert_eq!(c.model().location().1, "/p");
+    publish("/q");
+    let fx = c.on_hot_tick(None);
+    assert_eq!(c.model().location().1, "/q", "undebounced resolution is followed");
+    assert!(!has_focus(&fx), "a background follow never moves focus");
+}

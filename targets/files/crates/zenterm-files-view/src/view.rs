@@ -19,7 +19,8 @@ use zenterm_files_model::SortKey;
 use zenterm_view_api::host::{HostRequest, ShellHostApi};
 use zenterm_view_api::{BlockId, BlockSpec, Placement, Toast, ToastKind};
 
-/// How often the view polls the hot-CWD link and git overlay (well under the 100 ms budget).
+/// How often the view polls background listings, the git overlay and — without the app's
+/// shared bus — the host's hot-CWD (with the bus, hot-CWD changes are pushed).
 pub const POLL_INTERVAL: Duration = Duration::from_millis(40);
 /// Meta key persisting a manual pin across workspace restore.
 pub const META_PINNED: &str = "files:pinned";
@@ -47,7 +48,7 @@ pub struct FilesView {
     preview: Option<Entity<PreviewPane>>,
     preview_sub: Option<Subscription>,
     window: AnyWindowHandle,
-    _poll: Task<()>,
+    _tasks: Vec<Task<()>>,
 }
 
 impl Focusable for FilesView {
@@ -69,19 +70,32 @@ impl FilesView {
     ) -> Self {
         let static_pointer = opts.static_pointer;
         let theme = theme_for(host.tokens(cx), static_pointer);
+        let bus = opts.bus.clone();
         let mut ctl = FilesController::new(host.hot_cwd(cx), vfs, opts);
         let pinned = spec.meta.get(META_PINNED).and_then(|v| v.as_bool()) == Some(true);
         if let (true, Some(cwd)) = (pinned, &spec.cwd) {
             let _ = ctl.navigate(cwd);
         }
-        let poll = cx.spawn_in(window, async move |this, cx| {
+        let mut tasks = vec![cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(POLL_INTERVAL).await;
                 if this.update_in(cx, |v, window, cx| v.tick(window, cx)).is_err() {
                     break;
                 }
             }
-        });
+        })];
+        // With the app's shared bus, hot-CWD changes are pushed: apply each as it lands.
+        match bus.as_ref().map(crate::hot_link::doorbell) {
+            Some(Ok(mut bell)) => tasks.push(cx.spawn_in(window, async move |this, cx| {
+                while futures::StreamExt::next(&mut bell).await.is_some() {
+                    if this.update_in(cx, |v, window, cx| v.tick(window, cx)).is_err() {
+                        break;
+                    }
+                }
+            })),
+            Some(Err(e)) => tracing::warn!(error = %e, "files: no hot-CWD doorbell; polling only"),
+            None => {}
+        }
         Self {
             ctl,
             host,
@@ -93,7 +107,7 @@ impl FilesView {
             preview: None,
             preview_sub: None,
             window: window.window_handle(),
-            _poll: poll,
+            _tasks: tasks,
         }
     }
 
