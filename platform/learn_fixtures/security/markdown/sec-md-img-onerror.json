@@ -1,0 +1,7 @@
+{
+ "id": "sec-md-img-onerror",
+ "threat": "T-09",
+ "surface": "markdown",
+ "payload": "<img src=x onerror=alert(1)>",
+ "expect": "strip"
+}

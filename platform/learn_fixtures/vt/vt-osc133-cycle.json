@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc133-cycle",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]133;A\u0007$ \u001b]133;B\u0007ls\r\n\u001b]133;C\u0007a.txt\r\n\u001b]133;D;0\u0007",
+ "expect": {"signals": [{"kind": "Prompt", "mark": "A"}, {"kind": "Prompt", "mark": "B"}, {"kind": "Prompt", "mark": "C"}, {"kind": "Prompt", "mark": "D", "exit": 0}], "lines": {"0": "$ ls", "1": "a.txt"}}
+}

@@ -29,7 +29,7 @@ Main upstream areas (rows): `frontend/app/view` (18), `cmd/wsh/cmd` (4), `emain`
 
 ### Stricter OSC 52 cap than upstream
 - driver: clipboard bombs can freeze the UI
-- alternatives: the upstream 75 KiB cap, which is worse because it is still a generous bomb size with no read block
+- alternatives: the upstream 75 KiB cap (upstream already refuses `?` readback, review R-04), which is looser; zenterm keeps the read block and tightens the cap to 64 KiB decoded, enforced in the streaming sanitizer before the VT core
 - tradeoff: very large legitimate copies are refused
 - significance: bounded memory per sequence
 - level: V (`blueprints/learn/canon/zenterm_security_threat_model.md:14` T-02)

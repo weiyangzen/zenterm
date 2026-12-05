@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc133-exit-nonzero",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]133;D;127\u0007",
+ "expect": {"signals": [{"kind": "Prompt", "mark": "D", "exit": 127}]}
+}

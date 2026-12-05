@@ -1,0 +1,6 @@
+{
+ "id": "hc-home-empty",
+ "home": "/Users/fixture",
+ "steps": [],
+ "expect": {"level": "home", "connection": "local", "path": "/Users/fixture", "block": null}
+}

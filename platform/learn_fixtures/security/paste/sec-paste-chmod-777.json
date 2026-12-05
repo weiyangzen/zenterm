@@ -1,0 +1,7 @@
+{
+ "id": "sec-paste-chmod-777",
+ "threat": "T-05",
+ "surface": "paste",
+ "payload": "chmod -R 777 /",
+ "expect": "confirm"
+}

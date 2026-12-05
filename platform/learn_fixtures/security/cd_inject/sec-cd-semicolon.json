@@ -1,0 +1,8 @@
+{
+ "id": "sec-cd-semicolon",
+ "threat": "T-13",
+ "surface": "cd",
+ "payload": "x;touch pwned;",
+ "expect": "reject",
+ "canary": "pwned"
+}

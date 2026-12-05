@@ -1,0 +1,7 @@
+{
+ "id": "sec-md-reference-js",
+ "threat": "T-09",
+ "surface": "markdown",
+ "payload": "see [docs][1]\n\n[1]: javascript:alert(1)",
+ "expect": "reject"
+}

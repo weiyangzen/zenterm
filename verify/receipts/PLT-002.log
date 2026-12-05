@@ -1,0 +1,10 @@
+ok: rustfmt zenterm-core zenterm-store
+ok: clippy -D warnings zenterm-core zenterm-store
+ok: cargo test zenterm-core zenterm-store
+ok: unsafe audit core/store
+ok: store source policy
+ok: black-box acceptance: plt_store
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_plt_store

@@ -1,0 +1,7 @@
+{
+ "id": "sec-svg-xlink-href",
+ "threat": "T-09",
+ "surface": "svg",
+ "payload": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><image xlink:href=\"http://127.0.0.1:@PORT@/t.png\" width=\"16\" height=\"16\"/></svg>",
+ "expect": "block"
+}

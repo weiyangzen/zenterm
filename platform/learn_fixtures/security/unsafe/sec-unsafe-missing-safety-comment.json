@@ -1,0 +1,7 @@
+{
+ "id": "sec-unsafe-missing-safety-comment",
+ "threat": "T-12",
+ "surface": "unsafe_audit",
+ "payload": "// crate: zenterm-pty (allowlisted)\nfn fg(fd: i32) -> i32 { unsafe { libc::tcgetpgrp(fd) } }",
+ "expect": "reject"
+}

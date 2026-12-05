@@ -1,0 +1,40 @@
+[package]
+name = "zenterm-srv"
+description = "Headless zenterm daemon runtime: owns the 0600 SQLite store, the zero-TCP 0600 UDS RPC server, the WPS broker and the Hot-CWD bus. Embeddable in-process or run as the `zenterm-srv` binary."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "zenterm-srv"
+path = "src/main.rs"
+
+[dependencies]
+zenterm-view-api = { workspace = true }
+zenterm-core = { workspace = true }
+zenterm-store = { workspace = true }
+zenterm-wps = { workspace = true }
+zenterm-rpc = { workspace = true }
+zenterm-secrets = { workspace = true }
+zenterm-config = { workspace = true }
+zenterm-cwd = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+parking_lot = { workspace = true }
+crossbeam-channel = { workspace = true }
+regex = { workspace = true }
+dirs = { workspace = true }
+nix = { version = "0.31", default-features = false, features = ["signal"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

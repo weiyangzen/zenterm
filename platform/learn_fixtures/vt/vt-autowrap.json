@@ -1,0 +1,7 @@
+{
+ "id": "vt-autowrap",
+ "rows": 5,
+ "cols": 5,
+ "input": "abcdefg",
+ "expect": {"lines": {"0": "abcde", "1": "fg"}, "cursor": [1, 2]}
+}

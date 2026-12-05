@@ -1,0 +1,7 @@
+{
+ "id": "sec-link-data",
+ "threat": "T-03",
+ "surface": "link",
+ "payload": "data:text/html;base64,PHNjcmlwdD4=",
+ "expect": "reject"
+}

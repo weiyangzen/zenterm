@@ -1,0 +1,9 @@
+ok: rustfmt zenterm-cwd
+ok: clippy -D warnings zenterm-cwd
+ok: cargo test zenterm-cwd
+ok: unsafe audit
+ok: black-box acceptance: plt_hot_cwd
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_plt_hot_cwd

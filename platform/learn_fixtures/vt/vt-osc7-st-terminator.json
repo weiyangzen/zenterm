@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc7-st-terminator",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]7;file:///var/log\u001b\\ok",
+ "expect": {"signals": [{"kind": "Cwd", "path": "/var/log"}], "lines": {"0": "ok"}}
+}

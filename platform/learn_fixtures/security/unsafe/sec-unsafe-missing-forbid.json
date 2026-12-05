@@ -1,0 +1,7 @@
+{
+ "id": "sec-unsafe-missing-forbid",
+ "threat": "T-12",
+ "surface": "unsafe_audit",
+ "payload": "// crate: zenterm-layout lib.rs without #![forbid(unsafe_code)]\nmod state;",
+ "expect": "reject"
+}

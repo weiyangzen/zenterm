@@ -1,0 +1,8 @@
+{
+ "id": "sec-vfs-symlink-dir-escape",
+ "threat": "T-08",
+ "surface": "vfs",
+ "payload": "esc/secret.txt",
+ "expect": "reject",
+ "setup": {"symlinks": [{"name": "esc", "target": "@OUTSIDE@"}]}
+}

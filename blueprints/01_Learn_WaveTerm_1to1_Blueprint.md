@@ -65,7 +65,7 @@ Extract 100% of WaveTerm's proven terminal, layout, RPC, SSH, and shell-integrat
   - capability: [zenpi-ux-security-canon]
   - canon: [C-ZENPI-WS, C-ZENPI-TUI]
 
-- [ ] [LRN-005] Author clean-room Rust `transform`-mode contracts (`target_contract.md`, `mapping_policy.tsv`, `validation_policy.md`, `traceability_index.tsv`, `rationale/`, `file_learn_index.tsv`, `folder_learn_index.tsv`) mapping 100% of in-scope WaveTerm rows to clean-room Rust crates with zero unmapped P0 gaps, and pass non-author `review` on sampled `why`-depth `[V]`/`[I]` entries
+- [x] [LRN-005] Author clean-room Rust `transform`-mode contracts (`target_contract.md`, `mapping_policy.tsv`, `validation_policy.md`, `traceability_index.tsv`, `rationale/`, `file_learn_index.tsv`, `folder_learn_index.tsv`) mapping 100% of in-scope WaveTerm rows to clean-room Rust crates with zero unmapped P0 gaps, and pass non-author `review` on sampled `why`-depth `[V]`/`[I]` entries
   - layer: L1
   - depends_on: [LRN-002, LRN-003, LRN-004]
   - owned_paths: blueprints/learn/target_contract.md, blueprints/learn/mapping_policy.tsv, blueprints/learn/validation_policy.md, blueprints/learn/traceability_index.tsv, blueprints/learn/rationale/, blueprints/learn/file_learn_index.tsv, blueprints/learn/folder_learn_index.tsv, verify/gates/gate_lrn_transform_contract.sh
@@ -75,7 +75,7 @@ Extract 100% of WaveTerm's proven terminal, layout, RPC, SSH, and shell-integrat
   - capability: [rust-transform-contract]
   - canon: [C-WAVETERM-UPSTREAM]
 
-- [ ] [LRN-006] Build Frozen Behavioral & Adversarial Security Golden Fixture Suite (`platform/learn_fixtures/`): VT/OSC 7/52/8/133/16162 streams, binary `LayoutState` action replay traces, 5-level hot-CWD transition vectors, AND security attack corpora (OSC 52 `?` exfil & `> 64 KiB` bombs, OSC 8 `javascript:`/`file:` spoof links, `CSI 21 t` leaks, `\x1b[201~` bracketed-paste escape injections, `../../` & symlink VFS escapes, Markdown `<script>` XSS payloads, bad SSH host keys)
+- [x] [LRN-006] Build Frozen Behavioral & Adversarial Security Golden Fixture Suite (`platform/learn_fixtures/`): VT/OSC 7/52/8/133/16162 streams, binary `LayoutState` action replay traces, 5-level hot-CWD transition vectors, AND security attack corpora (OSC 52 `?` exfil & `> 64 KiB` bombs, OSC 8 `javascript:`/`file:` spoof links, `CSI 21 t` leaks, `\x1b[201~` bracketed-paste escape injections, `../../` & symlink VFS escapes, Markdown `<script>` XSS payloads, bad SSH host keys)
   - layer: L1
   - depends_on: [LRN-005]
   - owned_paths: platform/learn_fixtures/, verify/gates/gate_lrn_diff_fixtures.sh

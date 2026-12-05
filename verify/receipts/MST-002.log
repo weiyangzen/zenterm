@@ -1,0 +1,9 @@
+ok: re-run gate_lrn_manifest
+ok: re-run gate_lrn_backend
+ok: re-run gate_lrn_frontend
+ok: re-run gate_lrn_zenpi_canon
+ok: re-run gate_lrn_transform_contract
+ok: re-run gate_lrn_diff_fixtures
+ok: check_depth over all learn notes
+ok: all LRN items [x]; closure report present
+PASS gate_mst_wave0_learn

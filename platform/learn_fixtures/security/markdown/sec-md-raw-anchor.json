@@ -1,0 +1,7 @@
+{
+ "id": "sec-md-raw-anchor",
+ "threat": "T-09",
+ "surface": "markdown",
+ "payload": "<a href=\"javascript:alert(1)\">click</a>",
+ "expect": "strip"
+}

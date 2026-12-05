@@ -1,0 +1,8 @@
+{
+ "id": "sec-csi14t-pixels",
+ "threat": "T-04",
+ "surface": "vt",
+ "payload": "\u001b[14t",
+ "expect": "block",
+ "must_not_contain": ["[14t"]
+}

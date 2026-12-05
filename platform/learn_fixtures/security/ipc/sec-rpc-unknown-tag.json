@@ -1,0 +1,8 @@
+{
+ "id": "sec-rpc-unknown-tag",
+ "threat": "T-01",
+ "surface": "rpc",
+ "payload": "valid JSON, unknown frame tag",
+ "expect": "reject",
+ "payload_b64": "AAAAFHsidCI6ImJvZ3VzIiwiaWQiOjF9"
+}

@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc16162-exit",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]16162;exit;{\"code\":2}\u0007",
+ "expect": {"signals": [{"kind": "Shell", "state": "exit", "code": 2}]}
+}

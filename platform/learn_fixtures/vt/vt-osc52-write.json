@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc52-write",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]52;c;aGVsbG8=\u0007",
+ "expect": {"signals": [{"kind": "ClipboardWrite", "text": "hello"}], "no_signals": ["Blocked"]}
+}

@@ -1,0 +1,8 @@
+{
+ "id": "sec-rpc-truncated",
+ "threat": "T-01",
+ "surface": "rpc",
+ "payload": "length 100 but only 10 bytes then EOF",
+ "expect": "reject",
+ "payload_b64": "AAAAZHsidCI6InJlcSI="
+}

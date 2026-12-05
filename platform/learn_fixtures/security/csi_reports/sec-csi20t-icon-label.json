@@ -1,0 +1,8 @@
+{
+ "id": "sec-csi20t-icon-label",
+ "threat": "T-04",
+ "surface": "vt",
+ "payload": "\u001b[20t",
+ "expect": "block",
+ "must_not_contain": ["[20t"]
+}

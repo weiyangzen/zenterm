@@ -1,0 +1,8 @@
+{
+ "id": "sec-cd-leading-dash",
+ "threat": "T-13",
+ "surface": "cd",
+ "payload": "-x;touch pwned;",
+ "expect": "reject",
+ "canary": "pwned"
+}

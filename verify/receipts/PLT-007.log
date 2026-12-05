@@ -1,0 +1,20 @@
+ok: rustfmt zenterm-srv
+ok: clippy -D warnings zenterm-srv
+ok: cargo test zenterm-srv
+ok: unsafe audit (workspace)
+ok: build zenterm-srv
+ok: socket 0600, dir 0700, db 0600, zero TCP/UDP sockets (lsof)
+ok: black-box acceptance: plt_daemon
+ok: graceful SIGTERM shutdown, socket removed
+ok: secret scan srv.log
+ok: SSH MITM + TOFU loopback re-run
+ok: VFS escape re-run
+ok: fixture parity: zenterm-layout
+ok: fixture parity: zenterm-cwd
+ok: fixture parity: zenterm-fs security corpus
+ok: cargo deny check
+ok: cargo audit
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_plt_daemon_parity

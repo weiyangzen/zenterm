@@ -1,0 +1,7 @@
+{
+ "id": "sec-store-oversized-checkpoint",
+ "threat": "T-15",
+ "surface": "store",
+ "payload": "workspace export of 524289 bytes (> 512 KiB cap)",
+ "expect": "reject"
+}
