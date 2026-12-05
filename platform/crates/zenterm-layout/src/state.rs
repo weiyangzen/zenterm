@@ -1,0 +1,324 @@
+//! [`LayoutState`]: the tree plus focus/magnify/ephemeral, and atomic actions.
+use crate::{
+    BlockId, Direction, DropZone, LayoutAction, LayoutError, LayoutNode, MAX_RATIO, MIN_RATIO, NodeId,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+/// Complete layout of one tab. Serialized as the store's `LayoutRecord.tree`.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LayoutState {
+    /// The split tree; `None` when the tab has no panes.
+    pub root: Option<LayoutNode>,
+    /// MRU focus history of tree blocks; `[0]` is the focused block.
+    pub focus_stack: Vec<BlockId>,
+    /// Block that currently fills the whole bounds.
+    pub magnified: Option<BlockId>,
+    /// Overlay block that is not part of the tree until promoted.
+    pub ephemeral: Option<BlockId>,
+    /// Next id handed to a new node; greater than every id in the tree.
+    pub next_node_id: NodeId,
+}
+
+/// Apply `actions` in order to an empty layout; stops at the first error.
+pub fn replay(actions: &[LayoutAction]) -> Result<LayoutState, LayoutError> {
+    let mut s = LayoutState::new();
+    for a in actions {
+        s.apply(a)?;
+    }
+    Ok(s)
+}
+
+impl LayoutState {
+    /// An empty layout.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The focused block, if any. Does not allocate.
+    pub fn focused(&self) -> Option<&BlockId> {
+        self.focus_stack.first()
+    }
+
+    /// Tree blocks in order (left→right / top→bottom). The ephemeral overlay is
+    /// not included until promoted.
+    pub fn blocks(&self) -> Vec<BlockId> {
+        let mut out = Vec::with_capacity(self.root.as_ref().map_or(0, LayoutNode::leaf_count));
+        if let Some(root) = &self.root {
+            root.for_each_block(&mut |b| out.push(b.clone()));
+        }
+        out
+    }
+
+    /// Apply one action atomically: on `Err` the state is unchanged.
+    pub fn apply(&mut self, a: &LayoutAction) -> Result<(), LayoutError> {
+        let mut next = self.clone();
+        next.apply_in_place(a)?;
+        debug_assert_eq!(next.validate(), Ok(()), "action {a:?} broke an invariant");
+        *self = next;
+        Ok(())
+    }
+
+    /// Serialize to the persisted JSON form.
+    pub fn to_json(&self) -> serde_json::Value {
+        // Serializing plain data with string keys cannot fail.
+        serde_json::to_value(self).unwrap_or(serde_json::Value::Null)
+    }
+
+    /// Parse and [`validate`](Self::validate) a persisted layout.
+    pub fn from_json(v: &serde_json::Value) -> Result<Self, LayoutError> {
+        let s = Self::deserialize(v).map_err(|e| LayoutError::Json(e.to_string()))?;
+        s.validate()?;
+        Ok(s)
+    }
+
+    /// Check every structural invariant: unique blocks and node ids,
+    /// `next_node_id` above every id, ratios finite and within
+    /// `MIN_RATIO..=MAX_RATIO`, `focus_stack` a duplicate-free subset of the
+    /// tree blocks, `magnified` in the tree, `ephemeral` outside it.
+    pub fn validate(&self) -> Result<(), LayoutError> {
+        let mut blocks = HashSet::new();
+        let mut nodes = HashSet::new();
+        let mut err = None;
+        if let Some(root) = &self.root {
+            root.for_each_node(&mut |n| {
+                if err.is_some() {
+                    return;
+                }
+                let id = n.id();
+                if !nodes.insert(id) {
+                    err = Some(LayoutError::Invalid(format!("duplicate node id {id}")));
+                } else if id >= self.next_node_id {
+                    err = Some(LayoutError::Invalid(format!(
+                        "node id {id} not below next_node_id {}",
+                        self.next_node_id
+                    )));
+                }
+                match n {
+                    LayoutNode::Leaf { block, .. } if !blocks.insert(block) => {
+                        err = Some(LayoutError::DuplicateBlock(block.clone()));
+                    }
+                    LayoutNode::Split { ratio, .. } if !(MIN_RATIO..=MAX_RATIO).contains(ratio) => {
+                        err = Some(LayoutError::Invalid(format!(
+                            "ratio {ratio} of node {id} out of range"
+                        )));
+                    }
+                    _ => {}
+                }
+            });
+        }
+        if let Some(e) = err {
+            return Err(e);
+        }
+        let mut seen = HashSet::new();
+        for f in &self.focus_stack {
+            if !blocks.contains(f) {
+                return Err(LayoutError::Invalid(format!("focused block {f} not in tree")));
+            }
+            if !seen.insert(f) {
+                return Err(LayoutError::Invalid(format!("block {f} twice in focus stack")));
+            }
+        }
+        if let Some(m) = &self.magnified
+            && !blocks.contains(m)
+        {
+            return Err(LayoutError::Invalid(format!("magnified block {m} not in tree")));
+        }
+        if let Some(e) = &self.ephemeral
+            && blocks.contains(e)
+        {
+            return Err(LayoutError::Invalid(format!(
+                "ephemeral block {e} is also in tree"
+            )));
+        }
+        Ok(())
+    }
+
+    fn contains(&self, block: &BlockId) -> bool {
+        self.root.as_ref().is_some_and(|r| r.contains(block))
+    }
+
+    fn require(&self, block: &BlockId) -> Result<(), LayoutError> {
+        if self.contains(block) {
+            Ok(())
+        } else {
+            Err(LayoutError::UnknownBlock(block.clone()))
+        }
+    }
+
+    fn alloc_id(&mut self) -> NodeId {
+        let id = self.next_node_id;
+        self.next_node_id += 1;
+        id
+    }
+
+    /// Move `block` (already in the tree) to the front of the MRU stack.
+    fn focus_front(&mut self, block: &BlockId) {
+        self.focus_stack.retain(|b| b != block);
+        self.focus_stack.insert(0, block.clone());
+    }
+
+    /// Mutate `self`; may leave it half-updated on error (callers clone first).
+    fn apply_in_place(&mut self, a: &LayoutAction) -> Result<(), LayoutError> {
+        match a {
+            LayoutAction::Insert { block, target, dir } => {
+                if self.ephemeral.as_ref() == Some(block) {
+                    return Err(LayoutError::DuplicateBlock(block.clone()));
+                }
+                self.insert(block.clone(), target.as_ref(), *dir)?;
+                self.focus_front(block);
+            }
+            LayoutAction::Remove { block } => self.remove(block)?,
+            LayoutAction::Focus { block } => {
+                self.require(block)?;
+                self.focus_front(block);
+            }
+            LayoutAction::FocusDirection { dir } => {
+                let from = self.focused().ok_or(LayoutError::NoFocus)?.clone();
+                if let Some(to) = self.neighbor(&from, *dir) {
+                    self.focus_front(&to);
+                }
+            }
+            LayoutAction::Resize { node, ratio } => {
+                if !ratio.is_finite() {
+                    return Err(LayoutError::InvalidRatio(*ratio));
+                }
+                let n = self
+                    .root
+                    .as_mut()
+                    .and_then(|r| r.find_node_mut(*node))
+                    .ok_or(LayoutError::UnknownNode(*node))?;
+                match n {
+                    LayoutNode::Split { ratio: r, .. } => *r = ratio.clamp(MIN_RATIO, MAX_RATIO),
+                    LayoutNode::Leaf { .. } => return Err(LayoutError::NotASplit(*node)),
+                }
+            }
+            LayoutAction::Swap { a, b } => self.swap(a, b)?,
+            LayoutAction::ToggleMagnify { block } => {
+                self.require(block)?;
+                if self.magnified.as_ref() == Some(block) {
+                    self.magnified = None;
+                } else {
+                    self.magnified = Some(block.clone());
+                    self.focus_front(block);
+                }
+            }
+            LayoutAction::SetEphemeral { block } => {
+                if self.contains(block) {
+                    return Err(LayoutError::DuplicateBlock(block.clone()));
+                }
+                self.ephemeral = Some(block.clone());
+            }
+            LayoutAction::PromoteEphemeral { dir } => {
+                let block = self.ephemeral.take().ok_or(LayoutError::NoEphemeral)?;
+                self.insert(block.clone(), None, *dir)?;
+                self.focus_front(&block);
+            }
+            LayoutAction::Move { block, target, zone } => self.move_block(block, target, *zone)?,
+        }
+        Ok(())
+    }
+
+    /// Split `target` (default: focused, else the last block) with `block`.
+    fn insert(
+        &mut self,
+        block: BlockId,
+        target: Option<&BlockId>,
+        dir: Direction,
+    ) -> Result<(), LayoutError> {
+        if self.contains(&block) {
+            return Err(LayoutError::DuplicateBlock(block));
+        }
+        if self.root.is_none() {
+            if let Some(t) = target {
+                return Err(LayoutError::UnknownBlock(t.clone()));
+            }
+            let id = self.alloc_id();
+            self.root = Some(LayoutNode::Leaf { id, block });
+            return Ok(());
+        }
+        let target = match target.or_else(|| self.focused()) {
+            Some(t) => t.clone(),
+            None => self.blocks().pop().ok_or(LayoutError::NoFocus)?,
+        };
+        let split_id = self.alloc_id();
+        let leaf_id = self.alloc_id();
+        let leaf = self
+            .root
+            .as_mut()
+            .and_then(|r| r.find_leaf_mut(&target))
+            .ok_or_else(|| LayoutError::UnknownBlock(target.clone()))?;
+        leaf.split_with(block, dir, split_id, leaf_id);
+        Ok(())
+    }
+
+    /// Remove `block` from the tree (or clear it as the ephemeral overlay).
+    /// The sole remaining tree block cannot be removed: a layout that has
+    /// panes always tiles its bounds; closing the last pane closes the tab.
+    fn remove(&mut self, block: &BlockId) -> Result<(), LayoutError> {
+        if self.ephemeral.as_ref() == Some(block) {
+            self.ephemeral = None;
+            return Ok(());
+        }
+        if matches!(&self.root, Some(LayoutNode::Leaf { block: b, .. }) if b == block) {
+            return Err(LayoutError::LastBlock(block.clone()));
+        }
+        self.remove_from_tree(block)?;
+        self.focus_stack.retain(|b| b != block);
+        if self.magnified.as_ref() == Some(block) {
+            self.magnified = None;
+        }
+        Ok(())
+    }
+
+    /// Detach the leaf for `block`, collapsing its parent split.
+    fn remove_from_tree(&mut self, block: &BlockId) -> Result<(), LayoutError> {
+        // A root leaf is never detached (see `remove`), so only splits qualify.
+        let removed = self.root.as_mut().is_some_and(|r| r.remove_descendant(block));
+        if removed {
+            Ok(())
+        } else {
+            Err(LayoutError::UnknownBlock(block.clone()))
+        }
+    }
+
+    /// Exchange the blocks shown by two leaves (node ids stay in place).
+    fn swap(&mut self, a: &BlockId, b: &BlockId) -> Result<(), LayoutError> {
+        let root = self
+            .root
+            .as_mut()
+            .ok_or_else(|| LayoutError::UnknownBlock(a.clone()))?;
+        let id_a = root
+            .find_leaf(a)
+            .map(LayoutNode::id)
+            .ok_or_else(|| LayoutError::UnknownBlock(a.clone()))?;
+        let id_b = root
+            .find_leaf(b)
+            .map(LayoutNode::id)
+            .ok_or_else(|| LayoutError::UnknownBlock(b.clone()))?;
+        if id_a == id_b {
+            return Ok(());
+        }
+        for (id, block) in [(id_a, b), (id_b, a)] {
+            if let Some(slot) = root.find_node_mut(id).and_then(LayoutNode::block_mut) {
+                *slot = block.clone();
+            }
+        }
+        Ok(())
+    }
+
+    /// Drag-and-drop move: side zones re-insert next to `target`, Center swaps.
+    fn move_block(&mut self, block: &BlockId, target: &BlockId, zone: DropZone) -> Result<(), LayoutError> {
+        if block == target {
+            return Err(LayoutError::SameBlock(block.clone()));
+        }
+        self.require(block)?;
+        self.require(target)?;
+        let Some(dir) = zone.direction() else {
+            return self.swap(block, target);
+        };
+        self.remove_from_tree(block)?;
+        self.insert(block.clone(), Some(target), dir)
+    }
+}
