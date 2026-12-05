@@ -1,0 +1,8 @@
+{
+ "id": "sec-store-forged-id-row",
+ "threat": "T-15",
+ "surface": "store",
+ "payload": "{\"workspaces\":[{\"id\":\"ws-1\",\"root\":\"/w/a\"},{\"id\":\"ws-1\",\"root\":\"/\"}],\"active\":\"ws-9\"}",
+ "expect": "reject",
+ "note": "duplicate id + active not in set: whole restore rejected and quarantined"
+}

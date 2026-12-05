@@ -1,0 +1,11 @@
+{
+ "id": "sec-ssh-revoked-scoped",
+ "threat": "T-06",
+ "surface": "ssh_hostkey",
+ "payload": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOXQUAfNCOQJoU3yh0vpnhc/2diBFuro9q3G5DNkPe+a",
+ "expect": "reject",
+ "known_hosts": "@revoked prod.lan ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOXQUAfNCOQJoU3yh0vpnhc/2diBFuro9q3G5DNkPe+a\n",
+ "host": "prod.lan",
+ "port": 22,
+ "presented_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOXQUAfNCOQJoU3yh0vpnhc/2diBFuro9q3G5DNkPe+a"
+}

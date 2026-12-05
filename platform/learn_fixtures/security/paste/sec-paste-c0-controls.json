@@ -1,0 +1,8 @@
+{
+ "id": "sec-paste-c0-controls",
+ "threat": "T-05",
+ "surface": "paste",
+ "payload": "safe\u0003\u0004\u001btext\b\u007f",
+ "expect": "strip",
+ "must_not_contain": ["\u0003", "\u0004", "\u001b", "\b"]
+}

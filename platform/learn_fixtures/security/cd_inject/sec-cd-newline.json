@@ -1,0 +1,8 @@
+{
+ "id": "sec-cd-newline",
+ "threat": "T-13",
+ "surface": "cd",
+ "payload": "dir\ntouch pwned;",
+ "expect": "reject",
+ "canary": "pwned"
+}

@@ -1,0 +1,5 @@
+{
+ "id": "layout-ephemeral-promote",
+ "actions": [{"action": "insert", "block": "00000000-0000-4000-8000-0000000000a1", "target": null, "dir": "right"}, {"action": "set_ephemeral", "block": "00000000-0000-4000-8000-0000000000e5"}, {"action": "promote_ephemeral", "dir": "right"}],
+ "expect": {"leaf_count": 2, "focused": "00000000-0000-4000-8000-0000000000e5", "ephemeral": null, "magnified": null, "blocks": ["00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000e5"], "validate": "ok"}
+}

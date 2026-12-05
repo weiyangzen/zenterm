@@ -1,0 +1,8 @@
+{
+ "id": "sec-rpc-garbage-json",
+ "threat": "T-01",
+ "surface": "rpc",
+ "payload": "length 5 + non-JSON",
+ "expect": "reject",
+ "payload_b64": "AAAABWhlbGxv"
+}

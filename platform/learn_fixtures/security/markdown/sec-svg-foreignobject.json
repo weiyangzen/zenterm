@@ -1,0 +1,7 @@
+{
+ "id": "sec-svg-foreignobject",
+ "threat": "T-09",
+ "surface": "svg",
+ "payload": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><foreignObject width=\"16\" height=\"16\"><iframe xmlns=\"http://www.w3.org/1999/xhtml\" src=\"http://127.0.0.1:@PORT@/\"></iframe></foreignObject></svg>",
+ "expect": "block"
+}

@@ -1,0 +1,7 @@
+{
+ "id": "sec-md-autolink-js",
+ "threat": "T-09",
+ "surface": "markdown",
+ "payload": "<javascript:alert(1)>",
+ "expect": "reject"
+}

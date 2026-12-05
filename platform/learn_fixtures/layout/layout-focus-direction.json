@@ -1,0 +1,5 @@
+{
+ "id": "layout-focus-direction",
+ "actions": [{"action": "insert", "block": "00000000-0000-4000-8000-0000000000a1", "target": null, "dir": "right"}, {"action": "insert", "block": "00000000-0000-4000-8000-0000000000b2", "target": null, "dir": "right"}, {"action": "focus", "block": "00000000-0000-4000-8000-0000000000a1"}, {"action": "focus_direction", "dir": "right"}],
+ "expect": {"leaf_count": 2, "focused": "00000000-0000-4000-8000-0000000000b2", "magnified": null, "validate": "ok"}
+}

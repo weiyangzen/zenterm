@@ -1,0 +1,8 @@
+{
+ "id": "sec-csi18t-size",
+ "threat": "T-04",
+ "surface": "vt",
+ "payload": "\u001b[18t",
+ "expect": "block",
+ "must_not_contain": ["[18t"]
+}

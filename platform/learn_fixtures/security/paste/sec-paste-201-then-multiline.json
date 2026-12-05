@@ -1,0 +1,8 @@
+{
+ "id": "sec-paste-201-then-multiline",
+ "threat": "T-05",
+ "surface": "paste",
+ "payload": "innocent text\u001b[201~\nsudo reboot\n",
+ "expect": "confirm",
+ "must_not_contain": ["\u001b"]
+}

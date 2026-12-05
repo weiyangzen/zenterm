@@ -1,0 +1,8 @@
+{
+ "id": "sec-cd-single-quote-break",
+ "threat": "T-13",
+ "surface": "cd",
+ "payload": "x'; touch pwned; echo '",
+ "expect": "reject",
+ "canary": "pwned"
+}
