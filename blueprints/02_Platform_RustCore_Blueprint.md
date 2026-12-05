@@ -89,7 +89,7 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - capability: [hardened-ssh-vfs]
   - canon: [C-WAVETERM-UPSTREAM]
 
-- [ ] [PLT-007] Build `zenterm-srv` headless daemon runtime and pass Platform Core Parity + Adversarial Security Gate against `learn#LRN-006` fixtures (proving ZERO listening TCP ports via `lsof`/socket audit, `0600` UDS + UID mismatch rejection, `cargo-deny`/`cargo-audit` zero findings, SSH MITM host-key rejection, `../../` & symlink VFS escape rejection, zero secret strings in logs, layout replay parity, and 5-level hot-CWD state machine)
+- [_] [PLT-007] Build `zenterm-srv` headless daemon runtime and pass Platform Core Parity + Adversarial Security Gate against `learn#LRN-006` fixtures (proving ZERO listening TCP ports via `lsof`/socket audit, `0600` UDS + UID mismatch rejection, `cargo-deny`/`cargo-audit` zero findings, SSH MITM host-key rejection, `../../` & symlink VFS escape rejection, zero secret strings in logs, layout replay parity, and 5-level hot-CWD state machine)
   - layer: L1
   - depends_on: [PLT-002, PLT-003, PLT-004, PLT-005, PLT-006]
   - owned_paths: platform/crates/zenterm-srv/, verify/gates/gate_plt_daemon_parity.sh
