@@ -1,0 +1,10 @@
+ok: rustfmt zenterm-vt
+ok: clippy -D warnings zenterm-vt
+ok: cargo test zenterm-vt
+ok: unsafe audit
+ok: black-box acceptance: trm_vt
+ok: LRN-006 vt + security fixture replay
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_trm_vt
