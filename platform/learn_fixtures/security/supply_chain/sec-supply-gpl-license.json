@@ -1,0 +1,7 @@
+{
+ "id": "sec-supply-gpl-license",
+ "threat": "T-11",
+ "surface": "supply_chain",
+ "payload": "license = \"GPL-3.0-only\"",
+ "expect": "reject"
+}

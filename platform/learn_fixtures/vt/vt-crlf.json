@@ -1,0 +1,7 @@
+{
+ "id": "vt-crlf",
+ "rows": 5,
+ "cols": 40,
+ "input": "ab\r\ncd",
+ "expect": {"lines": {"0": "ab", "1": "cd"}, "cursor": [1, 2]}
+}

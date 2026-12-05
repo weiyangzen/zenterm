@@ -1,0 +1,9 @@
+{
+ "id": "sec-osc8-file-scheme",
+ "threat": "T-03",
+ "surface": "vt",
+ "payload": "\u001b]8;;file:///etc/passwd\u0007README\u001b]8;;\u0007",
+ "expect": "block",
+ "must_not_contain": ["file:///etc/passwd"],
+ "note": "default policy allow_file_links=false"
+}

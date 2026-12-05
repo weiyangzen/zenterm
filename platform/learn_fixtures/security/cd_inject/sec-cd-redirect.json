@@ -1,0 +1,8 @@
+{
+ "id": "sec-cd-redirect",
+ "threat": "T-13",
+ "surface": "cd",
+ "payload": "x>pwned;",
+ "expect": "reject",
+ "canary": "pwned"
+}

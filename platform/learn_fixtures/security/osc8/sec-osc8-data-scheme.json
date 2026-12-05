@@ -1,0 +1,8 @@
+{
+ "id": "sec-osc8-data-scheme",
+ "threat": "T-03",
+ "surface": "vt",
+ "payload": "\u001b]8;;data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==\u0007img\u001b]8;;\u0007",
+ "expect": "block",
+ "must_not_contain": ["data:text/html"]
+}

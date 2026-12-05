@@ -1,0 +1,8 @@
+{
+ "id": "sec-vfs-symlink-etc",
+ "threat": "T-08",
+ "surface": "vfs",
+ "payload": "sys/passwd",
+ "expect": "reject",
+ "setup": {"symlinks": [{"name": "sys", "target": "/etc"}]}
+}

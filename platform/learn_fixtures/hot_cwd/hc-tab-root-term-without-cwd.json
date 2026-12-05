@@ -1,0 +1,6 @@
+{
+ "id": "hc-tab-root-term-without-cwd",
+ "home": "/Users/fixture",
+ "steps": [{"op": "set_context", "ctx": {"workspace": {"id": "ws-1", "connection": {"kind": "local"}, "root": "/w/proj", "git_branch": null}, "tab": {"id": "tab-wt", "connection": {"kind": "local"}, "root": "/w/proj/.zenterm-worktrees/feat-x", "git_branch": "feat-x"}, "tab_term_blocks": ["blk-term-1"]}}, {"op": "publish", "u": {"block_id": "blk-term-1", "connection": {"kind": "local"}, "cwd": null, "source": "osc16162", "shell_state": {"state": "ready"}, "has_cur_cwd": false, "agent_badge": null}}, {"op": "set_focus", "block": "blk-term-1"}],
+ "expect": {"level": "tab_root", "connection": "local", "path": "/w/proj/.zenterm-worktrees/feat-x", "block": null}
+}

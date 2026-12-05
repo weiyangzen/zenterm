@@ -1,0 +1,5 @@
+{
+ "id": "layout-ephemeral-not-in-tree",
+ "actions": [{"action": "insert", "block": "00000000-0000-4000-8000-0000000000a1", "target": null, "dir": "right"}, {"action": "set_ephemeral", "block": "00000000-0000-4000-8000-0000000000e5"}],
+ "expect": {"leaf_count": 1, "focused": "00000000-0000-4000-8000-0000000000a1", "ephemeral": "00000000-0000-4000-8000-0000000000e5", "magnified": null, "blocks": ["00000000-0000-4000-8000-0000000000a1"], "validate": "ok"}
+}

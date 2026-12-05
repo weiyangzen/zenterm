@@ -1,0 +1,7 @@
+{
+ "id": "hc-mru-ignores-other-tab-terms",
+ "home": "/Users/fixture",
+ "steps": [{"op": "set_context", "ctx": {"workspace": {"id": "ws-1", "connection": {"kind": "local"}, "root": "/w/proj", "git_branch": null}, "tab": {"id": "tab-wt", "connection": {"kind": "local"}, "root": "/w/proj/.zenterm-worktrees/feat-x", "git_branch": "feat-x"}, "tab_term_blocks": ["blk-term-1"]}}, {"op": "publish", "u": {"block_id": "blk-term-3", "connection": {"kind": "local"}, "cwd": "/elsewhere", "source": "osc7", "shell_state": {"state": "ready"}, "has_cur_cwd": true, "agent_badge": null}}, {"op": "set_focus", "block": "blk-term-3"}, {"op": "set_focus", "block": "blk-files-1"}],
+ "expect": {"level": "tab_root", "connection": "local", "path": "/w/proj/.zenterm-worktrees/feat-x", "block": null},
+ "note": "T3 is not in tab_term_blocks, so it is not an MRU candidate"
+}

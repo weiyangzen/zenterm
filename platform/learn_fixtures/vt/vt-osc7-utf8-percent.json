@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc7-utf8-percent",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]7;file://mac.local/Users/me/%E6%96%87%E6%A1%A3\u0007",
+ "expect": {"signals": [{"kind": "Cwd", "path": "/Users/me/\u6587\u6863"}]}
+}

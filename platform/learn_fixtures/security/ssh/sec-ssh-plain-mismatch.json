@@ -1,0 +1,11 @@
+{
+ "id": "sec-ssh-plain-mismatch",
+ "threat": "T-06",
+ "surface": "ssh_hostkey",
+ "payload": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILsQBbHoPxdjFvachWf2lMRSpW4kOcfisGrz5TsBa65J",
+ "expect": "reject",
+ "known_hosts": "build.lan ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOXQUAfNCOQJoU3yh0vpnhc/2diBFuro9q3G5DNkPe+a\n",
+ "host": "build.lan",
+ "port": 22,
+ "presented_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILsQBbHoPxdjFvachWf2lMRSpW4kOcfisGrz5TsBa65J"
+}

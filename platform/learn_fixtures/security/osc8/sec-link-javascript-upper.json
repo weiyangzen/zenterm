@@ -1,0 +1,7 @@
+{
+ "id": "sec-link-javascript-upper",
+ "threat": "T-03",
+ "surface": "link",
+ "payload": "JAVASCRIPT:alert(1)",
+ "expect": "reject"
+}

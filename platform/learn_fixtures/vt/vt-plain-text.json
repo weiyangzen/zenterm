@@ -1,0 +1,7 @@
+{
+ "id": "vt-plain-text",
+ "rows": 5,
+ "cols": 40,
+ "input": "hello",
+ "expect": {"lines": {"0": "hello"}, "cursor": [0, 5], "no_signals": ["Bell", "Blocked"]}
+}

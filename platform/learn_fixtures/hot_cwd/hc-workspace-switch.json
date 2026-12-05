@@ -1,0 +1,7 @@
+{
+ "id": "hc-workspace-switch",
+ "home": "/Users/fixture",
+ "steps": [{"op": "set_context", "ctx": {"workspace": {"id": "ws-1", "connection": {"kind": "local"}, "root": "/w/proj", "git_branch": null}, "tab": {"id": "tab-main", "connection": {"kind": "local"}, "root": "/w/proj", "git_branch": null}, "tab_term_blocks": ["blk-term-1"]}}, {"op": "set_focus", "block": "blk-term-1"}, {"op": "publish", "u": {"block_id": "blk-term-1", "connection": {"kind": "local"}, "cwd": "/w/proj/x", "source": "osc7", "shell_state": {"state": "ready"}, "has_cur_cwd": true, "agent_badge": null}}, {"op": "set_context", "ctx": {"workspace": {"id": "ws-2", "connection": {"kind": "local"}, "root": "/w/other", "git_branch": null}, "tab": null, "tab_term_blocks": []}}, {"op": "set_focus", "block": null}],
+ "expect": {"level": "workspace_root", "connection": "local", "path": "/w/other", "block": null},
+ "note": "chrome switches workspace (no tab, no terms) and clears focus; T1 of the old tab is no MRU candidate"
+}

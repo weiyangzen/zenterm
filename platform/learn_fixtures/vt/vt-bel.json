@@ -1,0 +1,7 @@
+{
+ "id": "vt-bel",
+ "rows": 5,
+ "cols": 40,
+ "input": "a\u0007b",
+ "expect": {"signals": [{"kind": "Bell"}], "lines": {"0": "ab"}, "cursor": [0, 2]}
+}

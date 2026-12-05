@@ -1,0 +1,7 @@
+{
+ "id": "sec-link-vbscript",
+ "threat": "T-03",
+ "surface": "link",
+ "payload": "vbscript:msgbox(1)",
+ "expect": "reject"
+}

