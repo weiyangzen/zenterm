@@ -200,3 +200,15 @@ impl EditBuffer {
 ```
 ### zenterm-files-view & zenterm-side-widgets (FIL-003)
 `FilesViewFactory` (kind "files") and `PreviewViewFactory` (kind "preview"): virtualized table (`uniform_list`), header pill `● Following <term>` (emerald) vs `🔒 Pinned` (amber) + `↻` re-sync, breadcrumbs, `/` filter, git badges, tabular-nums sizes/timestamps, preview pane (code with line numbers + highlight, markdown blocks, CSV table, images), quick-edit with dirty dot and `Cmd+S`, "cd hot terminal here" (disabled with tooltip when busy → offers "Open split terminal here"). Never steals keyboard focus on hot-CWD updates. `zenterm-side-widgets`: `SysinfoFactory` ("sysinfo", CPU/RAM sparkline via `sysinfo`), `ProcessesFactory` ("processes", table + signal with confirmation and pid-reuse check).
+
+## Golden scenes (all GPUI view crates: TRM-004, CHR-003, FIL-003; closure gates TRM-005, CHR-004, FIL-004)
+Each GPUI view crate ships `examples/golden.rs`, run as `cargo run -p <crate> --example golden -- --scene <S> --theme dark|light`:
+- opens exactly ONE window, `WindowBackgroundAppearance::Opaque`, 1280x800 logical, centered, titled `zenterm golden <S>`;
+- deterministic content: fixed fixture data, no blinking cursor, no clocks/timestamps from the wall clock (fixed epoch), no animation (Reduce Motion path), no network, no user-home data (use a temp dir or embedded fixture tree);
+- prints `ZT_GOLDEN_READY` on stdout (flushed) after the first frame has painted (e.g. from `cx.on_next_frame` / a `window.on_next_frame` callback), then stays open until killed;
+- unknown `--scene` exits non-zero.
+Required scenes:
+- zenterm-term-view: `prompt` (colored prompt + `ls --color` style output + box-drawing frame + powerline glyphs + CJK line + 3 prompt ticks: ok/err/running static), `search` (Cmd+F pill open with a match highlighted), `paste-confirm` (dangerous multi-line paste toast visible), `ime` (CJK preedit text with underline at the cursor).
+- zenterm-window-shell: `ws1`, `ws4`, `ws12` (L1 overflow), `worktree` (L2 with Main + TermTab + two GitWorktree pills, one busy dot), `split` (4 panes, one focused with 1.5 px ring, others 60% headers, widget rail visible), `zoom` (Cmd+M magnified pane). Stub factories only (solid tinted panes with a label) — no sibling leaf crates.
+- zenterm-files-view: `following` (`● Following <term>` emerald pill, breadcrumbs, git badges M/A/?), `pinned` (`🔒 Pinned` amber pill + ↻ re-sync), `preview-md` (markdown preview incl. a heading, list, code block, table), `preview-code` (line-numbered highlighted Rust), `big` (50,000 rows, scrolled to the middle).
+Master approves baselines by visual review: closure items store them under `targets/<leaf>/tests/golden/<scene>-<theme>.png`; their sha256 are recorded by master in `verify/golden_approved/<leaf>.sha256`. Closure gates re-render and compare (`zt-golden compare`, tolerance 3% of pixels).
