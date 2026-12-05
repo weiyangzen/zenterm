@@ -30,7 +30,14 @@ pub struct MouseMods {
 
 /// Encode a report for cell `(row, col)` (0-based). `None` when the normal encoding cannot
 /// represent the position (beyond column/row 222).
-pub fn encode_mouse(button: MouseButtonCode, action: MouseAction, row: usize, col: usize, mods: MouseMods, sgr: bool) -> Option<Vec<u8>> {
+pub fn encode_mouse(
+    button: MouseButtonCode,
+    action: MouseAction,
+    row: usize,
+    col: usize,
+    mods: MouseMods,
+    sgr: bool,
+) -> Option<Vec<u8>> {
     let mut code: u32 = match button {
         MouseButtonCode::Left => 0,
         MouseButtonCode::Middle => 1,
@@ -53,7 +60,14 @@ pub fn encode_mouse(button: MouseButtonCode, action: MouseAction, row: usize, co
     if x > 222 || y > 222 {
         return None;
     }
-    Some(vec![0x1b, b'[', b'M', (32 + code) as u8, (32 + x) as u8, (32 + y) as u8])
+    Some(vec![
+        0x1b,
+        b'[',
+        b'M',
+        (32 + code) as u8,
+        (32 + x) as u8,
+        (32 + y) as u8,
+    ])
 }
 
 /// Alternate-scroll: wheel in the alternate screen becomes cursor keys.
@@ -74,14 +88,35 @@ mod tests {
     #[test]
     fn sgr_and_normal_encodings() {
         let m = MouseMods::default();
-        assert_eq!(encode_mouse(MouseButtonCode::Left, MouseAction::Press, 0, 0, m, true), Some(b"\x1b[<0;1;1M".to_vec()));
-        assert_eq!(encode_mouse(MouseButtonCode::Left, MouseAction::Release, 4, 9, m, true), Some(b"\x1b[<0;10;5m".to_vec()));
+        assert_eq!(
+            encode_mouse(MouseButtonCode::Left, MouseAction::Press, 0, 0, m, true),
+            Some(b"\x1b[<0;1;1M".to_vec())
+        );
+        assert_eq!(
+            encode_mouse(MouseButtonCode::Left, MouseAction::Release, 4, 9, m, true),
+            Some(b"\x1b[<0;10;5m".to_vec())
+        );
         let ctrl = MouseMods { ctrl: true, ..m };
-        assert_eq!(encode_mouse(MouseButtonCode::WheelUp, MouseAction::Press, 1, 1, ctrl, true), Some(b"\x1b[<80;2;2M".to_vec()));
-        assert_eq!(encode_mouse(MouseButtonCode::Left, MouseAction::Drag, 0, 0, m, true), Some(b"\x1b[<32;1;1M".to_vec()));
-        assert_eq!(encode_mouse(MouseButtonCode::Right, MouseAction::Press, 0, 0, m, false), Some(vec![0x1b, b'[', b'M', 34, 33, 33]));
-        assert_eq!(encode_mouse(MouseButtonCode::Left, MouseAction::Release, 0, 0, m, false), Some(vec![0x1b, b'[', b'M', 35, 33, 33]));
-        assert_eq!(encode_mouse(MouseButtonCode::Left, MouseAction::Press, 0, 300, m, false), None);
+        assert_eq!(
+            encode_mouse(MouseButtonCode::WheelUp, MouseAction::Press, 1, 1, ctrl, true),
+            Some(b"\x1b[<80;2;2M".to_vec())
+        );
+        assert_eq!(
+            encode_mouse(MouseButtonCode::Left, MouseAction::Drag, 0, 0, m, true),
+            Some(b"\x1b[<32;1;1M".to_vec())
+        );
+        assert_eq!(
+            encode_mouse(MouseButtonCode::Right, MouseAction::Press, 0, 0, m, false),
+            Some(vec![0x1b, b'[', b'M', 34, 33, 33])
+        );
+        assert_eq!(
+            encode_mouse(MouseButtonCode::Left, MouseAction::Release, 0, 0, m, false),
+            Some(vec![0x1b, b'[', b'M', 35, 33, 33])
+        );
+        assert_eq!(
+            encode_mouse(MouseButtonCode::Left, MouseAction::Press, 0, 300, m, false),
+            None
+        );
     }
 
     #[test]

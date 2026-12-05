@@ -12,8 +12,9 @@ use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
     App, Bounds, ClipboardItem, Context, EntityInputHandler, FocusHandle, Focusable, Global, KeyBinding,
-    KeyDownEvent, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, Point, ScrollDelta, ScrollWheelEvent, Subscription, Task, UTF16Selection, Window, actions,
+    KeyDownEvent, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Point, ScrollDelta, ScrollWheelEvent, Subscription, Task, UTF16Selection, Window,
+    actions,
 };
 use zenterm_view_api::host::{HostRequest, ShellHostApi};
 use zenterm_view_api::{BlockCommand, BlockId, BlockSpec, HostError, Toast, ToastKind};
@@ -177,7 +178,13 @@ impl TermBlockView {
         cx: &mut Context<Self>,
     ) -> Self {
         let theme = Theme::new(host.tokens(cx), opts.reduce_motion);
-        let session = TermSession::new(spec.block_id.clone(), spec.connection.clone(), shell, spec.cwd.clone(), opts.home.clone());
+        let session = TermSession::new(
+            spec.block_id.clone(),
+            spec.connection.clone(),
+            shell,
+            spec.cwd.clone(),
+            opts.home.clone(),
+        );
         let focus = cx.focus_handle();
         let mut tasks = vec![cx.spawn_in(window, async move |this, cx| {
             let mut bell = bell;
@@ -200,6 +207,7 @@ impl TermBlockView {
         let subs = vec![
             cx.on_focus(&focus, window, |v, w, cx| v.focus_changed(true, w, cx)),
             cx.on_blur(&focus, window, |v, w, cx| v.focus_changed(false, w, cx)),
+            cx.observe_window_appearance(window, |v, _, cx| v.refresh_theme(cx)),
         ];
         let mut view = Self {
             focus,
@@ -259,6 +267,7 @@ impl TermBlockView {
     /// Re-read theme tokens from the host (appearance change).
     pub fn refresh_theme(&mut self, cx: &mut Context<Self>) {
         self.theme = Theme::new(self.host.tokens(cx), self.opts.reduce_motion);
+        self.render.metrics = None;
         self.render.cache.clear();
         cx.notify();
     }
@@ -295,12 +304,16 @@ impl TermBlockView {
             match fx {
                 Effect::Publish(update) => self.host.publish_term_state(update, cx),
                 Effect::HeaderChanged => {
-                    let _ = self.host.request(HostRequest::HeaderChanged { block_id: id.clone() }, window, cx);
+                    let _ =
+                        self.host
+                            .request(HostRequest::HeaderChanged { block_id: id.clone() }, window, cx);
                     cx.notify();
                 }
                 Effect::Clipboard(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
                 Effect::Attention => {
-                    let _ = self.host.request(HostRequest::Attention { block_id: id.clone() }, window, cx);
+                    let _ = self
+                        .host
+                        .request(HostRequest::Attention { block_id: id.clone() }, window, cx);
                 }
                 Effect::Toast(t) => self.show_toast(t, cx),
             }
@@ -310,7 +323,11 @@ impl TermBlockView {
     fn poll_process(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (fg, cwd, exit) = {
             let mut b = self.io.backend().lock();
-            let cwd = if self.session.has_cur_cwd() { None } else { b.process_cwd() };
+            let cwd = if self.session.has_cur_cwd() {
+                None
+            } else {
+                b.process_cwd()
+            };
             (b.foreground_name(), cwd, b.try_wait())
         };
         let mut fx = self.session.on_foreground(fg.as_deref());
@@ -359,7 +376,12 @@ impl TermBlockView {
     }
 
     /// Route a host command.
-    pub fn handle_command(&mut self, cmd: BlockCommand, window: &mut Window, cx: &mut Context<Self>) -> Result<(), HostError> {
+    pub fn handle_command(
+        &mut self,
+        cmd: BlockCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), HostError> {
         match cmd {
             BlockCommand::CdTo { path } => {
                 let bytes = self.session.cd_to(&path)?;
@@ -410,7 +432,10 @@ impl TermBlockView {
             LinkAction::Deny(u) => self.show_toast(
                 Toast {
                     kind: ToastKind::Error,
-                    message: format!("Blocked link: {}", u.chars().filter(|c| !c.is_control()).take(80).collect::<String>()),
+                    message: format!(
+                        "Blocked link: {}",
+                        u.chars().filter(|c| !c.is_control()).take(80).collect::<String>()
+                    ),
                 },
                 cx,
             ),
@@ -436,12 +461,18 @@ impl TermBlockView {
             t.term().mode().contains(TermMode::FOCUS_IN_OUT)
         };
         if report {
-            self.io.write(if focused { b"\x1b[I".to_vec() } else { b"\x1b[O".to_vec() });
+            self.io.write(if focused {
+                b"\x1b[I".to_vec()
+            } else {
+                b"\x1b[O".to_vec()
+            });
         }
         if focused {
             self.restart_blink(cx);
         } else {
             self.hover = None;
+            self.blink_task = None;
+            self.cursor_on = true;
         }
         cx.notify();
     }
@@ -525,7 +556,11 @@ impl TermBlockView {
                     true
                 }
                 "enter" => {
-                    let m = if k.modifiers.shift { self.search.prev() } else { self.search.next() };
+                    let m = if k.modifiers.shift {
+                        self.search.prev_match()
+                    } else {
+                        self.search.next_match()
+                    };
                     self.reveal(m);
                     true
                 }
@@ -605,13 +640,13 @@ impl TermBlockView {
     }
 
     pub(crate) fn find_next(&mut self, _: &FindNext, _: &mut Window, cx: &mut Context<Self>) {
-        let m = self.search.next();
+        let m = self.search.next_match();
         self.reveal(m);
         cx.notify();
     }
 
     pub(crate) fn find_previous(&mut self, _: &FindPrevious, _: &mut Window, cx: &mut Context<Self>) {
-        let m = self.search.prev();
+        let m = self.search.prev_match();
         self.reveal(m);
         cx.notify();
     }
@@ -621,8 +656,15 @@ impl TermBlockView {
         let top = -(t.history_size() as i32);
         let bottom = t.rows() as i32 - 1;
         let cols = t.cols();
-        let mut sel = Selection::new(SelectionType::Simple, GridPoint::new(Line(top), Column(0)), Side::Left);
-        sel.update(GridPoint::new(Line(bottom), Column(cols.saturating_sub(1))), Side::Right);
+        let mut sel = Selection::new(
+            SelectionType::Simple,
+            GridPoint::new(Line(top), Column(0)),
+            Side::Left,
+        );
+        sel.update(
+            GridPoint::new(Line(bottom), Column(cols.saturating_sub(1))),
+            Side::Right,
+        );
         t.term_mut().selection = Some(sel);
         drop(t);
         cx.notify();
@@ -656,7 +698,8 @@ impl TermBlockView {
     /// Mouse reporting is active and not bypassed with Shift.
     fn reporting(&self, mods: &Modifiers) -> Option<bool> {
         let mode = *self.io.terminal().lock().term().mode();
-        let on = mode.intersects(TermMode::MOUSE_REPORT_CLICK | TermMode::MOUSE_DRAG | TermMode::MOUSE_MOTION);
+        let on =
+            mode.intersects(TermMode::MOUSE_REPORT_CLICK | TermMode::MOUSE_DRAG | TermMode::MOUSE_MOTION);
         (on && !mods.shift).then_some(mode.contains(TermMode::SGR_MOUSE))
     }
 
@@ -670,8 +713,14 @@ impl TermBlockView {
 
     pub(crate) fn mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus);
-        let Some((row, col, right)) = self.render.cell_at(ev.position) else { return };
-        let link = if ev.modifiers.platform { self.io.terminal().lock().hyperlink_at(row, col) } else { None };
+        let Some((row, col, right)) = self.render.cell_at(ev.position) else {
+            return;
+        };
+        let link = if ev.modifiers.platform {
+            self.io.terminal().lock().hyperlink_at(row, col)
+        } else {
+            None
+        };
         if let Some(url) = link {
             self.open_link(&url, cx);
             return;
@@ -682,7 +731,14 @@ impl TermBlockView {
                 MouseButton::Right => MouseButtonCode::Right,
                 _ => MouseButtonCode::Left,
             };
-            if let Some(bytes) = encode_mouse(button, MouseAction::Press, row, col, Self::mods(&ev.modifiers), sgr) {
+            if let Some(bytes) = encode_mouse(
+                button,
+                MouseAction::Press,
+                row,
+                col,
+                Self::mods(&ev.modifiers),
+                sgr,
+            ) {
                 self.io.write(bytes);
             }
             return;
@@ -708,7 +764,9 @@ impl TermBlockView {
     }
 
     pub(crate) fn mouse_move(&mut self, ev: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let Some((row, col, right)) = self.render.cell_at(ev.position) else { return };
+        let Some((row, col, right)) = self.render.cell_at(ev.position) else {
+            return;
+        };
         if self.selecting && ev.pressed_button == Some(MouseButton::Left) {
             let point = self.grid_point(row, col);
             if let Some(sel) = self.io.terminal().lock().term_mut().selection.as_mut() {
@@ -720,7 +778,14 @@ impl TermBlockView {
         if ev.pressed_button.is_some()
             && let Some(sgr) = self.reporting(&ev.modifiers)
         {
-            if let Some(bytes) = encode_mouse(MouseButtonCode::Left, MouseAction::Drag, row, col, Self::mods(&ev.modifiers), sgr) {
+            if let Some(bytes) = encode_mouse(
+                MouseButtonCode::Left,
+                MouseAction::Drag,
+                row,
+                col,
+                Self::mods(&ev.modifiers),
+                sgr,
+            ) {
                 self.io.write(bytes);
             }
             return;
@@ -739,14 +804,27 @@ impl TermBlockView {
             cx.notify();
             return;
         }
-        if let (Some(sgr), Some((row, col, _))) = (self.reporting(&ev.modifiers), self.render.cell_at(ev.position))
-            && let Some(bytes) = encode_mouse(MouseButtonCode::Left, MouseAction::Release, row, col, Self::mods(&ev.modifiers), sgr)
+        if let (Some(sgr), Some((row, col, _))) =
+            (self.reporting(&ev.modifiers), self.render.cell_at(ev.position))
+            && let Some(bytes) = encode_mouse(
+                MouseButtonCode::Left,
+                MouseAction::Release,
+                row,
+                col,
+                Self::mods(&ev.modifiers),
+                sgr,
+            )
         {
             self.io.write(bytes);
         }
     }
 
-    pub(crate) fn modifiers_changed(&mut self, ev: &ModifiersChangedEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn modifiers_changed(
+        &mut self,
+        ev: &ModifiersChangedEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let pos = window.mouse_position();
         self.update_hover(pos, ev.modifiers.platform, cx);
     }
@@ -767,7 +845,12 @@ impl TermBlockView {
                 while b < t.cols() && t.hyperlink_at(row, b).as_deref() == Some(url.as_str()) {
                     b += 1;
                 }
-                Some(HoverLink { row, cols: a..b, url, pos })
+                Some(HoverLink {
+                    row,
+                    cols: a..b,
+                    url,
+                    pos,
+                })
             })
         } else {
             None
@@ -796,9 +879,20 @@ impl TermBlockView {
         };
         if let Some(sgr) = self.reporting(&ev.modifiers) {
             let (row, col, _) = self.render.cell_at(ev.position).unwrap_or((0, 0, false));
-            let button = if lines > 0 { MouseButtonCode::WheelUp } else { MouseButtonCode::WheelDown };
+            let button = if lines > 0 {
+                MouseButtonCode::WheelUp
+            } else {
+                MouseButtonCode::WheelDown
+            };
             for _ in 0..lines.unsigned_abs().min(10) {
-                if let Some(bytes) = encode_mouse(button, MouseAction::Press, row, col, Self::mods(&ev.modifiers), sgr) {
+                if let Some(bytes) = encode_mouse(
+                    button,
+                    MouseAction::Press,
+                    row,
+                    col,
+                    Self::mods(&ev.modifiers),
+                    sgr,
+                ) {
                     self.io.write(bytes);
                 }
             }
@@ -839,7 +933,12 @@ impl EntityInputHandler for TermBlockView {
         Some(text)
     }
 
-    fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
+    fn selected_text_range(
+        &mut self,
+        _: bool,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
         Some(UTF16Selection {
             range: self.preedit.selected_range(),
             reversed: false,
@@ -855,7 +954,13 @@ impl EntityInputHandler for TermBlockView {
         cx.notify();
     }
 
-    fn replace_text_in_range(&mut self, _: Option<Range<usize>>, text: &str, _: &mut Window, cx: &mut Context<Self>) {
+    fn replace_text_in_range(
+        &mut self,
+        _: Option<Range<usize>>,
+        text: &str,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let text = self.preedit.commit(text);
         if self.session.pending_paste().is_some() || self.link_confirm.is_some() {
             cx.notify();
@@ -899,10 +1004,18 @@ impl EntityInputHandler for TermBlockView {
             (f32::from(cell.origin.x), f32::from(cell.origin.y)),
             (f32::from(cell.size.width), f32::from(cell.size.height)),
         );
-        Some(Bounds::new(gpui::point(gpui::px(x), gpui::px(y)), gpui::size(gpui::px(w), gpui::px(h))))
+        Some(Bounds::new(
+            gpui::point(gpui::px(x), gpui::px(y)),
+            gpui::size(gpui::px(w), gpui::px(h)),
+        ))
     }
 
-    fn character_index_for_point(&mut self, _: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+    fn character_index_for_point(
+        &mut self,
+        _: Point<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<usize> {
         None
     }
 }

@@ -90,14 +90,14 @@ impl SearchState {
     }
 
     /// Focus the next older match (wraps). Returns the new focus.
-    pub fn prev(&mut self) -> Option<Match> {
+    pub fn prev_match(&mut self) -> Option<Match> {
         let n = self.matches.len();
         self.current = self.current.map(|i| (i + n - 1) % n.max(1));
         self.current_match()
     }
 
     /// Focus the next newer match (wraps). Returns the new focus.
-    pub fn next(&mut self) -> Option<Match> {
+    pub fn next_match(&mut self) -> Option<Match> {
         let n = self.matches.len();
         self.current = self.current.map(|i| (i + 1) % n.max(1));
         self.current_match()
@@ -130,14 +130,14 @@ mod tests {
         assert_eq!(s.matches().len(), 2);
         assert_eq!(s.current_match(), Some((3, 0, 5)), "newest first");
         assert_eq!(s.counter(), "2/2");
-        assert_eq!(s.prev(), Some((1, 0, 5)));
-        assert_eq!(s.prev(), Some((3, 0, 5)), "wraps");
-        assert_eq!(s.next(), Some((1, 0, 5)));
+        assert_eq!(s.prev_match(), Some((1, 0, 5)));
+        assert_eq!(s.prev_match(), Some((3, 0, 5)), "wraps");
+        assert_eq!(s.next_match(), Some((1, 0, 5)));
         s.set_query("(", &term);
         assert!(s.is_invalid());
         assert_eq!(s.counter(), "regex?");
         s.set_query("", &term);
-        assert_eq!(s.next(), None);
+        assert_eq!(s.next_match(), None);
         s.close();
         assert!(!s.is_open() && s.matches().is_empty());
     }

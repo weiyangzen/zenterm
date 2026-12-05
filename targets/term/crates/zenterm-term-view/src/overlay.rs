@@ -2,8 +2,8 @@
 //! floating `Cmd+F` search pill, the paste-confirmation and link-confirmation sheets,
 //! transient toasts, the OSC 8 URL tooltip and the "scrolled back" pill.
 use gpui::{
-    AnyElement, BoxShadow, Context, CursorStyle, Div, FontWeight, Hsla, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, PathBuilder, Render, SharedString, StatefulInteractiveElement, Styled,
+    AnyElement, BoxShadow, Context, CursorStyle, Div, FontWeight, Hsla, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, PathBuilder, Render, SharedString, StatefulInteractiveElement, Styled,
     Window, canvas, div, point, px,
 };
 use zenterm_view_api::ToastKind;
@@ -124,9 +124,18 @@ impl TermBlockView {
                     .flex()
                     .items_center()
                     .gap(px(4.0))
-                    .child(div().text_color(t.muted).child(SharedString::from(conn.to_owned())))
+                    .child(
+                        div()
+                            .text_color(t.muted)
+                            .child(SharedString::from(conn.to_owned())),
+                    )
                     .child(div().text_color(t.muted).child("·"))
-                    .child(div().text_color(focused_text).font_weight(FontWeight::MEDIUM).child(SharedString::from(path.to_owned()))),
+                    .child(
+                        div()
+                            .text_color(focused_text)
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(SharedString::from(path.to_owned())),
+                    ),
             )
             .children(badge)
             .into_any_element()
@@ -137,9 +146,14 @@ impl TermBlockView {
         let invalid = self.search.is_invalid();
         let query = self.search.query().to_owned();
         let field = if query.is_empty() {
-            div().text_color(t.muted).font_family(t.ui.clone()).child("Find (regex)")
+            div()
+                .text_color(t.muted)
+                .font_family(t.ui.clone())
+                .child("Find (regex)")
         } else {
-            div().text_color(t.text).child(SharedString::from(ellipsize(&query, 40)))
+            div()
+                .text_color(t.text)
+                .child(SharedString::from(ellipsize(&query, 40)))
         };
         div()
             .absolute()
@@ -176,12 +190,21 @@ impl TermBlockView {
                     .child(SharedString::from(self.search.counter())),
             )
             .child(div().w(px(1.0)).h(px(14.0)).bg(t.hairline_strong))
-            .child(self.icon_button("zt-search-prev", "↑").on_click(cx.listener(|v, _, w, cx| v.find_previous(&FindPrevious, w, cx))))
-            .child(self.icon_button("zt-search-next", "↓").on_click(cx.listener(|v, _, w, cx| v.find_next(&FindNext, w, cx))))
-            .child(self.icon_button("zt-search-close", "✕").on_click(cx.listener(|v, _, _, cx| {
-                v.search.close();
-                cx.notify();
-            })))
+            .child(
+                self.icon_button("zt-search-prev", "↑")
+                    .on_click(cx.listener(|v, _, w, cx| v.find_previous(&FindPrevious, w, cx))),
+            )
+            .child(
+                self.icon_button("zt-search-next", "↓")
+                    .on_click(cx.listener(|v, _, w, cx| v.find_next(&FindNext, w, cx))),
+            )
+            .child(
+                self.icon_button("zt-search-close", "✕")
+                    .on_click(cx.listener(|v, _, _, cx| {
+                        v.search.close();
+                        cx.notify();
+                    })),
+            )
             .into_any_element()
     }
 
@@ -231,7 +254,13 @@ impl TermBlockView {
             )
     }
 
-    fn button(&self, id: &'static str, label: &'static str, hint: &'static str, primary: Option<(Hsla, Hsla)>) -> gpui::Stateful<Div> {
+    fn button(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        hint: &'static str,
+        primary: Option<(Hsla, Hsla)>,
+    ) -> gpui::Stateful<Div> {
         let t = &self.theme;
         let (bg, fg) = primary.unwrap_or((t.hover, t.text));
         div()
@@ -257,7 +286,11 @@ impl TermBlockView {
         let text = verdict.text.trim_end_matches(['\r', '\n']);
         let lines: Vec<&str> = text.split(['\n', '\r']).collect();
         let n = lines.len().max(1);
-        let title = if n > 1 { format!("Paste {n} lines into the terminal?") } else { "Paste into the terminal?".to_owned() };
+        let title = if n > 1 {
+            format!("Paste {n} lines into the terminal?")
+        } else {
+            "Paste into the terminal?".to_owned()
+        };
         let reasons = verdict.reasons.iter().map(|r| {
             div()
                 .flex()
@@ -275,13 +308,32 @@ impl TermBlockView {
                 div()
                     .flex()
                     .gap(px(8.0))
-                    .child(div().w(px(12.0)).text_color(t.muted).font(t.mono_tnum()).child(SharedString::from(format!("{}", i + 1))))
-                    .child(div().text_color(t.text).whitespace_nowrap().child(SharedString::from(ellipsize(l, PREVIEW_COLS))))
+                    .child(
+                        div()
+                            .w(px(12.0))
+                            .text_color(t.muted)
+                            .font(t.mono_tnum())
+                            .child(SharedString::from(format!("{}", i + 1))),
+                    )
+                    .child(
+                        div()
+                            .text_color(t.text)
+                            .whitespace_nowrap()
+                            .child(SharedString::from(ellipsize(l, PREVIEW_COLS))),
+                    )
                     .into_any_element()
             })
             .collect();
         if lines.len() > PREVIEW_LINES {
-            preview.push(div().text_color(t.muted).child(SharedString::from(format!("… {} more", lines.len() - PREVIEW_LINES))).into_any_element());
+            preview.push(
+                div()
+                    .text_color(t.muted)
+                    .child(SharedString::from(format!(
+                        "… {} more",
+                        lines.len() - PREVIEW_LINES
+                    )))
+                    .into_any_element(),
+            );
         }
         let sheet = self
             .sheet()
@@ -307,7 +359,10 @@ impl TermBlockView {
                     .flex()
                     .justify_end()
                     .gap(px(8.0))
-                    .child(self.button("zt-paste-cancel", "Cancel", "esc", None).on_click(cx.listener(|v, _, _, cx| v.cancel_paste(cx))))
+                    .child(
+                        self.button("zt-paste-cancel", "Cancel", "esc", None)
+                            .on_click(cx.listener(|v, _, _, cx| v.cancel_paste(cx))),
+                    )
                     .child(
                         self.button("zt-paste-ok", "Paste anyway", "↩", Some((t.warning, t.on_accent)))
                             .on_click(cx.listener(|v, _, _, cx| v.confirm_paste(cx))),
@@ -340,7 +395,10 @@ impl TermBlockView {
                     .flex()
                     .justify_end()
                     .gap(px(8.0))
-                    .child(self.button("zt-link-cancel", "Cancel", "esc", None).on_click(cx.listener(|v, _, _, cx| v.resolve_link_confirm(false, cx))))
+                    .child(
+                        self.button("zt-link-cancel", "Cancel", "esc", None)
+                            .on_click(cx.listener(|v, _, _, cx| v.resolve_link_confirm(false, cx))),
+                    )
                     .child(
                         self.button("zt-link-open", "Open", "↩", Some((t.accent, t.on_accent)))
                             .on_click(cx.listener(|v, _, _, cx| v.resolve_link_confirm(true, cx))),
@@ -396,11 +454,14 @@ impl TermBlockView {
         let t = &self.theme;
         let m = self.render.metrics?;
         let origin = self.render.origin;
-        let left = f32::from(origin.x - px(TEXT_LEFT)) ;
+        let left = f32::from(origin.x - px(TEXT_LEFT));
         let top = f32::from(origin.y - px(TEXT_TOP));
         let x = f32::from(h.pos.x) - left;
         let y = f32::from(origin.y + m.line_h * (h.row + 1) as f32) - top + 4.0;
-        let allowed = matches!(crate::session::link_action(&h.url, self.opts.policy.allow_file_links), crate::session::LinkAction::Open(_));
+        let allowed = matches!(
+            crate::session::link_action(&h.url, self.opts.policy.allow_file_links),
+            crate::session::LinkAction::Open(_)
+        );
         Some(
             div()
                 .absolute()
@@ -418,12 +479,21 @@ impl TermBlockView {
                 .border_color(t.hairline_strong)
                 .shadow(shadow(t, 2.0, 8.0))
                 .text_size(t.small())
-                .child(div().font_family(t.mono.clone()).text_color(t.text).child(SharedString::from(ellipsize(&h.url, 64))))
+                .child(
+                    div()
+                        .font_family(t.mono.clone())
+                        .text_color(t.text)
+                        .child(SharedString::from(ellipsize(&h.url, 64))),
+                )
                 .child(
                     div()
                         .font_family(t.ui.clone())
                         .text_color(if allowed { t.muted } else { t.error })
-                        .child(if allowed { "⌘-click to open" } else { "Link blocked by policy" }),
+                        .child(if allowed {
+                            "⌘-click to open"
+                        } else {
+                            "Link blocked by policy"
+                        }),
                 )
                 .into_any_element(),
         )
@@ -473,7 +543,11 @@ trait WhenHover: Sized {
 
 impl WhenHover for gpui::Stateful<Div> {
     fn when_hover(self, enabled: bool, bg: Hsla) -> Self {
-        if enabled { self.hover(move |s| s.bg(bg)) } else { self }
+        if enabled {
+            self.hover(move |s| s.bg(bg))
+        } else {
+            self
+        }
     }
 }
 
@@ -520,7 +594,11 @@ impl Render for TermBlockView {
                     .relative()
                     .flex_1()
                     .w_full()
-                    .cursor(if link_cursor { CursorStyle::PointingHand } else { CursorStyle::IBeam })
+                    .cursor(if link_cursor {
+                        CursorStyle::PointingHand
+                    } else {
+                        CursorStyle::IBeam
+                    })
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
                     .on_mouse_down(MouseButton::Right, cx.listener(Self::mouse_down))
                     .on_mouse_down(MouseButton::Middle, cx.listener(Self::mouse_down))

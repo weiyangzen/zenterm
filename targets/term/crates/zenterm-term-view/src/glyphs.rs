@@ -10,7 +10,13 @@ use smallvec::SmallVec;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
     /// Axis-aligned filled rectangle; `alpha` scales the glyph colour (shades).
-    Rect { x: f32, y: f32, w: f32, h: f32, alpha: f32 },
+    Rect {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        alpha: f32,
+    },
     /// Filled convex polygon.
     Polygon(Vec<(f32, f32)>),
     /// Stroked open polyline of `width`.
@@ -65,8 +71,8 @@ fn arms(c: char) -> Option<[u8; 4]> {
         1221, 2112, 1212, 2221, 2212, 2122, 1222, 2222, // 2544–254B
     ];
     const DOUBLE: [u16; 29] = [
-        3300, 33, 301, 103, 303, 3001, 1003, 3003, 310, 130, 330, 3010, 1030, 3030, 311, 133, 333,
-        3011, 1033, 3033, 3301, 1103, 3303, 3310, 1130, 3330, 3311, 1133, 3333, // 2550–256C
+        3300, 33, 301, 103, 303, 3001, 1003, 3003, 310, 130, 330, 3010, 1030, 3030, 311, 133, 333, 3011,
+        1033, 3033, 3301, 1103, 3303, 3310, 1130, 3330, 3311, 1133, 3333, // 2550–256C
     ];
     const HALF: [u16; 12] = [1000, 10, 100, 1, 2000, 20, 200, 2, 1200, 12, 2100, 21]; // 2574–257F
     let cp = c as u32;
@@ -127,15 +133,33 @@ fn lines([l, r, u, d]: [u8; 4], g: CellGeom, out: &mut Shapes) {
                 let t = thick(weight);
                 // Reach across the perpendicular stroke so joints fill; stop at the nearer
                 // stroke of a double vertical.
-                let reach = if dbl_v { -gap + t1 / 2.0 } else { thick(u).max(thick(d)).max(t) / 2.0 };
-                let (x0, x1) = if left { (0.0, cx + reach) } else { (cx - reach, g.w) };
+                let reach = if dbl_v {
+                    -gap + t1 / 2.0
+                } else {
+                    thick(u).max(thick(d)).max(t) / 2.0
+                };
+                let (x0, x1) = if left {
+                    (0.0, cx + reach)
+                } else {
+                    (cx - reach, g.w)
+                };
                 let y0 = g.snap(cy - t / 2.0);
                 rect(out, x0, y0, x1, y0 + t);
             }
             3 => {
                 for (dy, side) in [(-gap, u), (gap, d)] {
-                    let off = if side == 3 { gap } else if dbl_v { -gap } else { 0.0 };
-                    let (x0, x1) = if left { (0.0, cx - off + t1 / 2.0) } else { (cx + off - t1 / 2.0, g.w) };
+                    let off = if side == 3 {
+                        gap
+                    } else if dbl_v {
+                        -gap
+                    } else {
+                        0.0
+                    };
+                    let (x0, x1) = if left {
+                        (0.0, cx - off + t1 / 2.0)
+                    } else {
+                        (cx + off - t1 / 2.0, g.w)
+                    };
                     let y0 = g.snap(cy + dy - t1 / 2.0);
                     rect(out, x0, y0, x1, y0 + t1);
                 }
@@ -148,15 +172,29 @@ fn lines([l, r, u, d]: [u8; 4], g: CellGeom, out: &mut Shapes) {
         match weight {
             1 | 2 => {
                 let t = thick(weight);
-                let reach = if dbl_h { -gap + t1 / 2.0 } else { thick(l).max(thick(r)).max(t) / 2.0 };
+                let reach = if dbl_h {
+                    -gap + t1 / 2.0
+                } else {
+                    thick(l).max(thick(r)).max(t) / 2.0
+                };
                 let (y0, y1) = if up { (0.0, cy + reach) } else { (cy - reach, g.h) };
                 let x0 = g.snap(cx - t / 2.0);
                 rect(out, x0, y0, x0 + t, y1);
             }
             3 => {
                 for (dx, side) in [(-gap, l), (gap, r)] {
-                    let off = if side == 3 { gap } else if dbl_h { -gap } else { 0.0 };
-                    let (y0, y1) = if up { (0.0, cy - off + t1 / 2.0) } else { (cy + off - t1 / 2.0, g.h) };
+                    let off = if side == 3 {
+                        gap
+                    } else if dbl_h {
+                        -gap
+                    } else {
+                        0.0
+                    };
+                    let (y0, y1) = if up {
+                        (0.0, cy - off + t1 / 2.0)
+                    } else {
+                        (cy + off - t1 / 2.0, g.h)
+                    };
                     let x0 = g.snap(cx + dx - t1 / 2.0);
                     rect(out, x0, y0, x0 + t1, y1);
                 }
@@ -215,7 +253,10 @@ fn arc(cp: u32, g: CellGeom, out: &mut Shapes) {
         pts.push((ox - sx * r * a.cos(), oy - sy * r * a.sin()));
     }
     pts.push((vc, edge_y));
-    out.push(Shape::Stroke { points: pts, width: t });
+    out.push(Shape::Stroke {
+        points: pts,
+        width: t,
+    });
 }
 
 fn diagonals(cp: u32, g: CellGeom, out: &mut Shapes) {
@@ -257,9 +298,16 @@ fn block(cp: u32, g: CellGeom, out: &mut Shapes) {
         0x2595 => rect(out, sx(0.875), 0.0, w, h),
         _ => {
             // Quadrants: bits UL, UR, LL, LR.
-            const Q: [u8; 10] = [0b0010, 0b0001, 0b1000, 0b1011, 0b1001, 0b1110, 0b1101, 0b0100, 0b0110, 0b0111];
+            const Q: [u8; 10] = [
+                0b0010, 0b0001, 0b1000, 0b1011, 0b1001, 0b1110, 0b1101, 0b0100, 0b0110, 0b0111,
+            ];
             let bits = Q[(cp - 0x2596) as usize];
-            let quads = [(0.0, 0.0, cx, cy), (cx, 0.0, w, cy), (0.0, cy, cx, h), (cx, cy, w, h)];
+            let quads = [
+                (0.0, 0.0, cx, cy),
+                (cx, 0.0, w, cy),
+                (0.0, cy, cx, h),
+                (cx, cy, w, h),
+            ];
             for (i, (x0, y0, x1, y1)) in quads.into_iter().enumerate() {
                 if bits & (0b1000 >> i) != 0 {
                     rect(out, x0, y0, x1, y1);
@@ -320,8 +368,16 @@ fn powerline(cp: u32, g: CellGeom, out: &mut Shapes) -> Option<()> {
 mod tests {
     use super::*;
 
-    const G1: CellGeom = CellGeom { w: 8.0, h: 16.0, scale: 1.0 };
-    const G2: CellGeom = CellGeom { w: 7.8, h: 16.0, scale: 2.0 };
+    const G1: CellGeom = CellGeom {
+        w: 8.0,
+        h: 16.0,
+        scale: 1.0,
+    };
+    const G2: CellGeom = CellGeom {
+        w: 7.8,
+        h: 16.0,
+        scale: 2.0,
+    };
 
     fn rects(s: &Shapes) -> Vec<(f32, f32, f32, f32)> {
         s.iter()
@@ -334,9 +390,11 @@ mod tests {
 
     /// Union of rect extents.
     fn extent(s: &Shapes) -> (f32, f32, f32, f32) {
-        rects(s).iter().fold((f32::MAX, f32::MAX, 0.0f32, 0.0f32), |a, r| {
-            (a.0.min(r.0), a.1.min(r.1), a.2.max(r.0 + r.2), a.3.max(r.1 + r.3))
-        })
+        rects(s)
+            .iter()
+            .fold((f32::MAX, f32::MAX, 0.0f32, 0.0f32), |a, r| {
+                (a.0.min(r.0), a.1.min(r.1), a.2.max(r.0 + r.2), a.3.max(r.1 + r.3))
+            })
     }
 
     #[test]
@@ -364,14 +422,23 @@ mod tests {
             // ═ is two parallel strokes spanning the width.
             let dbl = rects(&shapes('═', g).expect("double"));
             assert!(dbl.len() >= 2);
-            assert!(dbl.iter().map(|r| (r.1 * 100.0) as i64).collect::<std::collections::BTreeSet<_>>().len() == 2);
+            assert!(
+                dbl.iter()
+                    .map(|r| (r.1 * 100.0) as i64)
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len()
+                    == 2
+            );
             // Blocks fill exact bounds.
             assert_eq!(rects(&shapes('█', g).expect("full")), vec![(0.0, 0.0, g.w, g.h)]);
             let (_, top, _, bottom) = extent(&shapes('▄', g).expect("lower half"));
             assert_eq!((top, bottom), (g.snap(g.h / 2.0), g.h));
             // Powerline arrow is a triangle on the cell bounds.
             let pl = shapes('\u{E0B0}', g).expect("powerline");
-            assert_eq!(pl[0], Shape::Polygon(vec![(0.0, 0.0), (g.w, g.h / 2.0), (0.0, g.h)]));
+            assert_eq!(
+                pl[0],
+                Shape::Polygon(vec![(0.0, 0.0), (g.w, g.h / 2.0), (0.0, g.h)])
+            );
             // Rounded corner ends on the cell edges.
             let Shape::Stroke { points, .. } = &shapes('╭', g).expect("arc")[0] else {
                 panic!("arc is a stroke")
@@ -388,7 +455,10 @@ mod tests {
     fn shades_and_quadrants() {
         let s = shapes('▒', G1).expect("shade");
         assert!(matches!(s[0], Shape::Rect { alpha, .. } if (alpha - 0.5).abs() < 1e-6));
-        assert_eq!(rects(&shapes('▚', G1).expect("quad")), vec![(0.0, 0.0, 4.0, 8.0), (4.0, 8.0, 4.0, 8.0)]);
+        assert_eq!(
+            rects(&shapes('▚', G1).expect("quad")),
+            vec![(0.0, 0.0, 4.0, 8.0), (4.0, 8.0, 4.0, 8.0)]
+        );
         assert_eq!(shapes('┄', G1).expect("dash").len(), 3);
         assert_eq!(shapes('┋', G1).expect("dash").len(), 4);
     }

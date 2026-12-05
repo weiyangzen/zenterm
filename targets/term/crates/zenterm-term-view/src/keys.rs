@@ -6,9 +6,40 @@ use zenterm_vt::encode_key;
 
 /// Named keys the terminal always encodes.
 const NAMED: &[&str] = &[
-    "enter", "tab", "backspace", "escape", "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
-    "insert", "delete", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12", "f13", "f14",
-    "f15", "f16", "f17", "f18", "f19", "f20",
+    "enter",
+    "tab",
+    "backspace",
+    "escape",
+    "up",
+    "down",
+    "left",
+    "right",
+    "home",
+    "end",
+    "pageup",
+    "pagedown",
+    "insert",
+    "delete",
+    "f1",
+    "f2",
+    "f3",
+    "f4",
+    "f5",
+    "f6",
+    "f7",
+    "f8",
+    "f9",
+    "f10",
+    "f11",
+    "f12",
+    "f13",
+    "f14",
+    "f15",
+    "f16",
+    "f17",
+    "f18",
+    "f19",
+    "f20",
 ];
 
 /// Encode `k` for the PTY, or `None` to let it continue to bindings / text input.
@@ -28,7 +59,9 @@ pub fn encode_keystroke(k: &Keystroke, app_cursor: bool, option_as_meta: bool) -
         return encode_key(key, m.control, m.alt, m.shift, app_cursor);
     }
     if key == "space" {
-        return (m.control || (m.alt && option_as_meta)).then(|| encode_key("space", m.control, m.alt, false, false)).flatten();
+        return (m.control || (m.alt && option_as_meta))
+            .then(|| encode_key("space", m.control, m.alt, false, false))
+            .flatten();
     }
     if m.control || (m.alt && option_as_meta) {
         return encode_key(key, m.control, m.alt && option_as_meta, m.shift, app_cursor);
@@ -49,12 +82,26 @@ mod tests {
         assert_eq!(encode_keystroke(&ks("enter"), false, false), Some(b"\r".to_vec()));
         assert_eq!(encode_keystroke(&ks("up"), true, false), Some(b"\x1bOA".to_vec()));
         assert_eq!(encode_keystroke(&ks("ctrl-c"), false, false), Some(vec![0x03]));
-        assert_eq!(encode_keystroke(&ks("shift-tab"), false, false), Some(b"\x1b[Z".to_vec()));
+        assert_eq!(
+            encode_keystroke(&ks("shift-tab"), false, false),
+            Some(b"\x1b[Z".to_vec())
+        );
         assert_eq!(encode_keystroke(&ks("ctrl-space"), false, false), Some(vec![0]));
-        assert_eq!(encode_keystroke(&ks("a"), false, false), None, "plain text goes through IME");
+        assert_eq!(
+            encode_keystroke(&ks("a"), false, false),
+            None,
+            "plain text goes through IME"
+        );
         assert_eq!(encode_keystroke(&ks("space"), false, false), None);
         assert_eq!(encode_keystroke(&ks("cmd-c"), false, false), None, "app shortcut");
-        assert_eq!(encode_keystroke(&ks("alt-b"), false, false), None, "option composes");
-        assert_eq!(encode_keystroke(&ks("alt-b"), false, true), Some(b"\x1bb".to_vec()));
+        assert_eq!(
+            encode_keystroke(&ks("alt-b"), false, false),
+            None,
+            "option composes"
+        );
+        assert_eq!(
+            encode_keystroke(&ks("alt-b"), false, true),
+            Some(b"\x1bb".to_vec())
+        );
     }
 }

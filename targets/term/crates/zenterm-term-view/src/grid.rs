@@ -196,13 +196,21 @@ pub fn build_row(term: &Term, line: Line, palette: &Palette<'_>) -> RowContent {
         if bg != default_bg {
             b.push_bg(col, width.min(cols - col), bg);
         }
-        let ch = if cell.c == '\0' || flags.contains(Flags::HIDDEN) { ' ' } else { cell.c };
+        let ch = if cell.c == '\0' || flags.contains(Flags::HIDDEN) {
+            ' '
+        } else {
+            cell.c
+        };
         let style = style_of(cell, fg);
         let zerowidth = cell.zerowidth().filter(|z| !z.is_empty());
         if is_geometric(ch) {
             b.close();
             // Opaque colour: overlapping arm rects must not double up translucent (dim) ink.
-            b.row.glyphs.push(GlyphCell { col, ch, color: fg.over(bg) });
+            b.row.glyphs.push(GlyphCell {
+                col,
+                ch,
+                color: fg.over(bg),
+            });
         } else if width == 2 || zerowidth.is_some() {
             b.close();
             let mut text = String::from(ch);
@@ -212,7 +220,10 @@ pub fn build_row(term: &Term, line: Line, palette: &Palette<'_>) -> RowContent {
             b.row.segments.push(Segment {
                 col,
                 cells: width,
-                runs: vec![StyleRun { len: text.len(), style }],
+                runs: vec![StyleRun {
+                    len: text.len(),
+                    style,
+                }],
                 text,
                 isolated: true,
             });
@@ -281,7 +292,11 @@ impl<T> RowCache<T> {
     }
 
     /// Row `r`, building it (and its renderer payload) if needed.
-    pub fn get_or_build(&mut self, r: usize, build: impl FnOnce() -> (RowContent, T)) -> Option<&(RowContent, T)> {
+    pub fn get_or_build(
+        &mut self,
+        r: usize,
+        build: impl FnOnce() -> (RowContent, T),
+    ) -> Option<&(RowContent, T)> {
         let slot = self.rows.get_mut(r)?;
         if slot.is_none() {
             *slot = Some(build());
@@ -313,14 +328,28 @@ mod tests {
         assert_eq!(seg.runs.len(), 2, "background-only change keeps one text run");
         assert!(seg.runs[0].style.bold);
         assert_eq!(seg.runs[0].style.fg, tokens.terminal.ansi[2]);
-        assert_eq!(row.bgs, vec![BgSpan { col: 9, len: 3, color: tokens.terminal.ansi[1] }]);
+        assert_eq!(
+            row.bgs,
+            vec![BgSpan {
+                col: 9,
+                len: 3,
+                color: tokens.terminal.ansi[1]
+            }]
+        );
     }
 
     #[test]
     fn isolates_wide_and_geometric_cells() {
         let (row, _) = row_of("│ 中a\u{E0B0}─".as_bytes());
-        assert_eq!(row.glyphs.iter().map(|g| (g.col, g.ch)).collect::<Vec<_>>(), vec![(0, '│'), (5, '\u{E0B0}'), (6, '─')]);
-        let texts: Vec<_> = row.segments.iter().map(|s| (s.col, s.cells, s.text.as_str(), s.isolated)).collect();
+        assert_eq!(
+            row.glyphs.iter().map(|g| (g.col, g.ch)).collect::<Vec<_>>(),
+            vec![(0, '│'), (5, '\u{E0B0}'), (6, '─')]
+        );
+        let texts: Vec<_> = row
+            .segments
+            .iter()
+            .map(|s| (s.col, s.cells, s.text.as_str(), s.isolated))
+            .collect();
         assert_eq!(texts, vec![(2, 2, "中", true), (4, 1, "a", false)]);
     }
 
@@ -348,6 +377,10 @@ mod tests {
                 (RowContent::default(), ())
             });
         }
-        assert_eq!(rebuilt, vec![0, 1], "old + new cursor rows only; row 2 stays cached");
+        assert_eq!(
+            rebuilt,
+            vec![0, 1],
+            "old + new cursor rows only; row 2 stays cached"
+        );
     }
 }

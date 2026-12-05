@@ -111,8 +111,16 @@ impl Theme {
             family: self.mono.clone(),
             features: FontFeatures::default(),
             fallbacks: None,
-            weight: if bold { FontWeight::BOLD } else { FontWeight::NORMAL },
-            style: if italic { FontStyle::Italic } else { FontStyle::Normal },
+            weight: if bold {
+                FontWeight::BOLD
+            } else {
+                FontWeight::NORMAL
+            },
+            style: if italic {
+                FontStyle::Italic
+            } else {
+                FontStyle::Normal
+            },
         }
     }
 
