@@ -1,0 +1,27 @@
+[package]
+name = "zenterm-conn"
+description = "Hardened SSH connection layer: strict known_hosts (fail-closed on MITM), TOFU prompt, ssh_config parsing, russh exec/shell/SFTP, agent forwarding off by default."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zenterm-view-api = { workspace = true }
+russh = "0.66.0"
+russh-sftp = "4.0.0"
+tokio = { workspace = true }
+secrecy = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+dirs = { workspace = true }
+base64 = "0.22.1"
+hmac = "0.12.1"
+sha1 = "0.10.6"
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
