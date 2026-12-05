@@ -1,0 +1,34 @@
+ok: sub-gate chr_workspace_model
+ok: sub-gate chr_tabbar
+ok: sub-gate chr_window_shell
+ok: closure tests
+ok: black-box acceptance: chr_closure
+ok: re-render split-dark.png
+ok: compare split-dark.png
+ok: re-render split-light.png
+ok: compare split-light.png
+ok: re-render worktree-dark.png
+ok: compare worktree-dark.png
+ok: re-render worktree-light.png
+ok: compare worktree-light.png
+ok: re-render ws1-dark.png
+ok: compare ws1-dark.png
+ok: re-render ws1-light.png
+ok: compare ws1-light.png
+ok: re-render ws12-dark.png
+ok: compare ws12-dark.png
+ok: re-render ws12-light.png
+ok: compare ws12-light.png
+ok: re-render ws4-dark.png
+ok: compare ws4-dark.png
+ok: re-render ws4-light.png
+ok: compare ws4-light.png
+ok: re-render zoom-dark.png
+ok: compare zoom-dark.png
+ok: re-render zoom-light.png
+ok: compare zoom-light.png
+ok: unsafe audit (whole chrome leaf)
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_chr_closure

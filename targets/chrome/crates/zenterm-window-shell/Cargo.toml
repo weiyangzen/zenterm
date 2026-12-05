@@ -1,0 +1,27 @@
+[package]
+name = "zenterm-window-shell"
+description = "The zenterm GPUI desktop window: frosted two-layer chrome, token-driven tiling canvas mounting BlockViews from a registry, collapsible widget rail, and the ShellHostApi wired to the hot-CWD bus and the store."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+gpui = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+zenterm-config = { workspace = true }
+zenterm-core = { workspace = true }
+zenterm-cwd = { workspace = true }
+zenterm-layout = { workspace = true }
+zenterm-store = { workspace = true }
+zenterm-view-api = { workspace = true, features = ["gpui"] }
+zenterm-workspace-model = { path = "../zenterm-workspace-model" }
+zenterm-two-layer-tabbar = { path = "../zenterm-two-layer-tabbar" }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

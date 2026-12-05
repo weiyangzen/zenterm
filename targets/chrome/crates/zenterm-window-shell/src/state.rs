@@ -1,0 +1,693 @@
+//! Headless shell state: the workspace model, one tiling [`LayoutState`] (+ block specs)
+//! per Layer-2 tab, persistence through `zenterm-store`, and the hot-CWD bus wiring.
+//!
+//! Everything here is deterministic and GPUI-free so the behaviour contract (focus → bus,
+//! context follows the active tab, layouts round-trip through the store, magnify) is unit
+//! tested without a window. The GPUI [`crate::WindowShell`] owns one [`ShellCore`] and
+//! mounts views for the blocks it describes.
+
+use anyhow::Context as _;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+use zenterm_core::{Block, LayoutRecord, Tab, Workspace, new_id};
+use zenterm_cwd::{ActiveContext, HotCwdBus, RootRef};
+use zenterm_layout::{Direction, DropZone, LayoutAction, LayoutError, LayoutState, Rect};
+use zenterm_view_api::{BlockId, BlockSpec, Placement, TabId, WorkspaceId, view_kind};
+use zenterm_workspace_model::WorkspaceModel;
+
+/// Panes of one Layer-2 tab: the split tree plus the spec of every block in it
+/// (tree blocks and the ephemeral overlay).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TabPanes {
+    /// Tiling tree, focus stack, magnify and ephemeral state.
+    pub layout: LayoutState,
+    /// Spec of every block the layout references.
+    pub specs: BTreeMap<BlockId, BlockSpec>,
+}
+
+impl TabPanes {
+    /// Blocks to mount: tree blocks in order, then the ephemeral overlay.
+    pub fn mounted_blocks(&self) -> Vec<BlockId> {
+        let mut v = self.layout.blocks();
+        v.extend(self.layout.ephemeral.iter().cloned());
+        v
+    }
+}
+
+/// Result of [`ShellCore::close_block`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CloseBlock {
+    /// The block was removed from its tab.
+    Closed {
+        /// Tab the block lived in.
+        tab: TabId,
+    },
+    /// It is the last pane of its tab: the caller closes the tab instead.
+    LastBlock {
+        /// Tab the block lives in.
+        tab: TabId,
+    },
+}
+
+/// Headless shell state. See the module docs.
+pub struct ShellCore {
+    model: WorkspaceModel,
+    bus: Arc<HotCwdBus>,
+    tabs: HashMap<TabId, TabPanes>,
+    default_kind: String,
+}
+
+impl std::fmt::Debug for ShellCore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ShellCore")
+            .field("tabs", &self.tabs.len())
+            .field("default_kind", &self.default_kind)
+            .finish_non_exhaustive()
+    }
+}
+
+impl ShellCore {
+    /// Wrap a loaded model. New tabs get one block of `default_kind` (normally `term`).
+    pub fn new(model: WorkspaceModel, bus: Arc<HotCwdBus>, default_kind: &str) -> Self {
+        Self {
+            model,
+            bus,
+            tabs: HashMap::new(),
+            default_kind: default_kind.to_owned(),
+        }
+    }
+
+    /// The workspace model.
+    pub fn model(&self) -> &WorkspaceModel {
+        &self.model
+    }
+
+    /// The workspace model (mutations must be followed by [`Self::refresh`]).
+    pub fn model_mut(&mut self) -> &mut WorkspaceModel {
+        &mut self.model
+    }
+
+    /// The hot-CWD bus.
+    pub fn bus(&self) -> &Arc<HotCwdBus> {
+        &self.bus
+    }
+
+    /// The active workspace.
+    pub fn active_workspace(&self) -> Option<Workspace> {
+        self.model.active()
+    }
+
+    /// The active tab of the active workspace.
+    pub fn active_tab(&self) -> Option<Tab> {
+        self.model.active_tab(self.model.active_id()?)
+    }
+
+    /// Id of the active tab.
+    pub fn active_tab_id(&self) -> Option<TabId> {
+        self.active_tab().map(|t| t.id)
+    }
+
+    /// Panes of `tab`, if restored.
+    pub fn panes(&self, tab: &TabId) -> Option<&TabPanes> {
+        self.tabs.get(tab)
+    }
+
+    /// Panes of the active tab.
+    pub fn active_panes(&self) -> Option<(TabId, &TabPanes)> {
+        let id = self.active_tab_id()?;
+        self.tabs.get(&id).map(|p| (id, p))
+    }
+
+    /// Focused block of the active tab.
+    pub fn focused(&self) -> Option<BlockId> {
+        self.active_panes().and_then(|(_, p)| p.layout.focused().cloned())
+    }
+
+    /// Every block spec of every restored tab.
+    pub fn all_specs(&self) -> impl Iterator<Item = &BlockSpec> {
+        self.tabs.values().flat_map(|p| p.specs.values())
+    }
+
+    /// Spec of a block in any restored tab.
+    pub fn spec(&self, block: &BlockId) -> Option<&BlockSpec> {
+        self.tabs.values().find_map(|p| p.specs.get(block))
+    }
+
+    /// Tab holding `block`.
+    pub fn tab_of(&self, block: &BlockId) -> Option<TabId> {
+        self.tabs
+            .iter()
+            .find(|(_, p)| p.specs.contains_key(block))
+            .map(|(t, _)| t.clone())
+    }
+
+    /// Workspace owning `tab`.
+    pub fn workspace_of(&self, tab: &TabId) -> Option<WorkspaceId> {
+        self.model
+            .workspaces()
+            .into_iter()
+            .find(|w| w.tab_order.contains(tab))
+            .map(|w| w.id)
+    }
+
+    /// Restore every tab of `ws` (store → layout), creating default panes where none exist.
+    pub fn ensure_workspace(&mut self, ws: &WorkspaceId) -> anyhow::Result<()> {
+        for tab in self.model.tabs(ws) {
+            self.ensure_tab(&tab)?;
+        }
+        Ok(())
+    }
+
+    /// Restore `tab` from the store, or create its default single-pane layout.
+    pub fn ensure_tab(&mut self, tab: &Tab) -> anyhow::Result<&TabPanes> {
+        if !self.tabs.contains_key(&tab.id) {
+            let panes = match self.restore(tab) {
+                Ok(Some(p)) => p,
+                Ok(None) => self.default_panes(tab)?,
+                Err(e) => {
+                    tracing::warn!(tab = %tab.id, error = %e, "discarding unreadable layout");
+                    self.default_panes(tab)?
+                }
+            };
+            self.tabs.insert(tab.id.clone(), panes);
+        }
+        self.tabs
+            .get(&tab.id)
+            .context("tab panes vanished while restoring")
+    }
+
+    /// Read the persisted layout + block rows of `tab`. A layout that references a block
+    /// without a row keeps the block with an empty spec (it mounts as a placeholder).
+    fn restore(&self, tab: &Tab) -> anyhow::Result<Option<TabPanes>> {
+        let store = self.model.store();
+        let Some(rec) = store.get_layout(&tab.id)? else {
+            return Ok(None);
+        };
+        let layout = LayoutState::from_json(&rec.tree)?;
+        if layout.root.is_none() {
+            return Ok(None);
+        }
+        let mut rows: HashMap<BlockId, Block> = store
+            .list_blocks(&tab.id)?
+            .into_iter()
+            .map(|b| (b.id.clone(), b))
+            .collect();
+        let mut specs = BTreeMap::new();
+        let referenced = layout
+            .blocks()
+            .into_iter()
+            .chain(layout.ephemeral.iter().cloned());
+        for id in referenced {
+            let spec = match rows.remove(&id) {
+                Some(b) => spec_of(b),
+                None => BlockSpec::new(id.clone(), ""),
+            };
+            specs.insert(id, spec);
+        }
+        for orphan in rows.into_keys() {
+            store.delete_block(&orphan)?;
+        }
+        Ok(Some(TabPanes { layout, specs }))
+    }
+
+    /// One block of the default kind rooted at the tab folder.
+    fn default_panes(&self, tab: &Tab) -> anyhow::Result<TabPanes> {
+        let spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), &self.default_kind)
+            .with_cwd(&tab.root_path);
+        let mut panes = TabPanes::default();
+        panes.layout.apply(&LayoutAction::Insert {
+            block: spec.block_id.clone(),
+            target: None,
+            dir: Direction::Right,
+        })?;
+        self.persist_block(&tab.id, &spec)?;
+        panes.specs.insert(spec.block_id.clone(), spec);
+        self.persist_layout(&tab.id, &panes.layout)?;
+        Ok(panes)
+    }
+
+    /// Apply a layout action to `tab` and persist it. Focus changes in the active tab are
+    /// reported to the hot-CWD bus.
+    pub fn apply(&mut self, tab: &TabId, action: &LayoutAction) -> anyhow::Result<()> {
+        let panes = self.tabs.get_mut(tab).context("unknown tab")?;
+        panes.layout.apply(action)?;
+        let layout = panes.layout.clone();
+        self.persist_layout(tab, &layout)?;
+        if self.active_tab_id().as_ref() == Some(tab) {
+            self.bus.set_focus(layout.focused().cloned());
+        }
+        Ok(())
+    }
+
+    /// Add a block to `tab` at `placement` (relative to the focused block) and persist it.
+    /// [`Placement::NewTab`] is treated as a split right; the caller creates the tab.
+    pub fn add_block(&mut self, tab: &TabId, spec: BlockSpec, placement: Placement) -> anyhow::Result<()> {
+        let id = spec.block_id.clone();
+        let panes = self.tabs.get(tab).context("unknown tab")?;
+        let replaced = match placement {
+            Placement::ReplaceFocused => panes.layout.focused().cloned(),
+            _ => None,
+        };
+        let old_overlay = match placement {
+            Placement::Ephemeral => panes.layout.ephemeral.clone(),
+            _ => None,
+        };
+        let action = match placement {
+            Placement::SplitDown => LayoutAction::Insert {
+                block: id.clone(),
+                target: None,
+                dir: Direction::Down,
+            },
+            Placement::Ephemeral => LayoutAction::SetEphemeral { block: id.clone() },
+            Placement::SplitRight | Placement::NewTab | Placement::ReplaceFocused => LayoutAction::Insert {
+                block: id.clone(),
+                target: None,
+                dir: Direction::Right,
+            },
+        };
+        self.persist_block(tab, &spec)?;
+        if let Err(e) = self.apply(tab, &action) {
+            self.model.store().delete_block(&id)?;
+            return Err(e);
+        }
+        if let Some(panes) = self.tabs.get_mut(tab) {
+            panes.specs.insert(id, spec);
+        }
+        if let Some(old) = old_overlay {
+            // `SetEphemeral` already dropped it from the layout.
+            self.discard_spec(tab, &old)?;
+        }
+        if let Some(old) = replaced {
+            self.close_block(&old)?;
+        }
+        Ok(())
+    }
+
+    /// Forget a block's spec, store row and bus state.
+    fn discard_spec(&mut self, tab: &TabId, block: &BlockId) -> anyhow::Result<()> {
+        if let Some(p) = self.tabs.get_mut(tab) {
+            p.specs.remove(block);
+        }
+        self.model.store().delete_block(block)?;
+        self.bus.remove_block(block);
+        Ok(())
+    }
+
+    /// Close `block`. The last pane of a tab is never removed here.
+    pub fn close_block(&mut self, block: &BlockId) -> anyhow::Result<CloseBlock> {
+        let tab = self.tab_of(block).context("unknown block")?;
+        match self.apply(&tab, &LayoutAction::Remove { block: block.clone() }) {
+            Ok(()) => {}
+            Err(e) if matches!(e.downcast_ref::<LayoutError>(), Some(LayoutError::LastBlock(_))) => {
+                return Ok(CloseBlock::LastBlock { tab });
+            }
+            Err(e) => return Err(e),
+        }
+        self.discard_spec(&tab, block)?;
+        Ok(CloseBlock::Closed { tab })
+    }
+
+    /// Focus `block` in its tab (moving it to the MRU front) and tell the bus.
+    pub fn focus(&mut self, block: &BlockId) -> anyhow::Result<()> {
+        let tab = self.tab_of(block).context("unknown block")?;
+        let panes = self.tabs.get(&tab).context("unknown tab")?;
+        if panes.layout.ephemeral.as_ref() == Some(block) {
+            // The overlay is not part of the focus stack; it still becomes the hot block.
+            self.bus.set_focus(Some(block.clone()));
+            return Ok(());
+        }
+        if panes.layout.focused() == Some(block) {
+            self.bus.set_focus(Some(block.clone()));
+            return Ok(());
+        }
+        self.apply(&tab, &LayoutAction::Focus { block: block.clone() })
+    }
+
+    /// `Cmd+M`: magnify / un-magnify the focused pane of the active tab. Returns whether a
+    /// pane is magnified afterwards.
+    pub fn toggle_magnify(&mut self) -> anyhow::Result<bool> {
+        let (tab, panes) = self.active_panes().context("no active tab")?;
+        let block = panes.layout.focused().cloned().context("no focused pane")?;
+        self.apply(&tab, &LayoutAction::ToggleMagnify { block })?;
+        Ok(self.tabs.get(&tab).is_some_and(|p| p.layout.magnified.is_some()))
+    }
+
+    /// Drag-and-drop: move `block` next to `target` (side zones) or swap (centre).
+    pub fn move_block(&mut self, block: &BlockId, target: &BlockId, zone: DropZone) -> anyhow::Result<()> {
+        let tab = self.tab_of(block).context("unknown block")?;
+        self.apply(
+            &tab,
+            &LayoutAction::Move {
+                block: block.clone(),
+                target: target.clone(),
+                zone,
+            },
+        )
+    }
+
+    /// Promote the ephemeral overlay of the active tab into the tree.
+    pub fn promote_ephemeral(&mut self) -> anyhow::Result<()> {
+        let tab = self.active_tab_id().context("no active tab")?;
+        self.apply(
+            &tab,
+            &LayoutAction::PromoteEphemeral {
+                dir: Direction::Right,
+            },
+        )
+    }
+
+    /// Pane rects of the active tab inside `bounds`.
+    pub fn rects(&self, bounds: Rect, gap: f32) -> Vec<(BlockId, Rect)> {
+        self.active_panes()
+            .map(|(_, p)| p.layout.compute_rects(bounds, gap))
+            .unwrap_or_default()
+    }
+
+    /// Record a terminal's new cwd in its spec (so it restores there). Returns `true` if
+    /// the stored spec changed.
+    pub fn note_cwd(&mut self, block: &BlockId, cwd: &str) -> anyhow::Result<bool> {
+        let Some(tab) = self.tab_of(block) else {
+            return Ok(false);
+        };
+        let Some(spec) = self.tabs.get_mut(&tab).and_then(|p| p.specs.get_mut(block)) else {
+            return Ok(false);
+        };
+        if spec.cwd.as_deref() == Some(cwd) {
+            return Ok(false);
+        }
+        spec.cwd = Some(cwd.to_owned());
+        let spec = spec.clone();
+        self.persist_block(&tab, &spec)?;
+        Ok(true)
+    }
+
+    /// The bus context for the active workspace / tab.
+    pub fn active_context(&self) -> ActiveContext {
+        let Some(ws) = self.model.active() else {
+            return ActiveContext::default();
+        };
+        let tab = self.model.active_tab(&ws.id);
+        let tab_term_blocks = tab
+            .as_ref()
+            .and_then(|t| self.tabs.get(&t.id))
+            .map(|p| {
+                p.mounted_blocks()
+                    .into_iter()
+                    .filter(|b| p.specs.get(b).is_some_and(|s| s.view == view_kind::TERM))
+                    .collect()
+            })
+            .unwrap_or_default();
+        ActiveContext {
+            tab: tab.map(|t| RootRef {
+                id: t.id.to_string(),
+                connection: ws.connection.clone(),
+                git_branch: t.branch().map(str::to_owned),
+                root: t.root_path,
+            }),
+            workspace: Some(RootRef {
+                id: ws.id.to_string(),
+                connection: ws.connection,
+                root: ws.root_path,
+                git_branch: None,
+            }),
+            tab_term_blocks,
+        }
+    }
+
+    /// Restore the active tab and push the active context + focused block to the bus.
+    pub fn refresh(&mut self) -> anyhow::Result<()> {
+        if let Some(ws) = self.model.active_id().cloned() {
+            self.ensure_workspace(&ws)?;
+        }
+        self.bus.set_context(self.active_context());
+        self.bus.set_focus(self.focused());
+        Ok(())
+    }
+
+    /// Drop panes of tabs the model no longer has; returns their blocks (to unmount).
+    pub fn forget_closed(&mut self) -> Vec<BlockId> {
+        let live: std::collections::HashSet<TabId> = self
+            .model
+            .workspaces()
+            .into_iter()
+            .flat_map(|w| w.tab_order)
+            .collect();
+        let dead: Vec<TabId> = self.tabs.keys().filter(|t| !live.contains(*t)).cloned().collect();
+        let mut gone = Vec::new();
+        for t in dead {
+            if let Some(p) = self.tabs.remove(&t) {
+                for b in p.specs.into_keys() {
+                    self.bus.remove_block(&b);
+                    gone.push(b);
+                }
+            }
+        }
+        gone
+    }
+
+    fn persist_layout(&self, tab: &TabId, layout: &LayoutState) -> anyhow::Result<()> {
+        self.model
+            .store()
+            .put_layout(&LayoutRecord::new(tab.clone(), layout.to_json()))?;
+        Ok(())
+    }
+
+    fn persist_block(&self, tab: &TabId, spec: &BlockSpec) -> anyhow::Result<()> {
+        let mut b = Block::new(tab.clone(), &spec.view);
+        b.id = spec.block_id.clone();
+        b.connection = spec.connection.clone();
+        b.cwd = spec.cwd.clone();
+        b.meta = spec.meta.clone();
+        self.model.store().put_block(&b)?;
+        Ok(())
+    }
+}
+
+/// A persisted block row as a view spec.
+fn spec_of(b: Block) -> BlockSpec {
+    BlockSpec {
+        block_id: b.id,
+        view: b.view,
+        connection: b.connection,
+        cwd: b.cwd,
+        meta: b.meta,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zenterm_store::Store;
+    use zenterm_view_api::ConnectionRef;
+    use zenterm_workspace_model::OpenOutcome;
+
+    struct Fixture {
+        core: ShellCore,
+        store: Arc<Store>,
+        _dirs: Vec<tempfile::TempDir>,
+    }
+
+    fn fixture(workspaces: usize) -> Fixture {
+        let store = Arc::new(Store::open_in_memory().expect("store"));
+        let mut model = WorkspaceModel::load(store.clone()).expect("model");
+        let dirs: Vec<_> = (0..workspaces)
+            .map(|_| tempfile::tempdir().expect("tmp"))
+            .collect();
+        for d in &dirs {
+            let out = model.open_folder(d.path(), ConnectionRef::Local).expect("open");
+            assert!(matches!(out, OpenOutcome::Opened(_)));
+        }
+        let bus = HotCwdBus::new("/home/fixture");
+        let mut core = ShellCore::new(model, bus, view_kind::TERM);
+        core.refresh().expect("refresh");
+        Fixture {
+            core,
+            store,
+            _dirs: dirs,
+        }
+    }
+
+    fn split(core: &mut ShellCore, kind: &str, placement: Placement) -> BlockId {
+        let tab = core.active_tab_id().expect("tab");
+        let spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), kind);
+        let id = spec.block_id.clone();
+        core.add_block(&tab, spec, placement).expect("add");
+        id
+    }
+
+    #[test]
+    fn new_tab_gets_one_default_block_at_its_root() {
+        let f = fixture(1);
+        let (tab, panes) = f.core.active_panes().expect("panes");
+        assert_eq!(panes.layout.blocks().len(), 1);
+        let spec = panes.specs.values().next().expect("spec");
+        assert_eq!(spec.view, view_kind::TERM);
+        let root = f.core.model().tabs(&f.core.workspace_of(&tab).expect("ws"))[0]
+            .root_path
+            .clone();
+        assert_eq!(spec.cwd.as_deref(), Some(root.as_str()));
+    }
+
+    #[test]
+    fn focus_sets_hot_cwd_focus() {
+        let mut f = fixture(1);
+        let first = f.core.focused().expect("focused");
+        let second = split(&mut f.core, view_kind::TERM, Placement::SplitRight);
+        assert_eq!(
+            f.core.bus().state().focused(),
+            Some(&second),
+            "new pane is focused"
+        );
+        f.core.focus(&first).expect("focus");
+        assert_eq!(f.core.focused().as_ref(), Some(&first));
+        assert_eq!(f.core.bus().state().focused(), Some(&first));
+        // Focusing a non-terminal still reports it; the bus keeps the hot terminal itself.
+        let files = split(&mut f.core, view_kind::FILES, Placement::SplitDown);
+        f.core.focus(&files).expect("focus files");
+        assert_eq!(f.core.bus().state().focused(), Some(&files));
+    }
+
+    #[test]
+    fn context_follows_active_tab() {
+        let mut f = fixture(2);
+        let ws = f.core.model().active_id().cloned().expect("ws");
+        let term_tab = f.core.model_mut().new_term_tab(&ws).expect("tab");
+        f.core.refresh().expect("refresh");
+        let ctx = f.core.bus().state().context().clone();
+        assert_eq!(ctx.tab.as_ref().map(|t| t.id.as_str()), Some(term_tab.as_str()));
+        assert_eq!(ctx.workspace.as_ref().map(|w| w.id.as_str()), Some(ws.as_str()));
+        assert_eq!(
+            ctx.tab_term_blocks.len(),
+            1,
+            "the tab's terminal is an MRU candidate"
+        );
+
+        let main = f.core.model().tabs(&ws)[0].id.clone();
+        f.core.model_mut().activate_tab(&main).expect("activate");
+        f.core.refresh().expect("refresh");
+        let ctx = f.core.bus().state().context().clone();
+        assert_eq!(ctx.tab.as_ref().map(|t| t.id.as_str()), Some(main.as_str()));
+
+        let other = f
+            .core
+            .model()
+            .workspaces()
+            .into_iter()
+            .find(|w| w.id != ws)
+            .expect("other ws");
+        f.core.model_mut().activate(&other.id).expect("activate ws");
+        f.core.refresh().expect("refresh");
+        let ctx = f.core.bus().state().context().clone();
+        assert_eq!(ctx.workspace.as_ref().map(|w| &w.root), Some(&other.root_path));
+        let focused = f.core.focused();
+        assert_eq!(f.core.bus().state().focused(), focused.as_ref());
+    }
+
+    #[test]
+    fn layout_persist_roundtrip() {
+        let mut f = fixture(1);
+        let first = f.core.focused().expect("focused");
+        let b = split(&mut f.core, view_kind::FILES, Placement::SplitRight);
+        let c = split(&mut f.core, view_kind::TERM, Placement::SplitDown);
+        f.core.focus(&first).expect("focus");
+        f.core.toggle_magnify().expect("magnify");
+        f.core.note_cwd(&c, "/tmp/elsewhere").expect("cwd");
+        let (tab, before) = f.core.active_panes().map(|(t, p)| (t, p.clone())).expect("panes");
+
+        let model = WorkspaceModel::load(f.store.clone()).expect("reload");
+        let mut again = ShellCore::new(model, HotCwdBus::new("/h"), view_kind::TERM);
+        again.refresh().expect("refresh");
+        let after = again.panes(&tab).expect("restored").clone();
+        assert_eq!(after, before);
+        assert_eq!(after.layout.magnified.as_ref(), Some(&first));
+        assert_eq!(after.specs[&b].view, view_kind::FILES);
+        assert_eq!(after.specs[&c].cwd.as_deref(), Some("/tmp/elsewhere"));
+        assert_eq!(again.bus().state().focused(), Some(&first));
+    }
+
+    #[test]
+    fn magnify_toggle() {
+        let mut f = fixture(1);
+        let bounds = Rect::new(0.0, 0.0, 1000.0, 600.0);
+        split(&mut f.core, view_kind::TERM, Placement::SplitRight);
+        assert_eq!(f.core.rects(bounds, 4.0).len(), 2);
+        assert!(f.core.toggle_magnify().expect("on"));
+        let rects = f.core.rects(bounds, 4.0);
+        assert_eq!(rects.len(), 1);
+        assert_eq!(rects[0].1, bounds);
+        assert_eq!(Some(&rects[0].0), f.core.focused().as_ref());
+        assert!(!f.core.toggle_magnify().expect("off"));
+        assert_eq!(f.core.rects(bounds, 4.0).len(), 2);
+    }
+
+    #[test]
+    fn last_block_is_never_removed_and_close_forgets_the_spec() {
+        let mut f = fixture(1);
+        let only = f.core.focused().expect("focused");
+        assert!(matches!(
+            f.core.close_block(&only).expect("close"),
+            CloseBlock::LastBlock { .. }
+        ));
+        let b = split(&mut f.core, view_kind::TERM, Placement::SplitRight);
+        assert!(matches!(
+            f.core.close_block(&b).expect("close"),
+            CloseBlock::Closed { .. }
+        ));
+        assert!(f.core.spec(&b).is_none());
+        assert!(f.store.get_block(&b).expect("get").is_none());
+        assert_eq!(f.core.focused(), Some(only));
+    }
+
+    #[test]
+    fn ephemeral_replaces_and_promotes() {
+        let mut f = fixture(1);
+        let e1 = split(&mut f.core, "settings", Placement::Ephemeral);
+        let e2 = split(&mut f.core, "settings", Placement::Ephemeral);
+        let (_, p) = f.core.active_panes().expect("panes");
+        assert_eq!(p.layout.ephemeral.as_ref(), Some(&e2));
+        assert!(!p.specs.contains_key(&e1), "previous overlay is closed");
+        assert_eq!(f.core.rects(Rect::new(0.0, 0.0, 100.0, 100.0), 0.0).len(), 2);
+        f.core.promote_ephemeral().expect("promote");
+        let (_, p) = f.core.active_panes().expect("panes");
+        assert!(p.layout.ephemeral.is_none());
+        assert_eq!(p.layout.blocks().len(), 2);
+        assert_eq!(f.core.focused(), Some(e2));
+    }
+
+    #[test]
+    fn replace_focused_swaps_in_place() {
+        let mut f = fixture(1);
+        let old = f.core.focused().expect("focused");
+        let new = split(&mut f.core, view_kind::FILES, Placement::ReplaceFocused);
+        let (_, p) = f.core.active_panes().expect("panes");
+        assert_eq!(p.layout.blocks(), vec![new.clone()]);
+        assert!(!p.specs.contains_key(&old));
+    }
+
+    #[test]
+    fn drag_move_and_swap() {
+        let mut f = fixture(1);
+        let a = f.core.focused().expect("a");
+        let b = split(&mut f.core, view_kind::TERM, Placement::SplitRight);
+        f.core.move_block(&a, &b, DropZone::Center).expect("swap");
+        let (_, p) = f.core.active_panes().expect("panes");
+        assert_eq!(p.layout.blocks(), vec![b.clone(), a.clone()]);
+        f.core.move_block(&a, &b, DropZone::Top).expect("move");
+        let rects = f.core.rects(Rect::new(0.0, 0.0, 100.0, 100.0), 0.0);
+        let ra = rects.iter().find(|(id, _)| id == &a).expect("a").1;
+        assert!(ra.y < 1.0 && ra.w > 99.0, "a now spans the top");
+    }
+
+    #[test]
+    fn closed_tabs_are_forgotten() {
+        let mut f = fixture(1);
+        let ws = f.core.model().active_id().cloned().expect("ws");
+        let t = f.core.model_mut().new_term_tab(&ws).expect("tab");
+        f.core.refresh().expect("refresh");
+        let blocks = f.core.panes(&t).expect("panes").mounted_blocks();
+        f.core.model_mut().close_tab(&t, false).expect("close");
+        f.core.refresh().expect("refresh");
+        assert_eq!(f.core.forget_closed(), blocks);
+        assert!(f.core.panes(&t).is_none());
+    }
+}
