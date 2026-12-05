@@ -160,6 +160,14 @@ impl AccentToken {
             AccentToken::Coral => 30.0,
         }
     }
+    /// Chroma per canon (`zenterm_visual_craft_tokens.md` accents table).
+    pub const fn chroma(self) -> f64 {
+        match self {
+            AccentToken::Sage | AccentToken::Teal => 0.090,
+            AccentToken::Cobalt | AccentToken::Amber | AccentToken::Orchid => 0.110,
+            AccentToken::Coral => 0.120,
+        }
+    }
     /// Deterministic assignment for the n-th workspace.
     pub fn nth(n: usize) -> Self {
         Self::ALL[n % Self::ALL.len()]
@@ -332,7 +340,6 @@ pub struct DesignTokens {
     pub terminal: TerminalPalette,
     /// OKLCH lightness shared by all accents in this mode.
     pub accent_lightness: f64,
-    pub accent_chroma: f64,
 }
 
 /// Token schema version.
@@ -347,7 +354,7 @@ const GEOMETRY: Geometry = Geometry {
     l1_tab_max_width: 220.0,
     l2_tab_min_width: 88.0,
     l2_tab_max_width: 240.0,
-    accent_dot: 7.0,
+    accent_dot: 8.0,
     hairline: 1.0,
     focus_ring_width: 1.5,
     pane_header_height: 24.0,
@@ -374,16 +381,16 @@ fn typography() -> Typography {
         } else {
             "Inter".into()
         },
-        ui_size: 12.5,
-        ui_size_small: 11.0,
-        ui_weight_active: 600,
+        ui_size: 13.0,
+        ui_size_small: 12.0,
+        ui_weight_active: 500,
         mono_family: if cfg!(target_os = "macos") {
             "Menlo".into()
         } else {
             "DejaVu Sans Mono".into()
         },
         mono_size: 13.0,
-        mono_line_height: 1.25,
+        mono_line_height: 1.2,
         tabular_nums: true,
     }
 }
@@ -399,28 +406,28 @@ impl DesignTokens {
 
     /// Dark theme.
     pub fn dark() -> Self {
-        let success = Oklch::new(0.76, 0.13, 160.0).to_rgba();
-        let warning = Oklch::new(0.80, 0.13, 78.0).to_rgba();
-        let error = Oklch::new(0.70, 0.15, 28.0).to_rgba();
-        let info = Oklch::new(0.72, 0.12, 252.0).to_rgba();
+        let success = Rgba::hex(0x5aca94);
+        let warning = Rgba::hex(0xe9b452);
+        let error = Rgba::hex(0xed7668);
+        let info = Rgba::hex(0x6aa7f4);
         Self {
             version: TOKENS_VERSION,
             mode: ThemeMode::Dark,
             surface: Surfaces {
-                window_bg: Rgba::hex(0x121417),
-                l1_rail: Rgba::hex(0x15171b),
-                l2_strip: Rgba::hex(0x1a1d22),
-                canvas: Rgba::hex(0x1e2127),
-                pane_header: Rgba::hex(0x22262d),
-                hover: Rgba::hex(0xffffff).alpha(0.05),
+                window_bg: Rgba::hex(0x0d0e11),
+                l1_rail: Rgba::hex(0x121417),
+                l2_strip: Rgba::hex(0x18191d),
+                canvas: Rgba::hex(0x1d1e21),
+                pane_header: Rgba::hex(0x212326),
+                hover: Rgba::hex(0x282a2e),
                 selected: Rgba::hex(0xffffff).alpha(0.09),
                 elevated: Rgba::hex(0x2a2e36),
                 scrim: Rgba::hex(0x000000).alpha(0.45),
             },
             text: TextColors {
-                primary: Rgba::hex(0xe6e8eb),
-                secondary: Rgba::hex(0xa8aeb8),
-                muted: Rgba::hex(0x737a85),
+                primary: Rgba::hex(0xe6e8ec),
+                secondary: Rgba::hex(0xb4b7be),
+                muted: Rgba::hex(0x83868e),
                 on_accent: Rgba::hex(0x101214),
                 link: info,
             },
@@ -434,12 +441,12 @@ impl DesignTokens {
                 error_bg: error.alpha(0.16),
             },
             hairline: Rgba::hex(0xffffff).alpha(0.08),
-            hairline_strong: Rgba::hex(0xffffff).alpha(0.14),
+            hairline_strong: Rgba::hex(0xffffff).alpha(0.10),
             focus_ring: info,
             inactive_header_opacity: 0.6,
             vibrancy: Vibrancy {
                 enabled: true,
-                l1_tint_alpha: 0.82,
+                l1_tint_alpha: 0.72,
             },
             geometry: GEOMETRY,
             spacing: SPACING,
@@ -447,12 +454,12 @@ impl DesignTokens {
             motion: Motion {
                 reorder_ms: 120,
                 hover_ms: 120,
-                pulse_ms: 1200,
+                pulse_ms: 1600,
                 reduce_motion: false,
             },
             terminal: TerminalPalette {
-                foreground: Rgba::hex(0xd8dce2),
-                background: Rgba::hex(0x1e2127),
+                foreground: Rgba::hex(0xe6e8ec),
+                background: Rgba::hex(0x1d1e21),
                 cursor: Rgba::hex(0xe6e8eb),
                 selection: info.alpha(0.30),
                 ansi: [
@@ -475,34 +482,33 @@ impl DesignTokens {
                 ],
             },
             accent_lightness: 0.72,
-            accent_chroma: 0.10,
         }
     }
 
     /// Light theme.
     pub fn light() -> Self {
-        let success = Oklch::new(0.56, 0.12, 160.0).to_rgba();
-        let warning = Oklch::new(0.60, 0.13, 70.0).to_rgba();
-        let error = Oklch::new(0.55, 0.16, 28.0).to_rgba();
-        let info = Oklch::new(0.53, 0.14, 255.0).to_rgba();
+        let success = Rgba::hex(0x21895d);
+        let warning = Rgba::hex(0xb77610);
+        let error = Rgba::hex(0xc0453b);
+        let info = Rgba::hex(0x2971c6);
         Self {
             version: TOKENS_VERSION,
             mode: ThemeMode::Light,
             surface: Surfaces {
-                window_bg: Rgba::hex(0xe9ebee),
-                l1_rail: Rgba::hex(0xe4e6ea),
-                l2_strip: Rgba::hex(0xeef0f3),
-                canvas: Rgba::hex(0xfbfbfc),
-                pane_header: Rgba::hex(0xf2f3f5),
-                hover: Rgba::hex(0x000000).alpha(0.04),
+                window_bg: Rgba::hex(0xebedef),
+                l1_rail: Rgba::hex(0xe6e8eb),
+                l2_strip: Rgba::hex(0xf0f2f4),
+                canvas: Rgba::hex(0xfbfcfd),
+                pane_header: Rgba::hex(0xf5f6f8),
+                hover: Rgba::hex(0xdee0e4),
                 selected: Rgba::hex(0x000000).alpha(0.07),
                 elevated: Rgba::hex(0xffffff),
                 scrim: Rgba::hex(0x000000).alpha(0.25),
             },
             text: TextColors {
-                primary: Rgba::hex(0x1c1f23),
-                secondary: Rgba::hex(0x4d535d),
-                muted: Rgba::hex(0x7f8590),
+                primary: Rgba::hex(0x1f2227),
+                secondary: Rgba::hex(0x4d5057),
+                muted: Rgba::hex(0x6b6f76),
                 on_accent: Rgba::hex(0xffffff),
                 link: info,
             },
@@ -511,17 +517,17 @@ impl DesignTokens {
                 warning,
                 error,
                 info,
-                success_bg: success.alpha(0.12),
+                success_bg: success.alpha(0.14),
                 warning_bg: warning.alpha(0.14),
-                error_bg: error.alpha(0.12),
+                error_bg: error.alpha(0.14),
             },
             hairline: Rgba::hex(0x000000).alpha(0.08),
-            hairline_strong: Rgba::hex(0x000000).alpha(0.14),
+            hairline_strong: Rgba::hex(0x000000).alpha(0.10),
             focus_ring: info,
             inactive_header_opacity: 0.6,
             vibrancy: Vibrancy {
                 enabled: true,
-                l1_tint_alpha: 0.78,
+                l1_tint_alpha: 0.64,
             },
             geometry: GEOMETRY,
             spacing: SPACING,
@@ -529,12 +535,12 @@ impl DesignTokens {
             motion: Motion {
                 reorder_ms: 120,
                 hover_ms: 120,
-                pulse_ms: 1200,
+                pulse_ms: 1600,
                 reduce_motion: false,
             },
             terminal: TerminalPalette {
-                foreground: Rgba::hex(0x2a2e35),
-                background: Rgba::hex(0xfbfbfc),
+                foreground: Rgba::hex(0x1f2227),
+                background: Rgba::hex(0xfbfcfd),
                 cursor: Rgba::hex(0x1c1f23),
                 selection: info.alpha(0.22),
                 ansi: [
@@ -556,8 +562,7 @@ impl DesignTokens {
                     Rgba::hex(0x8d939c),
                 ],
             },
-            accent_lightness: 0.62,
-            accent_chroma: 0.10,
+            accent_lightness: 0.58,
         }
     }
 
@@ -568,7 +573,7 @@ impl DesignTokens {
 
     /// Accent in OKLCH (equal lightness across all tokens).
     pub fn accent_oklch(&self, t: AccentToken) -> Oklch {
-        Oklch::new(self.accent_lightness, self.accent_chroma, t.hue())
+        Oklch::new(self.accent_lightness, t.chroma(), t.hue())
     }
 
     /// Header text color for an inactive pane (opacity applied over the header surface).
@@ -668,6 +673,37 @@ mod tests {
         assert_eq!(Oklch::new(0.0, 0.0, 0.0).to_rgba(), Rgba::hex(0x000000));
         let g = Oklch::new(0.5999, 0.0, 0.0).to_rgba();
         assert!(g.r == g.g && g.g == g.b && (0x7f..=0x81).contains(&g.r));
+    }
+
+    #[test]
+    fn accents_match_canon_hex() {
+        let d = DesignTokens::dark();
+        let l = DesignTokens::light();
+        let want = [
+            (AccentToken::Sage, 0x81b482, 0x578859),
+            (AccentToken::Cobalt, 0x74a7e8, 0x4b7cba),
+            (AccentToken::Amber, 0xcd9a50, 0xa07020),
+            (AccentToken::Orchid, 0xc38ecf, 0x9764a3),
+            (AccentToken::Teal, 0x57b6b6, 0x238b8b),
+            (AccentToken::Coral, 0xe68677, 0xb65c4e),
+        ];
+        let close = |a: Rgba, b: Rgba| {
+            (a.r as i32 - b.r as i32).abs() <= 2
+                && (a.g as i32 - b.g as i32).abs() <= 2
+                && (a.b as i32 - b.b as i32).abs() <= 2
+        };
+        for (t, dh, lh) in want {
+            assert!(
+                close(d.accent(t), Rgba::hex(dh)),
+                "dark {t:?} {}",
+                d.accent(t).to_hex_string()
+            );
+            assert!(
+                close(l.accent(t), Rgba::hex(lh)),
+                "light {t:?} {}",
+                l.accent(t).to_hex_string()
+            );
+        }
     }
 
     #[test]
