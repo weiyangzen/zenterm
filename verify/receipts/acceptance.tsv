@@ -1,3 +1,4 @@
 item	oracle	exit	output_sha256	git_tree	accepted_at	seconds	spec
 MST-001	verify/gates/gate_mst_env_freeze.sh	0	96268a590b1d03bf98cc4fd645224434d5f1233ea379b035122ec60e8cdfc710	bd0cf3f5855ba0579ff8e3021e7a658bb537d2d3	2026-12-05T16:55:58	0	zenterm-exec-spec/v1
 LRN-001	verify/gates/gate_lrn_manifest.sh	0	3eb399982e3685c742741f92011114190dab2cc6569b18c31f6a38f3a75b0a71	a687a54f2571f03bfc816e3e59e71e6f7f4d358f	2026-12-05T16:55:58	0	zenterm-exec-spec/v1
+PLT-001	verify/gates/gate_plt_workspace.sh	0	17ad6fae575d72fa6125a527833c3667447dba29dc65ecd035474f73530ee0df	36d5fdd7236114f73ff823af79e36cbd75fb1aa3	2026-12-05T17:07:51	4	zenterm-exec-spec/v1

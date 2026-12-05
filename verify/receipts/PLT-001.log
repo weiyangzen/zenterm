@@ -1,0 +1,15 @@
+ok: workspace policy files
+ok: view-api contract symbols
+ok: rustfmt zenterm-view-api
+ok: clippy -D warnings zenterm-view-api
+ok: cargo test zenterm-view-api
+ok: view-api gpui feature: clippy -D warnings
+ok: unsafe audit (workspace)
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+ok: cargo deny check
+ok: cargo audit
+ok: secret scanner self-test
+ok: zt-golden tool builds
+PASS gate_plt_workspace

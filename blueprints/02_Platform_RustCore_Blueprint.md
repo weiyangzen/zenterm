@@ -29,7 +29,7 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
 
 ## Checklist
 
-- [ ] [PLT-001] Bootstrap pure-Rust Cargo workspace (`Cargo.toml`, `rust-toolchain.toml`, workspace `#![forbid(unsafe_code)]` lint + `clippy -D warnings` + `rustfmt`, `deny.toml` for `cargo-deny`/`cargo-audit`), shared `verify/lib/` oracle & security-audit helpers, and `platform/crates/zenterm-view-api/` defining `BlockViewFactory`, `BlockView`, `ShellHostApi`, `HotCwdSnapshot`, `TwoLayerChromeEvent`, and shared Dark/Light `DesignTokens` (surfaces, vibrancy hints, OKLCH workspace palette, hairlines, spacing, typography)
+- [x] [PLT-001] Bootstrap pure-Rust Cargo workspace (`Cargo.toml`, `rust-toolchain.toml`, workspace `#![forbid(unsafe_code)]` lint + `clippy -D warnings` + `rustfmt`, `deny.toml` for `cargo-deny`/`cargo-audit`), shared `verify/lib/` oracle & security-audit helpers, and `platform/crates/zenterm-view-api/` defining `BlockViewFactory`, `BlockView`, `ShellHostApi`, `HotCwdSnapshot`, `TwoLayerChromeEvent`, and shared Dark/Light `DesignTokens` (surfaces, vibrancy hints, OKLCH workspace palette, hairlines, spacing, typography)
   - layer: L0
   - depends_on: [top#MST-001]
   - owned_paths: Cargo.toml, rust-toolchain.toml, deny.toml, platform/crates/zenterm-view-api/, verify/lib/, verify/gates/gate_plt_workspace.sh
