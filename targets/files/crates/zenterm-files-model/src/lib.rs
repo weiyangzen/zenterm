@@ -14,11 +14,14 @@
 //! It also owns back/forward history, the hidden toggle, sorting (directories first), an
 //! incremental fuzzy filter, a background `git status` overlay, contained trash-first
 //! mutations and the `Ready`-gated "cd hot terminal here" action. No UI toolkit is used.
+//! Remote (SFTP) listings run on a background worker and are applied by
+//! [`FilesModel::poll_loads`], so they never block the thread that drives the model.
 #![forbid(unsafe_code)]
 
 mod git;
 mod history;
 mod listing;
+mod loader;
 mod model;
 mod ops;
 pub mod path;

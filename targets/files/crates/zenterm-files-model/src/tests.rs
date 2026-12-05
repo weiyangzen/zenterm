@@ -180,7 +180,139 @@ fn failed_navigation_leaves_model_unchanged() {
     assert!(m.is_following());
     assert_eq!(m.location().1, f.p("a"));
     assert!(!m.can_back());
-    assert_eq!(m.navigate_on(&ssh(), "/srv"), Err(FsError::Unsupported));
+    // Remote navigation starts in the background and pins at once (user intent) but only
+    // commits the location if the listing succeeds.
+    assert_eq!(m.navigate_on(&ssh(), "/srv"), Ok(()));
+    assert!(m.is_loading());
+    settle(&mut m);
+    assert_eq!(
+        m.location().1,
+        f.p("a"),
+        "unreadable remote dir leaves the location"
+    );
+    assert_eq!(m.state(), &FollowState::ManualPinned);
+    assert!(!m.can_back());
+}
+
+/// Poll background loads until none is pending (bounded).
+fn settle(m: &mut FilesModel) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while m.is_loading() && Instant::now() < deadline {
+        m.poll_loads();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(!m.is_loading(), "background load never finished");
+}
+
+/// A local directory tree presented as a slow remote (`ssh://box`) filesystem.
+struct SlowRemote {
+    delay: Duration,
+}
+
+impl Vfs for SlowRemote {
+    fn connection(&self) -> ConnectionRef {
+        ssh()
+    }
+    fn stat(&self, p: &str) -> Result<zenterm_fs::FileStat, FsError> {
+        LocalVfs::new().stat(p)
+    }
+    fn read_dir(&self, p: &str) -> Result<Vec<zenterm_fs::DirEntry>, FsError> {
+        std::thread::sleep(self.delay);
+        LocalVfs::new().read_dir(p)
+    }
+    fn read_file(&self, p: &str, max: u64) -> Result<Vec<u8>, FsError> {
+        LocalVfs::new().read_file(p, max)
+    }
+    fn write_file_atomic(&self, p: &str, d: &[u8], e: Option<i64>) -> Result<zenterm_fs::FileStat, FsError> {
+        LocalVfs::new().write_file_atomic(p, d, e)
+    }
+    fn rename(&self, a: &str, b: &str) -> Result<(), FsError> {
+        LocalVfs::new().rename(a, b)
+    }
+    fn remove(&self, p: &str, t: bool) -> Result<(), FsError> {
+        LocalVfs::new().remove(p, t)
+    }
+    fn mkdir(&self, p: &str) -> Result<(), FsError> {
+        LocalVfs::new().mkdir(p)
+    }
+    fn realpath(&self, p: &str) -> Result<String, FsError> {
+        LocalVfs::new().realpath(p)
+    }
+}
+
+struct WithSlowRemote(Duration);
+impl VfsFactory for WithSlowRemote {
+    fn vfs_for(&self, c: &ConnectionRef) -> Result<Arc<dyn Vfs>, FsError> {
+        if c.is_local() {
+            Ok(Arc::new(LocalVfs::new()))
+        } else {
+            Ok(Arc::new(SlowRemote { delay: self.0 }))
+        }
+    }
+}
+
+#[test]
+fn remote_listing_never_blocks_the_caller() {
+    let f = Fixture::new();
+    let bus = HotCwdBus::new("/nonexistent-home");
+    bus.set_context(ctx(None, &["r1", "t1"]));
+    bus.publish(upd("t1", ConnectionRef::Local, &f.p("b"), ShellState::Ready));
+    bus.publish(upd("r1", ssh(), &f.p("a"), ShellState::Ready));
+    bus.set_focus(Some("t1".into()));
+    let delay = Duration::from_millis(150);
+    let mut m = FilesModel::new(bus.clone(), Arc::new(WithSlowRemote(delay)));
+    assert_eq!(m.location().1, f.p("b"));
+    bus.set_focus(Some("r1".into()));
+    let t0 = Instant::now();
+    assert!(
+        m.on_hot_cwd(bus.resolve()),
+        "moves to the remote location at once"
+    );
+    assert!(
+        t0.elapsed() < Duration::from_millis(50),
+        "hot-CWD apply blocked {:?}",
+        t0.elapsed()
+    );
+    assert_eq!(m.location(), (ssh(), f.p("a")));
+    assert!(m.is_loading());
+    assert_eq!(m.visible_len(), 0, "no stale rows from the previous folder");
+    let t1 = Instant::now();
+    assert!(!m.poll_loads(), "nothing yet");
+    assert!(t1.elapsed() < Duration::from_millis(20), "poll must not block");
+    settle(&mut m);
+    assert_eq!(
+        m.entries().iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+        ["file.txt"]
+    );
+    assert!(m.last_error().is_none());
+    assert!(m.current_vfs().is_some_and(|v| v.connection() == ssh()));
+    // Refresh keeps rows visible while re-reading.
+    m.refresh().unwrap();
+    assert!(m.is_loading());
+    assert_eq!(m.visible_len(), 1);
+    settle(&mut m);
+    // Hop back local while a remote load is in flight: the stale result is dropped.
+    m.refresh().unwrap();
+    bus.set_focus(Some("t1".into()));
+    assert!(m.on_hot_cwd(bus.resolve()));
+    assert!(
+        !m.is_loading(),
+        "local loads are synchronous and cancel remote ones"
+    );
+    std::thread::sleep(delay + Duration::from_millis(50));
+    assert!(!m.poll_loads());
+    assert_eq!(m.location(), (ConnectionRef::Local, f.p("b")));
+    // Remote manual navigation commits on success.
+    m.navigate_on(&ssh(), &f.p("c")).unwrap();
+    assert_eq!(
+        m.location().1,
+        f.p("b"),
+        "not committed before the listing arrives"
+    );
+    settle(&mut m);
+    assert_eq!(m.location(), (ssh(), f.p("c")));
+    assert!(m.back());
+    assert_eq!(m.location(), (ConnectionRef::Local, f.p("b")));
 }
 
 #[test]
@@ -193,10 +325,13 @@ fn unreachable_hot_location_records_error() {
     bus.set_focus(Some("r1".into()));
     assert!(m.on_hot_cwd(bus.resolve()), "follows to the ssh location");
     assert_eq!(m.location(), (ssh(), "/srv/app".to_string()));
+    settle(&mut m);
     assert_eq!(m.last_error(), Some(&FsError::Unsupported));
     assert!(m.entries().is_empty());
     assert!(m.git_status().is_empty());
-    assert_eq!(m.refresh(), Err(FsError::Unsupported));
+    assert_eq!(m.refresh(), Ok(()), "remote refresh starts in the background");
+    settle(&mut m);
+    assert_eq!(m.last_error(), Some(&FsError::Unsupported));
 }
 
 #[test]

@@ -133,7 +133,10 @@ pub struct ControllerOptions {
     pub bus: Option<Arc<HotCwdBus>>,
     /// Override git badges (fixtures / remote providers).
     pub git: Option<GitProvider>,
+    /// Source of "now" for relative timestamps.
     pub clock: Clock,
+    /// Ignore the mouse: no hover highlights or tooltips (deterministic golden renders).
+    pub static_pointer: bool,
 }
 
 static SPLIT_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -185,12 +188,26 @@ impl FilesController {
         &self.model
     }
 
-    /// Filesystem of the current location.
+    /// Filesystem of the current location. Never blocks on the network: a remote
+    /// filesystem is only returned once the background loader has opened it.
     pub fn vfs(&self) -> Option<Arc<dyn Vfs>> {
-        self.vfs.vfs_for(&self.model.location().0).ok()
+        self.model.current_vfs().or_else(|| {
+            let conn = self.model.location().0;
+            if conn.is_local() {
+                self.vfs.vfs_for(&conn).ok()
+            } else {
+                None
+            }
+        })
     }
 
-    /// Periodic tick: apply hot-CWD snapshots and refresh git badges. Produces at most
+    /// `true` while a remote listing is loading in the background.
+    pub fn is_loading(&self) -> bool {
+        self.model.is_loading()
+    }
+
+    /// Periodic tick: apply hot-CWD snapshots, finished background (remote) listings and
+    /// git badges. Never blocks on I/O for remote folders. Produces at most
     /// [`UiEffect::Changed`] / [`UiEffect::ScrollTo`] — a background `cd` NEVER moves
     /// keyboard focus (DEC-05 "zero focus steal").
     pub fn on_hot_tick(&mut self, host: Option<HotCwdSnapshot>) -> Vec<UiEffect> {
@@ -199,6 +216,20 @@ impl FilesController {
             self.selected = None;
             fx.push(UiEffect::Changed);
             fx.push(UiEffect::ScrollTo(0));
+        }
+        let before = self.model.location();
+        if self.model.poll_loads() {
+            if self.model.location() != before {
+                self.selected = None;
+                if !fx.contains(&UiEffect::ScrollTo(0)) {
+                    fx.push(UiEffect::ScrollTo(0));
+                }
+            } else if self.selected.is_some_and(|s| s >= self.model.visible_len()) {
+                self.selected = None;
+            }
+            if !fx.contains(&UiEffect::Changed) {
+                fx.insert(0, UiEffect::Changed);
+            }
         }
         if self.refresh_badges() && fx.is_empty() {
             fx.push(UiEffect::Changed);

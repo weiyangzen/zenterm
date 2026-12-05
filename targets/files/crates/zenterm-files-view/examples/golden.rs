@@ -98,7 +98,8 @@ fn build_scene(scene: &str, mode: ThemeMode, window: &mut Window, cx: &mut App) 
     let factory = FilesViewFactory::default()
         .with_vfs(Arc::new(SingleVfs(fs)))
         .with_git(git)
-        .with_clock(Clock::Fixed(fixture::NOW_MS));
+        .with_clock(Clock::Fixed(fixture::NOW_MS))
+        .with_static_pointer();
     let spec = BlockSpec::new("blk-files-golden".into(), view_kind::FILES);
     let view = factory.build(&spec, host, window, cx);
     let src = format!("{}/src", fixture::ROOT);
