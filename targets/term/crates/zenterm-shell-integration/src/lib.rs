@@ -85,8 +85,7 @@ pub fn detect_shell(program: &str) -> ShellKind {
     let name = lower.strip_suffix(".exe").unwrap_or(&lower);
     let is = |family: &str| {
         name.strip_prefix(family).is_some_and(|rest| {
-            rest.is_empty()
-                || rest.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '.')
+            rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '.')
         })
     };
     if is("zsh") {

@@ -50,11 +50,7 @@ pub fn prepare(shell: ShellKind, runtime_dir: &Path) -> io::Result<ShellLaunch> 
 }
 
 /// [`prepare`] with explicit options.
-pub fn prepare_with(
-    shell: ShellKind,
-    runtime_dir: &Path,
-    opts: PrepareOptions,
-) -> io::Result<ShellLaunch> {
+pub fn prepare_with(shell: ShellKind, runtime_dir: &Path, opts: PrepareOptions) -> io::Result<ShellLaunch> {
     let mut env = vec![("TERM_PROGRAM".to_owned(), "zenterm".to_owned())];
     env.push((
         "TERM_PROGRAM_VERSION".to_owned(),
@@ -236,7 +232,10 @@ mod tests {
         let b = prepare_with(ShellKind::Bash, rt, PrepareOptions { login: false }).unwrap();
         assert_eq!(b.args[0], "--rcfile");
         assert_eq!(b.args[2], "-i");
-        assert_eq!(fs::read_to_string(&b.args[1]).unwrap(), rc_file_text(ShellKind::Bash));
+        assert_eq!(
+            fs::read_to_string(&b.args[1]).unwrap(),
+            rc_file_text(ShellKind::Bash)
+        );
         assert_eq!(env_of(&b, ENV_BASH_LOGIN), Some("0"));
         let b = prepare_with(ShellKind::Bash, rt, PrepareOptions { login: true }).unwrap();
         assert_eq!(env_of(&b, ENV_BASH_LOGIN), Some("1"));
@@ -308,6 +307,11 @@ mod tests {
         std::os::unix::fs::symlink(&victim, rt.join("bash/zenterm.bash")).unwrap();
         prepare(ShellKind::Bash, &rt).unwrap();
         assert_eq!(fs::read_to_string(&victim).unwrap(), "keep");
-        assert!(!fs::symlink_metadata(rt.join("bash/zenterm.bash")).unwrap().file_type().is_symlink());
+        assert!(
+            !fs::symlink_metadata(rt.join("bash/zenterm.bash"))
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
     }
 }

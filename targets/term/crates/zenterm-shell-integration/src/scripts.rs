@@ -43,12 +43,7 @@ mod tests {
 
     #[test]
     fn every_integrated_shell_speaks_all_three_protocols() {
-        for k in [
-            ShellKind::Zsh,
-            ShellKind::Bash,
-            ShellKind::Fish,
-            ShellKind::Pwsh,
-        ] {
+        for k in [ShellKind::Zsh, ShellKind::Bash, ShellKind::Fish, ShellKind::Pwsh] {
             let t = rc_file_text(k);
             for needle in [
                 "]7;file://",
@@ -68,10 +63,7 @@ mod tests {
             ] {
                 assert!(t.contains(needle), "{k:?} lacks {needle}");
             }
-            let meta = t
-                .lines()
-                .find(|l| l.contains("]16162;meta;"))
-                .unwrap_or_default();
+            let meta = t.lines().find(|l| l.contains("]16162;meta;")).unwrap_or_default();
             assert!(meta.contains(k.name()), "{k:?} meta must name the shell");
         }
         assert!(rc_file_text(ShellKind::Other).is_empty());
