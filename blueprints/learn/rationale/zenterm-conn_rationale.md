@@ -20,8 +20,8 @@ Main upstream areas (rows): `cmd/wsh/cmd` (14), `pkg/remote` (6), `pkg/remote/fi
 
 ## Why
 
-### Fail closed on host-key mismatch before authentication
-- driver: upstream permits weaker checking paths, and credentials would be sent to a MITM
+### Fail closed on host-key mismatch before authentication (parity with upstream, plus @revoked and hashed hosts)
+- driver: upstream already fails hard on mismatch (review R-06); zenterm keeps that parity and adds `@revoked` handling and the guarantee that no credential is sent before verification
 - alternatives: warn and continue, which is worse because the user clicks through and credentials leak
 - tradeoff: a legitimate host-key rotation needs a manual known_hosts edit
 - significance: removes T-06 MITM
