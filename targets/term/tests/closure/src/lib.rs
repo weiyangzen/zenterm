@@ -39,6 +39,18 @@ impl Drop for Watchdog {
     }
 }
 
+/// Give the calling (test) thread the scheduling priority of an app's UI thread.
+///
+/// In the product the renderer is the GPUI main thread, which macOS runs in the
+/// user-interactive band; libtest runs tests on default-priority worker threads. Perf probes
+/// that play the renderer call this so they measure the product's scheduling, not libtest's.
+/// The pipeline threads raise themselves (`PipelineConfig::interactive_priority`).
+pub fn as_ui_thread() {
+    if let Err(e) = thread_priority::set_current_thread_priority(thread_priority::ThreadPriority::Max) {
+        eprintln!("note: could not raise the renderer thread priority: {e:?}");
+    }
+}
+
 /// Poll `cond` every 5 ms until it holds; panics with `what` after `limit`.
 pub fn wait_until(what: &str, limit: Duration, mut cond: impl FnMut() -> bool) {
     let t0 = Instant::now();

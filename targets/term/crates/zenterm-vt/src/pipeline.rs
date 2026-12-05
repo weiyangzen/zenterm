@@ -39,7 +39,7 @@ pub trait PipelineSink: Send + 'static {
     fn on_eof(&mut self) {}
 }
 
-/// Pipeline sizing.
+/// Pipeline sizing and scheduling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PipelineConfig {
     /// Ring capacity in bytes (back-pressure on the PTY beyond this).
@@ -48,6 +48,12 @@ pub struct PipelineConfig {
     pub read_chunk: usize,
     /// Most bytes parsed per terminal lock (bounds how long the UI can wait for the lock).
     pub parse_batch: usize,
+    /// Run the reader and parser threads at the highest normal scheduling priority — the
+    /// level of the UI (main) thread on macOS. The parser holds the terminal lock while it
+    /// works; at default priority an oversubscribed machine preempts it (or parks it on an
+    /// efficiency core) *while holding the lock*, and the UI then stalls for tens of
+    /// milliseconds per frame (priority inversion). Failing to raise is logged and ignored.
+    pub interactive_priority: bool,
 }
 
 impl Default for PipelineConfig {
@@ -56,7 +62,15 @@ impl Default for PipelineConfig {
             ring_bytes: 4 * 1024 * 1024,
             read_chunk: 64 * 1024,
             parse_batch: 256 * 1024,
+            interactive_priority: true,
         }
+    }
+}
+
+/// Raise the calling thread to the highest normal (non-realtime) scheduling priority.
+fn raise_thread_priority() {
+    if let Err(e) = thread_priority::set_current_thread_priority(thread_priority::ThreadPriority::Max) {
+        tracing::debug!(error = ?e, "could not raise terminal thread priority");
     }
 }
 
@@ -104,20 +118,31 @@ impl VtPipeline {
         });
         let (producer, consumer) = RingBuffer::<u8>::new(config.ring_bytes.max(4096));
         let reader_handle: Arc<OnceLock<Thread>> = Arc::new(OnceLock::new());
+        let interactive = config.interactive_priority;
 
         let parser = {
             let (terminal, shared, reader_handle) = (terminal.clone(), shared.clone(), reader_handle.clone());
             let batch = config.parse_batch.max(1);
             thread::Builder::new()
                 .name("zenterm-vt-parser".into())
-                .spawn(move || parse_loop(consumer, &terminal, &shared, &reader_handle, sink, batch))?
+                .spawn(move || {
+                    if interactive {
+                        raise_thread_priority();
+                    }
+                    parse_loop(consumer, &terminal, &shared, &reader_handle, sink, batch)
+                })?
         };
         let reader = {
             let (shared, parser_thread) = (shared.clone(), parser.thread().clone());
             let chunk = config.read_chunk.max(1);
             thread::Builder::new()
                 .name("zenterm-vt-reader".into())
-                .spawn(move || read_loop(reader, producer, &shared, &parser_thread, chunk))?
+                .spawn(move || {
+                    if interactive {
+                        raise_thread_priority();
+                    }
+                    read_loop(reader, producer, &shared, &parser_thread, chunk)
+                })?
         };
         // The reader may already be running; it only needs this handle once the ring is full.
         let _ = reader_handle.set(reader.thread().clone());
@@ -319,6 +344,7 @@ mod tests {
             ring_bytes: 64 * 1024,
             read_chunk: 8 * 1024,
             parse_batch: 16 * 1024,
+            ..PipelineConfig::default()
         };
         let pipeline = VtPipeline::spawn(
             Box::new(io::Cursor::new(input)),
@@ -355,6 +381,54 @@ mod tests {
         assert_eq!(term.line_text(8), "line 199999");
         drop(term);
         pipeline.shutdown();
+    }
+
+    /// Priority of the parser thread, observed from inside a sink callback.
+    fn parser_priority(interactive: bool) -> thread_priority::ThreadPriority {
+        struct Probe(mpsc::Sender<thread_priority::ThreadPriority>);
+        impl PipelineSink for Probe {
+            fn on_eof(&mut self) {
+                let p = thread_priority::get_current_thread_priority().expect("read priority");
+                let _ = self.0.send(p);
+            }
+        }
+        let (tx, rx) = mpsc::channel();
+        let config = PipelineConfig {
+            interactive_priority: interactive,
+            ..PipelineConfig::default()
+        };
+        let _pipeline = VtPipeline::spawn(
+            Box::new(io::Cursor::new(b"x".to_vec())),
+            Terminal::new(2, 10, 0, SanitizerPolicy::default()),
+            Probe(tx),
+            config,
+        )
+        .expect("spawn");
+        rx.recv_timeout(Duration::from_secs(10)).expect("eof")
+    }
+
+    #[test]
+    fn interactive_priority_raises_pipeline_threads() {
+        let fresh = || {
+            thread::spawn(|| {
+                let default = thread_priority::get_current_thread_priority().expect("read");
+                raise_thread_priority();
+                (
+                    default,
+                    thread_priority::get_current_thread_priority().expect("read"),
+                )
+            })
+            .join()
+            .expect("probe thread")
+        };
+        let (default, raised) = fresh();
+        assert_eq!(parser_priority(true), raised, "raised like an explicit raise");
+        assert_eq!(parser_priority(false), default, "opt-out keeps the default");
+        #[cfg(target_os = "macos")]
+        assert_ne!(
+            raised, default,
+            "macOS lets any thread reach the UI priority band"
+        );
     }
 
     #[test]
