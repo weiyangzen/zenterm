@@ -1,0 +1,10 @@
+ok: rustfmt zenterm-file-preview
+ok: clippy -D warnings zenterm-file-preview
+ok: cargo test zenterm-file-preview
+ok: unsafe audit
+ok: no network/JS engines in preview tree
+ok: black-box acceptance: fil_preview
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_fil_preview
