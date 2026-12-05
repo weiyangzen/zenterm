@@ -1,0 +1,8 @@
+{
+ "id": "vt-osc7-basic",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]7;file://host/tmp/a%20b\u0007hi",
+ "expect": {"signals": [{"kind": "Cwd", "path": "/tmp/a b"}], "lines": {"0": "hi"}, "cursor": [0, 2], "no_signals": ["Bell"]},
+ "note": "BEL terminating an OSC is not a bell"
+}

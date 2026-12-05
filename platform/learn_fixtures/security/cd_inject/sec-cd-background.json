@@ -1,0 +1,8 @@
+{
+ "id": "sec-cd-background",
+ "threat": "T-13",
+ "surface": "cd",
+ "payload": "a&touch pwned;",
+ "expect": "reject",
+ "canary": "pwned"
+}

@@ -1,0 +1,7 @@
+{
+ "id": "sec-unsafe-ui-crate",
+ "threat": "T-12",
+ "surface": "unsafe_audit",
+ "payload": "// crate: zenterm-term-view\npub fn first(p: *const u8) -> u8 { unsafe { *p } }",
+ "expect": "reject"
+}

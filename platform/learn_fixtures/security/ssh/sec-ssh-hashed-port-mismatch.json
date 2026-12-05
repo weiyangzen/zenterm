@@ -1,0 +1,11 @@
+{
+ "id": "sec-ssh-hashed-port-mismatch",
+ "threat": "T-06",
+ "surface": "ssh_hostkey",
+ "payload": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ26bHScp+FShG8uNLbM9tu8lRDn2PVPoYttAtz3IjxS",
+ "expect": "reject",
+ "known_hosts": "|1|hdtgVIIgf0KregxkWcxHzUunPSo=|FR4gcpav7OLzZnFb6+Wx45nowA4= ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILsQBbHoPxdjFvachWf2lMRSpW4kOcfisGrz5TsBa65J\n",
+ "host": "10.0.0.7",
+ "port": 2200,
+ "presented_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ26bHScp+FShG8uNLbM9tu8lRDn2PVPoYttAtz3IjxS"
+}

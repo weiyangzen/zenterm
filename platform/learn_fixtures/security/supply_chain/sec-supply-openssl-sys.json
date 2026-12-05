@@ -1,0 +1,7 @@
+{
+ "id": "sec-supply-openssl-sys",
+ "threat": "T-11",
+ "surface": "supply_chain",
+ "payload": "[dependencies]\nopenssl-sys = \"0.9\"",
+ "expect": "reject"
+}

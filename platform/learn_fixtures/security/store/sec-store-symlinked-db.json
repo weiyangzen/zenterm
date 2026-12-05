@@ -1,0 +1,8 @@
+{
+ "id": "sec-store-symlinked-db",
+ "threat": "T-15",
+ "surface": "store",
+ "payload": "store.db -> ~/.ssh/authorized_keys (symlink planted before open)",
+ "expect": "reject",
+ "note": "opened with O_NOFOLLOW; non-regular file refused"
+}

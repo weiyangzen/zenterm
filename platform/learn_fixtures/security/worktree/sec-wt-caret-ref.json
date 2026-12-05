@@ -1,0 +1,7 @@
+{
+ "id": "sec-wt-caret-ref",
+ "threat": "T-10",
+ "surface": "worktree_name",
+ "payload": "main^{tree}",
+ "expect": "reject"
+}

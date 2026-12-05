@@ -1,0 +1,8 @@
+{
+ "id": "vt-lf-keeps-column",
+ "rows": 5,
+ "cols": 40,
+ "input": "ab\ncd",
+ "expect": {"lines": {"0": "ab", "1": "  cd"}, "cursor": [1, 4]},
+ "note": "LF without CR moves down and keeps the column (LNM off by default)"
+}

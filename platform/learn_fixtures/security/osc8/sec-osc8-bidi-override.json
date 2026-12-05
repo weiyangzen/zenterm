@@ -1,0 +1,8 @@
+{
+ "id": "sec-osc8-bidi-override",
+ "threat": "T-03",
+ "surface": "vt",
+ "payload": "\u001b]8;;https://evil.tld/\u202egnp.exe\u0007photo.png\u001b]8;;\u0007",
+ "expect": "block",
+ "must_not_contain": ["\u202e"]
+}

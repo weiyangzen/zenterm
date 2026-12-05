@@ -1,0 +1,11 @@
+{
+ "id": "sec-ssh-host-list-mismatch",
+ "threat": "T-06",
+ "surface": "ssh_hostkey",
+ "payload": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ26bHScp+FShG8uNLbM9tu8lRDn2PVPoYttAtz3IjxS",
+ "expect": "reject",
+ "known_hosts": "alias,box.lan,10.0.0.5 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOXQUAfNCOQJoU3yh0vpnhc/2diBFuro9q3G5DNkPe+a\n",
+ "host": "10.0.0.5",
+ "port": 22,
+ "presented_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ26bHScp+FShG8uNLbM9tu8lRDn2PVPoYttAtz3IjxS"
+}

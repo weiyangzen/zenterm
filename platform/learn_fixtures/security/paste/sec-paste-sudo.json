@@ -1,0 +1,7 @@
+{
+ "id": "sec-paste-sudo",
+ "threat": "T-05",
+ "surface": "paste",
+ "payload": "sudo rm -rf /var/lib/app",
+ "expect": "confirm"
+}

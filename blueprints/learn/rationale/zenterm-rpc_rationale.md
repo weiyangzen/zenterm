@@ -27,9 +27,9 @@ Main upstream areas (rows): `pkg/wshutil` (10), `cmd/wsh/cmd` (7), `frontend/app
 - significance: removes threat T-01 by construction
 - level: V (`blueprints/learn/canon/zenterm_security_threat_model.md:13` T-01 control)
 
-### PTY bytes are never a command channel
-- driver: upstream accepts in-band OSC RPC from pty output
-- alternatives: keep in-band RPC with validation, which is worse because any remote program could forge commands
-- tradeoff: remote `zt` gets only a write-only in-band fallback (view/edit/notify/badge/focus)
-- significance: output bytes cannot escalate to actions
-- level: V (`.b3/leaf_contract.md:96` in-band fallback limited to verbs that never read back)
+### PTY bytes are a push-only channel, never a request/response RPC channel
+- driver: upstream defines an in-band OSC RPC reader/writer (unwired at the pin, review R-02); zenterm keeps one deliberate in-band channel (`OSC 16162 ; zt`) for remote `zt`, so its scope must be bounded explicitly
+- alternatives: full in-band RPC with validation, which is worse because any program printing to the terminal could forge data-reading requests
+- tradeoff: remote `zt` gets only push verbs (view/edit/notify/badge/focus) that never return data; everything else needs the UDS or the SSH mux
+- significance: output bytes can at most trigger user-visible push actions, never read or exfiltrate data
+- level: V (`.b3/leaf_contract.md` zenterm-sh section: in-band fallback limited to push verbs; corrected after non-author review R-02)

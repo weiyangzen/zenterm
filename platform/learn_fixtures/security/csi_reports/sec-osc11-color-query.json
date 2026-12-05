@@ -1,0 +1,8 @@
+{
+ "id": "sec-osc11-color-query",
+ "threat": "T-04",
+ "surface": "vt",
+ "payload": "\u001b]11;?\u001b\\",
+ "expect": "strip",
+ "must_not_contain": ["]11;?"]
+}

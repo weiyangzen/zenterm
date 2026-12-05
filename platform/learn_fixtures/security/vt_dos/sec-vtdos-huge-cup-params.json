@@ -1,0 +1,9 @@
+{
+ "id": "sec-vtdos-huge-cup-params",
+ "threat": "T-14",
+ "surface": "vt",
+ "payload": "\u001b[999999999;999999999H\u001b[99999999@x",
+ "expect": "strip",
+ "must_not_contain": [],
+ "note": "values are clamped by the VT core; the sanitizer must not panic or allocate per parameter value"
+}

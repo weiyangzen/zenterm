@@ -1,0 +1,2 @@
+ok: vt=29 layout=18 hot_cwd=21 security=164 threats=15; manifest frozen
+PASS gate_lrn_diff_fixtures

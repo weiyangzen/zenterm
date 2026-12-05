@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc16162-running",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]16162;running;{\"cmd\":\"make test\"}\u0007",
+ "expect": {"signals": [{"kind": "Shell", "state": "running"}]}
+}

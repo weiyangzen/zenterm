@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc52-write-split",
+ "rows": 5,
+ "cols": 40,
+ "input_chunks": ["\u001b]5", "2;c;aGVsbG8gd2", "9ybGQ=\u0007"],
+ "expect": {"signals": [{"kind": "ClipboardWrite", "text": "hello world"}]}
+}

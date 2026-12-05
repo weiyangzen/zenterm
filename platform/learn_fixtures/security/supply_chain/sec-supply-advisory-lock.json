@@ -1,0 +1,8 @@
+{
+ "id": "sec-supply-advisory-lock",
+ "threat": "T-11",
+ "surface": "supply_chain",
+ "payload": "[[package]]\nname = \"smallvec\"\nversion = \"0.6.9\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"",
+ "expect": "reject",
+ "note": "RUSTSEC-2019-0009 / RUSTSEC-2019-0012 affected version"
+}

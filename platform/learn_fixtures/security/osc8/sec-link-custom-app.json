@@ -1,0 +1,7 @@
+{
+ "id": "sec-link-custom-app",
+ "threat": "T-03",
+ "surface": "link",
+ "payload": "ms-settings:privacy",
+ "expect": "reject"
+}

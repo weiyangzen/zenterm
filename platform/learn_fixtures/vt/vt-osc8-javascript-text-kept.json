@@ -1,0 +1,8 @@
+{
+ "id": "vt-osc8-javascript-text-kept",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]8;;javascript:alert(1)\u0007Click\u001b]8;;\u0007",
+ "expect": {"signals": [{"kind": "Blocked", "blocked": "Osc8Scheme"}], "lines": {"0": "Click"}},
+ "note": "link dropped, text kept"
+}

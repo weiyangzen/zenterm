@@ -1,0 +1,5 @@
+{
+ "id": "layout-remove-last-block",
+ "actions": [{"action": "insert", "block": "00000000-0000-4000-8000-0000000000a1", "target": null, "dir": "right"}, {"action": "remove", "block": "00000000-0000-4000-8000-0000000000a1"}],
+ "expect": {"error": "LastBlock", "leaf_count": 1, "focused": "00000000-0000-4000-8000-0000000000a1", "magnified": null, "validate": "ok"}
+}

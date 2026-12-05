@@ -1,0 +1,12 @@
+{
+ "id": "sec-ssh-revoked-everywhere",
+ "threat": "T-06",
+ "surface": "ssh_hostkey",
+ "payload": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILsQBbHoPxdjFvachWf2lMRSpW4kOcfisGrz5TsBa65J",
+ "expect": "reject",
+ "known_hosts": "@revoked * ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILsQBbHoPxdjFvachWf2lMRSpW4kOcfisGrz5TsBa65J\nbuild.lan ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILsQBbHoPxdjFvachWf2lMRSpW4kOcfisGrz5TsBa65J\n",
+ "host": "build.lan",
+ "port": 22,
+ "presented_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILsQBbHoPxdjFvachWf2lMRSpW4kOcfisGrz5TsBa65J",
+ "note": "@revoked wins over a plain trust line for the same key"
+}
