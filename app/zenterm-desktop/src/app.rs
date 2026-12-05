@@ -129,8 +129,9 @@ pub fn open_shell(
     deps.launch_dir = std::env::current_dir().ok().filter(|d| d.as_os_str() != "/").or_else(dirs::home_dir);
     deps.home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
     deps.tokens = DesignTokens::for_mode(pin.unwrap_or_else(|| mode_of_appearance(cx.window_appearance())));
-    (deps.style, deps.follow_appearance) = (style, pin.is_none());
+    (deps.style, deps.follow_appearance) = (style, true);
     let handle = open_main_window(cx, deps)?;
+    handle.update(cx, |s, w, cx| s.set_theme_override(pin, w, cx))?;
     hub.bind(handle, cx)?;
     Ok(handle)
 }
