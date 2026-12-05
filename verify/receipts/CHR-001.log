@@ -1,0 +1,10 @@
+ok: rustfmt zenterm-workspace-model
+ok: clippy -D warnings zenterm-workspace-model
+ok: cargo test zenterm-workspace-model
+ok: unsafe audit
+ok: argv-only git invocation
+ok: black-box acceptance: chr_workspace_model
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_chr_workspace_model
