@@ -33,12 +33,7 @@ impl PipelineSink for WakeSink {
 }
 
 /// Type one key and wait until the renderer can see it; returns the latency.
-fn sample(
-    pipeline: &VtPipeline,
-    writer: &mut dyn Write,
-    wakes: &mpsc::Receiver<()>,
-    c: char,
-) -> Duration {
+fn sample(pipeline: &VtPipeline, writer: &mut dyn Write, wakes: &mpsc::Receiver<()>, c: char) -> Duration {
     let (row, col) = pipeline.terminal().lock().cursor();
     while wakes.try_recv().is_ok() {}
     pipeline.frame_started();
@@ -113,7 +108,11 @@ fn latency_probe() {
 
     assert!(latencies.len() >= 200, "need >= 200 samples");
     let mut v = latencies.clone();
-    let (p50, p95, p99) = (percentile(&mut v, 50.0), percentile(&mut v, 95.0), percentile(&mut v, 99.0));
+    let (p50, p95, p99) = (
+        percentile(&mut v, 50.0),
+        percentile(&mut v, 95.0),
+        percentile(&mut v, 99.0),
+    );
     let max = *v.last().expect("samples");
     println!(
         "latency_probe: {} samples key -> pty(echo) -> reader -> parser -> dirty row ready: \

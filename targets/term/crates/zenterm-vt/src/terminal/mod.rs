@@ -1,6 +1,7 @@
 //! [`Terminal`]: `alacritty_terminal::Term` + `vte` processor behind the [`Sanitizer`].
 
 mod dirty;
+mod fixup;
 mod listener;
 mod marks;
 mod text;
@@ -17,7 +18,7 @@ pub use listener::{MAX_REPLY_BYTES, VtListener};
 pub use marks::MAX_MARKS;
 pub use text::MAX_SEARCH_MATCHES;
 
-use crate::sanitizer::Sanitizer;
+use crate::sanitizer::{CoreFix, Sanitizer};
 use crate::types::{PromptMark, SanitizerPolicy, TermSignal};
 use dirty::DirtyRows;
 use marks::PromptIndex;
@@ -65,6 +66,8 @@ pub struct Terminal {
     listener: VtListener,
     scratch: Vec<u8>,
     positioned: Vec<(usize, TermSignal)>,
+    /// Conformance repairs found by the sanitizer in the current batch (see `fixup`).
+    fixes: Vec<(usize, CoreFix)>,
     dirty: DirtyRows,
     prompts: PromptIndex,
     /// Segment size used while prompt marks need scroll tracking.
@@ -113,6 +116,7 @@ impl Terminal {
             listener,
             scratch: Vec::new(),
             positioned: Vec::new(),
+            fixes: Vec::new(),
             dirty: DirtyRows::new(size.rows),
             prompts: PromptIndex::default(),
             segment: scrollback.clamp(256, 64 * 1024),
@@ -127,13 +131,29 @@ impl Terminal {
     pub fn advance(&mut self, bytes: &[u8]) -> Vec<TermSignal> {
         let mut out = std::mem::take(&mut self.scratch);
         let mut positioned = std::mem::take(&mut self.positioned);
+        let mut fixes = std::mem::take(&mut self.fixes);
         out.clear();
         positioned.clear();
-        self.sanitizer.feed_into(bytes, &mut out, &mut positioned);
+        fixes.clear();
+        self.sanitizer.feed_into(
+            bytes,
+            &mut out,
+            &mut fixup::Positioned {
+                signals: &mut positioned,
+                fixes: &mut fixes,
+            },
+        );
 
         let mut signals = Vec::with_capacity(positioned.len());
         let mut fed = 0;
+        let mut pending_fixes = fixes.iter().copied().peekable();
         for (at, signal) in positioned.drain(..) {
+            // Repairs whose sequence precedes this signal run first, in stream order.
+            while let Some((fix_at, fix)) = pending_fixes.next_if(|(fix_at, _)| *fix_at <= at) {
+                self.feed_core(&out[fed..fix_at]);
+                fed = fix_at;
+                fixup::apply(&mut self.term, &mut self.dirty, fix);
+            }
             if let Some(mark) = prompt_mark_for(&signal) {
                 self.feed_core(&out[fed..at]);
                 fed = at;
@@ -141,7 +161,13 @@ impl Terminal {
             }
             signals.push(signal);
         }
+        for (fix_at, fix) in pending_fixes {
+            self.feed_core(&out[fed..fix_at]);
+            fed = fix_at;
+            fixup::apply(&mut self.term, &mut self.dirty, fix);
+        }
         self.feed_core(&out[fed..]);
+        self.fixes = fixes;
         self.collect_damage();
         if self.listener.take_bell() {
             signals.push(TermSignal::Bell);

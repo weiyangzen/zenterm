@@ -57,8 +57,12 @@ impl ShellServer {
             ("HISTFILE".into(), "/dev/null".into()),
         ];
         let mut pty = Pty::spawn(&spec)?;
-        let mut reader = pty.take_reader().ok_or_else(|| std::io::Error::other("no pty reader"))?;
-        let writer = pty.take_writer().ok_or_else(|| std::io::Error::other("no pty writer"))?;
+        let mut reader = pty
+            .take_reader()
+            .ok_or_else(|| std::io::Error::other("no pty reader"))?;
+        let writer = pty
+            .take_writer()
+            .ok_or_else(|| std::io::Error::other("no pty writer"))?;
         let handle = session.handle();
         let rt = tokio::runtime::Handle::current();
         // PTY output → SSH channel; on EOF report status and close the channel.
@@ -145,7 +149,12 @@ impl server::Handler for ShellServer {
         Ok(())
     }
 
-    async fn data(&mut self, _channel: ChannelId, data: &[u8], _session: &mut Session) -> Result<(), Self::Error> {
+    async fn data(
+        &mut self,
+        _channel: ChannelId,
+        data: &[u8],
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
         if let Some(input) = &self.input {
             let mut w = input.lock();
             let _ = w.write_all(data);
@@ -220,7 +229,13 @@ fn screen_has_line(pipeline: &VtPipeline, want: &str) -> bool {
 }
 
 /// One connect → remote shell → command → output → drop cycle.
-fn ssh_round(rt: &tokio::runtime::Runtime, port: u16, known_hosts: &Path, prompt: &Arc<NoPrompt>, round: u32) {
+fn ssh_round(
+    rt: &tokio::runtime::Runtime,
+    port: u16,
+    known_hosts: &Path,
+    prompt: &Arc<NoPrompt>,
+    round: u32,
+) {
     let target = SshTarget {
         host: "closure-loop".into(),
         hostname: "127.0.0.1".into(),
@@ -237,11 +252,13 @@ fn ssh_round(rt: &tokio::runtime::Runtime, port: u16, known_hosts: &Path, prompt
     let auth = Auth::Password(SecretString::from(PASSWORD.to_owned()));
     let p: Arc<dyn HostKeyPrompt> = prompt.clone();
     let conn = rt
-        .block_on(tokio::time::timeout(STEP, SshConnection::connect(&target, auth, &opts, p)))
+        .block_on(async { tokio::time::timeout(STEP, SshConnection::connect(&target, auth, &opts, p)).await })
         .expect("connect deadline")
         .expect("ssh connect with pinned host key");
     let mut session = rt
-        .block_on(tokio::time::timeout(STEP, RemoteSession::open(&conn, PtySize::cells(24, 100), &[])))
+        .block_on(async {
+            tokio::time::timeout(STEP, RemoteSession::open(&conn, PtySize::cells(24, 100), &[])).await
+        })
         .expect("open shell deadline")
         .expect("remote pty session");
     let mut writer = session.take_writer().expect("remote writer");
@@ -258,18 +275,23 @@ fn ssh_round(rt: &tokio::runtime::Runtime, port: u16, known_hosts: &Path, prompt
     let cmd = format!("echo ZT_SSH_$((40+2))_round{round}\r");
     let want = format!("ZT_SSH_42_round{round}");
     writer.write_all(cmd.as_bytes()).expect("send command");
-    wait_until(&format!("remote output {want:?}"), STEP, || screen_has_line(&pipeline, &want));
+    wait_until(&format!("remote output {want:?}"), STEP, || {
+        screen_has_line(&pipeline, &want)
+    });
+    println!("ssh round {round}: remote /bin/sh printed {want:?} (port {port})");
     assert!(
         conn.connection_ref().short_label().contains("closure-loop"),
         "connection identity"
     );
 
     // Drop the connection: the session's output stream must end (no hang).
-    rt.block_on(tokio::time::timeout(STEP, conn.disconnect()))
+    rt.block_on(async { tokio::time::timeout(STEP, conn.disconnect()).await })
         .expect("disconnect deadline")
         .expect("disconnect");
     drop(writer);
-    wait_until("old session to reach EOF after disconnect", STEP, || pipeline.is_finished());
+    wait_until("old session to reach EOF after disconnect", STEP, || {
+        pipeline.is_finished()
+    });
     wait_until("transport closed", STEP, || conn.is_closed());
     let _ = session.kill();
     drop(session);
@@ -292,8 +314,16 @@ fn ssh_reconnect() {
     ssh_round(&rt, port, &known_hosts, &prompt, 1);
     ssh_round(&rt, port, &known_hosts, &prompt, 2);
 
-    assert_eq!(shells.load(Ordering::SeqCst), 2, "one remote shell per connection");
-    assert_eq!(prompt.0.load(Ordering::SeqCst), 0, "pinned host must never prompt");
+    assert_eq!(
+        shells.load(Ordering::SeqCst),
+        2,
+        "one remote shell per connection"
+    );
+    assert_eq!(
+        prompt.0.load(Ordering::SeqCst),
+        0,
+        "pinned host must never prompt"
+    );
     rt.shutdown_timeout(Duration::from_secs(2));
 }
 
@@ -313,7 +343,11 @@ fn replay_then_until(replay: Vec<u8>, stream: &mut JobStream, needle: &str) -> V
     if !has(&seen, needle) {
         seen.extend(stream.read_until(needle.as_bytes(), STEP).expect("live output"));
     }
-    assert!(has(&seen, needle), "never saw {needle:?} in {:?}", String::from_utf8_lossy(&seen));
+    assert!(
+        has(&seen, needle),
+        "never saw {needle:?} in {:?}",
+        String::from_utf8_lossy(&seen)
+    );
     seen
 }
 
@@ -331,7 +365,9 @@ fn durable_crash_client_helper() {
         return;
     };
     let _w = Watchdog::new("durable_crash_client_helper", 30);
-    let client = JobClient::connect(&socket).expect("crash client connect").with_timeout(STEP);
+    let client = JobClient::connect(&socket)
+        .expect("crash client connect")
+        .with_timeout(STEP);
     let (replay, mut stream) = client.attach(&job).expect("crash client attach");
     let _ = replay_then_until(replay, &mut stream, "GOT-detached");
     println!("{CRASH_READY}");
@@ -346,7 +382,10 @@ fn durable_reattach() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut cfg = JobServerConfig::new(dir.path().join("run").join("jobs.sock"));
     cfg.db_path = Some(dir.path().join("jobs.db"));
-    let server = JobServer::bind(cfg).expect("bind job server").start().expect("start job server");
+    let server = JobServer::bind(cfg)
+        .expect("bind job server")
+        .start()
+        .expect("start job server");
     let client = JobClient::connect(server.socket_path())
         .expect("connect job server")
         .with_timeout(STEP);
@@ -373,7 +412,12 @@ fn durable_reattach() {
 
     // A client process attaches, then crashes (SIGKILL, no goodbye on the socket).
     let mut child = Command::new(std::env::current_exe().expect("current exe"))
-        .args(["--exact", "durable_crash_client_helper", "--nocapture", "--test-threads=1"])
+        .args([
+            "--exact",
+            "durable_crash_client_helper",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env(CRASH_SOCKET_ENV, server.socket_path())
         .env(CRASH_JOB_ENV, &id)
         .stdout(Stdio::piped())
@@ -394,10 +438,13 @@ fn durable_reattach() {
         panic!("crash client never attached");
     }
     wait_status(&client, &id, JobStatus::Running);
-    client.write(&id, b"crash\n").expect("write while crash client attached");
+    client
+        .write(&id, b"crash\n")
+        .expect("write while crash client attached");
     std::thread::sleep(Duration::from_millis(100));
     child.kill().expect("SIGKILL crash client");
-    let _ = child.wait();
+    let status = child.wait().expect("reap crash client");
+    println!("durable: crash client (pid {}) ended by {status:?}", child.id());
     wait_status(&client, &id, JobStatus::Detached);
     client.write(&id, b"after-crash\n").expect("write after crash");
 
@@ -413,6 +460,10 @@ fn durable_reattach() {
             .unwrap_or_else(|| panic!("reattach replay lacks {needle:?} (in order): {text:?}"));
         at += pos + needle.len();
     }
+    println!(
+        "durable: reattach replayed {} bytes containing {order:?} in order",
+        seen.len()
+    );
     client.write(&id, b"live\n").expect("write live");
     let _ = replay_then_until(Vec::new(), &mut stream, "GOT-live");
     drop(stream);
@@ -426,5 +477,7 @@ fn ssh_durable_reconnect() {
     let _w = Watchdog::new("ssh_durable_reconnect", 120);
     ssh_reconnect();
     durable_reattach();
-    println!("ssh_durable_reconnect: ssh 2 rounds (connect/run/drop) + durable attach/detach/crash/reattach ok");
+    println!(
+        "ssh_durable_reconnect: ssh 2 rounds (connect/run/drop) + durable attach/detach/crash/reattach ok"
+    );
 }

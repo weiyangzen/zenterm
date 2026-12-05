@@ -124,7 +124,11 @@ fn ime_composition() {
     // 2. Marked text `你` is preedit only: shown, never sent to the PTY.
     vcx.update(|window, cx| {
         handler.replace_and_mark_text_in_range(None, "你", Some(1..1), window, cx);
-        assert_eq!(handler.marked_text_range(window, cx), Some(0..1), "preedit marked");
+        assert_eq!(
+            handler.marked_text_range(window, cx),
+            Some(0..1),
+            "preedit marked"
+        );
         let sel = handler.selected_text_range(false, window, cx).expect("selection");
         assert_eq!(sel.range, 1..1, "IME caret after the preedit");
         let mut adjusted = None;
@@ -144,10 +148,19 @@ fn ime_composition() {
         assert_eq!(handler.marked_text_range(window, cx), None, "composition ended");
     });
     vcx.run_until_parked();
-    wait_until("committed text to reach the backend", Duration::from_secs(5), || {
-        !log.lock().is_empty()
-    });
+    wait_until(
+        "committed text to reach the backend",
+        Duration::from_secs(5),
+        || !log.lock().is_empty(),
+    );
     std::thread::sleep(Duration::from_millis(50));
-    assert_eq!(log.lock().as_slice(), "你好".as_bytes(), "bytes written to the backend");
-    println!("ime_composition: marked '你' wrote nothing; commit wrote {:?}", written_text(&log));
+    assert_eq!(
+        log.lock().as_slice(),
+        "你好".as_bytes(),
+        "bytes written to the backend"
+    );
+    println!(
+        "ime_composition: marked '你' wrote nothing; commit wrote {:?}",
+        written_text(&log)
+    );
 }

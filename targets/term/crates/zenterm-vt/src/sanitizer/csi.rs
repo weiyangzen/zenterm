@@ -20,11 +20,46 @@ pub(super) fn benign_len(s: &[u8]) -> Option<usize> {
         match b {
             0x20..=0x3f => {}
             b't' => return None,
+            0x40..=0x7e if core_fix(&s[..=i]).is_some() => return None,
             0x40..=0x7e => return Some(i + 1),
             _ => return None,
         }
     }
     None
+}
+
+/// A conformance repair the terminal applies right after the VT core executed a sequence
+/// (alacritty_terminal 0.26 deviates from DEC/xterm behaviour for these).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CoreFix {
+    /// `CSI 1 J` (erase above): the core skips the screen's top row when the cursor is on
+    /// row 1 (off-by-one), so that row must be erased too.
+    EraseAbove,
+    /// `CSI ? 6 l` (DECRST origin mode): DEC/xterm home the cursor, the core does not.
+    OriginReset,
+}
+
+/// The parameters of a complete CSI `seq` as numbers (empty/garbled parameters are 0).
+fn params(body: &[u8]) -> impl Iterator<Item = u32> + '_ {
+    body.split(|&b| b == b';').map(|p| {
+        p.iter().take_while(|b| b.is_ascii_digit()).fold(0u32, |v, &b| {
+            v.saturating_mul(10).saturating_add(u32::from(b - b'0'))
+        })
+    })
+}
+
+/// `seq` is a complete CSI. Returns the repair to apply after the core executed it, if any.
+/// Cheap for every other sequence: only the final bytes `J` and `l` are inspected further.
+pub(crate) fn core_fix(seq: &[u8]) -> Option<CoreFix> {
+    let (&final_byte, body) = seq.get(2..)?.split_last()?;
+    if body.iter().any(|b| (0x20..=0x2f).contains(b)) {
+        return None;
+    }
+    match (final_byte, body.first()) {
+        (b'J', Some(b'0'..=b'9')) if params(body).next() == Some(1) => Some(CoreFix::EraseAbove),
+        (b'l', Some(b'?')) if params(&body[1..]).any(|p| p == 6) => Some(CoreFix::OriginReset),
+        _ => None,
+    }
 }
 
 /// `seq` is a complete CSI (`ESC [` params/intermediates final). Returns the blocked kinds when
@@ -96,6 +131,31 @@ mod tests {
         long.extend(std::iter::repeat_n(b'1', 300));
         long.push(b'm');
         assert_eq!(benign_len(&long), None);
+    }
+
+    #[test]
+    fn core_fixes_are_classified_and_leave_the_fast_path() {
+        assert_eq!(core_fix(b"\x1b[1J"), Some(CoreFix::EraseAbove));
+        assert_eq!(core_fix(b"\x1b[01J"), Some(CoreFix::EraseAbove));
+        assert_eq!(core_fix(b"\x1b[?6l"), Some(CoreFix::OriginReset));
+        assert_eq!(core_fix(b"\x1b[?1;6l"), Some(CoreFix::OriginReset));
+        for none in [
+            &b"\x1b[J"[..],
+            b"\x1b[0J",
+            b"\x1b[2J",
+            b"\x1b[?1J",
+            b"\x1b[6l",
+            b"\x1b[?6h",
+            b"\x1b[?16l",
+            b"\x1b[?1049l",
+            b"\x1b[1 J",
+            b"\x1b[31m",
+        ] {
+            assert_eq!(core_fix(none), None, "{none:?}");
+        }
+        assert_eq!(benign_len(b"\x1b[1Jx"), None);
+        assert_eq!(benign_len(b"\x1b[?6lx"), None);
+        assert_eq!(benign_len(b"\x1b[2Jx"), Some(4));
     }
 
     #[test]

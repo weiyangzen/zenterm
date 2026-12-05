@@ -68,10 +68,34 @@ fn screen(t: &Terminal) -> Vec<String> {
 fn vectors() -> Vec<Vector> {
     vec![
         // ── Cursor movement ────────────────────────────────────────────────────────────
-        v("CUP absolute", 6, 20, "\x1b[3;5HX", scr(&["", "", "    X", "", "", ""], (2, 5))),
-        v("CUP default params home", 6, 20, "abc\x1b[HZ", scr(&["Zbc", "", "", "", "", ""], (0, 1))),
-        v("CUP clamps to screen", 6, 20, "\x1b[99;99H", scr(&["", "", "", "", "", ""], (5, 19))),
-        v("HVP (f) == CUP", 6, 20, "\x1b[2;3fQ", scr(&["", "  Q", "", "", "", ""], (1, 3))),
+        v(
+            "CUP absolute",
+            6,
+            20,
+            "\x1b[3;5HX",
+            scr(&["", "", "    X", "", "", ""], (2, 5)),
+        ),
+        v(
+            "CUP default params home",
+            6,
+            20,
+            "abc\x1b[HZ",
+            scr(&["Zbc", "", "", "", "", ""], (0, 1)),
+        ),
+        v(
+            "CUP clamps to screen",
+            6,
+            20,
+            "\x1b[99;99H",
+            scr(&["", "", "", "", "", ""], (5, 19)),
+        ),
+        v(
+            "HVP (f) == CUP",
+            6,
+            20,
+            "\x1b[2;3fQ",
+            scr(&["", "  Q", "", "", "", ""], (1, 3)),
+        ),
         v(
             "CUU/CUD/CUF/CUB with clamping",
             6,
@@ -79,12 +103,48 @@ fn vectors() -> Vec<Vector> {
             "\x1b[4;10H\x1b[2AU\x1b[3BD\x1b[5CF\x1b[20DB",
             scr(&["", "         U", "", "", "B         D     F", ""], (4, 1)),
         ),
-        v("CUU stops at top", 6, 20, "\x1b[5AX", scr(&["X", "", "", "", "", ""], (0, 1))),
-        v("CUD stops at bottom", 6, 20, "\x1b[50BX", scr(&["", "", "", "", "", "X"], (5, 1))),
-        v("CHA / VPA", 6, 20, "\x1b[5GX\x1b[3dY", scr(&["    X", "", "     Y", "", "", ""], (2, 6))),
-        v("CNL / CPL", 6, 20, "\x1b[3;9H\x1b[2EA\x1b[3FB", scr(&["", "B", "", "", "A", ""], (1, 1))),
-        v("BS / CR", 6, 20, "abc\x08\x08X\rY", scr(&["YXc", "", "", "", "", ""], (0, 1))),
-        v("LF keeps column", 6, 20, "ab\ncd", scr(&["ab", "  cd", "", "", "", ""], (1, 4))),
+        v(
+            "CUU stops at top",
+            6,
+            20,
+            "\x1b[5AX",
+            scr(&["X", "", "", "", "", ""], (0, 1)),
+        ),
+        v(
+            "CUD stops at bottom",
+            6,
+            20,
+            "\x1b[50BX",
+            scr(&["", "", "", "", "", "X"], (5, 1)),
+        ),
+        v(
+            "CHA / VPA",
+            6,
+            20,
+            "\x1b[5GX\x1b[3dY",
+            scr(&["    X", "", "     Y", "", "", ""], (2, 6)),
+        ),
+        v(
+            "CNL / CPL",
+            6,
+            20,
+            "\x1b[3;9H\x1b[2EA\x1b[3FB",
+            scr(&["", "B", "", "", "A", ""], (1, 1)),
+        ),
+        v(
+            "BS / CR",
+            6,
+            20,
+            "abc\x08\x08X\rY",
+            scr(&["YXc", "", "", "", "", ""], (0, 1)),
+        ),
+        v(
+            "LF keeps column",
+            6,
+            20,
+            "ab\ncd",
+            scr(&["ab", "  cd", "", "", "", ""], (1, 4)),
+        ),
         // ── Erase ──────────────────────────────────────────────────────────────────────
         v(
             "ED 0 (cursor to end)",
@@ -107,10 +167,28 @@ fn vectors() -> Vec<Vector> {
             "11111111\r\n22222222\r\n33333333\r\n44444444\x1b[2;4H\x1b[2J",
             scr(&["", "", "", ""], (1, 3)),
         ),
-        v("EL 0", 2, 10, "abcdefgh\x1b[1;4H\x1b[K", scr(&["abc", ""], (0, 3))),
-        v("EL 1", 2, 10, "abcdefgh\x1b[1;4H\x1b[1K", scr(&["    efgh", ""], (0, 3))),
+        v(
+            "EL 0",
+            2,
+            10,
+            "abcdefgh\x1b[1;4H\x1b[K",
+            scr(&["abc", ""], (0, 3)),
+        ),
+        v(
+            "EL 1",
+            2,
+            10,
+            "abcdefgh\x1b[1;4H\x1b[1K",
+            scr(&["    efgh", ""], (0, 3)),
+        ),
         v("EL 2", 2, 10, "abcdefgh\x1b[1;4H\x1b[2K", scr(&["", ""], (0, 3))),
-        v("ECH", 2, 10, "abcdef\x1b[1;2H\x1b[2X", scr(&["a  def", ""], (0, 1))),
+        v(
+            "ECH",
+            2,
+            10,
+            "abcdef\x1b[1;2H\x1b[2X",
+            scr(&["a  def", ""], (0, 1)),
+        ),
         v(
             "DECALN fills with E",
             3,
@@ -190,12 +268,36 @@ fn vectors() -> Vec<Vector> {
             concat!("L0\r\nL1\r\nL2\r\nL3\r\nL4\r\nL5", "\x1b[2;5r\x1b[3;1H\x1b[M"),
             scr(&["L0", "L1", "L3", "L4", "", "L5"], (2, 0)),
         ),
-        v("ICH", 2, 10, "abcdef\x1b[1;3H\x1b[2@", scr(&["ab  cdef", ""], (0, 2))),
+        v(
+            "ICH",
+            2,
+            10,
+            "abcdef\x1b[1;3H\x1b[2@",
+            scr(&["ab  cdef", ""], (0, 2)),
+        ),
         v("DCH", 2, 10, "abcdef\x1b[1;2H\x1b[2P", scr(&["adef", ""], (0, 1))),
-        v("IRM insert mode", 2, 10, "abc\x1b[1;1H\x1b[4hX\x1b[4lY", scr(&["XYbc", ""], (0, 2))),
+        v(
+            "IRM insert mode",
+            2,
+            10,
+            "abc\x1b[1;1H\x1b[4hX\x1b[4lY",
+            scr(&["XYbc", ""], (0, 2)),
+        ),
         // ── Autowrap ───────────────────────────────────────────────────────────────────
-        v("DECAWM on wraps", 3, 10, "0123456789AB", scr(&["0123456789", "AB", ""], (1, 2))),
-        v("DECAWM pending wrap holds the cursor", 3, 10, "0123456789", scr(&["0123456789", "", ""], (0, 9))),
+        v(
+            "DECAWM on wraps",
+            3,
+            10,
+            "0123456789AB",
+            scr(&["0123456789", "AB", ""], (1, 2)),
+        ),
+        v(
+            "DECAWM pending wrap holds the cursor",
+            3,
+            10,
+            "0123456789",
+            scr(&["0123456789", "", ""], (0, 9)),
+        ),
         v(
             "DECAWM off overwrites the last column",
             3,
@@ -203,8 +305,20 @@ fn vectors() -> Vec<Vector> {
             "\x1b[?7l0123456789ABC",
             scr(&["012345678C", "", ""], (0, 9)),
         ),
-        v("wide chars take two cells", 2, 10, "你好a", scr(&["你好a", ""], (0, 5))),
-        v("wide char wraps whole", 2, 5, "abcd你", scr(&["abcd", "你"], (1, 2))),
+        v(
+            "wide chars take two cells",
+            2,
+            10,
+            "你好a",
+            scr(&["你好a", ""], (0, 5)),
+        ),
+        v(
+            "wide char wraps whole",
+            2,
+            5,
+            "abcd你",
+            scr(&["abcd", "你"], (1, 2)),
+        ),
         // ── Origin mode ────────────────────────────────────────────────────────────────
         v(
             "DECOM homes to the region and clamps inside it",
@@ -221,8 +335,20 @@ fn vectors() -> Vec<Vector> {
             scr(&["H", "", "", " A", "", ""], (0, 1)),
         ),
         // ── Tabs ───────────────────────────────────────────────────────────────────────
-        v("HT default stops", 2, 20, "a\tb\tc", scr(&["a       b       c", ""], (0, 17))),
-        v("HT stops at the last column", 2, 20, "\t\t\t\tX", scr(&["                   X", ""], (0, 19))),
+        v(
+            "HT default stops",
+            2,
+            20,
+            "a\tb\tc",
+            scr(&["a       b       c", ""], (0, 17)),
+        ),
+        v(
+            "HT stops at the last column",
+            2,
+            20,
+            "\t\t\t\tX",
+            scr(&["                   X", ""], (0, 19)),
+        ),
         v("CBT", 2, 20, "\x1b[1;12H\x1b[ZY", scr(&["        Y", ""], (0, 9))),
         v(
             "TBC 3 + HTS",
@@ -254,16 +380,40 @@ fn vectors() -> Vec<Vector> {
             "main\x1b[?1049halt\x1b[?1049l",
             scr(&["main", "", ""], (0, 4)),
         ),
-        v("1049 alt content", 3, 10, "main\x1b[?1049h\x1b[2;2Halt", scr(&["", " alt", ""], (1, 4))),
+        v(
+            "1049 alt content",
+            3,
+            10,
+            "main\x1b[?1049h\x1b[2;2Halt",
+            scr(&["", " alt", ""], (1, 4)),
+        ),
         // ── RIS ────────────────────────────────────────────────────────────────────────
-        v("RIS resets the screen", 3, 10, "abc\x1b[2;2Hx\x1bc", scr(&["", "", ""], (0, 0))),
+        v(
+            "RIS resets the screen",
+            3,
+            10,
+            "abc\x1b[2;2Hx\x1bc",
+            scr(&["", "", ""], (0, 0)),
+        ),
         // ── Replies (DA / DSR) ─────────────────────────────────────────────────────────
         v("DA primary", 3, 10, "\x1b[c", reply(b"\x1b[?6c")),
         v("DA primary (0)", 3, 10, "\x1b[0c", reply(b"\x1b[?6c")),
         v("DSR status", 3, 10, "\x1b[5n", reply(b"\x1b[0n")),
         v("DSR CPR", 6, 20, "\x1b[3;7H\x1b[6n", reply(b"\x1b[3;7R")),
-        v("DSR CPR after text", 6, 20, "ab\r\ncdef\x1b[6n", reply(b"\x1b[2;5R")),
-        v("XTWINOPS title report is blocked (no reply)", 3, 10, "\x1b[21t\x1b[18t", reply(b"")),
+        v(
+            "DSR CPR after text",
+            6,
+            20,
+            "ab\r\ncdef\x1b[6n",
+            reply(b"\x1b[2;5R"),
+        ),
+        v(
+            "XTWINOPS title report is blocked (no reply)",
+            3,
+            10,
+            "\x1b[21t\x1b[18t",
+            reply(b""),
+        ),
     ]
 }
 
@@ -321,9 +471,17 @@ fn check_sgr(failures: &mut Vec<String>) {
             ));
         }
     };
-    let (fgd, bgd) = (Color::Named(NamedColor::Foreground), Color::Named(NamedColor::Background));
+    let (fgd, bgd) = (
+        Color::Named(NamedColor::Foreground),
+        Color::Named(NamedColor::Background),
+    );
     let rgb = |r, g, b| Color::Spec(Rgb { r, g, b });
-    expect(0, fgd, bgd, Flags::BOLD | Flags::ITALIC | Flags::UNDERLINE | Flags::INVERSE);
+    expect(
+        0,
+        fgd,
+        bgd,
+        Flags::BOLD | Flags::ITALIC | Flags::UNDERLINE | Flags::INVERSE,
+    );
     expect(1, fgd, bgd, Flags::empty());
     let green = Color::Named(NamedColor::Green);
     expect(2, Color::Named(NamedColor::Red), green, Flags::empty());
@@ -334,7 +492,8 @@ fn check_sgr(failures: &mut Vec<String>) {
     expect(7, rgb(1, 2, 3), bgd, Flags::empty());
     expect(8, fgd, bgd, Flags::DIM | Flags::STRIKEOUT);
     expect(9, fgd, Color::Indexed(17), Flags::empty());
-    expect(10, fgd, bgd, Flags::empty());
+    // SGR 22 clears bold; the 256-colour background set before it persists.
+    expect(10, fgd, Color::Indexed(17), Flags::empty());
 }
 
 /// DECSC saves rendition too; DECRC restores it.
@@ -342,10 +501,16 @@ fn check_decsc_rendition(failures: &mut Vec<String>) {
     let t = term(3, 10, "\x1b[1;31m\x1b7\x1b[0m\x1b[2;1Hx\x1b8y");
     let (x, y) = (cell(&t, 1, 0), cell(&t, 0, 0));
     if x.flags.contains(Flags::BOLD) || x.fg != Color::Named(NamedColor::Foreground) {
-        failures.push(format!("DECSC rendition: 'x' should be plain, got {:?} {:?}", x.fg, x.flags));
+        failures.push(format!(
+            "DECSC rendition: 'x' should be plain, got {:?} {:?}",
+            x.fg, x.flags
+        ));
     }
     if !y.flags.contains(Flags::BOLD) || y.fg != Color::Named(NamedColor::Red) {
-        failures.push(format!("DECRC rendition: 'y' should be bold red, got {:?} {:?}", y.fg, y.flags));
+        failures.push(format!(
+            "DECRC rendition: 'y' should be bold red, got {:?} {:?}",
+            y.fg, y.flags
+        ));
     }
 }
 
@@ -412,7 +577,11 @@ fn check_split_feeds(failures: &mut Vec<String>) {
             t.advance(std::slice::from_ref(b));
         }
         if screen(&t) != whole {
-            failures.push(format!("{}: byte-split feed differs: {:?} vs {whole:?}", vec.name, screen(&t)));
+            failures.push(format!(
+                "{}: byte-split feed differs: {:?} vs {whole:?}",
+                vec.name,
+                screen(&t)
+            ));
         }
     }
 }
@@ -429,6 +598,14 @@ fn vt_conformance() {
     check_modes(&mut failures);
     check_secondary_da_and_blocked(&mut failures);
     check_split_feeds(&mut failures);
-    println!("vt_conformance: {} screen vectors + SGR/modes/replies checked", all.len());
-    assert!(failures.is_empty(), "{} VT conformance failures:\n{}", failures.len(), failures.join("\n"));
+    println!(
+        "vt_conformance: {} screen vectors + SGR/modes/replies checked",
+        all.len()
+    );
+    assert!(
+        failures.is_empty(),
+        "{} VT conformance failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }

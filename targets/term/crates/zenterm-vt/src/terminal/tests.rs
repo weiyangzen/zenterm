@@ -17,6 +17,45 @@ fn text_cursor_and_wide_chars() {
 }
 
 #[test]
+fn erase_above_from_row_one_clears_row_zero() {
+    for split in [false, true] {
+        let mut t = term(4, 10);
+        t.advance(b"11111111\r\n22222222\r\n33333333");
+        t.take_dirty_rows();
+        let seq = b"\x1b[2;4H\x1b[1J";
+        if split {
+            // Repair still applies when the sequence arrives byte by byte.
+            for b in seq {
+                t.advance(std::slice::from_ref(b));
+            }
+        } else {
+            t.advance(seq);
+        }
+        let rows: Vec<String> = (0..3).map(|r| t.line_text(r)).collect();
+        assert_eq!(rows, ["", "    2222", "33333333"], "split={split}");
+        assert!(t.take_dirty_rows().contains(&0), "row 0 repainted");
+    }
+    // Rows further down were always right; the repair must not touch the screen otherwise.
+    let mut t = term(4, 10);
+    t.advance(b"11111111\r\n22222222\r\n33333333\x1b[3;2H\x1b[1Jx");
+    let rows: Vec<String> = (0..3).map(|r| t.line_text(r)).collect();
+    assert_eq!(rows, ["", "", " x333333"]);
+}
+
+#[test]
+fn origin_mode_reset_homes_cursor_in_stream_order() {
+    let mut t = term(6, 20);
+    t.advance(b"\x1b[3;5r\x1b[?6h\x1b[2;2HA\x1b[?6lH\x1b[?1;6lI");
+    assert_eq!(
+        t.line_text(0),
+        "I",
+        "second DECRST homes again; text after it lands at home"
+    );
+    assert_eq!(t.line_text(3), " A");
+    assert_eq!(t.cursor(), (0, 1));
+}
+
+#[test]
 fn dirty_rows_drain() {
     let mut t = term(5, 20);
     assert_eq!(
