@@ -1,13 +1,21 @@
 //! `hotcwd`: terminal + files split. A real shell (zenterm integration) `cd`s; the files
 //! pane must follow within budget while keyboard focus stays in the terminal — locally and
-//! through a loopback SSH session.
+//! through a loopback SSH session: an in-process `russh` server on `127.0.0.1:0` whose
+//! sessions run the local login shell with zenterm shell integration, reached through the
+//! production client (`zenterm_conn::SshConnection` + `zenterm_pty::RemoteSession`) with a
+//! strictly pinned host key and a per-run random password.
 
-use super::{Probe, ms, open, pct, sleep, ssh, until};
+use super::{Probe, ms, open, pct, sleep, until};
 use crate::{app::Proc, hub::Hub};
 use gpui::{App, AppContext as _, AsyncApp, Entity, Focusable as _, WindowHandle};
-use std::{rc::Rc, sync::Arc, time::Instant};
+use std::{io::Read, io::Write, path::Path, rc::Rc, sync::Arc, time::Duration, time::Instant};
+use zenterm_conn::russh::keys::{PrivateKey, ssh_key::private::Ed25519Keypair};
+use zenterm_conn::russh::server::{self, Auth as SrvAuth, ChannelOpenHandle, Msg, Session};
+use zenterm_conn::russh::{Channel, ChannelId};
+use zenterm_conn::{
+    Auth, ConnOptions, KnownHosts, RejectUnknownHosts, SecretString, SshConnection, SshTarget,
+};
 use zenterm_files_view::{FilesView, FilesViewFactory};
-use zenterm_fs::{FsError, LocalVfs, Vfs};
 use zenterm_srv::Server;
 use zenterm_term_view::{BackendFactory, GridSize, PtyBackend, TermBlockView, local, shell::ShellKind};
 use zenterm_view_api::host::HostRequest;
@@ -17,17 +25,8 @@ use zenterm_window_shell::WindowShell;
 /// `cd`s per connection.
 const ROUNDS: usize = 5;
 
-/// The loopback "remote" shares this machine's filesystem.
-struct LocalEverywhere;
-
-impl zenterm_files_model::VfsFactory for LocalEverywhere {
-    fn vfs_for(&self, _conn: &ConnectionRef) -> Result<Arc<dyn Vfs>, FsError> {
-        Ok(Arc::new(LocalVfs::new()))
-    }
-}
-
 /// Local blocks get the login shell; SSH blocks a shell channel on the loopback connection.
-fn backend(lb: Arc<ssh::Loopback>) -> BackendFactory {
+fn backend(lb: Arc<Loopback>) -> BackendFactory {
     let local = local::local_backend();
     Arc::new(move |spec: &BlockSpec, size: GridSize| {
         if spec.connection.is_local() {
@@ -51,11 +50,8 @@ async fn ready_term(cx: &mut AsyncApp, hub: &Hub, block: &BlockId) -> anyhow::Re
 
 /// Run `cd` rounds in `term`; returns per-round sync ms and whether focus ever left it.
 async fn rounds(
-    cx: &mut AsyncApp,
-    (handle, files): (WindowHandle<WindowShell>, &Entity<FilesView>),
-    term: &Entity<TermBlockView>,
-    conn: &ConnectionRef,
-    tag: &str,
+    cx: &mut AsyncApp, (handle, files): (WindowHandle<WindowShell>, &Entity<FilesView>),
+    term: &Entity<TermBlockView>, conn: &ConnectionRef, tag: &str,
 ) -> anyhow::Result<(Vec<f64>, bool)> {
     let (mut out, mut stole, tmp) = (Vec::new(), false, tempfile::tempdir()?);
     for i in 0..ROUNDS {
@@ -80,10 +76,11 @@ async fn rounds(
 /// Run the probe.
 pub fn run(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe> {
     let tmp = tempfile::tempdir()?;
-    let lb = Arc::new(ssh::start(&tmp.path().join("known_hosts"))?);
+    let lb = Arc::new(start(&tmp.path().join("known_hosts"))?);
     let ssh_conn = lb.conn.connection_ref();
-    let files = FilesViewFactory::default().with_bus(server.cwd.clone()).with_vfs(Arc::new(LocalEverywhere));
-    let term = crate::app::term_factory(hub, backend(lb.clone()), super::quiet_opts());
+    let files =
+        FilesViewFactory::default().with_bus(server.cwd.clone()).with_vfs(Arc::new(super::LocalFs(None)));
+    let term = crate::app::term_factory(hub, backend(lb.clone()), crate::app::quiet_opts());
     let handle = open(cx, server, hub, vec![Rc::new(term), Rc::new(files)])?;
     let hub = hub.clone();
     Ok(cx.spawn(async move |cx| {
@@ -118,4 +115,111 @@ pub fn run(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe
             detail,
         ])
     }))
+}
+
+/// A running loopback server plus an authenticated client connection.
+struct Loopback {
+    rt: tokio::runtime::Runtime,
+    conn: Arc<SshConnection>,
+}
+
+/// One server-side SSH connection: at most one shell (fixed 120×40; the PTY dies with it).
+struct Peer {
+    password: String,
+    _pty: Option<Box<dyn PtyBackend>>,
+    input: Option<Box<dyn Write + Send>>,
+}
+
+impl server::Handler for Peer {
+    type Error = zenterm_conn::russh::Error;
+
+    async fn auth_password(&mut self, _user: &str, password: &str) -> Result<SrvAuth, Self::Error> {
+        Ok(if password == self.password { SrvAuth::Accept } else { SrvAuth::reject() })
+    }
+
+    async fn channel_open_session(
+        &mut self, _channel: Channel<Msg>, reply: ChannelOpenHandle, _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        reply.accept().await;
+        Ok(())
+    }
+
+    async fn shell_request(&mut self, channel: ChannelId, session: &mut Session) -> Result<(), Self::Error> {
+        let spec = BlockSpec::new(BlockId::new("ssh-loopback"), view_kind::TERM)
+            .with_cwd(std::env::temp_dir().to_string_lossy());
+        let size = GridSize { rows: 40, cols: 120, ..GridSize::default() };
+        let Ok(mut pty) = local::local_backend()(&spec, size) else {
+            return session.channel_failure(channel);
+        };
+        let (Some(mut out), input) = (pty.take_reader(), pty.take_writer()) else {
+            return session.channel_failure(channel);
+        };
+        let (handle, rt) = (session.handle(), tokio::runtime::Handle::current());
+        std::thread::spawn(move || {
+            let mut buf = vec![0u8; 64 * 1024];
+            while let Ok(n @ 1..) = out.read(&mut buf) {
+                if rt.block_on(handle.data(channel, buf[..n].to_vec())).is_err() {
+                    break;
+                }
+            }
+            let _ = rt.block_on(handle.close(channel));
+        });
+        self._pty = Some(pty);
+        self.input = input;
+        session.channel_success(channel)
+    }
+
+    async fn data(
+        &mut self, _channel: ChannelId, data: &[u8], _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        if let Some(w) = self.input.as_mut() {
+            let _ = w.write_all(data).and_then(|()| w.flush());
+        }
+        Ok(())
+    }
+}
+
+/// Start the server and connect to it (host key pinned in `known_hosts` beforehand).
+fn start(known_hosts: &Path) -> anyhow::Result<Loopback> {
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
+    let mut seed = [0u8; 32];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut seed)?;
+    let key = PrivateKey::from(Ed25519Keypair::from_seed(&seed));
+    let password: String = seed[..16].iter().map(|b| format!("{b:02x}")).collect();
+    let listener = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))?;
+    let port = listener.local_addr()?.port();
+    KnownHosts::append(known_hosts, "127.0.0.1", port, key.public_key())?;
+    let config = Arc::new(server::Config {
+        keys: vec![key],
+        auth_rejection_time_initial: Some(Duration::ZERO),
+        ..Default::default()
+    });
+    let pw = password.clone();
+    rt.spawn(async move {
+        while let Ok((sock, _)) = listener.accept().await {
+            let peer = Peer { password: pw.clone(), _pty: None, input: None };
+            let cfg = config.clone();
+            tokio::spawn(async move {
+                if let Ok(running) = server::run_stream(cfg, sock, peer).await {
+                    let _ = running.await;
+                }
+            });
+        }
+    });
+    let target = SshTarget {
+        host: "loopback".into(),
+        hostname: "127.0.0.1".into(),
+        user: std::env::var("USER").unwrap_or_else(|_| "zenterm".into()),
+        port,
+        identity_files: vec![],
+    };
+    let opts = ConnOptions {
+        known_hosts: known_hosts.to_path_buf(),
+        keepalive: Duration::ZERO,
+        connect_timeout: Duration::from_secs(10),
+        ..ConnOptions::default()
+    };
+    let auth = Auth::Password(SecretString::from(password));
+    let conn = rt.block_on(SshConnection::connect(&target, auth, &opts, Arc::new(RejectUnknownHosts)))?;
+    Ok(Loopback { rt, conn: Arc::new(conn) })
 }

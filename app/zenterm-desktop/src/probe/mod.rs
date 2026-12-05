@@ -5,13 +5,13 @@
 mod hotcwd;
 mod perf;
 mod security;
-mod ssh;
 
 use crate::{app, app::Daemon, hub::Hub};
 use gpui::{App, Application, AsyncApp, Task, WindowHandle};
 use std::{rc::Rc, sync::Arc, time::Duration, time::Instant};
+use zenterm_fs::{FsError, LocalVfs, Vfs};
 use zenterm_srv::Server;
-use zenterm_term_view::{BackendFactory, FakeBackend, GridSize, PtyBackend, TermBlockView, ViewOptions};
+use zenterm_term_view::{BackendFactory, FakeBackend, GridSize, PtyBackend, TermBlockView};
 use zenterm_view_api::{BlockSpec, host::BlockViewFactory};
 use zenterm_window_shell::{WindowShell, WindowStyle};
 
@@ -34,10 +34,10 @@ pub fn run(name: &str) {
         eprintln!("zenterm-desktop: probe exceeded {DEADLINE:?}");
         std::process::exit(3);
     });
-    let srv = app::start_server();
+    let server = app::start_server();
     let name = name.to_owned();
     Application::new().run(move |cx: &mut App| {
-        let server = app::join_server(srv);
+        let server = server();
         let hub = Rc::new(Hub::default());
         let probe = match name.as_str() {
             "latency" => perf::latency(&server, &hub, cx),
@@ -62,8 +62,7 @@ pub fn run(name: &str) {
 
 /// Print the result, stop the daemon and exit.
 fn finish(r: anyhow::Result<Vec<String>>, cx: &mut App) {
-    if let Some(s) = cx.try_global::<Daemon>().is_some().then(|| cx.global_mut::<Daemon>().0.take()).flatten()
-    {
+    if let Some(s) = cx.global_mut::<Daemon>().0.take() {
         s.shutdown();
     }
     match r {
@@ -81,10 +80,7 @@ fn finish(r: anyhow::Result<Vec<String>>, cx: &mut App) {
 
 /// Open the main window over the daemon's store with `factories` (pointer-independent).
 pub fn open(
-    cx: &mut App,
-    server: &Server,
-    hub: &Rc<Hub>,
-    factories: Vec<Rc<dyn BlockViewFactory>>,
+    cx: &mut App, server: &Server, hub: &Rc<Hub>, factories: Vec<Rc<dyn BlockViewFactory>>,
 ) -> anyhow::Result<WindowHandle<WindowShell>> {
     let style = WindowStyle { ignore_hover: true, ..WindowStyle::default() };
     let mut config = zenterm_config::Config::default();
@@ -92,9 +88,14 @@ pub fn open(
     app::open_shell(cx, server, hub, factories, config, style)
 }
 
-/// Term options without timers or pointer dependence.
-pub fn quiet_opts() -> ViewOptions {
-    ViewOptions { blink: false, static_pointer: true, ..ViewOptions::default() }
+/// Files / preview blocks on the local disk for every connection (the loopback "remote"
+/// shares this machine), contained in a jail root when one is given.
+pub struct LocalFs(pub Option<std::path::PathBuf>);
+
+impl zenterm_files_model::VfsFactory for LocalFs {
+    fn vfs_for(&self, _: &zenterm_view_api::ConnectionRef) -> Result<Arc<dyn Vfs>, FsError> {
+        Ok(Arc::new(self.0.as_deref().map_or_else(|| Ok(LocalVfs::new()), LocalVfs::contained)?))
+    }
 }
 
 /// Sleep without blocking the UI thread.
@@ -116,13 +117,8 @@ pub async fn until(cx: &mut AsyncApp, ms: u64, mut f: impl FnMut(&mut App) -> bo
 
 /// The first mounted terminal (waits up to 5 s for the shell to mount it).
 pub async fn first_term(cx: &mut AsyncApp, hub: &Hub) -> anyhow::Result<gpui::Entity<TermBlockView>> {
-    for _ in 0..500 {
-        if let Some((_, t)) = hub.all::<TermBlockView>().into_iter().next() {
-            return Ok(t);
-        }
-        sleep(cx, 10).await;
-    }
-    anyhow::bail!("no terminal was mounted")
+    until(cx, 5_000, |_| !hub.all::<TermBlockView>().is_empty()).await;
+    hub.all::<TermBlockView>().pop().map(|(_, t)| t).ok_or_else(|| anyhow::anyhow!("no terminal was mounted"))
 }
 
 /// Milliseconds since `t`.
@@ -139,12 +135,9 @@ pub fn pct(v: &mut [f64], p: f64) -> f64 {
 
 /// Open the main window with only a term factory over `backend`.
 pub fn open_terms(
-    cx: &mut App,
-    server: &Server,
-    hub: &Rc<Hub>,
-    backend: BackendFactory,
+    cx: &mut App, server: &Server, hub: &Rc<Hub>, backend: BackendFactory,
 ) -> anyhow::Result<WindowHandle<WindowShell>> {
-    open(cx, server, hub, vec![Rc::new(app::term_factory(hub, backend, quiet_opts()))])
+    open(cx, server, hub, vec![Rc::new(app::term_factory(hub, backend, app::quiet_opts()))])
 }
 
 /// Replayed terminals: every pane gets `script` (`inspect` sees each new fake PTY).

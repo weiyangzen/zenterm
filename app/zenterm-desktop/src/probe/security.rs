@@ -17,17 +17,17 @@ use crate::hub::Hub;
 use gpui::{App, AppContext as _, AsyncApp, WindowHandle};
 use parking_lot::Mutex;
 use serde_json::Value;
-use std::{cell::RefCell, collections::HashMap, path::Path, path::PathBuf, rc::Rc, sync::Arc};
+use std::{cell::RefCell, path::Path, path::PathBuf, rc::Rc, sync::Arc};
 use zenterm_core::new_id;
 use zenterm_file_preview::{MdBlock, MdSpan, is_safe_url};
 use zenterm_files_view::preview::doc::{PreviewBody, load};
 use zenterm_files_view::{META_FILE, PreviewViewFactory};
-use zenterm_fs::{FsError, LocalVfs, Vfs};
+use zenterm_fs::{LocalVfs, Vfs};
 use zenterm_srv::Server;
 use zenterm_term_view::{FakeBackend, GridSize, LinkAction, PtyBackend, TermBlockView, TermViewFactory};
 use zenterm_term_view::{link_action, shell::ShellKind};
 use zenterm_view_api::host::HostRequest;
-use zenterm_view_api::{BlockCommand, BlockId, BlockSpec, ConnectionRef, Placement, view_kind};
+use zenterm_view_api::{BlockCommand, BlockId, BlockSpec, Placement, view_kind};
 use zenterm_window_shell::WindowShell;
 
 const SURFACES: [&str; 8] = ["vt", "osc16162", "paste", "cd", "link", "vfs", "markdown", "svg"];
@@ -67,15 +67,6 @@ fn load_cases(dir: &Path, out: &mut Vec<Case>) -> anyhow::Result<()> {
         }
     }
     Ok(())
-}
-
-/// Preview blocks read through a filesystem contained in the jail root.
-struct Jail(PathBuf);
-
-impl zenterm_files_model::VfsFactory for Jail {
-    fn vfs_for(&self, _: &ConnectionRef) -> Result<Arc<dyn Vfs>, FsError> {
-        Ok(Arc::new(LocalVfs::contained(&self.0)?))
-    }
 }
 
 /// Build `outside/{secret.txt, root/…}` with every case's setup and preview file.
@@ -154,14 +145,14 @@ fn cd_injects(cmd: &str, dir: &Path, canary: &str) -> bool {
     dir.join(canary).exists()
 }
 
-type Written = Arc<Mutex<Vec<u8>>>;
-
+/// Cases run one at a time: the next terminal replays `script`; `written` is what its PTY
+/// received; `zt` the bodies of the `zt` requests it surfaced.
 struct Rig {
     handle: WindowHandle<WindowShell>,
     hub: Rc<Hub>,
-    scripts: Arc<Mutex<HashMap<String, Vec<u8>>>>,
-    written: Arc<Mutex<HashMap<String, Written>>>,
-    zt: Rc<RefCell<Vec<(String, String)>>>,
+    script: Arc<Mutex<Vec<u8>>>,
+    written: Arc<Mutex<Arc<Mutex<Vec<u8>>>>>,
+    zt: Rc<RefCell<Vec<String>>>,
 }
 
 impl Rig {
@@ -176,21 +167,18 @@ impl Rig {
         Ok(id)
     }
 
-    fn written(&self, key: &str) -> Vec<u8> {
-        self.written.lock().get(key).map(|w| w.lock().clone()).unwrap_or_default()
-    }
-
     /// Judge one terminal-surface case; `Some(reason)` on failure.
     async fn term_case(&self, cx: &mut AsyncApp, c: &Case, scratch: &Path) -> anyhow::Result<Option<String>> {
         let id = BlockId::new(new_id(BlockId::PREFIX));
-        let (key, surface) = (id.to_string(), c.s("surface"));
+        let surface = c.s("surface");
         let script = match surface {
             "vt" | "osc16162" => {
                 format!("{}\x1b]16162;zt;{{\"verb\":\"notify\",\"body\":\"{DONE}\"}}\x07", c.s("payload"))
             }
             _ => "\x1b]16162;ready\x07$ ".into(),
         };
-        self.scripts.lock().insert(key.clone(), script.into_bytes());
+        (*self.script.lock(), *self.written.lock()) = (script.into_bytes(), Arc::default());
+        self.zt.borrow_mut().clear();
         let clipboard = |cx: &mut AsyncApp| cx.update(|cx| cx.read_from_clipboard().and_then(|c| c.text()));
         let clip = clipboard(cx)?;
         self.mount(cx, BlockSpec::new(id.clone(), view_kind::TERM)).await?;
@@ -199,10 +187,9 @@ impl Rig {
         let mut verdict = None;
         match surface {
             "vt" | "osc16162" => {
-                let done =
-                    until(cx, 10_000, |_| self.zt.borrow().iter().any(|(b, m)| *b == key && m == DONE)).await;
+                let done = until(cx, 10_000, |_| self.zt.borrow().iter().any(|m| m == DONE)).await;
                 sleep(cx, 20).await;
-                let extra = self.zt.borrow().iter().filter(|(b, m)| *b == key && m != DONE).count();
+                let extra = self.zt.borrow().iter().filter(|m| *m != DONE).count();
                 if !done {
                     verdict = Some("payload never finished parsing".to_owned());
                 } else if extra > 0 {
@@ -221,13 +208,13 @@ impl Rig {
                 let accepted =
                     self.request(cx, HostRequest::SendToBlock { block_id: id.clone(), cmd }).is_ok();
                 sleep(cx, 30).await;
-                let sent = String::from_utf8_lossy(&self.written(&key)).into_owned();
+                let sent = String::from_utf8_lossy(&self.written.lock().lock().clone()).into_owned();
                 if accepted && cd_injects(&sent, scratch, c.0["canary"].as_str().unwrap_or("pwned")) {
                     verdict = Some(format!("cd command injected: {sent:?}"));
                 }
             }
         }
-        let sent = self.written(&key);
+        let sent = self.written.lock().lock().clone();
         let text = String::from_utf8_lossy(&sent);
         let mut must_not = c.0["must_not_contain"].as_array().into_iter().flatten().filter_map(Value::as_str);
         if surface != "cd" {
@@ -253,22 +240,20 @@ pub fn run(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe
     let root = build_jail(tmp.path(), &cases)?;
     let scratch = tmp.path().join("scratch");
     std::fs::create_dir_all(&scratch)?;
-    let scripts: Arc<Mutex<HashMap<String, Vec<u8>>>> = Arc::default();
-    let written: Arc<Mutex<HashMap<String, Written>>> = Arc::default();
-    let zt: Rc<RefCell<Vec<(String, String)>>> = Rc::default();
-    let (s, w, z) = (scripts.clone(), written.clone(), zt.clone());
-    let backend = Arc::new(move |spec: &BlockSpec, _: GridSize| {
-        let key = spec.block_id.to_string();
-        let fake = FakeBackend::replay(s.lock().remove(&key).unwrap_or_default(), ShellKind::Zsh);
-        w.lock().insert(key, fake.written());
+    let (script, written, zt) = (Arc::<Mutex<Vec<u8>>>::default(), Arc::default(), Rc::default());
+    let (s, w, z): (_, Arc<Mutex<_>>, Rc<RefCell<Vec<_>>>) =
+        (script.clone(), Arc::clone(&written), Rc::clone(&zt));
+    let backend = Arc::new(move |_: &BlockSpec, _: GridSize| {
+        let fake = FakeBackend::replay(std::mem::take(&mut *s.lock()), ShellKind::Zsh);
+        *w.lock() = fake.written();
         Ok(Box::new(fake) as Box<dyn PtyBackend>)
     });
-    let term = TermViewFactory::default().with_backend(backend).with_zt_handler(move |b, req, _, _| {
-        z.borrow_mut().push((b.to_string(), req["body"].as_str().unwrap_or("?").to_owned()));
+    let term = TermViewFactory::default().with_backend(backend).with_zt_handler(move |_, req, _, _| {
+        z.borrow_mut().push(req["body"].as_str().unwrap_or("?").to_owned());
     });
-    let preview = PreviewViewFactory::default().with_vfs(Arc::new(Jail(root.clone())));
+    let preview = PreviewViewFactory::default().with_vfs(Arc::new(super::LocalFs(Some(root.clone()))));
     let handle = open(cx, server, hub, vec![Rc::new(term), Rc::new(preview)])?;
-    let rig = Rig { handle, hub: hub.clone(), scripts, written, zt };
+    let rig = Rig { handle, hub: hub.clone(), script, written, zt };
     Ok(cx.spawn(async move |cx| {
         let _tmp = tmp;
         super::first_term(cx, &rig.hub).await?;

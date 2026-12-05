@@ -32,20 +32,16 @@ fn ssh_word(s: &str) -> bool {
 
 /// Argv for `zt ssh` (system OpenSSH client), or `None` when the target is unsafe.
 pub fn ssh_argv(req: &Value) -> Option<Vec<String>> {
-    let host = req.get("host")?.as_str()?;
-    if !ssh_word(host) {
-        return None;
-    }
-    let mut argv = vec!["ssh".to_owned()];
-    if let Some(p) = req.get("port").and_then(Value::as_u64) {
-        argv.extend(["-p".to_owned(), u16::try_from(p).ok()?.to_string()]);
-    }
-    match req.get("user").and_then(Value::as_str) {
-        Some(u) if ssh_word(u) => argv.push(format!("{u}@{host}")),
-        Some(_) => return None,
-        None => argv.push(host.to_owned()),
-    }
-    Some(argv)
+    let host = req.get("host")?.as_str().filter(|h| ssh_word(h))?;
+    let dest = match req.get("user").and_then(Value::as_str) {
+        Some(u) => ssh_word(u).then(|| format!("{u}@{host}"))?,
+        None => host.to_owned(),
+    };
+    let port = match req.get("port").and_then(Value::as_u64) {
+        Some(p) => vec!["-p".to_owned(), u16::try_from(p).ok()?.to_string()],
+        None => vec![],
+    };
+    Some([vec!["ssh".to_owned()], port, vec![dest]].concat())
 }
 
 /// Argv for `zt run`: explicit `argv`, or `shell_cmd` run by `/bin/sh -c`.
@@ -61,12 +57,8 @@ pub fn run_argv(req: &Value) -> Option<Vec<String>> {
 fn term_spec(req: &Value, argv: Option<Vec<String>>) -> BlockSpec {
     let mut spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), view_kind::TERM);
     spec.cwd = text(req, "cwd", 4096);
-    if let Some(argv) = argv {
-        spec.meta.insert(META_ARGV.into(), Value::from(argv));
-    }
-    if let Some(t) = text(req, "title", 80) {
-        spec.meta.insert("title".into(), Value::String(t));
-    }
+    spec.meta.extend(argv.map(|a| (META_ARGV.into(), Value::from(a))));
+    spec.meta.extend(text(req, "title", 80).map(|t| ("title".into(), Value::String(t))));
     spec
 }
 
@@ -74,13 +66,9 @@ fn term_spec(req: &Value, argv: Option<Vec<String>>) -> BlockSpec {
 /// [`route`]).
 pub fn plan(hub: &Hub, req: &Value) -> Result<HostRequest, HostError> {
     let source = text(req, "block", 128).map(BlockId::new);
-    let target = || {
-        text(req, "target", 128)
-            .filter(|t| t != "self")
-            .map(BlockId::new)
-            .or_else(|| source.clone())
-            .ok_or_else(|| HostError::Other("no target block".into()))
-    };
+    let explicit = text(req, "target", 128).filter(|t| t != "self").map(BlockId::new);
+    let target =
+        || explicit.clone().or(source.clone()).ok_or_else(|| HostError::Other("no target block".into()));
     let open = |spec| Ok(HostRequest::OpenBlock { spec, placement: Placement::SplitRight });
     match req.get("verb").and_then(Value::as_str).unwrap_or_default() {
         verb @ ("view" | "edit") => {
@@ -95,12 +83,8 @@ pub fn plan(hub: &Hub, req: &Value) -> Result<HostRequest, HostError> {
             open(spec)
         }
         "notify" => {
-            let body = text(req, "body", MAX_TOAST).unwrap_or_default();
-            let message = match text(req, "title", 80) {
-                Some(t) if !body.is_empty() => format!("{t} — {body}"),
-                Some(t) => t,
-                None => body,
-            };
+            let parts = [text(req, "title", 80), text(req, "body", MAX_TOAST)];
+            let message = parts.into_iter().flatten().collect::<Vec<_>>().join(" — ");
             if message.is_empty() {
                 return Err(HostError::Other("empty notification".into()));
             }

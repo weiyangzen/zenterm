@@ -30,48 +30,33 @@ pub enum Mode {
 /// Parse the command line (`args` excludes the program name).
 pub fn parse_mode(args: &[String]) -> Result<Mode, String> {
     let value = |flag: &str| args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone());
-    if let Some(name) = value("--probe") {
-        return probe::NAMES
-            .contains(&name.as_str())
-            .then_some(Mode::Probe(name.clone()))
-            .ok_or_else(|| format!("unknown probe {name:?}; expected one of {:?}", probe::NAMES));
-    }
-    if let Some(scene) = value("--golden") {
-        if scene != "main" {
-            return Err(format!("unknown golden scene {scene:?}; expected \"main\""));
-        }
-        let dark = match value("--theme").as_deref() {
-            None | Some("dark") => true,
-            Some("light") => false,
-            Some(t) => return Err(format!("unknown theme {t:?}; expected dark|light")),
-        };
-        return Ok(Mode::Golden { dark });
-    }
-    match args.first() {
-        None => Ok(Mode::Normal),
+    match (value("--probe"), value("--golden"), value("--theme").as_deref(), args.first()) {
+        (Some(p), ..) if probe::NAMES.contains(&p.as_str()) => Ok(Mode::Probe(p)),
+        (Some(p), ..) => Err(format!("unknown probe {p:?}; expected one of {:?}", probe::NAMES)),
+        (_, Some(s), ..) if s != "main" => Err(format!("unknown golden scene {s:?}; expected \"main\"")),
+        (_, Some(_), None | Some("dark"), _) => Ok(Mode::Golden { dark: true }),
+        (_, Some(_), Some("light"), _) => Ok(Mode::Golden { dark: false }),
+        (_, Some(_), Some(t), _) => Err(format!("unknown theme {t:?}; expected dark|light")),
         // Finder / `open` may pass `-psn_*` process serial numbers.
-        Some(a) if a.starts_with("-psn") => Ok(Mode::Normal),
-        Some(a) => Err(format!("unknown argument {a:?}")),
+        (.., None) => Ok(Mode::Normal),
+        (.., Some(a)) if a.starts_with("-psn") => Ok(Mode::Normal),
+        (.., Some(a)) => Err(format!("unknown argument {a:?}")),
     }
 }
 
 /// Print one protocol line on stdout and flush it immediately.
 pub fn emit(line: &str) {
     let mut out = std::io::stdout().lock();
-    let _ = writeln!(out, "{line}");
-    let _ = out.flush();
+    let _ = writeln!(out, "{line}").and_then(|()| out.flush());
 }
 
 /// Entry point of the `zenterm-desktop` binary.
 pub fn run() {
     if std::env::var_os("RUST_LOG").is_some() {
-        tracing_subscriber::fmt()
-            .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-            .with_writer(std::io::stderr)
-            .init();
+        let filter = tracing_subscriber::EnvFilter::from_default_env();
+        tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
     }
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match parse_mode(&args) {
+    match parse_mode(&std::env::args().skip(1).collect::<Vec<_>>()) {
         Ok(Mode::Normal) => app::run_normal(),
         Ok(Mode::Probe(name)) => probe::run(&name),
         Ok(Mode::Golden { dark }) => golden::run(dark),
