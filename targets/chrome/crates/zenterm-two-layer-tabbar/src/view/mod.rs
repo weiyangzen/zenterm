@@ -60,6 +60,9 @@ pub struct TwoLayerTabBar {
     connector: strip::Glide,
     rename: Option<Rename>,
     hover: Option<Hover>,
+    /// `false` ignores the pointer for presentation (golden renders): no hover state,
+    /// no hover backgrounds, so a frame never depends on where the mouse happens to be.
+    hover_enabled: bool,
     /// Committed-order geometry of the last frame (drop targets on release).
     l1_slots: Vec<TabGeom>,
     l2_slots: Vec<TabGeom>,
@@ -98,6 +101,7 @@ impl TwoLayerTabBar {
             connector: strip::Glide::default(),
             rename: None,
             hover: None,
+            hover_enabled: true,
             l1_slots: Vec::new(),
             l2_slots: Vec::new(),
         }
@@ -133,6 +137,23 @@ impl TwoLayerTabBar {
         self.vibrancy = on;
         self.palette = Palette::new(&self.tokens, on);
         cx.notify();
+    }
+
+    /// Enable or disable pointer hover presentation (hover-revealed `[×]`, hover
+    /// backgrounds, separator hiding). Disabled for deterministic golden renders.
+    pub fn set_hover_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if self.hover_enabled != enabled {
+            self.hover_enabled = enabled;
+            if !enabled {
+                self.hover = None;
+            }
+            cx.notify();
+        }
+    }
+
+    /// Whether pointer hover presentation is enabled (see [`Self::set_hover_enabled`]).
+    pub fn hover_enabled(&self) -> bool {
+        self.hover_enabled
     }
 
     /// Total bar height (`l1_height + l2_height`).
@@ -262,6 +283,7 @@ impl TwoLayerTabBar {
     }
 
     fn set_hover(&mut self, h: Option<Hover>, cx: &mut Context<Self>) {
+        let h = if self.hover_enabled { h } else { None };
         if self.hover != h {
             self.hover = h;
             cx.notify();

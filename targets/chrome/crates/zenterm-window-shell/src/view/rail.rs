@@ -73,6 +73,7 @@ impl WindowShell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let c = &self.colors;
+        let hover = !self.style.ignore_hover;
         let t = &self.tokens;
         let s = &t.spacing;
         let inset = (t.geometry.widget_rail_width - BUTTON) / 2.0;
@@ -86,7 +87,7 @@ impl WindowShell {
             .justify_center()
             .rounded(px(t.geometry.tab_radius))
             .cursor_pointer()
-            .hover(|d| d.bg(c.hover))
+            .when(hover, |d| d.hover(|d| d.bg(c.hover)))
             .when(active, |d| d.bg(c.selected))
             .child(icon(glyph, s.lg, if active { c.text } else { c.text_secondary }))
             .when(active, |d| {
@@ -102,8 +103,10 @@ impl WindowShell {
                         .bg(c.ring),
                 )
             })
-            .tooltip(move |_window, cx| {
-                TooltipView::build(label.clone(), tip_colors.clone(), tip_tokens.clone(), cx).into()
+            .when(hover, |d| {
+                d.tooltip(move |_window, cx| {
+                    TooltipView::build(label.clone(), tip_colors.clone(), tip_tokens.clone(), cx).into()
+                })
             })
             .on_click(cx.listener(move |this, _, window: &mut Window, cx| {
                 this.activate_rail_item(ix, window, cx);
@@ -113,6 +116,7 @@ impl WindowShell {
 
     fn rail_toggle(&self, glyph: Icon, tip: &'static str, cx: &mut Context<Self>) -> AnyElement {
         let c = &self.colors;
+        let hover = !self.style.ignore_hover;
         let s = &self.tokens.spacing;
         let (tip_colors, tip_tokens) = (self.colors.clone(), self.tokens.clone());
         div()
@@ -123,10 +127,12 @@ impl WindowShell {
             .justify_center()
             .rounded(px(s.xs))
             .cursor_pointer()
-            .hover(|d| d.bg(c.hover))
+            .when(hover, |d| d.hover(|d| d.bg(c.hover)))
             .child(icon(glyph, s.md, c.text_muted))
-            .tooltip(move |_window, cx| {
-                TooltipView::build(tip.into(), tip_colors.clone(), tip_tokens.clone(), cx).into()
+            .when(hover, |d| {
+                d.tooltip(move |_window, cx| {
+                    TooltipView::build(tip.into(), tip_colors.clone(), tip_tokens.clone(), cx).into()
+                })
             })
             .on_click(cx.listener(|this, _, _window, cx| this.toggle_rail(cx)))
             .into_any_element()

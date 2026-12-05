@@ -540,7 +540,7 @@ impl TwoLayerTabBar {
             .items_center()
             .justify_center()
             .rounded(px(m.radius))
-            .hover(|s| s.bg(p.hover))
+            .when(self.hover_enabled, |d| d.hover(|s| s.bg(p.hover)))
             .text_size(px(t.ui_size_small))
             .text_color(color)
             .child(
