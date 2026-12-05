@@ -1,0 +1,12 @@
+ok: rustfmt zenterm-conn zenterm-fs
+ok: clippy -D warnings zenterm-conn zenterm-fs
+ok: cargo test zenterm-conn zenterm-fs
+ok: unsafe audit
+ok: loopback SSH MITM rejection test
+ok: loopback TOFU test
+ok: conn source policy
+ok: black-box acceptance: plt_conn_fs
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_plt_conn_fs

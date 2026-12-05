@@ -1,0 +1,10 @@
+ok: rustfmt zenterm-wps zenterm-rpc zenterm-secrets zenterm-config
+ok: clippy -D warnings zenterm-wps zenterm-rpc zenterm-secrets zenterm-config
+ok: cargo test zenterm-wps zenterm-rpc zenterm-secrets zenterm-config
+ok: unsafe audit
+ok: zero TCP APIs in platform sources
+ok: black-box acceptance: plt_rpc_config
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_plt_rpc_config
