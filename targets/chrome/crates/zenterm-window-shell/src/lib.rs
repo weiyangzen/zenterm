@@ -35,7 +35,7 @@ pub use view::{WindowShell, mode_of_appearance};
 pub use window::{
     ClosePane, EditCopy, EditFind, EditPaste, EditSelectAll, Hide, HideOthers, Minimize, NewTermTab,
     NewWorktreeTab, OpenFolder, Quit, ShowAll, SplitDown, SplitRight, ToggleFullScreen, ToggleRail,
-    ToggleZoom, ZoomWindow, open_main_window,
+    ToggleZoom, ZoomWindow, launch_specs, open_main_window,
 };
 
 use std::path::PathBuf;

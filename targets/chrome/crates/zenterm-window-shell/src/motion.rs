@@ -14,9 +14,30 @@ pub fn resolve_reduce_motion(setting: Option<bool>, os: impl FnOnce() -> bool) -
     setting.unwrap_or_else(os)
 }
 
+/// The OS answer, queried once per process (see [`prefetch_os_reduce_motion`]).
+static OS_REDUCE_MOTION: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// Start reading the OS "Reduce motion" setting on a helper thread, so the first
+/// [`os_reduce_motion`] (when the main window opens) need not wait for the `defaults`
+/// process. Call it early in start-up; calling it again is harmless.
+pub fn prefetch_os_reduce_motion() {
+    if OS_REDUCE_MOTION.get().is_none() {
+        let spawned = std::thread::Builder::new()
+            .name("zt-reduce-motion".into())
+            .spawn(os_reduce_motion);
+        if let Err(e) = spawned {
+            tracing::debug!(error = %e, "reduce-motion prefetch not started");
+        }
+    }
+}
+
 /// macOS accessibility "Reduce motion" (`com.apple.universalaccess reduceMotion`), read
-/// through `defaults` (argv only). Any failure means "not reduced".
+/// through `defaults` (argv only) once per process. Any failure means "not reduced".
 pub fn os_reduce_motion() -> bool {
+    *OS_REDUCE_MOTION.get_or_init(query_os_reduce_motion)
+}
+
+fn query_os_reduce_motion() -> bool {
     if !cfg!(target_os = "macos") {
         return false;
     }
