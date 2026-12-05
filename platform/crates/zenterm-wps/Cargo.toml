@@ -1,0 +1,15 @@
+[package]
+name = "zenterm-wps"
+description = "In-process wildcard pub/sub broker (`*`/`**` topic patterns) with a bounded history ring and bounded drop-oldest subscriber queues."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+parking_lot = { workspace = true }
+
+[lints]
+workspace = true

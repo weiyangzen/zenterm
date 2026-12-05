@@ -1,0 +1,23 @@
+[package]
+name = "zenterm-config"
+description = "zenterm paths (ZENTERM_HOME/ZENTERM_SOCK aware), TOML settings and widgets with safe defaults, and a debounced hot-reload watcher."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zenterm-view-api = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+crossbeam-channel = { workspace = true }
+dirs = { workspace = true }
+toml = "1"
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

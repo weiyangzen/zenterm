@@ -1,0 +1,18 @@
+[package]
+name = "zenterm-secrets"
+description = "Secret storage (macOS Keychain, in-memory for tests) built on secrecy::SecretString, plus log redaction helpers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+secrecy = { workspace = true }
+thiserror = { workspace = true }
+parking_lot = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "3.7", default-features = false }
+
+[lints]
+workspace = true
