@@ -1,0 +1,24 @@
+[package]
+name = "zenterm-files-closure"
+description = "FIL-004 closure suite for the files leaf: end-to-end hot-CWD, loopback SSH/SFTP, focus, pinning, 50k-row scroll and busy-PTY proofs."
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone: not a member of the root workspace (built by the closure gate on its own).
+[workspace]
+
+[dependencies]
+zenterm-files-model = { path = "../../crates/zenterm-files-model" }
+zenterm-files-view = { path = "../../crates/zenterm-files-view" }
+zenterm-view-api = { path = "../../../../platform/crates/zenterm-view-api", features = ["gpui"] }
+zenterm-cwd = { path = "../../../../platform/crates/zenterm-cwd" }
+zenterm-conn = { path = "../../../../platform/crates/zenterm-conn" }
+zenterm-fs = { path = "../../../../platform/crates/zenterm-fs" }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
+tempfile = "3.27.0"
+serde_json = "1.0.154"
+
+[profile.release]
+debug = false
+incremental = true

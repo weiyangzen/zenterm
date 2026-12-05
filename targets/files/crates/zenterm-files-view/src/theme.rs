@@ -46,6 +46,8 @@ pub struct Theme {
     /// Pill text: full-strength semantic colour in Dark, `text.primary` in Light (canon §7).
     pub pill_on_success: Hsla,
     pub pill_on_warning: Hsla,
+    /// Hover highlights and tooltips. Off for golden renders ([`Theme::without_pointer_effects`]).
+    pub pointer_effects: bool,
     ui_family: SharedString,
     mono_family: SharedString,
 }
@@ -88,8 +90,16 @@ impl Theme {
             pill_on_warning: c(if dark { t.semantic.warning } else { t.text.primary }),
             ui_family: t.typography.ui_family.clone().into(),
             mono_family: t.typography.mono_family.clone().into(),
+            pointer_effects: true,
             tokens: Arc::new(tokens),
         }
+    }
+
+    /// The same theme with hover highlights and tooltips disabled: rendering then depends
+    /// only on state, never on the mouse position (deterministic golden captures).
+    pub fn without_pointer_effects(mut self) -> Self {
+        self.pointer_effects = false;
+        self
     }
 
     /// `font.ui.size.base` (13 px).

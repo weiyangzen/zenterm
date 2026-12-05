@@ -79,6 +79,12 @@ impl FilesViewFactory {
         self.opts.clock = clock;
         self
     }
+    /// Ignore the mouse (no hover highlights or tooltips) so captures depend only on
+    /// state — golden scenes.
+    pub fn with_static_pointer(mut self) -> Self {
+        self.opts.static_pointer = true;
+        self
+    }
     /// Create the view entity directly (embedding / demos).
     pub fn build(
         &self,

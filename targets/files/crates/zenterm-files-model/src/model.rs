@@ -2,6 +2,7 @@
 use crate::git::GitOverlay;
 use crate::history::{History, Location};
 use crate::listing::{Listing, SortKey};
+use crate::loader::{Done, Loader};
 use crate::path::{breadcrumbs, normalize_location, parent};
 use crate::vfs::VfsFactory;
 use crossbeam_channel::Receiver;
@@ -34,9 +35,29 @@ pub enum FollowState {
     ManualPinned,
 }
 
-/// Headless explorer controller. Not tied to any UI toolkit; a view drives it from its
-/// own executor (all I/O goes through the blocking [`Vfs`] API, so remote locations should
-/// be driven off the UI thread).
+/// A remote listing in flight on the background loader.
+#[derive(Debug)]
+enum Pending {
+    /// Listing of the current location (the explorer already moved there).
+    Show { generation: u64 },
+    /// Manual navigation: `loc` is committed only once its listing arrives.
+    Navigate { generation: u64, loc: Location },
+}
+
+impl Pending {
+    fn generation(&self) -> u64 {
+        match self {
+            Pending::Show { generation } | Pending::Navigate { generation, .. } => *generation,
+        }
+    }
+}
+
+/// Headless explorer controller. Not tied to any UI toolkit.
+///
+/// Local listings are read synchronously (they are fast and keep the state machine simple).
+/// Remote (SSH/SFTP, WSL) listings never block the caller: they run on a background worker
+/// and land on the next [`poll_loads`](Self::poll_loads) — which the view's periodic tick
+/// calls — so a slow or stalled remote folder can never freeze rendering.
 pub struct FilesModel {
     bus: Arc<HotCwdBus>,
     factory: Arc<dyn VfsFactory>,
@@ -50,6 +71,8 @@ pub struct FilesModel {
     opened: Option<String>,
     last_error: Option<FsError>,
     git: GitOverlay,
+    loader: Loader,
+    pending: Option<Pending>,
 }
 
 impl std::fmt::Debug for FilesModel {
@@ -60,6 +83,7 @@ impl std::fmt::Debug for FilesModel {
             .field("hot", &self.hot)
             .field("entries", &self.listing.len())
             .field("last_error", &self.last_error)
+            .field("pending", &self.pending)
             .finish_non_exhaustive()
     }
 }
@@ -81,6 +105,8 @@ impl FilesModel {
         let location = location_of(&hot).unwrap_or_else(|| (hot.connection.clone(), hot.cwd.clone()));
         let mut model = Self {
             bus,
+            loader: Loader::new(Arc::clone(&vfs)),
+            pending: None,
             factory: vfs,
             vfs: None,
             state: FollowState::Following,
@@ -119,6 +145,24 @@ impl FilesModel {
     /// The file opened via [`open_file`](Self::open_file), if still open.
     pub fn opened_file(&self) -> Option<&str> {
         self.opened.as_deref()
+    }
+
+    /// `true` while a remote listing is in flight (the view shows a loading state).
+    pub fn is_loading(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// Apply finished background (remote) listings. Never blocks. Returns `true` if the
+    /// location or the listing changed. Results superseded by a newer move are dropped.
+    pub fn poll_loads(&mut self) -> bool {
+        let done: Vec<Done> = self.loader.drain().collect();
+        let mut changed = false;
+        for d in done {
+            if self.pending.as_ref().map(Pending::generation) == Some(d.generation) {
+                changed |= self.apply_load(d);
+            }
+        }
+        changed
     }
 
     /// Error of the last directory load, if it failed.
@@ -161,7 +205,9 @@ impl FilesModel {
         }
     }
 
-    /// Re-read the current directory (and kick the background git overlay).
+    /// Re-read the current directory (and kick the background git overlay). Remote
+    /// directories are re-read in the background (`Ok` means "started"; the current entries
+    /// stay visible until the fresh listing arrives).
     pub fn refresh(&mut self) -> Result<(), FsError> {
         self.reload()
     }
@@ -240,10 +286,26 @@ impl FilesModel {
     }
 
     /// Like [`navigate`](Self::navigate) on an explicit connection.
+    ///
+    /// On a remote connection the read happens in the background: the explorer pins at once
+    /// (user intent wins over later background `cd`s), `Ok` means "started", and the new
+    /// location is committed by [`poll_loads`](Self::poll_loads) only if it lists
+    /// successfully — an unreadable remote directory leaves the location unchanged.
     pub fn navigate_on(&mut self, conn: &ConnectionRef, path: &str) -> Result<(), FsError> {
         let path = normalize_location(path)?;
+        if !conn.is_local() {
+            self.state = FollowState::ManualPinned;
+            let cached = self.cached_vfs(conn);
+            let generation = self.loader.request(conn.clone(), path.clone(), cached);
+            self.pending = Some(Pending::Navigate {
+                generation,
+                loc: (conn.clone(), path),
+            });
+            return Ok(());
+        }
         let vfs = self.vfs_for(conn)?;
         let entries = vfs.read_dir(&path)?;
+        self.cancel_pending();
         let loc = (conn.clone(), path);
         if loc != self.location {
             self.history.visit(self.location.clone());
@@ -376,10 +438,17 @@ impl FilesModel {
 
     /// Move to `loc` (recording history) and load it best-effort.
     fn go(&mut self, loc: Location, record: bool) {
-        if record && loc != self.location {
+        let moved = loc != self.location;
+        if record && moved {
             self.history.visit(self.location.clone());
         }
         self.location = loc;
+        if moved && !self.location.0.is_local() {
+            // Never show the previous folder's rows under the new path while loading.
+            self.listing.clear();
+            self.git.clear();
+            self.last_error = None;
+        }
         let _ = self.reload();
     }
 
@@ -400,8 +469,37 @@ impl FilesModel {
         Ok(v)
     }
 
+    /// The cached filesystem for `conn`, without asking the factory.
+    pub(crate) fn cached_vfs(&self, conn: &ConnectionRef) -> Option<Arc<dyn Vfs>> {
+        match &self.vfs {
+            Some((c, v)) if c == conn => Some(Arc::clone(v)),
+            _ => None,
+        }
+    }
+
+    /// Filesystem of the current location if it is already open (never blocks).
+    pub fn current_vfs(&self) -> Option<Arc<dyn Vfs>> {
+        self.cached_vfs(&self.location.0)
+    }
+
+    /// Drop any in-flight remote listing (a synchronous load superseded it).
+    fn cancel_pending(&mut self) {
+        if self.pending.take().is_some() {
+            self.loader.cancel();
+        }
+    }
+
+    /// (Re)load the current location: synchronously when local, in the background when
+    /// remote (`Ok` then means "started").
     pub(crate) fn reload(&mut self) -> Result<(), FsError> {
         let conn = self.location.0.clone();
+        if !conn.is_local() {
+            let cached = self.cached_vfs(&conn);
+            let generation = self.loader.request(conn, self.location.1.clone(), cached);
+            self.pending = Some(Pending::Show { generation });
+            return Ok(());
+        }
+        self.cancel_pending();
         let result = self.vfs_for(&conn).and_then(|v| v.read_dir(&self.location.1));
         match result {
             Ok(entries) => {
@@ -409,13 +507,54 @@ impl FilesModel {
                 Ok(())
             }
             Err(e) => {
-                tracing::debug!(location = %self.location.1, error = %e, "files: listing failed");
-                self.listing.clear();
-                self.git.clear();
-                self.last_error = Some(e.clone());
+                self.failed(e.clone());
                 Err(e)
             }
         }
+    }
+
+    /// Apply the result of the pending background load. Returns `true` if state changed.
+    fn apply_load(&mut self, d: Done) -> bool {
+        let Some(pending) = self.pending.take() else {
+            return false;
+        };
+        let loc = (d.conn, d.path);
+        if d.result.is_err() && self.cached_vfs(&loc.0).is_some() {
+            // The session may be dead (dropped link): ask the factory again next time.
+            self.vfs = None;
+        }
+        match (pending, d.result) {
+            (Pending::Show { .. }, _) if loc != self.location => false,
+            (Pending::Show { .. }, Ok((vfs, entries))) => {
+                self.vfs = Some((loc.0, vfs));
+                self.loaded(entries);
+                true
+            }
+            (Pending::Show { .. }, Err(e)) => {
+                self.failed(e);
+                true
+            }
+            (Pending::Navigate { loc: target, .. }, Ok((vfs, entries))) => {
+                self.vfs = Some((target.0.clone(), vfs));
+                if target != self.location {
+                    self.history.visit(self.location.clone());
+                    self.location = target;
+                }
+                self.loaded(entries);
+                true
+            }
+            (Pending::Navigate { loc: target, .. }, Err(e)) => {
+                tracing::debug!(location = %target.1, error = %e, "files: remote navigate refused");
+                true
+            }
+        }
+    }
+
+    fn failed(&mut self, e: FsError) {
+        tracing::debug!(location = %self.location.1, error = %e, "files: listing failed");
+        self.listing.clear();
+        self.git.clear();
+        self.last_error = Some(e);
     }
 
     fn loaded(&mut self, entries: Vec<DirEntry>) {

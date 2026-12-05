@@ -5,7 +5,7 @@ use crate::format::thousands;
 use crate::icons::{icon, search_icon};
 use crate::preview::{PreviewEvent, PreviewPane, new_pane};
 use crate::theme::{RADIUS_SM, Theme};
-use crate::ui::{button, dot, icon_button, keycap, scrollbar, tooltip};
+use crate::ui::{PointerFx, button, dot, icon_button, keycap, scrollbar};
 use gpui::{
     AnyWindowHandle, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, FontWeight,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, ScrollStrategy, SharedString,
@@ -24,12 +24,24 @@ pub const POLL_INTERVAL: Duration = Duration::from_millis(40);
 /// Meta key persisting a manual pin across workspace restore.
 pub const META_PINNED: &str = "files:pinned";
 
+/// Resolve `tokens`, dropping pointer effects in golden (static-pointer) mode.
+fn theme_for(tokens: zenterm_view_api::DesignTokens, static_pointer: bool) -> Theme {
+    let th = Theme::new(tokens);
+    if static_pointer {
+        th.without_pointer_effects()
+    } else {
+        th
+    }
+}
+
 /// The files explorer view.
 pub struct FilesView {
     ctl: FilesController,
     host: Rc<dyn ShellHostApi>,
     block_id: BlockId,
     theme: Theme,
+    /// Golden mode: hover highlights and tooltips are never attached.
+    static_pointer: bool,
     focus: FocusHandle,
     scroll: UniformListScrollHandle,
     preview: Option<Entity<PreviewPane>>,
@@ -55,7 +67,8 @@ impl FilesView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let theme = Theme::new(host.tokens(cx));
+        let static_pointer = opts.static_pointer;
+        let theme = theme_for(host.tokens(cx), static_pointer);
         let mut ctl = FilesController::new(host.hot_cwd(cx), vfs, opts);
         let pinned = spec.meta.get(META_PINNED).and_then(|v| v.as_bool()) == Some(true);
         if let (true, Some(cwd)) = (pinned, &spec.cwd) {
@@ -74,6 +87,7 @@ impl FilesView {
             host,
             block_id: spec.block_id.clone(),
             theme,
+            static_pointer,
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
             preview: None,
@@ -124,7 +138,7 @@ impl FilesView {
     fn tick(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let tokens = self.host.tokens(cx);
         if *self.theme.tokens != tokens {
-            self.theme = Theme::new(tokens);
+            self.theme = theme_for(tokens, self.static_pointer);
             if let Some(p) = &self.preview {
                 let th = self.theme.clone();
                 p.update(cx, |p, cx| p.set_theme(th, cx));
@@ -332,7 +346,7 @@ impl FilesView {
                 )
                 .child(
                     button("resync", "↻ Re-sync", th, true)
-                        .tooltip(tooltip("Follow the hot terminal again", th))
+                        .tip("Follow the hot terminal again", th)
                         .on_click(cx.listener(|this, _, window, cx| {
                             let fx = this.ctl.follow();
                             this.apply(fx, window, cx);
@@ -366,7 +380,6 @@ impl FilesView {
                 row = row.child(div().flex_none().text_color(th.muted).child(sep));
             }
             let last = i + 1 == n;
-            let hover = th.hover;
             row = row.child(
                 div()
                     .id(("crumb", i))
@@ -385,7 +398,7 @@ impl FilesView {
                             .text_color(th.text_secondary)
                     })
                     .cursor_pointer()
-                    .hover(move |s| s.bg(hover))
+                    .hover_bg(th)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         let fx = this.ctl.navigate(&path);
                         this.apply(fx, window, cx);
@@ -418,7 +431,7 @@ impl FilesView {
                     .gap(px(2.0))
                     .child(
                         icon_button("back", "←", th, model.can_back())
-                            .tooltip(tooltip("Back  ⌘[", th))
+                            .tip("Back  ⌘[", th)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 let fx = this.ctl.back();
                                 this.apply(fx, window, cx);
@@ -426,7 +439,7 @@ impl FilesView {
                     )
                     .child(
                         icon_button("fwd", "→", th, model.can_forward())
-                            .tooltip(tooltip("Forward  ⌘]", th))
+                            .tip("Forward  ⌘]", th)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 let fx = this.ctl.forward();
                                 this.apply(fx, window, cx);
@@ -434,7 +447,7 @@ impl FilesView {
                     )
                     .child(
                         icon_button("up", "↑", th, model.location().1 != "/")
-                            .tooltip(tooltip("Enclosing folder  ⌘↑", th))
+                            .tip("Enclosing folder  ⌘↑", th)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 let fx = this.ctl.go_up();
                                 this.apply(fx, window, cx);
@@ -445,7 +458,7 @@ impl FilesView {
             .child(self.breadcrumbs(cx))
             .child(
                 button("cd-here", ">_ cd here", th, cd_enabled)
-                    .tooltip(tooltip(cd.tooltip(), th))
+                    .tip(cd.tooltip(), th)
                     .when(cd_enabled, |b| {
                         b.on_click(cx.listener(|this, _, _, cx| this.cd_here(cx)))
                     }),
@@ -455,13 +468,13 @@ impl FilesView {
                     button("split-here", "⊞ Open split terminal here", th, true)
                         .bg(th.selected)
                         .text_color(th.text)
-                        .tooltip(tooltip("New terminal split starting in this folder", th))
+                        .tip("New terminal split starting in this folder", th)
                         .on_click(cx.listener(|this, _, _, cx| this.split_here(cx))),
                 )
             })
             .child(
                 icon_button("filter", search_icon(th.text_secondary), th, true)
-                    .tooltip(tooltip("Filter  /", th))
+                    .tip("Filter  /", th)
                     .on_click(cx.listener(|this, _, window, cx| {
                         let fx = this.ctl.open_filter();
                         this.apply(fx, window, cx);
@@ -587,8 +600,9 @@ impl FilesView {
             .child(c.to_string())
     }
 
-    fn row(r: &RowModel, th: &Theme, wide: bool, focused: bool) -> gpui::Stateful<Div> {
-        let hover = th.hover;
+    /// The element tree of one table row (no window needed; the list processor attaches the
+    /// click handler). Public so frame-cost benchmarks can drive the exact render path.
+    pub fn row(r: &RowModel, th: &Theme, wide: bool, focused: bool) -> gpui::Stateful<Div> {
         let name_color = if r.hidden { th.muted } else { th.text };
         div()
             .id(("row", r.index))
@@ -603,7 +617,7 @@ impl FilesView {
             .when(r.selected, |d| {
                 d.bg(if focused { th.accent_bg } else { th.selected })
             })
-            .when(!r.selected, |d| d.hover(move |s| s.bg(hover)))
+            .when(!r.selected, |d| d.hover_bg(th))
             .child(icon(r.glyph, th))
             .child(
                 div()
@@ -665,6 +679,10 @@ impl FilesView {
         let n = self.ctl.len();
         let body = if n == 0 {
             let (title, detail): (SharedString, SharedString) = match self.ctl.model().last_error() {
+                _ if self.ctl.is_loading() => (
+                    "Loading…".into(),
+                    self.ctl.model().location().0.short_label().into(),
+                ),
                 Some(e) => ("Cannot read this folder".into(), e.to_string().into()),
                 None if !self.ctl.filter().is_empty() => ("No matches".into(), "Try a shorter filter".into()),
                 None => ("Empty folder".into(), "".into()),

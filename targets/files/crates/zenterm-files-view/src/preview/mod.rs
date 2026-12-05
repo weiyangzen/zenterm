@@ -7,7 +7,7 @@ pub mod markdown;
 use crate::editor::{QuickEdit, SaveOutcome};
 use crate::icons::{glyph_for, icon};
 use crate::theme::{RADIUS_MD, Theme};
-use crate::ui::{button, dot, icon_button, keycap, scrollbar, tooltip};
+use crate::ui::{PointerFx, button, dot, icon_button, keycap, scrollbar};
 use code::{code_row, gutter_width};
 use doc::{CodeDoc, PreviewBody};
 use gpui::{
@@ -326,7 +326,7 @@ impl PreviewPane {
             .when(!editing && self.body.editable() && self.vfs.is_some(), |d| {
                 d.child(
                     button("edit", "Edit", th, true)
-                        .tooltip(tooltip("Quick edit (E)", th))
+                        .tip("Quick edit (E)", th)
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.start_edit(window, cx);
                         })),
@@ -346,7 +346,7 @@ impl PreviewPane {
             .when(self.closable, |d| {
                 d.child(
                     icon_button("close", "✕", th, true)
-                        .tooltip(tooltip("Close preview", th))
+                        .tip("Close preview", th)
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(PreviewEvent::Close))),
                 )
             })

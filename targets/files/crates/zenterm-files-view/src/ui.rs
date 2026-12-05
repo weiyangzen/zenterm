@@ -2,8 +2,8 @@
 use crate::theme::{RADIUS_SM, Theme};
 use gpui::{
     AnyView, App, AppContext, Bounds, Context, Div, ElementId, FontWeight, Hsla, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Render, SharedString, Stateful, Styled, UniformListScrollHandle,
-    Window, canvas, div, fill, point, px, size,
+    IntoElement, ParentElement, Pixels, Render, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    UniformListScrollHandle, Window, canvas, div, fill, point, px, size,
 };
 
 /// Tooltip bubble view.
@@ -43,6 +43,33 @@ pub fn tooltip(
     }
 }
 
+/// Pointer-driven decoration (hover highlight, tooltip). Both are skipped when
+/// [`Theme::pointer_effects`] is off (golden renders), so the mouse position can never
+/// change a captured frame.
+pub trait PointerFx: Sized {
+    /// Highlight with `surface.hover` while the pointer is over the element.
+    fn hover_bg(self, th: &Theme) -> Self;
+    /// Attach a themed tooltip.
+    fn tip(self, text: impl Into<SharedString>, th: &Theme) -> Self;
+}
+
+impl PointerFx for Stateful<Div> {
+    fn hover_bg(self, th: &Theme) -> Self {
+        if !th.pointer_effects {
+            return self;
+        }
+        let hover = th.hover;
+        self.hover(move |s| s.bg(hover))
+    }
+
+    fn tip(self, text: impl Into<SharedString>, th: &Theme) -> Self {
+        if !th.pointer_effects {
+            return self;
+        }
+        self.tooltip(tooltip(text, th))
+    }
+}
+
 /// A 20 px text button. Disabled buttons are muted and inert (no hover, no click).
 pub fn button(
     id: impl Into<ElementId>,
@@ -64,10 +91,7 @@ pub fn button(
         .whitespace_nowrap()
         .child(label.into());
     if enabled {
-        let hover = th.hover;
-        b.text_color(th.text_secondary)
-            .cursor_pointer()
-            .hover(move |s| s.bg(hover))
+        b.text_color(th.text_secondary).cursor_pointer().hover_bg(th)
     } else {
         b.text_color(th.muted.opacity(0.7))
     }
@@ -91,10 +115,7 @@ pub fn icon_button(
         .text_size(th.ui_size())
         .child(glyph);
     if enabled {
-        let hover = th.hover;
-        b.text_color(th.text_secondary)
-            .cursor_pointer()
-            .hover(move |s| s.bg(hover))
+        b.text_color(th.text_secondary).cursor_pointer().hover_bg(th)
     } else {
         b.text_color(th.muted.opacity(0.5))
     }
