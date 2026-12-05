@@ -5,7 +5,7 @@
 
 - Items: **5** | Accepted `[x]`: **1** | Submitted `[_]`: **0** | Open `[ ]`: **4**
 
-| Layer | Mark | ID | Title | Budget | Depends On | Oracle |
+| Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
 | `L0` | `[x]` | `MST-001` | Bootstrap private clean-room `zenkit-labs/zenterm` repo at `/Users/mac/Github/zenterm`, finalize `DEC-01..DEC-08` freeze receipt (`blueprints/canon/frozen_decisions.md`), pin external read-only WaveTerm (`2583a631` @ `~/.cache/zenterm-ref/waveterm`) & `zenpi` (`833c508`) reference paths, pin Rust `1.97.1+` + `cargo-deny` + `cargo-audit` + Go `1.26.5` (external oracle only), and record host tools in `verify/instruments.tsv` | `loc<1200` | `—` | `verify/gates/gate_mst_env_freeze.sh` |
 | `L1` | `[ ]` | `MST-002` | Wave-0 1:1 Learn & Security Threat-Model Closure Gate: master re-runs `learn` coverage (`source_manifest.tsv` 100% accounted), `check_depth.py`, non-author `why` review, Rust clean-room transform contract (`learn#LRN-005`), and behavioral + adversarial security golden fixtures (`learn#LRN-006`) before authorizing Wave-1 Rust builds | `loc<1000` | `[MST-001, learn#LRN-005, learn#LRN-006]` | `verify/gates/gate_mst_wave0_learn.sh` |
