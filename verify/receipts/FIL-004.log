@@ -1,0 +1,31 @@
+ok: sub-gate fil_hot_cwd_model
+ok: sub-gate fil_preview
+ok: sub-gate fil_view
+ok: closure tests
+ok: perf: scroll min fps=118, sync local=47.13ms ssh=90.01ms
+ok: black-box acceptance: fil_closure
+ok: re-render big-dark.png
+ok: compare big-dark.png
+ok: re-render big-light.png
+ok: compare big-light.png
+ok: re-render following-dark.png
+ok: compare following-dark.png
+ok: re-render following-light.png
+ok: compare following-light.png
+ok: re-render pinned-dark.png
+ok: compare pinned-dark.png
+ok: re-render pinned-light.png
+ok: compare pinned-light.png
+ok: re-render preview-code-dark.png
+ok: compare preview-code-dark.png
+ok: re-render preview-code-light.png
+ok: compare preview-code-light.png
+ok: re-render preview-md-dark.png
+ok: compare preview-md-dark.png
+ok: re-render preview-md-light.png
+ok: compare preview-md-light.png
+ok: unsafe audit (whole files leaf)
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_fil_closure
