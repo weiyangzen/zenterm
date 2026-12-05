@@ -126,6 +126,11 @@ impl PaneIo {
         std::mem::take(&mut *self.queue.events.lock())
     }
 
+    /// Total bytes of process output parsed so far.
+    pub fn bytes_parsed(&self) -> u64 {
+        self.pipeline.bytes_parsed()
+    }
+
     /// Block (bounded) until `bytes` of output were parsed — deterministic golden scenes.
     pub fn wait_parsed(&self, bytes: u64, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;

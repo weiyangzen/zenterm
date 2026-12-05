@@ -552,6 +552,7 @@ impl WhenHover for gpui::Stateful<Div> {
 
 impl Render for TermBlockView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_theme(cx);
         self.sync_pulse(cx);
         let scrolled = self.io.terminal().lock().display_offset();
         let link_cursor = self.hover.is_some();

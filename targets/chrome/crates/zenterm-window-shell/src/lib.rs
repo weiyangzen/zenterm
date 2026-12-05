@@ -29,11 +29,13 @@ pub mod state;
 mod view;
 mod window;
 
+pub use crate::host::MountedBlocks;
 pub use crate::state::{CloseBlock, ShellCore, TabPanes};
-pub use view::WindowShell;
+pub use view::{WindowShell, mode_of_appearance};
 pub use window::{
-    ClosePane, Hide, HideOthers, Minimize, NewTermTab, NewWorktreeTab, OpenFolder, Quit, ShowAll, SplitDown,
-    SplitRight, ToggleFullScreen, ToggleRail, ToggleZoom, ZoomWindow, open_main_window,
+    ClosePane, EditCopy, EditFind, EditPaste, EditSelectAll, Hide, HideOthers, Minimize, NewTermTab,
+    NewWorktreeTab, OpenFolder, Quit, ShowAll, SplitDown, SplitRight, ToggleFullScreen, ToggleRail,
+    ToggleZoom, ZoomWindow, open_main_window,
 };
 
 use std::path::PathBuf;
@@ -88,6 +90,9 @@ pub struct ShellDeps {
     pub home: Option<String>,
     /// Window presentation.
     pub style: WindowStyle,
+    /// Follow the OS appearance (dark / light) unless
+    /// [`WindowShell::set_theme_override`] pins a mode. Off: `tokens` stay as given.
+    pub follow_appearance: bool,
 }
 
 impl ShellDeps {
@@ -107,6 +112,7 @@ impl ShellDeps {
             launch_dir: None,
             home: None,
             style: WindowStyle::default(),
+            follow_appearance: false,
         }
     }
 }

@@ -1,170 +1,77 @@
-//! The app's handle on the shell: every factory is wrapped in a [`Tap`] that records the
-//! [`ShellHostApi`] handed out by the window shell and each mounted view, so `zt` requests
-//! (daemon events and in-band OSC alike) and probes can reach blocks by id. The tap also
-//! overlays `zt badge` / `zt meta.set` state on the wrapped view's header and spec.
+//! The app's handle on the shell window, bound once it is open: host requests go through
+//! the shell's own host handle, and mounted blocks are reached by id through its
+//! [`MountedBlocks`] (for `zt` routing, theme / label wiring and probes).
 
-use gpui::{AnyView, App, AppContext as _, Context, Entity, FocusHandle, IntoElement, ParentElement as _};
-use gpui::{Render, Styled as _, Window, canvas, div};
-use serde_json::{Map, Value};
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
-use zenterm_view_api::host::{BlockView, BlockViewFactory, BlockViewRegistry, HostRequest, ShellHostApi};
-use zenterm_view_api::{BlockCommand, BlockHeader, BlockId, BlockSpec, HostError};
+use gpui::{App, Entity, WeakEntity, Window, WindowHandle};
+use std::{cell::RefCell, rc::Rc};
+use zenterm_view_api::host::{HostRequest, ShellHostApi};
+use zenterm_view_api::{BlockId, BlockSpec, HostError};
+use zenterm_window_shell::{MountedBlocks, WindowShell};
 
-/// Called with the block id each time a block view finished painting (probes).
-pub type PaintHook = Rc<dyn Fn(&BlockId, &mut App)>;
-
-/// A mounted block: its view, creation spec, `zt badge` and `zt meta.set` overlays.
-struct Mounted {
-    view: AnyView,
-    spec: BlockSpec,
-    badge: Option<String>,
-    meta: Map<String, Value>,
+/// The bound shell: host handle, mounted blocks and the shell entity.
+#[derive(Clone)]
+struct Bound {
+    host: Rc<dyn ShellHostApi>,
+    blocks: MountedBlocks,
+    shell: WeakEntity<WindowShell>,
 }
 
-/// Live app-side state shared by every tapped factory.
+/// Late-bound access to the shell (factories are built before the window opens).
 #[derive(Default)]
-pub struct Hub {
-    host: RefCell<Option<Rc<dyn ShellHostApi>>>,
-    blocks: RefCell<HashMap<BlockId, Mounted>>,
-    paint: RefCell<Option<PaintHook>>,
-}
+pub struct Hub(RefCell<Option<Bound>>);
 
 impl Hub {
-    /// Wrap `factories` into a registry whose views report back to this hub.
-    pub fn registry(self: &Rc<Self>, factories: Vec<Rc<dyn BlockViewFactory>>) -> BlockViewRegistry {
-        let mut reg = BlockViewRegistry::new();
-        for inner in factories {
-            reg.register(Rc::new(Tap(inner, self.clone())));
-        }
-        reg
+    /// Bind to the opened shell window.
+    pub fn bind(&self, handle: WindowHandle<WindowShell>, cx: &mut App) -> anyhow::Result<()> {
+        let shell = handle.entity(cx)?;
+        let bound = shell.read_with(cx, |s, _| Bound {
+            host: s.host(),
+            blocks: s.blocks(),
+            shell: shell.downgrade(),
+        });
+        self.0.replace(Some(bound));
+        Ok(())
     }
 
-    /// Perform a host request (fails until the shell mounted its first block).
+    fn bound(&self) -> Option<Bound> {
+        self.0.borrow().clone()
+    }
+
+    /// Perform a host request (fails until bound).
     pub fn request(&self, req: HostRequest, window: &mut Window, cx: &mut App) -> Result<(), HostError> {
-        let host = self.host.borrow().clone().ok_or_else(|| HostError::Other("shell not ready".into()))?;
-        host.request(req, window, cx)
+        let b = self.bound().ok_or_else(|| HostError::Other("shell not ready".into()))?;
+        b.host.request(req, window, cx)
+    }
+
+    /// The shell entity.
+    pub fn shell(&self) -> Option<WeakEntity<WindowShell>> {
+        Some(self.bound()?.shell)
     }
 
     /// The typed entity mounted for `block`, if it is a `T`.
     pub fn entity<T: 'static>(&self, block: &BlockId) -> Option<Entity<T>> {
-        self.blocks.borrow().get(block)?.view.clone().downcast::<T>().ok()
+        self.bound()?.blocks.view(block)?.view().downcast::<T>().ok()
     }
 
     /// Every mounted block whose view is a `T` (in no particular order).
     pub fn all<T: 'static>(&self) -> Vec<(BlockId, Entity<T>)> {
-        let blocks = self.blocks.borrow();
-        blocks.iter().filter_map(|(id, m)| Some((id.clone(), m.view.clone().downcast::<T>().ok()?))).collect()
-    }
-
-    /// The spec a block was created with.
-    pub fn spec(&self, block: &BlockId) -> Option<BlockSpec> {
-        self.blocks.borrow().get(block).map(|m| m.spec.clone())
+        let all = self.bound().map(|b| b.blocks.all()).unwrap_or_default();
+        all.into_iter().filter_map(|(id, v)| Some((id, v.view().downcast::<T>().ok()?))).collect()
     }
 
     /// Whether `block` is mounted.
     pub fn contains(&self, block: &BlockId) -> bool {
-        self.blocks.borrow().contains_key(block)
+        self.bound().is_some_and(|b| b.blocks.view(block).is_some())
     }
 
-    /// Set (`Some`) or clear the `zt badge` of `block`.
-    pub fn set_badge(&self, block: &BlockId, badge: Option<String>) {
-        if let Some(m) = self.blocks.borrow_mut().get_mut(block) {
-            m.badge = badge;
-        }
+    /// The persisted spec of `block` (never reads the block's own entity).
+    pub fn spec(&self, block: &BlockId, cx: &App) -> Option<BlockSpec> {
+        self.shell()?.upgrade()?.read(cx).core().spec(block).cloned()
     }
 
-    /// Merge `zt meta.set` keys into `block`'s spec meta (`null` removes a key).
-    pub fn merge_meta(&self, block: &BlockId, updates: &Map<String, Value>) {
-        if let Some(m) = self.blocks.borrow_mut().get_mut(block) {
-            for (k, v) in updates {
-                match v {
-                    Value::Null => m.meta.remove(k),
-                    v => m.meta.insert(k.clone(), v.clone()),
-                };
-            }
-        }
-    }
-
-    /// Report every paint of views mounted from now on (probes measure painted frames).
-    pub fn set_paint_hook(&self, hook: PaintHook) {
-        self.paint.replace(Some(hook));
-    }
-}
-
-/// A factory wrapper recording host + views in the [`Hub`].
-struct Tap(Rc<dyn BlockViewFactory>, Rc<Hub>);
-
-impl BlockViewFactory for Tap {
-    fn kind(&self) -> &'static str {
-        self.0.kind()
-    }
-
-    fn create(
-        &self, spec: BlockSpec, host: Rc<dyn ShellHostApi>, window: &mut Window, cx: &mut App,
-    ) -> anyhow::Result<Box<dyn BlockView>> {
-        self.1.host.replace(Some(host.clone()));
-        let inner = self.0.create(spec.clone(), host, window, cx)?;
-        let (id, view) = (inner.block_id().clone(), inner.view());
-        let shown = match self.1.paint.borrow().clone() {
-            Some(hook) => cx.new(|_| PaintTap(view.clone(), id.clone(), hook)).into(),
-            None => view.clone(),
-        };
-        self.1.blocks.borrow_mut().insert(id, Mounted { view, spec, badge: None, meta: Map::new() });
-        Ok(Box::new(Tapped(inner, shown, self.1.clone())))
-    }
-}
-
-/// Wraps a view with a paint probe painted right after it.
-struct PaintTap(AnyView, BlockId, PaintHook);
-
-impl Render for PaintTap {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let (id, hook) = (self.1.clone(), self.2.clone());
-        let probe = canvas(|_, _, _| (), move |_, _, _, cx| hook(&id, cx));
-        div().size_full().relative().child(self.0.clone()).child(probe.absolute().size_full())
-    }
-}
-
-/// A mounted view (inner block, view shown, hub) plus the hub's overlays.
-struct Tapped(Box<dyn BlockView>, AnyView, Rc<Hub>);
-
-impl Drop for Tapped {
-    fn drop(&mut self) {
-        self.2.blocks.borrow_mut().remove(self.0.block_id());
-    }
-}
-
-impl BlockView for Tapped {
-    fn kind(&self) -> &'static str {
-        self.0.kind()
-    }
-    fn block_id(&self) -> &BlockId {
-        self.0.block_id()
-    }
-    fn view(&self) -> AnyView {
-        self.1.clone()
-    }
-    fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.0.focus_handle(cx)
-    }
-    fn header(&self, cx: &App) -> BlockHeader {
-        let mut h = self.0.header(cx);
-        if let Some(b) = self.2.blocks.borrow().get(self.0.block_id()).and_then(|m| m.badge.clone()) {
-            h.badge = Some(b);
-        }
-        h
-    }
-    fn handle_command(&self, cmd: BlockCommand, window: &mut Window, cx: &mut App) -> Result<(), HostError> {
-        self.0.handle_command(cmd, window, cx)
-    }
-    fn set_focused(&self, focused: bool, window: &mut Window, cx: &mut App) {
-        self.0.set_focused(focused, window, cx);
-    }
-    fn spec(&self, cx: &App) -> BlockSpec {
-        let mut s = self.0.spec(cx);
-        if let Some(m) = self.2.blocks.borrow().get(self.0.block_id()) {
-            s.meta.extend(m.meta.clone());
-        }
-        s
+    /// The header title the shell shows for `block` (shell / foreground process for a
+    /// terminal) — labels "Following <terminal>" in files panes.
+    pub fn title(&self, block: &BlockId, cx: &App) -> Option<String> {
+        Some(self.bound()?.blocks.header(block, cx)?.title)
     }
 }

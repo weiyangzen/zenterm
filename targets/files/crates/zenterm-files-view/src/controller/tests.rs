@@ -166,6 +166,30 @@ fn pill_follow_pin_and_auto_pin() {
 }
 
 #[test]
+fn following_pill_uses_the_terminal_title() {
+    let v = fs();
+    let mut c = ctl(&v, "/p", ShellState::Ready);
+    let following = |label: &str| Pill::Following { label: label.into() };
+    assert_eq!(c.pill_titled(Some("vim")), following("vim"));
+    assert_eq!(
+        c.pill_titled(None),
+        following("term-1"),
+        "falls back to the block id"
+    );
+    assert_eq!(c.pill_titled(Some("")), following("term-1"));
+    assert_eq!(
+        c.pill_titled(Some("a-very-long-process-name")).clone(),
+        following(&truncate_tail("a-very-long-process-name", 16))
+    );
+    let _ = c.navigate("/q");
+    assert_eq!(
+        c.pill_titled(Some("vim")),
+        Pill::Pinned { file: None },
+        "pinned ignores titles"
+    );
+}
+
+#[test]
 fn rows_format_and_filter() {
     let v = fs();
     let opts = ControllerOptions {

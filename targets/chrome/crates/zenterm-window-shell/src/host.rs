@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use zenterm_cwd::HotCwdBus;
 use zenterm_view_api::host::{BlockView, HostRequest, ShellHostApi};
-use zenterm_view_api::{BlockId, DesignTokens, HostError, HotCwdSnapshot, TermStateUpdate};
+use zenterm_view_api::{BlockHeader, BlockId, DesignTokens, HostError, HotCwdSnapshot, TermStateUpdate};
 
 /// State shared by the shell entity and its host handle.
 pub(crate) struct Shared {
@@ -21,6 +21,8 @@ pub(crate) struct Shared {
     pub tokens: RefCell<DesignTokens>,
     /// Every mounted block view, across all restored tabs.
     pub views: RefCell<HashMap<BlockId, Rc<dyn BlockView>>>,
+    /// Host-set header badges (e.g. `zt badge`), overriding the view's own.
+    pub badges: RefCell<HashMap<BlockId, String>>,
 }
 
 impl Shared {
@@ -28,12 +30,54 @@ impl Shared {
         Rc::new(Self {
             tokens: RefCell::new(tokens),
             views: RefCell::new(HashMap::new()),
+            badges: RefCell::new(HashMap::new()),
         })
     }
 
     /// The mounted view of `block` (the borrow is released before returning).
     pub fn view(&self, block: &BlockId) -> Option<Rc<dyn BlockView>> {
         self.views.borrow().get(block).cloned()
+    }
+
+    /// The header shown for `block`: the view's, with the host badge applied.
+    pub fn header(&self, block: &BlockId, cx: &App) -> Option<BlockHeader> {
+        let mut h = self.view(block)?.header(cx);
+        if let Some(b) = self.badges.borrow().get(block) {
+            h.badge = Some(b.clone());
+        }
+        Some(h)
+    }
+}
+
+/// A cheap, clonable read handle on the shell's mounted blocks. It never leases the
+/// [`WindowShell`] entity, so it is safe to use from inside block views (e.g. to label a
+/// terminal by its header) and from app code.
+#[derive(Clone)]
+pub struct MountedBlocks(pub(crate) Rc<Shared>);
+
+impl MountedBlocks {
+    /// The view mounted for `block`.
+    pub fn view(&self, block: &BlockId) -> Option<Rc<dyn BlockView>> {
+        self.0.view(block)
+    }
+
+    /// Every mounted view (in no particular order).
+    pub fn all(&self) -> Vec<(BlockId, Rc<dyn BlockView>)> {
+        let views = self.0.views.borrow();
+        views.iter().map(|(b, v)| (b.clone(), v.clone())).collect()
+    }
+
+    /// The header the shell shows for `block` (view header + host badge).
+    pub fn header(&self, block: &BlockId, cx: &App) -> Option<BlockHeader> {
+        self.0.header(block, cx)
+    }
+}
+
+impl std::fmt::Debug for MountedBlocks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MountedBlocks")
+            .field("count", &self.0.views.borrow().len())
+            .finish()
     }
 }
 

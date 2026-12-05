@@ -7,9 +7,9 @@ use crate::view::WindowShell;
 use crate::{ShellDeps, WindowStyle};
 use anyhow::Context as _;
 use gpui::{
-    App, AppContext, Bounds, Global, KeyBinding, Menu, MenuItem, Point, SystemMenuType, TitlebarOptions,
-    WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, actions, point, px,
-    size,
+    App, AppContext, Bounds, Global, KeyBinding, Menu, MenuItem, OsAction, Point, SystemMenuType,
+    TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions,
+    actions, point, px, size,
 };
 use zenterm_view_api::{ConnectionRef, DesignTokens, view_kind};
 use zenterm_workspace_model::WorkspaceModel;
@@ -47,6 +47,14 @@ actions!(
         Minimize,
         /// Zoom (maximize) the window.
         ZoomWindow,
+        /// Edit ▸ Copy: forwarded to the focused block as `Cmd+C`.
+        EditCopy,
+        /// Edit ▸ Paste: forwarded to the focused block as `Cmd+V`.
+        EditPaste,
+        /// Edit ▸ Select All: forwarded to the focused block as `Cmd+A`.
+        EditSelectAll,
+        /// Edit ▸ Find: forwarded to the focused block as `Cmd+F`.
+        EditFind,
     ]
 );
 
@@ -98,6 +106,18 @@ fn install_menus(cx: &mut App) {
                 MenuItem::action("Show All", ShowAll),
                 MenuItem::separator(),
                 MenuItem::action("Quit zenterm", Quit),
+            ],
+        },
+        // Edit commands carry no key equivalents of their own: the focused block's bindings
+        // handle the real chords; the menu forwards the same chord to it.
+        Menu {
+            name: "Edit".into(),
+            items: vec![
+                MenuItem::os_action("Copy", EditCopy, OsAction::Copy),
+                MenuItem::os_action("Paste", EditPaste, OsAction::Paste),
+                MenuItem::os_action("Select All", EditSelectAll, OsAction::SelectAll),
+                MenuItem::separator(),
+                MenuItem::action("Find…", EditFind),
             ],
         },
         Menu {

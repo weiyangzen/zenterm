@@ -31,7 +31,7 @@ pub use controller::{
 };
 pub use preview::{PreviewEvent, PreviewPane};
 pub use theme::Theme;
-pub use view::FilesView;
+pub use view::{FilesView, TermLabels};
 
 use gpui::{AnyView, App, AppContext, Entity, FocusHandle, Focusable, Window};
 use std::rc::Rc;
@@ -46,6 +46,7 @@ use zenterm_view_api::{BlockCommand, BlockHeader, BlockId, BlockSpec, BlockStatu
 pub struct FilesViewFactory {
     vfs: Arc<dyn VfsFactory>,
     opts: ControllerOptions,
+    labels: Option<TermLabels>,
 }
 
 impl Default for FilesViewFactory {
@@ -54,6 +55,7 @@ impl Default for FilesViewFactory {
         Self {
             vfs: Arc::new(ConnVfsFactory::new()),
             opts: ControllerOptions::default(),
+            labels: None,
         }
     }
 }
@@ -62,6 +64,12 @@ impl FilesViewFactory {
     /// Use `vfs` to reach connections.
     pub fn with_vfs(mut self, vfs: Arc<dyn VfsFactory>) -> Self {
         self.vfs = vfs;
+        self
+    }
+    /// Label followed terminals ("Following <label>") through `labels` — typically the
+    /// header title the shell shows for the block — instead of by block id.
+    pub fn with_term_labels(mut self, labels: TermLabels) -> Self {
+        self.labels = Some(labels);
         self
     }
     /// Subscribe to the app's shared hot-CWD bus instead of polling the host.
@@ -93,8 +101,12 @@ impl FilesViewFactory {
         window: &mut Window,
         cx: &mut App,
     ) -> Entity<FilesView> {
-        let (opts, vfs) = (self.opts.clone(), Arc::clone(&self.vfs));
-        cx.new(|cx| FilesView::new(spec, host, opts, vfs, window, cx))
+        let (opts, vfs, labels) = (self.opts.clone(), Arc::clone(&self.vfs), self.labels.clone());
+        cx.new(|cx| {
+            let mut v = FilesView::new(spec, host, opts, vfs, window, cx);
+            v.set_term_labels(labels);
+            v
+        })
     }
 }
 
@@ -144,7 +156,7 @@ impl BlockView for FilesBlock {
     fn header(&self, cx: &App) -> BlockHeader {
         let v = self.view.read(cx);
         let (conn, path) = v.controller().model().location();
-        let title = match v.controller().pill() {
+        let title = match v.header_pill(cx) {
             Pill::Following { label } => format!("Files · Following {label}"),
             Pill::Pinned { .. } => "Files · Pinned".into(),
         };

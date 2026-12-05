@@ -6,7 +6,7 @@
 //! strictly pinned host key and a per-run random password.
 
 use super::{Probe, ms, open, pct, sleep, until};
-use crate::{app::Proc, hub::Hub};
+use crate::hub::Hub;
 use gpui::{App, AppContext as _, AsyncApp, Entity, Focusable as _, WindowHandle};
 use std::{io::Read, io::Write, path::Path, rc::Rc, sync::Arc, time::Duration, time::Instant};
 use zenterm_conn::russh::keys::{PrivateKey, ssh_key::private::Ed25519Keypair};
@@ -17,7 +17,8 @@ use zenterm_conn::{
 };
 use zenterm_files_view::{FilesView, FilesViewFactory};
 use zenterm_srv::Server;
-use zenterm_term_view::{BackendFactory, GridSize, PtyBackend, TermBlockView, local, shell::ShellKind};
+use zenterm_term_view::local::{self, ProcessBackend};
+use zenterm_term_view::{BackendFactory, GridSize, PtyBackend, TermBlockView, shell::ShellKind};
 use zenterm_view_api::host::HostRequest;
 use zenterm_view_api::{BlockId, BlockSpec, ConnectionRef, Placement, ShellState, view_kind};
 use zenterm_window_shell::WindowShell;
@@ -34,7 +35,7 @@ fn backend(lb: Arc<Loopback>) -> BackendFactory {
         }
         let env = [(local::ENV_BLOCK.to_owned(), spec.block_id.to_string())];
         let proc = lb.rt.block_on(zenterm_pty::RemoteSession::open(&lb.conn, size.into(), &env))?;
-        Ok(Box::new(Proc { proc, shell: ShellKind::Zsh, bytes: None }) as Box<dyn PtyBackend>)
+        Ok(Box::new(ProcessBackend::new(proc, ShellKind::Zsh)) as Box<dyn PtyBackend>)
     })
 }
 

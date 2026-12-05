@@ -171,12 +171,15 @@ pub fn run(dark: bool) {
             .with_git(Arc::new(move |dir: &str| if dir == ROOT { git.clone() } else { GitBadges::new() }))
             .with_clock(Clock::Fixed(NOW_MS))
             .with_static_pointer();
-        let registry = hub.registry(vec![Rc::new(term_factory(&hub, backend, opts)), Rc::new(files)]);
+        let mut registry = zenterm_view_api::host::BlockViewRegistry::new();
+        registry.register(Rc::new(term_factory(&hub, backend, opts)));
+        registry.register(Rc::new(files));
         let mut deps = ShellDeps::new(store, zenterm_cwd::HotCwdBus::new(HOME), registry, config);
         (deps.tokens, deps.home) = (DesignTokens::for_mode(mode), Some(HOME.into()));
         let (title, size) = (Some("zenterm golden main".into()), (1280.0, 800.0));
         deps.style = WindowStyle { title, size, opaque: true, ignore_hover: true };
         let handle = open_main_window(cx, deps)
+            .and_then(|h| hub.bind(h, cx).map(|()| h))
             .unwrap_or_else(|e| fatal(&format!("cannot open the golden window: {e:#}")));
         // Deterministic: wait (bounded) until the files pane follows the replayed terminal
         // and finished listing, then report after the next painted frame.
