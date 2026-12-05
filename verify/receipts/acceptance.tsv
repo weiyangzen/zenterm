@@ -17,3 +17,4 @@ PLT-007	verify/gates/gate_plt_daemon_parity.sh	0	de638d67d5388543b6134edbaacd68a
 CHR-001	verify/gates/gate_chr_workspace_model.sh	0	4cb97bc8337639bfbb8141309be247f6dbd93be1dbf2156309f616c72c0f7ef6	1985cb7a89c5fdca039535f7d1beffff2cd479be	2026-12-05T17:51:19	20	zenterm-exec-spec/v1
 FIL-001	verify/gates/gate_fil_hot_cwd_model.sh	0	2aaf5cd12d61186a0fa6b8d525cdbea9d69942b27cb8010b7513ec230bf8134d	1985cb7a89c5fdca039535f7d1beffff2cd479be	2026-12-05T17:51:40	3	zenterm-exec-spec/v1
 FIL-002	verify/gates/gate_fil_preview.sh	0	210b7a56be0d01c261b0eef41a9a8696d83adfac9ed2de688e7d811a60991662	7ea3de7093c52d27ee87ca36137f541c99d22486	2026-12-05T17:57:12	75	zenterm-exec-spec/v1
+CHR-002	verify/gates/gate_chr_tabbar.sh	0	72b68ca9df02b167f0816054eb265133498f2d1eef340c5603d96aaaa7aea2cb	4d20c15df7daff4e5f4296938410617096c22867	2026-12-05T18:07:17	106	zenterm-exec-spec/v1

@@ -1,0 +1,10 @@
+ok: rustfmt zenterm-two-layer-tabbar
+ok: clippy -D warnings zenterm-two-layer-tabbar
+ok: cargo test zenterm-two-layer-tabbar
+ok: unsafe audit
+ok: token-driven styling
+ok: black-box acceptance: chr_tabbar
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_chr_tabbar
