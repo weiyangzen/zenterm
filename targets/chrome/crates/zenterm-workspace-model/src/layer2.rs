@@ -1,0 +1,614 @@
+//! Layer-2 operations: term tabs, git worktree tabs, close (dirty guard), activate, rename, reorder.
+use crate::layer1::is_permutation;
+use crate::names::{LabelError, TAB_TITLE_MAX_CHARS, WorktreeNameError, clean_label, validate_worktree_name};
+use crate::{MAX_TABS_PER_WORKSPACE, ModelError, TabCloseOutcome, WORKTREES_DIR, WorkspaceModel, git};
+use std::path::{Path, PathBuf};
+use zenterm_core::{Tab, TabId, TabKind, WorkspaceId};
+use zenterm_view_api::TwoLayerChromeEvent as Ev;
+
+impl WorkspaceModel {
+    /// Append a free terminal tab rooted at the workspace folder and activate it.
+    pub fn new_term_tab(&mut self, ws: &WorkspaceId) -> anyhow::Result<TabId> {
+        let idx = self.index_of(ws)?;
+        self.check_tab_room(idx)?;
+        let e = &self.entries[idx];
+        let title = lowest_free(|n| format!("term {n}"), |t| e.tabs.iter().any(|x| x.title == t));
+        let tab = Tab::new(ws.clone(), TabKind::TermTab, title, e.ws.root_path.clone());
+        Ok(self.push_tab(idx, tab)?)
+    }
+
+    /// Create a git worktree tab named `name` and activate it.
+    ///
+    /// `name` must pass [`validate_worktree_name`] and `git check-ref-format --branch`.
+    /// The worktree is created with argv-only git at `<root>/.zenterm-worktrees/<name>` on a
+    /// new branch `<name>`, or attached to branch `<name>` if it already exists. The tab's
+    /// branch is read back from git.
+    pub fn new_worktree_tab(&mut self, ws: &WorkspaceId, name: &str) -> anyhow::Result<TabId> {
+        validate_worktree_name(name).map_err(ModelError::from)?;
+        let idx = self.index_of(ws)?;
+        self.check_tab_room(idx)?;
+        let e = &self.entries[idx];
+        if !e.ws.connection.is_local() {
+            return Err(ModelError::RemoteUnsupported("git worktree tabs").into());
+        }
+        let worktree_named = |t: &Tab| matches!(&t.kind, TabKind::GitWorktree { name: n, .. } if n == name);
+        if e.tabs.iter().any(worktree_named) {
+            return Err(ModelError::WorktreeExists(name.to_owned()).into());
+        }
+        let root = PathBuf::from(&e.ws.root_path);
+        if !git::branch_name_ok(&root, name)? {
+            return Err(ModelError::from(WorktreeNameError::GitRefFormat).into());
+        }
+        // Fails (not a repository) before anything is created on disk.
+        let existing = git::branch_exists(&root, name)?;
+        let (dest, created_dir) = prepare_worktree_dest(&root, name)?;
+        if let Err(err) = git::worktree_add(&root, &dest, name, existing) {
+            if created_dir {
+                // Only succeeds while empty: never deletes anything git left behind.
+                let _ = std::fs::remove_dir(root.join(WORKTREES_DIR));
+            }
+            return Err(err.into());
+        }
+        if let Err(err) = git::ensure_excluded(&root, WORKTREES_DIR) {
+            tracing::warn!(error = %err, "could not add the worktree dir to info/exclude");
+        }
+        let dest_text = path_text(&dest)?;
+        let branch = match git::current_branch(&dest) {
+            Ok(b) => b,
+            Err(err) => {
+                rollback_worktree(&root, &dest);
+                return Err(err.into());
+            }
+        };
+        let kind = TabKind::GitWorktree {
+            name: name.to_owned(),
+            branch,
+            root: dest_text.clone(),
+        };
+        let tab = Tab::new(ws.clone(), kind, name, dest_text);
+        match self.push_tab(idx, tab) {
+            Ok(id) => Ok(id),
+            Err(err) => {
+                rollback_worktree(&root, &dest);
+                Err(err.into())
+            }
+        }
+    }
+
+    /// Close a tab.
+    ///
+    /// * `Main` → [`TabCloseOutcome::RefusedMain`] (even with `force`).
+    /// * `GitWorktree` with changes (`git status --porcelain`, untracked and ignored included)
+    ///   → [`TabCloseOutcome::RefusedDirty`] unless `force`; otherwise the worktree is removed
+    ///   with `git worktree remove` (`--force` only when forced). The branch is kept.
+    /// * `TermTab` → closed.
+    ///
+    /// The tab's layout and blocks are dropped with it. If the active tab closes, its right
+    /// neighbour (else left) becomes active.
+    pub fn close_tab(&mut self, tab: &TabId, force: bool) -> anyhow::Result<TabCloseOutcome> {
+        let (wi, ti) = self.locate_tab(tab)?;
+        let e = &self.entries[wi];
+        let t = &e.tabs[ti];
+        match &t.kind {
+            TabKind::Main => return Ok(TabCloseOutcome::RefusedMain),
+            TabKind::TermTab => {}
+            TabKind::GitWorktree { name, root: wt, .. } => {
+                let root = PathBuf::from(&e.ws.root_path);
+                if let Some(changed_files) = remove_worktree(&root, name, Path::new(wt), force)? {
+                    return Ok(TabCloseOutcome::RefusedDirty { changed_files });
+                }
+            }
+        }
+
+        let mut ws = e.ws.clone();
+        ws.tab_order.retain(|t| t != tab);
+        let was_active = ws.active_tab.as_ref() == Some(tab);
+        if was_active || ws.active_tab.is_none() {
+            let next = ti.min(ws.tab_order.len().saturating_sub(1));
+            ws.active_tab = ws.tab_order.get(next).cloned();
+        }
+        // Workspace first: the delete then has nothing left to scrub from it.
+        self.persist_ws(&mut ws)?;
+        self.store.delete_tab(tab)?;
+
+        let ws_id = ws.id.clone();
+        let next_active = ws.active_tab.clone();
+        let entry = &mut self.entries[wi];
+        entry.ws = ws;
+        entry.tabs.remove(ti);
+        self.renumber_tabs(wi)?;
+        self.events.push(Ev::TabClosed {
+            workspace: ws_id.clone(),
+            tab: tab.clone(),
+        });
+        if was_active && let Some(next) = next_active {
+            self.events.push(Ev::TabActivated {
+                workspace: ws_id,
+                tab: next,
+            });
+        }
+        Ok(TabCloseOutcome::Closed)
+    }
+
+    /// Make `tab` the active tab of its workspace.
+    pub fn activate_tab(&mut self, tab: &TabId) -> anyhow::Result<()> {
+        let (wi, _) = self.locate_tab(tab)?;
+        if self.entries[wi].ws.active_tab.as_ref() == Some(tab) {
+            return Ok(());
+        }
+        let mut ws = self.entries[wi].ws.clone();
+        ws.active_tab = Some(tab.clone());
+        self.persist_ws(&mut ws)?;
+        let workspace = ws.id.clone();
+        self.entries[wi].ws = ws;
+        self.events.push(Ev::TabActivated {
+            workspace,
+            tab: tab.clone(),
+        });
+        Ok(())
+    }
+
+    /// Set a tab's title (label only — a worktree's branch and path never change).
+    /// Trimmed; must be non-empty, at most [`TAB_TITLE_MAX_CHARS`], free of control/bidi
+    /// characters and unique within the workspace.
+    pub fn rename_tab(&mut self, tab: &TabId, title: &str) -> anyhow::Result<()> {
+        let (wi, ti) = self.locate_tab(tab)?;
+        let title = clean_label(title, TAB_TITLE_MAX_CHARS).map_err(ModelError::from)?;
+        if title.is_empty() {
+            return Err(ModelError::from(LabelError::Empty).into());
+        }
+        let tabs = &self.entries[wi].tabs;
+        if tabs.iter().any(|t| &t.id != tab && t.title == title) {
+            return Err(ModelError::from(LabelError::Duplicate).into());
+        }
+        let mut cand = tabs[ti].clone();
+        cand.title = title.to_owned();
+        self.store.put_tab(&cand)?;
+        cand.version += 1;
+        self.entries[wi].tabs[ti] = cand;
+        self.events.push(Ev::TabRenamed {
+            tab: tab.clone(),
+            title: title.to_owned(),
+        });
+        Ok(())
+    }
+
+    /// Replace the tab order of `ws`. `order` must be a permutation of its tabs with `Main` first.
+    pub fn reorder_tabs(&mut self, ws: &WorkspaceId, order: &[TabId]) -> anyhow::Result<()> {
+        let wi = self.index_of(ws)?;
+        let e = &self.entries[wi];
+        let current: Vec<&TabId> = e.tabs.iter().map(|t| &t.id).collect();
+        if !is_permutation(&current, order) {
+            return Err(ModelError::InvalidOrder("not a permutation of the workspace's tabs").into());
+        }
+        if order.first() != current.first().copied() {
+            return Err(ModelError::InvalidOrder("the main tab must stay first").into());
+        }
+        if current.iter().copied().eq(order.iter()) {
+            return Ok(());
+        }
+        let mut cand = e.ws.clone();
+        cand.tab_order = order.to_vec();
+        self.persist_ws(&mut cand)?;
+        let entry = &mut self.entries[wi];
+        entry.ws = cand;
+        entry.tabs.sort_by_key(|t| order.iter().position(|o| o == &t.id));
+        self.renumber_tabs(wi)?;
+        self.events.push(Ev::TabsReordered {
+            workspace: ws.clone(),
+            order: order.to_vec(),
+        });
+        Ok(())
+    }
+
+    /// Re-read the branch of a worktree tab from git (Z-9) and persist it if it changed.
+    /// Returns the current branch label (`None` for non-worktree tabs).
+    pub fn refresh_branch(&mut self, tab: &TabId) -> anyhow::Result<Option<String>> {
+        let (wi, ti) = self.locate_tab(tab)?;
+        let mut cand = self.entries[wi].tabs[ti].clone();
+        let TabKind::GitWorktree { branch, root, .. } = &mut cand.kind else {
+            return Ok(None);
+        };
+        let now = git::current_branch(Path::new(root.as_str()))?;
+        if *branch != now {
+            branch.clone_from(&now);
+            self.store.put_tab(&cand)?;
+            cand.version += 1;
+            self.entries[wi].tabs[ti] = cand;
+        }
+        Ok(Some(now))
+    }
+
+    fn check_tab_room(&self, idx: usize) -> Result<(), ModelError> {
+        if self.entries[idx].tabs.len() >= MAX_TABS_PER_WORKSPACE {
+            return Err(ModelError::TabLimit(MAX_TABS_PER_WORKSPACE));
+        }
+        Ok(())
+    }
+
+    fn locate_tab(&self, tab: &TabId) -> Result<(usize, usize), ModelError> {
+        self.entries
+            .iter()
+            .enumerate()
+            .find_map(|(wi, e)| e.tabs.iter().position(|t| &t.id == tab).map(|ti| (wi, ti)))
+            .ok_or_else(|| ModelError::UnknownTab(tab.clone()))
+    }
+
+    /// Persist a new tab at the end of workspace `idx`, make it active, and emit events.
+    fn push_tab(&mut self, idx: usize, mut tab: Tab) -> Result<TabId, ModelError> {
+        tab.order = i64::try_from(self.entries[idx].tabs.len()).unwrap_or(i64::MAX);
+        let mut ws = self.entries[idx].ws.clone();
+        ws.tab_order.push(tab.id.clone());
+        ws.active_tab = Some(tab.id.clone());
+        // Tab row first (FK parent exists); a crash before the workspace write leaves an
+        // orphan row that `load` re-attaches at the end.
+        self.store.put_tab(&tab)?;
+        if let Err(e) = self.persist_ws(&mut ws) {
+            if let Err(undo) = self.store.delete_tab(&tab.id) {
+                tracing::warn!(error = %undo, "could not roll back a half-created tab");
+            }
+            return Err(e);
+        }
+        tab.version += 1;
+        let id = tab.id.clone();
+        self.events.push(Ev::TabOpened {
+            workspace: ws.id.clone(),
+            tab: id.clone(),
+            kind: tab.kind.clone(),
+        });
+        self.events.push(Ev::TabActivated {
+            workspace: ws.id.clone(),
+            tab: id.clone(),
+        });
+        let entry = &mut self.entries[idx];
+        entry.ws = ws;
+        entry.tabs.push(tab);
+        Ok(id)
+    }
+
+    /// Make every tab's persisted `order` equal its index.
+    fn renumber_tabs(&mut self, wi: usize) -> Result<(), ModelError> {
+        for i in 0..self.entries[wi].tabs.len() {
+            let order = i64::try_from(i).unwrap_or(i64::MAX);
+            if self.entries[wi].tabs[i].order != order {
+                let mut t = self.entries[wi].tabs[i].clone();
+                t.order = order;
+                self.store.put_tab(&t)?;
+                t.version += 1;
+                self.entries[wi].tabs[i] = t;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `make(n)` for the lowest `n >= 1` not `taken`.
+fn lowest_free(make: impl Fn(usize) -> String, taken: impl Fn(&str) -> bool) -> String {
+    (1..)
+        .map(make)
+        .find(|s| !taken(s))
+        .unwrap_or_else(|| "term".to_owned())
+}
+
+fn path_text(p: &Path) -> Result<String, ModelError> {
+    p.to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| ModelError::UnsafeWorktreePath {
+            path: p.to_path_buf(),
+            reason: "path is not valid UTF-8",
+        })
+}
+
+/// The managed directory `<root>/.zenterm-worktrees`, which must be a real (non-symlink)
+/// directory that canonicalizes to itself. Created if missing when `create` is set; the
+/// flag in the result tells whether this call created it.
+fn managed_dir(root: &Path, create: bool) -> Result<(PathBuf, bool), ModelError> {
+    let dir = root.join(WORKTREES_DIR);
+    let mut created = false;
+    let unsafe_dir = |reason| ModelError::UnsafeWorktreePath {
+        path: dir.clone(),
+        reason,
+    };
+    match std::fs::symlink_metadata(&dir) {
+        Ok(md) if md.file_type().is_symlink() => return Err(unsafe_dir("is a symlink")),
+        Ok(md) if !md.is_dir() => return Err(unsafe_dir("is not a directory")),
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && create => {
+            std::fs::create_dir(&dir).map_err(|_| unsafe_dir("could not be created"))?;
+            created = true;
+        }
+        Err(_) => return Err(unsafe_dir("is not accessible")),
+    }
+    match std::fs::canonicalize(&dir) {
+        Ok(c) if c == dir => Ok((dir, created)),
+        _ => Err(unsafe_dir("escapes the workspace root")),
+    }
+}
+
+/// Validate and return the destination `<root>/.zenterm-worktrees/<name>` (which must not
+/// exist) and whether the managed directory was created by this call.
+fn prepare_worktree_dest(root: &Path, name: &str) -> Result<(PathBuf, bool), ModelError> {
+    let (dir, created) = managed_dir(root, true)?;
+    let dest = dir.join(name);
+    match std::fs::symlink_metadata(&dest) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((dest, created)),
+        Ok(_) => Err(ModelError::WorktreeExists(name.to_owned())),
+        Err(_) => Err(ModelError::UnsafeWorktreePath {
+            path: dest,
+            reason: "is not accessible",
+        }),
+    }
+}
+
+/// Remove the managed worktree `wt` of tab `name` unless it is dirty and not `force`d.
+/// Returns `Some(changed_files)` when refused. A directory that is already gone is pruned;
+/// a directory that is not a registered worktree of this repository is left untouched.
+fn remove_worktree(root: &Path, name: &str, wt: &Path, force: bool) -> Result<Option<usize>, ModelError> {
+    let expected = root.join(WORKTREES_DIR).join(name);
+    if wt != expected {
+        return Err(ModelError::UnsafeWorktreePath {
+            path: wt.to_path_buf(),
+            reason: "is not the managed worktree path",
+        });
+    }
+    match std::fs::symlink_metadata(wt) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            if let Err(err) = git::worktree_prune(root) {
+                tracing::warn!(error = %err, "git worktree prune failed");
+            }
+            return Ok(None);
+        }
+        Ok(md) if md.is_dir() && !md.file_type().is_symlink() => {}
+        _ => {
+            return Err(ModelError::UnsafeWorktreePath {
+                path: wt.to_path_buf(),
+                reason: "is not a real directory",
+            });
+        }
+    }
+    managed_dir(root, false)?;
+    if !git::registered_worktrees(root)?.iter().any(|p| p == wt) {
+        tracing::warn!(path = %wt.display(), "not a registered worktree; leaving it on disk");
+        return Ok(None);
+    }
+    let changed = git::dirty_count(wt)?;
+    if changed > 0 && !force {
+        return Ok(Some(changed));
+    }
+    git::worktree_remove(root, wt, changed > 0)?;
+    Ok(None)
+}
+
+/// Best-effort removal of a worktree we just created when a later step failed.
+fn rollback_worktree(root: &Path, dest: &Path) {
+    if let Err(e) = git::worktree_remove(root, dest, false) {
+        tracing::warn!(error = %e, path = %dest.display(), "could not roll back worktree");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::OpenOutcome;
+    use std::process::Command;
+    use std::sync::Arc;
+    use zenterm_core::ConnectionRef;
+    use zenterm_store::Store;
+
+    fn run_git(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    fn repo() -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        for a in [
+            &["init", "-q", "-b", "main"][..],
+            &["config", "user.email", "t@t"],
+            &["config", "user.name", "t"],
+        ] {
+            run_git(d.path(), a);
+        }
+        std::fs::write(d.path().join("README"), "x").unwrap();
+        run_git(d.path(), &["add", "."]);
+        run_git(d.path(), &["commit", "-qm", "init"]);
+        d
+    }
+
+    fn open(dir: &Path) -> (Arc<Store>, WorkspaceModel, WorkspaceId) {
+        let store = Arc::new(Store::open_in_memory().unwrap());
+        let mut m = WorkspaceModel::load(store.clone()).unwrap();
+        let OpenOutcome::Opened(ws) = m.open_folder(dir, ConnectionRef::Local).unwrap() else {
+            panic!()
+        };
+        m.drain_events();
+        (store, m, ws)
+    }
+
+    fn canon(p: &Path) -> PathBuf {
+        p.canonicalize().unwrap()
+    }
+
+    #[test]
+    fn term_tabs_get_unique_titles_and_follow_neighbour_on_close() {
+        let d = tempfile::tempdir().unwrap();
+        let (store, mut m, ws) = open(d.path());
+        let a = m.new_term_tab(&ws).unwrap();
+        let b = m.new_term_tab(&ws).unwrap();
+        let c = m.new_term_tab(&ws).unwrap();
+        let titles: Vec<_> = m.tabs(&ws).into_iter().map(|t| t.title).collect();
+        assert_eq!(titles, ["main", "term 1", "term 2", "term 3"]);
+        m.activate_tab(&b).unwrap();
+        assert_eq!(m.close_tab(&b, false).unwrap(), TabCloseOutcome::Closed);
+        assert_eq!(m.active_tab(&ws).unwrap().id, c, "right neighbour");
+        assert_eq!(m.close_tab(&c, false).unwrap(), TabCloseOutcome::Closed);
+        assert_eq!(m.active_tab(&ws).unwrap().id, a, "left neighbour");
+        let n = m.new_term_tab(&ws).unwrap();
+        assert_eq!(m.tabs(&ws).last().unwrap().title, "term 2");
+        assert!(store.get_tab(&b).unwrap().is_none());
+        let orders: Vec<_> = store.list_tabs(&ws).unwrap().iter().map(|t| t.order).collect();
+        assert_eq!(orders, [0, 1, 2]);
+        assert_eq!(
+            WorkspaceModel::load(store).unwrap().active_tab(&ws).unwrap().id,
+            n
+        );
+        assert!(m.close_tab(&TabId::new("tab-x"), false).is_err());
+    }
+
+    #[test]
+    fn tab_limit_and_main_is_pinned() {
+        let d = tempfile::tempdir().unwrap();
+        let (_s, mut m, ws) = open(d.path());
+        for _ in 1..MAX_TABS_PER_WORKSPACE {
+            m.new_term_tab(&ws).unwrap();
+        }
+        let err = m.new_term_tab(&ws).unwrap_err();
+        assert!(matches!(
+            err.downcast_ref::<ModelError>(),
+            Some(ModelError::TabLimit(32))
+        ));
+        let ids: Vec<_> = m.tabs(&ws).into_iter().map(|t| t.id).collect();
+        let main = ids[0].clone();
+        assert_eq!(m.close_tab(&main, true).unwrap(), TabCloseOutcome::RefusedMain);
+        let mut moved = ids.clone();
+        moved.swap(0, 1);
+        assert!(m.reorder_tabs(&ws, &moved).is_err(), "main stays first");
+        let mut rev = ids.clone();
+        rev[1..].reverse();
+        m.reorder_tabs(&ws, &rev).unwrap();
+        assert_eq!(m.tabs(&ws).into_iter().map(|t| t.id).collect::<Vec<_>>(), rev);
+        assert!(m.reorder_tabs(&ws, &rev[..3]).is_err());
+    }
+
+    #[test]
+    fn rename_tab_rules() {
+        let d = tempfile::tempdir().unwrap();
+        let (store, mut m, ws) = open(d.path());
+        let t = m.new_term_tab(&ws).unwrap();
+        m.rename_tab(&t, "  build  ").unwrap();
+        assert!(m.rename_tab(&t, "main").is_err(), "duplicate");
+        assert!(m.rename_tab(&t, "  ").is_err(), "empty");
+        assert!(m.rename_tab(&t, "x\u{7}").is_err(), "control");
+        assert!(m.rename_tab(&t, &"x".repeat(TAB_TITLE_MAX_CHARS + 1)).is_err());
+        assert_eq!(store.get_tab(&t).unwrap().unwrap().title, "build");
+        let ev = m.drain_events();
+        assert!(ev.contains(&Ev::TabRenamed {
+            tab: t,
+            title: "build".into()
+        }));
+    }
+
+    #[test]
+    fn worktree_lifecycle_branch_from_git_and_dirty_guard() {
+        let r = repo();
+        let (store, mut m, ws) = open(r.path());
+        let wt = m.new_worktree_tab(&ws, "feat").unwrap();
+        let dir = canon(r.path()).join(".zenterm-worktrees/feat");
+        assert!(dir.join("README").exists());
+        let tab = m.tabs(&ws).into_iter().find(|t| t.id == wt).unwrap();
+        assert_eq!(tab.branch(), Some("feat"));
+        assert_eq!(tab.root_path, dir.to_str().unwrap());
+        // The managed dir never shows up as untracked in the main checkout.
+        assert_eq!(run_git(r.path(), &["status", "--porcelain"]), "");
+        assert!(m.new_worktree_tab(&ws, "feat").is_err(), "duplicate name");
+
+        // Rename changes only the label; the branch is read from git.
+        m.rename_tab(&wt, "work").unwrap();
+        run_git(&dir, &["checkout", "-q", "-b", "other"]);
+        assert_eq!(m.refresh_branch(&wt).unwrap().as_deref(), Some("other"));
+        let t = store.get_tab(&wt).unwrap().unwrap();
+        assert_eq!((t.title.as_str(), t.branch()), ("work", Some("other")));
+
+        std::fs::write(dir.join("wip.txt"), "x").unwrap();
+        assert_eq!(
+            m.close_tab(&wt, false).unwrap(),
+            TabCloseOutcome::RefusedDirty { changed_files: 1 }
+        );
+        assert!(dir.join("wip.txt").exists());
+        assert_eq!(m.tabs(&ws).len(), 2);
+        assert_eq!(m.close_tab(&wt, true).unwrap(), TabCloseOutcome::Closed);
+        assert!(!dir.exists(), "forced close removes the worktree");
+        // Branches are never deleted.
+        run_git(r.path(), &["show-ref", "--verify", "refs/heads/feat"]);
+        assert_eq!(m.tabs(&ws).len(), 1);
+    }
+
+    #[test]
+    fn existing_branch_is_attached_and_clean_close_removes() {
+        let r = repo();
+        run_git(r.path(), &["branch", "topic"]);
+        let (_s, mut m, ws) = open(r.path());
+        let wt = m.new_worktree_tab(&ws, "topic").unwrap();
+        let dir = canon(r.path()).join(".zenterm-worktrees/topic");
+        assert_eq!(run_git(&dir, &["branch", "--show-current"]).trim(), "topic");
+        assert_eq!(m.close_tab(&wt, false).unwrap(), TabCloseOutcome::Closed);
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn deleted_worktree_dir_still_closes() {
+        let r = repo();
+        let (_s, mut m, ws) = open(r.path());
+        let wt = m.new_worktree_tab(&ws, "gone").unwrap();
+        std::fs::remove_dir_all(canon(r.path()).join(".zenterm-worktrees/gone")).unwrap();
+        assert_eq!(m.close_tab(&wt, false).unwrap(), TabCloseOutcome::Closed);
+        assert!(!run_git(r.path(), &["worktree", "list"]).contains("gone"));
+    }
+
+    #[test]
+    fn worktree_refusals_spawn_nothing_harmful() {
+        let r = repo();
+        let (_s, mut m, ws) = open(r.path());
+        for bad in ["a b", "../x", "-f", "--help", "$(id)", "x.lock", "HEAD"] {
+            assert!(m.new_worktree_tab(&ws, bad).is_err(), "{bad}");
+        }
+        assert!(
+            !r.path().join(".zenterm-worktrees").exists(),
+            "rejected before touching disk"
+        );
+
+        // A symlinked managed dir is refused (E-10).
+        let elsewhere = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), r.path().join(".zenterm-worktrees")).unwrap();
+        let err = m.new_worktree_tab(&ws, "ok").unwrap_err();
+        assert!(matches!(
+            err.downcast_ref::<ModelError>(),
+            Some(ModelError::UnsafeWorktreePath { .. })
+        ));
+        assert_eq!(std::fs::read_dir(elsewhere.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn non_git_folder_fails_cleanly() {
+        let d = tempfile::tempdir().unwrap();
+        let (_s, mut m, ws) = open(d.path());
+        assert!(m.new_worktree_tab(&ws, "wt").is_err());
+        assert_eq!(m.tabs(&ws).len(), 1);
+        assert!(!d.path().join(WORKTREES_DIR).exists());
+    }
+
+    #[test]
+    fn remote_workspace_has_no_worktrees() {
+        let store = Arc::new(Store::open_in_memory().unwrap());
+        let mut m = WorkspaceModel::load(store).unwrap();
+        let ssh: ConnectionRef = "ssh://box".parse().unwrap();
+        let OpenOutcome::Opened(ws) = m.open_folder(Path::new("/srv"), ssh).unwrap() else {
+            panic!()
+        };
+        let err = m.new_worktree_tab(&ws, "wt").unwrap_err();
+        assert!(matches!(
+            err.downcast_ref::<ModelError>(),
+            Some(ModelError::RemoteUnsupported(_))
+        ));
+    }
+}
