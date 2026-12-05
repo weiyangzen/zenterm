@@ -45,7 +45,7 @@ Extract 100% of WaveTerm's proven terminal, layout, RPC, SSH, and shell-integrat
   - capability: [waveterm-backend-learn]
   - canon: [C-WAVETERM-UPSTREAM, C-WAVE-OBJ]
 
-- [ ] [LRN-003] Execute 1:1 `understand` pass (`what`/`how`/`why` per `depth_map.tsv`) on external WaveTerm Electron & React frontend (`emain/`, `frontend/layout/`, `frontend/app/tab/`, `frontend/app/workspace/`, `frontend/app/view/term/`, `frontend/app/view/preview/`, `frontend/app/store/`), explicitly tracing the `defwidget@files` `"~"` defect, single-row `WorkspaceSwitcher` bottleneck, and Electron/WebView security surfaces
+- [x] [LRN-003] Execute 1:1 `understand` pass (`what`/`how`/`why` per `depth_map.tsv`) on external WaveTerm Electron & React frontend (`emain/`, `frontend/layout/`, `frontend/app/tab/`, `frontend/app/workspace/`, `frontend/app/view/term/`, `frontend/app/view/preview/`, `frontend/app/store/`), explicitly tracing the `defwidget@files` `"~"` defect, single-row `WorkspaceSwitcher` bottleneck, and Electron/WebView security surfaces
   - layer: L1
   - depends_on: [LRN-001]
   - owned_paths: blueprints/learn/files/emain/, blueprints/learn/files/frontend/, blueprints/learn/emain/, blueprints/learn/frontend/, verify/gates/gate_lrn_frontend.sh
