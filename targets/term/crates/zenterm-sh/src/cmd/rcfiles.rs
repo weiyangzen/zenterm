@@ -115,4 +115,21 @@ mod tests {
         let e = script("tcsh").expect_err("tcsh");
         assert!(e.to_string().contains("zsh"));
     }
+
+    #[test]
+    fn install_writes_all_scripts_with_safe_modes() {
+        let d = tempfile::tempdir().expect("tmp");
+        let dir = d.path().join("zenterm/shell");
+        let written = install(&dir).expect("install");
+        assert_eq!(written.len(), shellint::SHELLS.len());
+        let mode = |p: &Path| fs::metadata(p).expect("md").permissions().mode() & 0o777;
+        assert_eq!(mode(&dir), 0o700);
+        for p in &written {
+            assert_eq!(mode(p), 0o644, "{}", p.display());
+            assert!(fs::read_to_string(p).expect("read").contains("16162"));
+        }
+        // Re-install is idempotent and leaves no temp files behind.
+        install(&dir).expect("reinstall");
+        assert_eq!(fs::read_dir(&dir).expect("ls").count(), shellint::SHELLS.len());
+    }
 }
