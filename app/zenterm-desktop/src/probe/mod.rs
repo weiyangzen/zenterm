@@ -7,15 +7,12 @@ mod perf;
 mod security;
 mod ssh;
 
-use crate::app::{self, Daemon};
-use crate::hub::Hub;
+use crate::{app, app::Daemon, hub::Hub};
 use gpui::{App, Application, AsyncApp, Task, WindowHandle};
-use std::rc::Rc;
-use std::time::{Duration, Instant};
-use zenterm_config::Config;
+use std::{rc::Rc, sync::Arc, time::Duration, time::Instant};
 use zenterm_srv::Server;
-use zenterm_term_view::{TermBlockView, ViewOptions};
-use zenterm_view_api::host::BlockViewFactory;
+use zenterm_term_view::{BackendFactory, FakeBackend, GridSize, PtyBackend, TermBlockView, ViewOptions};
+use zenterm_view_api::{BlockSpec, host::BlockViewFactory};
 use zenterm_window_shell::{WindowShell, WindowStyle};
 
 /// Every probe name.
@@ -28,12 +25,9 @@ pub type Probe = Task<anyhow::Result<Vec<String>>>;
 
 /// Run probe `name` and exit the process with its outcome.
 pub fn run(name: &str) {
-    // Never touch the user's data: an unset ZENTERM_HOME becomes a private temp dir.
+    // Never touch the user's data: probes write to the store.
     if std::env::var_os(zenterm_config::paths::ENV_HOME).is_none() {
-        let t = tempfile::tempdir().unwrap_or_else(|e| app::fatal(&format!("temp home: {e}")));
-        let code = reexec_with_home(t.path());
-        drop(t);
-        std::process::exit(code);
+        app::fatal("probes need ZENTERM_HOME (a scratch directory)");
     }
     std::thread::spawn(|| {
         std::thread::sleep(DEADLINE);
@@ -66,25 +60,9 @@ pub fn run(name: &str) {
     });
 }
 
-/// Re-run this probe with `ZENTERM_HOME=dir` (mutating the process environment is not
-/// allowed in this crate); returns its exit status.
-fn reexec_with_home(dir: &std::path::Path) -> i32 {
-    let exe = std::env::current_exe().unwrap_or_else(|e| app::fatal(&format!("current exe: {e}")));
-    let status = std::process::Command::new(exe)
-        .args(std::env::args_os().skip(1))
-        .env(zenterm_config::paths::ENV_HOME, dir)
-        .status()
-        .unwrap_or_else(|e| app::fatal(&format!("re-exec probe: {e}")));
-    status.code().unwrap_or(1)
-}
-
 /// Print the result, stop the daemon and exit.
 fn finish(r: anyhow::Result<Vec<String>>, cx: &mut App) {
-    if let Some(s) = cx
-        .try_global::<Daemon>()
-        .is_some()
-        .then(|| cx.global_mut::<Daemon>().0.take())
-        .flatten()
+    if let Some(s) = cx.try_global::<Daemon>().is_some().then(|| cx.global_mut::<Daemon>().0.take()).flatten()
     {
         s.shutdown();
     }
@@ -108,22 +86,15 @@ pub fn open(
     hub: &Rc<Hub>,
     factories: Vec<Rc<dyn BlockViewFactory>>,
 ) -> anyhow::Result<WindowHandle<WindowShell>> {
-    let style = WindowStyle {
-        ignore_hover: true,
-        ..WindowStyle::default()
-    };
-    let mut config = Config::default();
+    let style = WindowStyle { ignore_hover: true, ..WindowStyle::default() };
+    let mut config = zenterm_config::Config::default();
     config.settings.reduce_motion = Some(true);
     app::open_shell(cx, server, hub, factories, config, style)
 }
 
 /// Term options without timers or pointer dependence.
 pub fn quiet_opts() -> ViewOptions {
-    ViewOptions {
-        blink: false,
-        static_pointer: true,
-        ..ViewOptions::default()
-    }
+    ViewOptions { blink: false, static_pointer: true, ..ViewOptions::default() }
 }
 
 /// Sleep without blocking the UI thread.
@@ -164,6 +135,33 @@ pub fn pct(v: &mut [f64], p: f64) -> f64 {
     v.sort_by(f64::total_cmp);
     let i = ((v.len() as f64 * p).ceil() as usize).clamp(1, v.len().max(1)) - 1;
     v.get(i).copied().unwrap_or(0.0)
+}
+
+/// Open the main window with only a term factory over `backend`.
+pub fn open_terms(
+    cx: &mut App,
+    server: &Server,
+    hub: &Rc<Hub>,
+    backend: BackendFactory,
+) -> anyhow::Result<WindowHandle<WindowShell>> {
+    open(cx, server, hub, vec![Rc::new(app::term_factory(hub, backend, quiet_opts()))])
+}
+
+/// Replayed terminals: every pane gets `script` (`inspect` sees each new fake PTY).
+pub fn fake(script: &str, inspect: impl Fn(&FakeBackend) + Send + Sync + 'static) -> BackendFactory {
+    let script = script.as_bytes().to_vec();
+    Arc::new(move |_: &BlockSpec, _: GridSize| {
+        let f = FakeBackend::replay(script.clone(), zenterm_term_view::shell::ShellKind::Zsh);
+        inspect(&f);
+        Ok(Box::new(f) as Box<dyn PtyBackend>)
+    })
+}
+
+/// `p50 p95 p99 max n` of a sample.
+pub fn spread(v: &mut [f64]) -> String {
+    let n = v.len();
+    let [a, b, c, d] = [0.5, 0.95, 0.99, 1.0].map(|p| pct(v, p));
+    format!("p50={a:.1} p95={b:.1} p99={c:.1} max={d:.1} n={n}")
 }
 
 /// `argv` running `script` with `/bin/sh -c`.

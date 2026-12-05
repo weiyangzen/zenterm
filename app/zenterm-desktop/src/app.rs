@@ -1,25 +1,19 @@
 //! Normal launch and the wiring shared by every mode: daemon, registry, window, `zt` pumps.
 
-use crate::hub::Hub;
-use crate::zt::{self, META_ARGV};
+use crate::{hub::Hub, zt, zt::META_ARGV};
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui::{App, AppContext as _, Application, Menu, MenuItem, OsAction, OwnedMenu, OwnedMenuItem};
 use gpui::{WindowAppearance, WindowHandle};
-use std::io;
-use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::{io, rc::Rc, sync::Arc, time::Duration};
 use zenterm_config::{Config, paths};
 use zenterm_pty::{Pty, TerminalProcess};
 use zenterm_srv::{Server, ServerConfig};
 use zenterm_term_view::shell::{ShellKind, detect_shell};
 use zenterm_term_view::{BackendFactory, GridSize, PtyBackend, TermViewFactory, ViewOptions, local};
-use zenterm_view_api::host::BlockViewFactory;
-use zenterm_view_api::{BlockSpec, DesignTokens, ThemeMode};
+use zenterm_view_api::{BlockSpec, DesignTokens, ThemeMode, host::BlockViewFactory};
 use zenterm_window_shell::{ShellDeps, WindowShell, WindowStyle, open_main_window};
-use zenterm_wps::Event;
 
 /// A terminal process (local PTY or SSH channel) as a term-view backend, optionally
 /// counting its output bytes (probes).
@@ -75,11 +69,7 @@ pub fn spawn_argv(spec: &BlockSpec, argv: &[String], size: GridSize) -> io::Resu
     let (mut s, _) = local::spawn_spec(spec, size, program, &run)?;
     s.args = args.to_vec();
     let shell = detect_shell(program);
-    Ok(Proc {
-        proc: Pty::spawn(&s)?,
-        shell,
-        bytes: None,
-    })
+    Ok(Proc { proc: Pty::spawn(&s)?, shell, bytes: None })
 }
 
 /// The argv stored in a spec's meta by `zt run` / `zt ssh`.
@@ -101,16 +91,15 @@ pub fn term_backend() -> BackendFactory {
 /// A term factory whose in-band `zt` requests are routed like daemon events.
 pub fn term_factory(hub: &Rc<Hub>, backend: BackendFactory, opts: ViewOptions) -> TermViewFactory {
     let hub = Rc::downgrade(hub);
-    TermViewFactory::default()
-        .with_options(opts)
-        .with_backend(backend)
-        .with_zt_handler(move |_block, req, window, cx| {
+    TermViewFactory::default().with_options(opts).with_backend(backend).with_zt_handler(
+        move |_block, req, window, cx| {
             if let Some(hub) = hub.upgrade()
                 && let Err(e) = zt::route(&hub, &req, window, cx)
             {
                 tracing::debug!(error = %e, "in-band zt request refused");
             }
-        })
+        },
+    )
 }
 
 /// The production factory set (term, files, preview, sysinfo, processes).
@@ -126,20 +115,18 @@ pub fn factories(hub: &Rc<Hub>, server: &Server, opts: ViewOptions) -> Vec<Rc<dy
 
 /// Forward broker events matching `pattern` to the UI thread (a pump thread per pattern
 /// that exits once the receiver is gone).
-pub fn forward(server: &Server, pattern: &str) -> UnboundedReceiver<Event> {
+pub fn forward(server: &Server, pattern: &str) -> UnboundedReceiver<zenterm_wps::Event> {
     let sub = server.broker.subscribe(pattern, 256);
     let (tx, rx) = unbounded();
-    let spawned = std::thread::Builder::new()
-        .name(format!("zenterm-pump-{pattern}"))
-        .spawn(move || {
-            while !tx.is_closed() {
-                if let Some(ev) = sub.recv_timeout(Duration::from_millis(250))
-                    && tx.unbounded_send(ev).is_err()
-                {
-                    break;
-                }
+    let spawned = std::thread::Builder::new().name(format!("zenterm-pump-{pattern}")).spawn(move || {
+        while !tx.is_closed() {
+            if let Some(ev) = sub.recv_timeout(Duration::from_millis(250))
+                && tx.unbounded_send(ev).is_err()
+            {
+                break;
             }
-        });
+        }
+    });
     if let Err(e) = spawned {
         tracing::error!(error = %e, "cannot start broker pump");
     }
@@ -152,9 +139,7 @@ pub fn pump_zt(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>
     let hub = hub.clone();
     cx.spawn(async move |cx| {
         while let Some(ev) = rx.next().await {
-            let r = cx.update_window(handle.into(), |_, window, cx| {
-                zt::route(&hub, &ev.data, window, cx)
-            });
+            let r = cx.update_window(handle.into(), |_, window, cx| zt::route(&hub, &ev.data, window, cx));
             match r {
                 Ok(Err(e)) => tracing::debug!(topic = %ev.topic, error = %e, "zt event refused"),
                 Err(_) => break,
@@ -219,27 +204,13 @@ fn install_menus(cx: &mut App) {
             OwnedMenuItem::Separator => MenuItem::Separator,
             OwnedMenuItem::Submenu(s) => MenuItem::Submenu(unown(s)),
             OwnedMenuItem::SystemMenu(o) => MenuItem::os_submenu(o.name, o.menu_type),
-            OwnedMenuItem::Action {
-                name,
-                action,
-                os_action,
-            } => MenuItem::Action {
-                name: name.into(),
-                action,
-                os_action,
-            },
+            OwnedMenuItem::Action { name, action, os_action } => {
+                MenuItem::Action { name: name.into(), action, os_action }
+            }
         });
-        Menu {
-            name: m.name,
-            items: items.collect(),
-        }
+        Menu { name: m.name, items: items.collect() }
     }
-    let mut menus: Vec<Menu> = cx
-        .get_menus()
-        .unwrap_or_default()
-        .into_iter()
-        .map(unown)
-        .collect();
+    let mut menus: Vec<Menu> = cx.get_menus().unwrap_or_default().into_iter().map(unown).collect();
     let items = vec![
         MenuItem::os_action("Copy", Copy, OsAction::Copy),
         MenuItem::os_action("Paste", Paste, OsAction::Paste),
@@ -247,22 +218,13 @@ fn install_menus(cx: &mut App) {
         MenuItem::separator(),
         MenuItem::action("Find…", Find),
     ];
-    menus.insert(
-        menus.len().min(1),
-        Menu {
-            name: "Edit".into(),
-            items,
-        },
-    );
+    menus.insert(menus.len().min(1), Menu { name: "Edit".into(), items });
     cx.set_menus(menus);
 }
 
 /// The folder a first run opens: the launch directory, or `$HOME` from Finder (cwd `/`).
 fn launch_dir() -> Option<std::path::PathBuf> {
-    std::env::current_dir()
-        .ok()
-        .filter(|d| d.as_os_str() != "/")
-        .or_else(dirs::home_dir)
+    std::env::current_dir().ok().filter(|d| d.as_os_str() != "/").or_else(dirs::home_dir)
 }
 
 /// Open the main window over `server` with `factories`.
@@ -274,12 +236,7 @@ pub fn open_shell(
     config: Config,
     style: WindowStyle,
 ) -> anyhow::Result<WindowHandle<WindowShell>> {
-    let mut deps = ShellDeps::new(
-        server.store.clone(),
-        server.cwd.clone(),
-        hub.registry(factories),
-        config,
-    );
+    let mut deps = ShellDeps::new(server.store.clone(), server.cwd.clone(), hub.registry(factories), config);
     deps.launch_dir = launch_dir();
     deps.home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
     deps.style = style;
@@ -313,10 +270,7 @@ pub fn run_normal() {
         let server = join_server(srv);
         let hub = Rc::new(Hub::default());
         let config = server.config();
-        let opts = ViewOptions {
-            scrollback: config.settings.scrollback_lines,
-            ..ViewOptions::default()
-        };
+        let opts = ViewOptions { scrollback: config.settings.scrollback_lines, ..ViewOptions::default() };
         let facs = factories(&hub, &server, opts);
         let handle = match open_shell(cx, &server, &hub, facs, config, WindowStyle::default()) {
             Ok(h) => h,
