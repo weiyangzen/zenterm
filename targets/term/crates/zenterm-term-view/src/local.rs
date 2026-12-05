@@ -5,7 +5,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use zenterm_pty::{Pty, PtySize, SpawnSpec};
+use zenterm_pty::{Pty, PtySize, SpawnSpec, TerminalProcess};
 use zenterm_shell_integration::{ShellKind, detect_shell, prepare};
 use zenterm_view_api::BlockSpec;
 
@@ -61,6 +61,73 @@ impl PtyBackend for LocalPty {
             tracing::debug!(error = %e, "PTY kill failed");
         }
     }
+}
+
+/// Any [`TerminalProcess`] (e.g. a `zenterm_pty::RemoteSession` on an SSH connection) as
+/// a pane backend; `shell` names the shell it runs (for integration-aware behaviour).
+pub struct ProcessBackend<T> {
+    proc: T,
+    shell: ShellKind,
+}
+
+impl<T: TerminalProcess> ProcessBackend<T> {
+    /// Wrap `proc`, which runs a `shell`.
+    pub fn new(proc: T, shell: ShellKind) -> Self {
+        Self { proc, shell }
+    }
+}
+
+impl<T: TerminalProcess + Send> PtyBackend for ProcessBackend<T> {
+    fn take_reader(&mut self) -> Option<Box<dyn Read + Send>> {
+        self.proc.take_reader()
+    }
+    fn take_writer(&mut self) -> Option<Box<dyn Write + Send>> {
+        self.proc.take_writer()
+    }
+    fn resize(&self, size: GridSize) -> io::Result<()> {
+        self.proc.resize(size.into())
+    }
+    fn shell(&self) -> ShellKind {
+        self.shell
+    }
+    fn foreground_name(&self) -> Option<String> {
+        self.proc.foreground_name()
+    }
+    fn try_wait(&mut self) -> Option<i32> {
+        self.proc.try_wait().ok().flatten()
+    }
+    fn kill(&mut self) {
+        if let Err(e) = self.proc.kill() {
+            tracing::debug!(error = %e, "terminal process kill failed");
+        }
+    }
+}
+
+/// Run `argv` (program, then its arguments) on a local PTY in `spec`'s start directory
+/// with the pane environment (`ZENTERM_BLOCK`, `ZENTERM_SOCK`).
+pub fn spawn_command(spec: &BlockSpec, argv: &[String], size: GridSize) -> io::Result<LocalPty> {
+    let (program, args) = argv.split_first().ok_or(io::ErrorKind::InvalidInput)?;
+    let run_dir = zenterm_config::paths::runtime_dir();
+    zenterm_config::paths::ensure_private_dir(&run_dir)?;
+    let (mut spawn, shell) = spawn_spec(spec, size, program, &run_dir)?;
+    spawn.args = args.to_vec();
+    Ok(LocalPty {
+        pty: Pty::spawn(&spawn)?,
+        shell,
+    })
+}
+
+/// A local backend factory running the explicit command `argv_of` returns for a spec
+/// (e.g. one stored in its meta by `zt run`), else the user's shell like
+/// [`local_backend`].
+pub fn command_backend(
+    argv_of: impl Fn(&BlockSpec) -> Option<Vec<String>> + Send + Sync + 'static,
+) -> BackendFactory {
+    let shell = local_backend();
+    Arc::new(move |spec: &BlockSpec, size: GridSize| match argv_of(spec) {
+        Some(argv) => Ok(Box::new(spawn_command(spec, &argv, size)?) as Box<dyn PtyBackend>),
+        None => shell(spec, size),
+    })
 }
 
 /// The user's shell: `$SHELL`, else the platform default.
@@ -174,6 +241,41 @@ mod tests {
             .permissions()
             .mode();
         assert_eq!(mode & 0o777, 0o700, "private run dir");
+    }
+
+    #[test]
+    fn command_backend_runs_the_spec_command() {
+        let run = tempfile::tempdir().expect("tempdir");
+        let spec = BlockSpec::new("blk-9".into(), view_kind::TERM).with_cwd(run.path().to_string_lossy());
+        let factory = command_backend(|s| {
+            (s.block_id.as_str() == "blk-9")
+                .then(|| vec!["/bin/sh".into(), "-c".into(), "printf cmd-ok".into()])
+        });
+        let mut b = factory(&spec, GridSize::default()).expect("spawn");
+        let mut r = b.take_reader().expect("reader");
+        let (mut out, mut buf) = (Vec::new(), [0u8; 256]);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline && !String::from_utf8_lossy(&out).contains("cmd-ok") {
+            match r.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => out.extend_from_slice(&buf[..n]),
+            }
+        }
+        assert!(String::from_utf8_lossy(&out).contains("cmd-ok"));
+        assert!(
+            spawn_command(&spec, &[], GridSize::default()).is_err(),
+            "empty argv"
+        );
+        // Any terminal process can back a pane.
+        let mut p = ProcessBackend::new(
+            spawn_command(&spec, &["/bin/sh".into()], GridSize::default())
+                .expect("sh")
+                .pty,
+            ShellKind::Bash,
+        );
+        assert_eq!(p.shell(), ShellKind::Bash);
+        assert!(p.take_reader().is_some() && p.take_writer().is_some());
+        p.kill();
     }
 
     #[test]

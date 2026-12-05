@@ -171,6 +171,8 @@ pub struct TermBlockView {
     pub(crate) session: TermSession,
     pub(crate) io: PaneIo,
     pub(crate) theme: Theme,
+    /// The host tokens `theme` was built from (re-checked on every render).
+    tokens_seen: zenterm_view_api::DesignTokens,
     pub(crate) opts: ViewOptions,
     pub(crate) render: RenderState,
     pub(crate) preedit: Preedit,
@@ -205,7 +207,8 @@ impl TermBlockView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let theme = Theme::new(host.tokens(cx), opts.reduce_motion);
+        let tokens_seen = host.tokens(cx);
+        let theme = Theme::new(tokens_seen.clone(), opts.reduce_motion);
         let session = TermSession::new(
             spec.block_id.clone(),
             spec.connection.clone(),
@@ -244,6 +247,7 @@ impl TermBlockView {
             session,
             io,
             theme,
+            tokens_seen,
             opts,
             render: RenderState::default(),
             preedit: Preedit::default(),
@@ -278,6 +282,18 @@ impl TermBlockView {
         &self.spec.block_id
     }
 
+    /// Total bytes of process output parsed so far (diagnostics, throughput probes).
+    pub fn bytes_parsed(&self) -> u64 {
+        self.io.bytes_parsed()
+    }
+
+    /// When the grid was last painted and how many output bytes were parsed by then — the
+    /// frame that shows a given byte is the first paint whose count covers it (latency and
+    /// throughput probes).
+    pub fn last_paint(&self) -> Option<(Instant, u64)> {
+        self.render.last_paint
+    }
+
     /// Headless session state (shell state, cwd, header).
     pub fn session(&self) -> &TermSession {
         &self.session
@@ -294,10 +310,19 @@ impl TermBlockView {
 
     /// Re-read theme tokens from the host (appearance change).
     pub fn refresh_theme(&mut self, cx: &mut Context<Self>) {
-        self.theme = Theme::new(self.host.tokens(cx), self.opts.reduce_motion);
+        self.tokens_seen = self.host.tokens(cx);
+        self.theme = Theme::new(self.tokens_seen.clone(), self.opts.reduce_motion);
         self.render.metrics = None;
         self.render.cache.clear();
         cx.notify();
+    }
+
+    /// Pick up a theme change made by the host (the shell notifies mounted blocks when it
+    /// switches tokens; a hidden pane catches up when it is shown again).
+    pub(crate) fn sync_theme(&mut self, cx: &mut Context<Self>) {
+        if self.host.tokens(cx) != self.tokens_seen {
+            self.refresh_theme(cx);
+        }
     }
 
     // ── PTY events ────────────────────────────────────────────────────────────────────────

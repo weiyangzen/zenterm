@@ -272,6 +272,19 @@ impl FilesController {
         }
     }
 
+    /// The header pill, labelling a followed terminal by `title` (e.g. its header title —
+    /// shell or foreground process) when known, else as [`pill`](Self::pill) does.
+    pub fn pill_titled(&self, title: Option<&str>) -> Pill {
+        match (self.pill(), title) {
+            (Pill::Following { .. }, Some(t)) if self.model.hot().is_terminal_backed() && !t.is_empty() => {
+                Pill::Following {
+                    label: truncate_tail(t, 16),
+                }
+            }
+            (pill, _) => pill,
+        }
+    }
+
     /// Short label of the hot location's source (terminal block id, else the level),
     /// truncated at 16 characters (canon §12).
     pub fn term_label(&self) -> String {

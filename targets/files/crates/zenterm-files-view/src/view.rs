@@ -48,8 +48,13 @@ pub struct FilesView {
     preview: Option<Entity<PreviewPane>>,
     preview_sub: Option<Subscription>,
     window: AnyWindowHandle,
+    labels: Option<TermLabels>,
     _tasks: Vec<Task<()>>,
 }
+
+/// Resolves a terminal block to the label the host shows for it (e.g. its header title:
+/// the shell or the foreground process). Used for the "Following <label>" pill.
+pub type TermLabels = Rc<dyn Fn(&BlockId, &App) -> Option<String>>;
 
 impl Focusable for FilesView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -107,6 +112,7 @@ impl FilesView {
             preview: None,
             preview_sub: None,
             window: window.window_handle(),
+            labels: None,
             _tasks: tasks,
         }
     }
@@ -114,6 +120,18 @@ impl FilesView {
     /// The headless controller.
     pub fn controller(&self) -> &FilesController {
         &self.ctl
+    }
+
+    /// Label followed terminals through `labels` instead of by block id.
+    pub fn set_term_labels(&mut self, labels: Option<TermLabels>) {
+        self.labels = labels;
+    }
+
+    /// The header pill, with the followed terminal labelled through [`TermLabels`].
+    pub fn header_pill(&self, cx: &App) -> Pill {
+        let hot = self.ctl.model().hot().block_id.clone();
+        let title = self.labels.as_ref().zip(hot).and_then(|(f, b)| f(&b, cx));
+        self.ctl.pill_titled(title.as_deref())
     }
 
     /// Mutate the controller (demos/tests) and apply the resulting effects.
@@ -148,8 +166,9 @@ impl FilesView {
         s
     }
 
-    /// Periodic background tick. Applies hot-CWD snapshots WITHOUT touching focus.
-    fn tick(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    /// Pick up a theme change made by the host (the shell notifies mounted blocks when it
+    /// switches tokens; a hidden pane catches up when it is shown again).
+    fn sync_theme(&mut self, cx: &mut Context<Self>) {
         let tokens = self.host.tokens(cx);
         if *self.theme.tokens != tokens {
             self.theme = theme_for(tokens, self.static_pointer);
@@ -159,6 +178,11 @@ impl FilesView {
             }
             cx.notify();
         }
+    }
+
+    /// Background tick (poll / hot-CWD doorbell). Applies hot-CWD snapshots WITHOUT
+    /// touching focus.
+    fn tick(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let snapshot = self.host.hot_cwd(cx);
         let fx = self.ctl.on_hot_tick(Some(snapshot));
         self.apply_passive(fx, cx);
@@ -338,7 +362,7 @@ impl FilesView {
             .text_size(th.small_size())
             .font(th.ui_font(FontWeight::MEDIUM))
             .whitespace_nowrap();
-        match self.ctl.pill() {
+        match self.header_pill(cx) {
             Pill::Following { label } => div().child(
                 base.bg(th.success_bg)
                     .text_color(th.pill_on_success)
@@ -839,6 +863,7 @@ impl FilesView {
 
 impl Render for FilesView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_theme(cx);
         let th = self.theme.clone();
         let has_preview = self.preview.is_some();
         let wide = !has_preview && window.viewport_size().width > px(720.0);

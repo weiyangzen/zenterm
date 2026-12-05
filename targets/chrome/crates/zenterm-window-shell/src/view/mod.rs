@@ -8,7 +8,7 @@ mod rail;
 mod render;
 
 use crate::geometry::{chrome_height, drop_preview, pane_area, rail_width};
-use crate::host::{Shared, ShellHost};
+use crate::host::{MountedBlocks, Shared, ShellHost};
 use crate::keys::{KeyPlan, plan_chord, plan_route};
 use crate::motion::{RectTween, SLOW_MS};
 use crate::mount::mount;
@@ -16,8 +16,8 @@ use crate::state::{CloseBlock, ShellCore};
 use crate::{ShellDeps, WindowStyle};
 use colors::Colors;
 use gpui::{
-    AppContext, Context, DragMoveEvent, Entity, FocusHandle, KeyDownEvent, PromptLevel, SharedString,
-    Subscription, Window,
+    AppContext, Context, DragMoveEvent, Entity, FocusHandle, KeyDownEvent, Keystroke, PromptLevel,
+    SharedString, Subscription, Window, WindowAppearance,
 };
 use icons::Icon;
 use std::collections::HashSet;
@@ -31,7 +31,7 @@ use zenterm_two_layer_tabbar::{
 };
 use zenterm_view_api::host::{BlockViewRegistry, HostRequest, ShellHostApi};
 use zenterm_view_api::{
-    BlockId, BlockSpec, BlockStatus, DesignTokens, Placement, Toast, ToastKind, view_kind,
+    BlockId, BlockSpec, BlockStatus, DesignTokens, Placement, ThemeMode, Toast, ToastKind, view_kind,
 };
 use zenterm_workspace_model::{CloseOutcome, TabCloseOutcome};
 
@@ -92,7 +92,20 @@ pub struct WindowShell {
     toasts: Vec<ToastEntry>,
     next_toast: u64,
     focused_view: Option<BlockId>,
+    /// `None`: the theme follows the OS appearance; `Some`: pinned.
+    theme_override: Option<ThemeMode>,
+    follow_appearance: bool,
+    /// Set while an Edit-menu command is forwarded as a keystroke (no re-entry).
+    forwarding_edit: bool,
     _subscriptions: Vec<Subscription>,
+}
+
+/// The theme matching an OS appearance.
+pub fn mode_of_appearance(a: WindowAppearance) -> ThemeMode {
+    match a {
+        WindowAppearance::Light | WindowAppearance::VibrantLight => ThemeMode::Light,
+        WindowAppearance::Dark | WindowAppearance::VibrantDark => ThemeMode::Dark,
+    }
 }
 
 /// Rail launchers: configured widgets (sorted by `order`), then settings.
@@ -146,6 +159,7 @@ impl WindowShell {
         let sub = cx.subscribe_in(&tabbar, window, |this, _bar, ev: &TabBarEvent, window, cx| {
             this.on_bar_event(ev, window, cx);
         });
+        let appearance = cx.observe_window_appearance(window, |this, window, cx| this.sync_theme(window, cx));
         let mut this = Self {
             core,
             shared,
@@ -163,10 +177,91 @@ impl WindowShell {
             toasts: Vec::new(),
             next_toast: 0,
             focused_view: None,
-            _subscriptions: vec![sub],
+            theme_override: None,
+            follow_appearance: deps.follow_appearance,
+            forwarding_edit: false,
+            _subscriptions: vec![sub, appearance],
         };
         this.after_change(window, cx);
+        this.sync_theme(window, cx);
         this
+    }
+
+    /// The host handle block views receive (requests, tokens, hot CWD), for app code that
+    /// drives the shell (e.g. routing `zt` requests).
+    pub fn host(&self) -> Rc<dyn ShellHostApi> {
+        self.host.clone()
+    }
+
+    /// A read handle on the mounted blocks (views, headers) that never leases the shell.
+    pub fn blocks(&self) -> MountedBlocks {
+        MountedBlocks(self.shared.clone())
+    }
+
+    /// Set (`Some`) or clear the host badge shown in `block`'s header. Returns `false` if
+    /// nothing is mounted for `block`.
+    pub fn set_badge(&mut self, block: &BlockId, badge: Option<String>, cx: &mut Context<Self>) -> bool {
+        if !self.shared.views.borrow().contains_key(block) {
+            return false;
+        }
+        match badge {
+            Some(b) => self.shared.badges.borrow_mut().insert(block.clone(), b),
+            None => self.shared.badges.borrow_mut().remove(block),
+        };
+        self.sync_bar(cx);
+        cx.notify();
+        true
+    }
+
+    /// Merge `updates` into `block`'s persisted spec meta (`null` removes a key). Returns
+    /// `false` for unknown blocks.
+    pub fn merge_block_meta(
+        &mut self,
+        block: &BlockId,
+        updates: &serde_json::Map<String, serde_json::Value>,
+    ) -> anyhow::Result<bool> {
+        self.core.merge_meta(block, updates)
+    }
+
+    /// Pin the theme (`Some`) or follow the OS appearance again (`None`, only when the
+    /// shell was opened with [`ShellDeps::follow_appearance`]).
+    pub fn set_theme_override(
+        &mut self,
+        mode: Option<ThemeMode>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.theme_override = mode;
+        self.sync_theme(window, cx);
+    }
+
+    /// Apply the pinned theme, or the OS appearance's when following it.
+    fn sync_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mode = match self.theme_override {
+            Some(m) => m,
+            None if self.follow_appearance => mode_of_appearance(window.appearance()),
+            None => return,
+        };
+        if self.tokens.mode != mode {
+            self.set_tokens(DesignTokens::for_mode(mode), cx);
+        }
+    }
+
+    /// Forward an Edit-menu command to the focused block as its standard keystroke, so
+    /// every block kind handles Copy / Paste / Select All / Find with its own bindings.
+    pub(crate) fn forward_edit(&mut self, keys: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.forwarding_edit {
+            return;
+        }
+        let Ok(keystroke) = Keystroke::parse(keys) else {
+            return;
+        };
+        let this = cx.entity().downgrade();
+        window.defer(cx, move |window, cx| {
+            let _ = this.update(cx, |s, _| s.forwarding_edit = true);
+            window.dispatch_keystroke(keystroke, cx);
+            let _ = this.update(cx, |s, _| s.forwarding_edit = false);
+        });
     }
 
     /// The headless state (model, layouts, bus).
@@ -194,6 +289,18 @@ impl WindowShell {
         *self.shared.tokens.borrow_mut() = tokens.clone();
         self.tabbar.update(cx, |b, cx| b.set_tokens(tokens.clone(), cx));
         self.tokens = tokens;
+        // Every mounted block re-reads `ShellHostApi::tokens` when it renders next; notify
+        // them so visible ones repaint now (hidden ones pick the theme up when shown).
+        let views: Vec<_> = self
+            .shared
+            .views
+            .borrow()
+            .values()
+            .map(|v| v.view().entity_id())
+            .collect();
+        for id in views {
+            gpui::App::notify(cx, id);
+        }
         cx.notify();
     }
 
@@ -254,6 +361,7 @@ impl WindowShell {
 
     fn unmount(&mut self, block: &BlockId, _window: &mut Window, _cx: &mut Context<Self>) {
         self.shared.views.borrow_mut().remove(block);
+        self.shared.badges.borrow_mut().remove(block);
         if self.focused_view.as_ref() == Some(block) {
             self.focused_view = None;
         }
@@ -642,7 +750,9 @@ impl WindowShell {
         self.open_spec(spec, placement, window, cx);
     }
 
-    /// Open `spec` at `placement`. A missing cwd resolves through the hot-CWD chain (DEC-05).
+    /// Open `spec` at `placement`. A missing cwd resolves through the hot-CWD chain (DEC-05):
+    /// a local spec opens at the hot location (connection included); a spec bound to a
+    /// remote connection keeps it, taking the hot cwd only when it is on that connection.
     pub(crate) fn open_spec(
         &mut self,
         mut spec: BlockSpec,
@@ -652,8 +762,12 @@ impl WindowShell {
     ) {
         if spec.cwd.is_none() {
             let hot = self.core.bus().resolve();
-            spec.connection = hot.connection;
-            spec.cwd = Some(hot.cwd);
+            if spec.connection.is_local() {
+                spec.connection = hot.connection;
+                spec.cwd = Some(hot.cwd);
+            } else if spec.connection == hot.connection {
+                spec.cwd = Some(hot.cwd);
+            }
         }
         let tab = if placement == Placement::NewTab {
             let Some(ws) = self.core.model().active_id().cloned() else {

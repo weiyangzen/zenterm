@@ -77,7 +77,7 @@ impl WindowShell {
             .spec(&p.block)
             .map(|s| s.view.clone())
             .unwrap_or_default();
-        let header = view.as_ref().map(|v| v.header(cx)).unwrap_or_default();
+        let header = self.shared.header(&p.block, cx).unwrap_or_default();
         let kind_icon = Icon::for_kind(&kind);
         let id = p.block.to_string();
         let group: SharedString = format!("pane-{id}").into();

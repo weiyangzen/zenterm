@@ -58,6 +58,8 @@ pub struct RenderState {
     pub cursor_cell: Option<Bounds<Pixels>>,
     /// A running prompt tick is visible (drives the pulse timer).
     pub needs_pulse: bool,
+    /// When the grid was last painted, and how many output bytes had been parsed then.
+    pub last_paint: Option<(std::time::Instant, u64)>,
 }
 
 impl RenderState {
@@ -237,6 +239,7 @@ impl TermBlockView {
         self.io.frame_started();
         let terminal = self.io.terminal().clone();
         let mut term = terminal.lock();
+        self.render.last_paint = Some((std::time::Instant::now(), self.io.bytes_parsed()));
         self.render.cache.sync(&mut term);
         let offset = term.display_offset() as i32;
         let t = term.term();

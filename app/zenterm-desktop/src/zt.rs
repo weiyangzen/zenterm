@@ -6,7 +6,7 @@
 
 use crate::hub::Hub;
 use gpui::{App, Window};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use zenterm_core::new_id;
 use zenterm_view_api::host::HostRequest;
 use zenterm_view_api::{BlockId, BlockSpec, HostError, Placement, Toast, ToastKind, view_kind};
@@ -69,9 +69,9 @@ fn term_spec(req: &Value, argv: Option<Vec<String>>) -> BlockSpec {
     spec
 }
 
-/// The host request a `zt` JSON request maps to (pure; badge / meta state is applied by
-/// [`route`]).
-pub fn plan(hub: &Hub, req: &Value) -> Result<HostRequest, HostError> {
+/// The host request a `zt` JSON request maps to (pure; `badge` / `meta.set` map to a
+/// header change of their target, applied to the shell by [`route`]).
+pub fn plan(req: &Value) -> Result<HostRequest, HostError> {
     let source = text(req, "block", 128).map(BlockId::new);
     let explicit = text(req, "target", 128).filter(|t| t != "self").map(BlockId::new);
     let target =
@@ -81,9 +81,6 @@ pub fn plan(hub: &Hub, req: &Value) -> Result<HostRequest, HostError> {
         verb @ ("view" | "edit") => {
             let path = text(req, "path", 4096).ok_or(HostError::Unsupported)?;
             let mut spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), view_kind::PREVIEW);
-            if let Some(src) = source.as_ref().and_then(|b| hub.spec(b)) {
-                spec.connection = src.connection;
-            }
             spec.meta.insert(zenterm_files_view::META_FILE.into(), Value::String(path.clone()));
             spec.meta.insert("edit".into(), Value::Bool(verb == "edit"));
             spec.cwd = Some(path);
@@ -109,24 +106,33 @@ pub fn plan(hub: &Hub, req: &Value) -> Result<HostRequest, HostError> {
     }
 }
 
-/// Handle one `zt` request through the shell host.
+/// Handle one `zt` request through the shell (in-band requests arrive while their
+/// terminal is being updated, so shell-side state changes are deferred).
 pub fn route(hub: &Hub, req: &Value, window: &mut Window, cx: &mut App) -> Result<(), HostError> {
-    let plan = plan(hub, req)?;
-    if let HostRequest::HeaderChanged { block_id } = &plan {
-        if !hub.contains(block_id) {
-            return Err(HostError::NoSuchBlock(block_id.clone()));
+    let mut plan = plan(req)?;
+    match &mut plan {
+        // A preview opened from a block shows that block's connection.
+        HostRequest::OpenBlock { spec, .. } if spec.view == view_kind::PREVIEW => {
+            let source = text(req, "block", 128).and_then(|b| hub.spec(&BlockId::new(b), cx));
+            spec.connection = source.map(|s| s.connection).unwrap_or_default();
         }
-        match req.get("verb").and_then(Value::as_str) {
-            Some("badge") => {
-                let clear = req.get("clear").and_then(Value::as_bool) == Some(true);
-                hub.set_badge(block_id, if clear { None } else { text(req, "icon", 24) });
-            }
-            _ => {
-                let empty = Map::new();
-                let meta = req.get("meta").and_then(Value::as_object).unwrap_or(&empty);
-                hub.merge_meta(block_id, meta);
-            }
+        HostRequest::HeaderChanged { block_id } => {
+            let block = block_id.clone();
+            let shell =
+                hub.shell().filter(|_| hub.contains(&block)).ok_or(HostError::NoSuchBlock(block.clone()))?;
+            let badge = (req.get("verb").and_then(Value::as_str) == Some("badge")).then(|| {
+                text(req, "icon", 24).filter(|_| req.get("clear").and_then(Value::as_bool) != Some(true))
+            });
+            let meta = req.get("meta").and_then(Value::as_object).cloned().unwrap_or_default();
+            window.defer(cx, move |_, cx| {
+                let _ = shell.update(cx, |s, cx| match badge {
+                    Some(badge) => drop(s.set_badge(&block, badge, cx)),
+                    None => drop(s.merge_block_meta(&block, &meta)),
+                });
+            });
+            return Ok(());
         }
+        _ => {}
     }
     hub.request(plan, window, cx)
 }

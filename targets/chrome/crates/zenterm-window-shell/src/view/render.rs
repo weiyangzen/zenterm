@@ -6,8 +6,8 @@ use super::pane::{PaneProps, elevation, ring};
 use super::{DraggedPane, WindowShell};
 use crate::geometry::pane_area;
 use crate::window::{
-    ClosePane, Minimize, NewTermTab, NewWorktreeTab, OpenFolder, SplitDown, SplitRight, ToggleFullScreen,
-    ToggleRail, ToggleZoom, ZoomWindow,
+    ClosePane, EditCopy, EditFind, EditPaste, EditSelectAll, Minimize, NewTermTab, NewWorktreeTab,
+    OpenFolder, SplitDown, SplitRight, ToggleFullScreen, ToggleRail, ToggleZoom, ZoomWindow,
 };
 use gpui::{
     AnyElement, Context, IntoElement, MouseButton, ParentElement, Render, Styled, Window, div, prelude::*, px,
@@ -54,6 +54,12 @@ impl Render for WindowShell {
             .on_action(cx.listener(|_, _: &ToggleFullScreen, window, _cx| window.toggle_fullscreen()))
             .on_action(cx.listener(|_, _: &Minimize, window, _cx| window.minimize_window()))
             .on_action(cx.listener(|_, _: &ZoomWindow, window, _cx| window.zoom_window()))
+            .on_action(cx.listener(|this, _: &EditCopy, window, cx| this.forward_edit("cmd-c", window, cx)))
+            .on_action(cx.listener(|this, _: &EditPaste, window, cx| this.forward_edit("cmd-v", window, cx)))
+            .on_action(
+                cx.listener(|this, _: &EditSelectAll, window, cx| this.forward_edit("cmd-a", window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &EditFind, window, cx| this.forward_edit("cmd-f", window, cx)))
             .child(self.tabbar.clone())
             .child(
                 div()

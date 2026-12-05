@@ -381,6 +381,30 @@ impl ShellCore {
         Ok(true)
     }
 
+    /// Merge `updates` into `block`'s spec meta (`null` removes a key) and persist it.
+    /// Returns `false` for unknown blocks.
+    pub fn merge_meta(
+        &mut self,
+        block: &BlockId,
+        updates: &serde_json::Map<String, serde_json::Value>,
+    ) -> anyhow::Result<bool> {
+        let Some(tab) = self.tab_of(block) else {
+            return Ok(false);
+        };
+        let Some(spec) = self.tabs.get_mut(&tab).and_then(|p| p.specs.get_mut(block)) else {
+            return Ok(false);
+        };
+        for (k, v) in updates {
+            match v {
+                serde_json::Value::Null => spec.meta.remove(k),
+                v => spec.meta.insert(k.clone(), v.clone()),
+            };
+        }
+        let spec = spec.clone();
+        self.persist_block(&tab, &spec)?;
+        Ok(true)
+    }
+
     /// The bus context for the active workspace / tab.
     pub fn active_context(&self) -> ActiveContext {
         let Some(ws) = self.model.active() else {
@@ -478,7 +502,7 @@ fn spec_of(b: Block) -> BlockSpec {
 mod tests {
     use super::*;
     use zenterm_store::Store;
-    use zenterm_view_api::ConnectionRef;
+    use zenterm_view_api::{ConnectionRef, ThemeMode};
     use zenterm_workspace_model::OpenOutcome;
 
     struct Fixture {
@@ -603,6 +627,43 @@ mod tests {
         assert_eq!(after.specs[&b].view, view_kind::FILES);
         assert_eq!(after.specs[&c].cwd.as_deref(), Some("/tmp/elsewhere"));
         assert_eq!(again.bus().state().focused(), Some(&first));
+    }
+
+    #[test]
+    fn block_meta_merges_and_persists() {
+        let mut f = fixture(1);
+        let b = f.core.focused().expect("focused");
+        let set = |v: serde_json::Value| v.as_object().cloned().expect("object");
+        assert!(
+            f.core
+                .merge_meta(&b, &set(serde_json::json!({"k": 1, "gone": true})))
+                .expect("merge")
+        );
+        assert!(
+            f.core
+                .merge_meta(&b, &set(serde_json::json!({"gone": null})))
+                .expect("merge")
+        );
+        assert!(
+            !f.core
+                .merge_meta(&BlockId::new("nope"), &set(serde_json::json!({})))
+                .expect("unknown")
+        );
+        let tab = f.core.tab_of(&b).expect("tab");
+        let model = WorkspaceModel::load(f.store.clone()).expect("reload");
+        let mut again = ShellCore::new(model, HotCwdBus::new("/h"), view_kind::TERM);
+        again.refresh().expect("refresh");
+        let meta = &again.panes(&tab).expect("restored").specs[&b].meta;
+        assert_eq!(meta.get("k"), Some(&serde_json::json!(1)));
+        assert!(!meta.contains_key("gone"), "null removes a key");
+    }
+
+    #[test]
+    fn appearance_maps_to_theme() {
+        use crate::view::mode_of_appearance;
+        use gpui::WindowAppearance;
+        assert_eq!(mode_of_appearance(WindowAppearance::VibrantDark), ThemeMode::Dark);
+        assert_eq!(mode_of_appearance(WindowAppearance::Light), ThemeMode::Light);
     }
 
     #[test]
