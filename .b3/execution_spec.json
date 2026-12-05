@@ -11,7 +11,7 @@
   "lifecycle": "bounded",
   "loop_shape": "single; repair = new subagent generation in a fresh worktree",
   "nested_agents": {"allowed": false},
-  "caps": {"live_workers": 8, "integrations_per_tick": 4},
+  "caps": {"live_workers": 10, "integrations_per_tick": 4},
   "acceptance": "master re-runs oracle via .b3/master.py accept ID; evidence row in verify/receipts/acceptance.tsv",
   "guards": ["workers never edit blueprints/*.md checkboxes or verify/gates/* oracles of their own item", "cross-blueprint deps block acceptance, not work"],
   "outward_effects": {"github_repo_create": "deferred: operator confirmation", "publish": "none"},
