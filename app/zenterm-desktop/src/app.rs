@@ -4,7 +4,7 @@ use crate::{hub::Hub, zt, zt::META_ARGV};
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui::{App, AppContext as _, Application, WindowHandle};
-use std::{rc::Rc, time::Duration, time::Instant};
+use std::{path::PathBuf, rc::Rc, time::Duration, time::Instant};
 use zenterm_config::{Config, paths};
 use zenterm_files_view::FilesViewFactory;
 use zenterm_srv::{Server, ServerConfig};
@@ -44,10 +44,12 @@ pub fn files_factory(hub: &Rc<Hub>, server: &Server) -> FilesViewFactory {
         .with_term_labels(Rc::new(move |block, cx| hub.upgrade()?.title(block, cx)))
 }
 
-/// The production factory set (term, files, preview, sysinfo, processes).
-pub fn factories(hub: &Rc<Hub>, server: &Server, opts: ViewOptions) -> Vec<Rc<dyn BlockViewFactory>> {
+/// The production factory set (term over `backend`, files, preview, sysinfo, processes).
+pub fn factories(
+    hub: &Rc<Hub>, server: &Server, opts: ViewOptions, backend: BackendFactory,
+) -> Vec<Rc<dyn BlockViewFactory>> {
     vec![
-        Rc::new(term_factory(hub, local::command_backend(spec_argv), opts)),
+        Rc::new(term_factory(hub, backend, opts)),
         Rc::new(files_factory(hub, server)),
         Rc::new(zenterm_files_view::PreviewViewFactory::default()),
         Rc::new(zenterm_side_widgets::SysinfoFactory),
@@ -125,8 +127,7 @@ pub fn open_shell(
     factories.into_iter().for_each(|f| registry.register(f));
     let pin = pinned_theme(&config);
     let mut deps = ShellDeps::new(server.store.clone(), server.cwd.clone(), registry, config);
-    // A first run opens the launch directory, or `$HOME` from Finder (cwd `/`).
-    deps.launch_dir = std::env::current_dir().ok().filter(|d| d.as_os_str() != "/").or_else(dirs::home_dir);
+    deps.launch_dir = launch_dir();
     deps.home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
     deps.tokens = DesignTokens::for_mode(pin.unwrap_or_else(|| mode_of_appearance(cx.window_appearance())));
     (deps.style, deps.follow_appearance) = (style, true);
@@ -136,10 +137,27 @@ pub fn open_shell(
     Ok(handle)
 }
 
+/// The folder a first run opens: the launch directory, or `$HOME` from Finder (cwd `/`).
+pub fn launch_dir() -> Option<PathBuf> {
+    std::env::current_dir().ok().filter(|d| d.as_os_str() != "/").or_else(dirs::home_dir)
+}
+
 /// Start the daemon on a helper thread (overlapping GPUI start-up); the returned closure
 /// joins it, exiting the process on failure.
 pub fn start_server() -> impl FnOnce() -> Server {
-    let t = std::thread::spawn(|| Server::start(ServerConfig::from_env()));
+    start_server_then(|_| {})
+}
+
+/// [`start_server`], running `then` on the helper thread once the daemon is up (before the
+/// UI thread can join it).
+pub fn start_server_then(then: impl FnOnce(&Server) + Send + 'static) -> impl FnOnce() -> Server {
+    let t = std::thread::spawn(move || {
+        let server = Server::start(ServerConfig::from_env());
+        if let Ok(s) = &server {
+            then(s);
+        }
+        server
+    });
     move || match t.join() {
         Ok(Ok(s)) => s,
         Ok(Err(e)) => fatal(&format!("cannot start the zenterm daemon: {e:#}")),
@@ -159,12 +177,14 @@ pub fn fatal(msg: &str) -> ! {
 pub fn run_normal() {
     let t0 = Instant::now();
     let ms = move || t0.elapsed().as_secs_f64() * 1e3;
-    let server = start_server();
+    zenterm_window_shell::motion::prefetch_os_reduce_motion();
+    let (backend, spawn_early) = crate::prespawn::adopting(local::command_backend(spec_argv));
+    let server = start_server_then(move |s| spawn_early(s, launch_dir()));
     Application::new().run(move |cx: &mut App| {
         let (t_run, server) = (ms(), server());
         let (t_srv, hub, config) = (ms(), Rc::new(Hub::default()), server.config());
         let opts = ViewOptions { scrollback: config.settings.scrollback_lines, ..ViewOptions::default() };
-        let facs = factories(&hub, &server, opts);
+        let facs = factories(&hub, &server, opts, backend);
         let handle = open_shell(cx, &server, &hub, facs, config, WindowStyle::default())
             .unwrap_or_else(|e| fatal(&format!("cannot open the main window: {e:#}")));
         let t_open = ms();

@@ -11,7 +11,11 @@ use gpui::{
     TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions,
     actions, point, px, size,
 };
-use zenterm_view_api::{ConnectionRef, DesignTokens, view_kind};
+use std::path::Path;
+use std::sync::Arc;
+use zenterm_cwd::HotCwdBus;
+use zenterm_store::Store;
+use zenterm_view_api::{BlockSpec, ConnectionRef, DesignTokens, view_kind};
 use zenterm_workspace_model::WorkspaceModel;
 
 actions!(
@@ -178,19 +182,12 @@ pub(crate) fn window_options(style: &WindowStyle, tokens: &DesignTokens, cx: &Ap
     }
 }
 
-/// Open the main zenterm window.
-///
-/// Loads the workspace model from `deps.store` (opening `deps.launch_dir` when the store is
-/// empty), restores the active workspace's layouts, wires the hot-CWD bus and mounts block
-/// views from `deps.registry`.
-pub fn open_main_window(cx: &mut App, deps: ShellDeps) -> anyhow::Result<WindowHandle<WindowShell>> {
-    install_menus(cx);
-    let reduce = resolve_reduce_motion(deps.config.settings.reduce_motion, os_reduce_motion);
-    let tokens = with_reduce_motion(deps.tokens.clone(), reduce);
-
-    let mut model = WorkspaceModel::load(deps.store.clone()).context("loading workspaces")?;
+/// The shell state a launch starts from: the workspaces in `store` (or, on a first run, one
+/// workspace at `launch_dir`) with the active workspace's layouts restored.
+fn load_core(store: Arc<Store>, bus: Arc<HotCwdBus>, launch_dir: Option<&Path>) -> anyhow::Result<ShellCore> {
+    let mut model = WorkspaceModel::load(store).context("loading workspaces")?;
     if model.workspaces().is_empty()
-        && let Some(dir) = &deps.launch_dir
+        && let Some(dir) = launch_dir
     {
         model
             .open_folder(dir, ConnectionRef::Local)
@@ -198,11 +195,34 @@ pub fn open_main_window(cx: &mut App, deps: ShellDeps) -> anyhow::Result<WindowH
     }
     model.drain_events();
     // Terminal first: a fresh tab always starts with one terminal pane.
-    let mut core = ShellCore::new(model, deps.cwd_bus.clone(), view_kind::TERM);
+    let mut core = ShellCore::new(model, bus, view_kind::TERM);
     core.refresh().context("restoring layouts")?;
+    Ok(core)
+}
+
+/// The blocks the main window will mount first (the active tab's panes), resolving a first
+/// run exactly as [`open_main_window`] will — the workspace it creates is persisted, so the
+/// window then restores it. Lets start-up work for those blocks (e.g. spawning their
+/// processes) begin on another thread while the window is being created.
+pub fn launch_specs(store: Arc<Store>, bus: Arc<HotCwdBus>, launch_dir: Option<&Path>) -> anyhow::Result<Vec<BlockSpec>> {
+    let core = load_core(store, bus, launch_dir)?;
+    Ok(core.active_panes().map(|(_, p)| p.specs.values().cloned().collect()).unwrap_or_default())
+}
+
+/// Open the main zenterm window.
+///
+/// Loads the workspace model from `deps.store` (opening `deps.launch_dir` when the store is
+/// empty), restores the active workspace's layouts, wires the hot-CWD bus and mounts block
+/// views from `deps.registry`. The app menus are installed once the first frame is up.
+pub fn open_main_window(cx: &mut App, deps: ShellDeps) -> anyhow::Result<WindowHandle<WindowShell>> {
+    let reduce = resolve_reduce_motion(deps.config.settings.reduce_motion, os_reduce_motion);
+    let tokens = with_reduce_motion(deps.tokens.clone(), reduce);
+    let core = load_core(deps.store.clone(), deps.cwd_bus.clone(), deps.launch_dir.as_deref())?;
 
     let options = window_options(&deps.style, &tokens, cx);
     let handle = cx.open_window(options, move |window, cx| {
+        // Menus are not needed to show the first frame: install them once it is presented.
+        window.on_next_frame(|window, _| window.on_next_frame(|_, cx| install_menus(cx)));
         cx.new(|cx| WindowShell::new(core, deps, tokens, window, cx))
     })?;
     cx.activate(true);
