@@ -1,0 +1,186 @@
+//! `zenterm-term-view` — the GPUI terminal pane of the term leaf (`BlockViewFactory` kind
+//! `term`).
+//!
+//! * **Rendering** ([`element`]): a cell-grid element. Rows are built from the VT core only
+//!   when it reports them dirty; text is grouped into style runs and shaped with a forced
+//!   cell advance (wide CJK clusters centred in two cells); box drawing, block elements and
+//!   Powerline separators are drawn geometrically at exact, device-pixel-snapped cell bounds
+//!   ([`glyphs`]). Cursor block/beam/underline (hollow and non-blinking when unfocused),
+//!   selection, search highlights and 2 px prompt gutter ticks ([`ticks`]).
+//! * **Input** ([`view`]): keys → `zenterm_vt::encode_key` ([`keys`]), text and IME
+//!   composition through `EntityInputHandler` ([`ime`]), mouse selection + copy, wheel
+//!   scrollback / mouse reporting ([`mouse`]), paste through `sanitize_paste` with a
+//!   confirmation sheet, `Cmd+F` regex search pill ([`search`]), OSC 8 hover tooltip and
+//!   Cmd-click per `link_verdict`.
+//! * **Host bridge** ([`session`]): publishes `TermStateUpdate` on every Cwd/Shell signal,
+//!   accepts `BlockCommand::CdTo` only at an idle prompt (else `HostError::TerminalBusy`)
+//!   using shell-quoted `cd_command`, and keeps the `local · ~/path` header + agent badge.
+//! * **Performance**: PTY bytes are parsed off the UI thread by `zenterm_vt::VtPipeline`;
+//!   the UI is woken at most once per frame ([`io`]).
+#![forbid(unsafe_code)]
+
+pub mod backend;
+pub mod element;
+pub mod glyphs;
+pub mod grid;
+pub mod ime;
+pub mod io;
+pub mod keys;
+pub mod local;
+pub mod mouse;
+mod overlay;
+pub mod palette;
+pub mod search;
+pub mod session;
+pub mod shell;
+pub mod theme;
+pub mod ticks;
+pub mod view;
+
+pub use backend::{BackendFactory, FakeBackend, GridSize, PtyBackend};
+pub use session::{Effect, LinkAction, PasteOutcome, TermSession, link_action};
+pub use view::{TermBlockView, TermEvent, ViewOptions, ZtHandler, init};
+
+use std::rc::Rc;
+
+use gpui::{AnyView, App, AppContext, Entity, FocusHandle, Window};
+use zenterm_view_api::host::{BlockView, BlockViewFactory, ShellHostApi};
+use zenterm_view_api::{BlockCommand, BlockHeader, BlockId, BlockSpec, HostError, view_kind};
+use zenterm_vt::Terminal;
+
+/// Grid size used to spawn the process before the first layout.
+const SPAWN_SIZE: GridSize = GridSize {
+    rows: 24,
+    cols: 80,
+    pixel_width: 0,
+    pixel_height: 0,
+};
+
+/// Factory for terminal panes.
+#[derive(Clone)]
+pub struct TermViewFactory {
+    backend: BackendFactory,
+    opts: ViewOptions,
+}
+
+impl Default for TermViewFactory {
+    /// Local PTY running the user's login shell, default options.
+    fn default() -> Self {
+        Self {
+            backend: local::local_backend(),
+            opts: ViewOptions::default(),
+        }
+    }
+}
+
+impl TermViewFactory {
+    /// Use `backend` to start pane processes (remote channels, durable jobs, fakes).
+    pub fn with_backend(mut self, backend: BackendFactory) -> Self {
+        self.backend = backend;
+        self
+    }
+
+    /// Route in-band `zt` requests (`OSC 16162;zt;{json}`) to the host — the desktop handles
+    /// them exactly like the daemon's `zt:<verb>` events.
+    pub fn with_zt_handler(
+        mut self,
+        handler: impl Fn(&BlockId, serde_json::Value, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.opts.zt_handler = Some(ZtHandler(Rc::new(handler)));
+        self
+    }
+
+    /// Replace the view options.
+    pub fn with_options(mut self, opts: ViewOptions) -> Self {
+        self.opts = opts;
+        self
+    }
+
+    /// The view options.
+    pub fn options(&self) -> &ViewOptions {
+        &self.opts
+    }
+
+    /// Create the pane entity directly (embedding, demos, golden scenes).
+    pub fn build(
+        &self,
+        spec: &BlockSpec,
+        host: Rc<dyn ShellHostApi>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> anyhow::Result<Entity<TermBlockView>> {
+        init(cx);
+        let mut spec = spec.clone();
+        if spec.cwd.is_none() && spec.connection.is_local() {
+            spec.cwd = Some(host.hot_cwd(cx).cwd);
+        }
+        let size = self.opts.spawn_size.unwrap_or(SPAWN_SIZE);
+        let backend = (self.backend)(&spec, size)?;
+        let shell = backend.shell();
+        let terminal = Terminal::new(size.rows, size.cols, self.opts.scrollback, self.opts.policy);
+        let (io, bell) = io::PaneIo::start(backend, terminal)?;
+        let opts = self.opts.clone();
+        Ok(cx.new(|cx| TermBlockView::new(spec, host, io, bell, shell, opts, window, cx)))
+    }
+}
+
+impl BlockViewFactory for TermViewFactory {
+    fn kind(&self) -> &'static str {
+        view_kind::TERM
+    }
+
+    fn create(
+        &self,
+        spec: BlockSpec,
+        host: Rc<dyn ShellHostApi>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> anyhow::Result<Box<dyn BlockView>> {
+        let view = self.build(&spec, host, window, cx)?;
+        let block_id = spec.block_id.clone();
+        Ok(Box::new(TermBlock { block_id, view }))
+    }
+}
+
+/// A mounted terminal block.
+pub struct TermBlock {
+    block_id: BlockId,
+    view: Entity<TermBlockView>,
+}
+
+impl TermBlock {
+    /// The pane entity.
+    pub fn entity(&self) -> &Entity<TermBlockView> {
+        &self.view
+    }
+}
+
+impl BlockView for TermBlock {
+    fn kind(&self) -> &'static str {
+        view_kind::TERM
+    }
+    fn block_id(&self) -> &BlockId {
+        &self.block_id
+    }
+    fn view(&self) -> AnyView {
+        self.view.clone().into()
+    }
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.view.read(cx).focus.clone()
+    }
+    fn header(&self, cx: &App) -> BlockHeader {
+        self.view.read(cx).session().header()
+    }
+    fn handle_command(&self, cmd: BlockCommand, window: &mut Window, cx: &mut App) -> Result<(), HostError> {
+        self.view.update(cx, |v, cx| v.handle_command(cmd, window, cx))
+    }
+    fn set_focused(&self, focused: bool, window: &mut Window, cx: &mut App) {
+        if focused {
+            let focus = self.view.read(cx).focus.clone();
+            window.focus(&focus);
+        }
+    }
+    fn spec(&self, cx: &App) -> BlockSpec {
+        self.view.read(cx).spec()
+    }
+}
