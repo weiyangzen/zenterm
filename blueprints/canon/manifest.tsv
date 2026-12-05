@@ -1,0 +1,13 @@
+id	locator	version	retrieved	sha256	mode	level	license	governs
+C-B3EHIVE-V3	/Users/mac/Github/b3ehive/docs/multi-layer-and-anti-cartesian.md	3.0.0	2026-12-05	ff0bb775eeafa2f83110eed61179965dee0d97e676ab8e9b2e29331c36588d6d	local_file	V	MIT	MST-001,MST-002,MST-003,MST-005,PLT-001
+C-B3EHIVE-CORE	/Users/mac/Github/b3ehive/core/core.md	3.0.0	2026-12-05	c2a427373f17ff9f97c6004f58b7fbb78fb4580c58a45b1a24fa59c4f4403fe5	local_file	V	MIT	MST-001,LRN-001,PLT-001
+C-WAVETERM-UPSTREAM	https://github.com/wavetermdev/waveterm/commit/2583a631b799234aa378f2ed9c3afbbf2b9558af	v0.14.6-beta.1	2026-12-05	pointer-only:2583a631b799234aa378f2ed9c3afbbf2b9558af	gh_api	V	Apache-2.0	MST-001,MST-002,LRN-001,LRN-002,LRN-003,LRN-005,LRN-006
+C-WAVE-WIDGETS	/Users/mac/_from_50.14/weiyangzen/waveterm/pkg/wconfig/defaultconfig/widgets.json	021db67e	2026-12-05	aebd4baac3f3d91a151a8ac0421c6318df9a8a7d7dbd9c18fa31d998a966c283	local_file	V	Apache-2.0	PLT-003,PLT-005,FIL-001,FIL-004
+C-WAVE-OSC	/Users/mac/_from_50.14/weiyangzen/waveterm/frontend/app/view/term/osc-handlers.ts	021db67e	2026-12-05	d9307231237cce4df6a0aace778e35e8a1a3ecfb42170f8a126682cbacd72019	local_file	V	Apache-2.0	PLT-005,TRM-001,TRM-002,TRM-005
+C-WAVE-PREVIEW	/Users/mac/_from_50.14/weiyangzen/waveterm/frontend/app/view/preview/preview-model.tsx	021db67e	2026-12-05	fb1a5fc0b7de105db494db7053dcd8279ff0558b9b2cb839e7b9d26c25a684ac	local_file	V	Apache-2.0	LRN-003,FIL-001,FIL-002,FIL-003
+C-WAVE-TABBAR	/Users/mac/_from_50.14/weiyangzen/waveterm/frontend/app/tab/tabbar.tsx	021db67e	2026-12-05	ebcfaf4129d887a879dc321e305c581fdb5178016f96ec3877eeef4e3080f40b	local_file	V	Apache-2.0	LRN-003,CHR-002,CHR-003
+C-WAVE-WS-SWITCH	/Users/mac/_from_50.14/weiyangzen/waveterm/frontend/app/tab/workspaceswitcher.tsx	021db67e	2026-12-05	1370b0eb540d768b36ea49f413095a737264cb6185d3e02f00f4ff8bebc3d153	local_file	V	Apache-2.0	LRN-003,CHR-001,CHR-002
+C-WAVE-OBJ	/Users/mac/_from_50.14/weiyangzen/waveterm/pkg/waveobj/wtype.go	021db67e	2026-12-05	06d8221099d8e3cf60daeb551108ee67b5cad7f0f6d9cda6c0ac86422f22a9fb	local_file	V	Apache-2.0	LRN-002,PLT-002,PLT-004
+C-ZENPI-WS	/Users/mac/_from_50.14/Github/zenpi/src/project_workspace.rs	833c508	2026-12-05	bd40498328ac45abd01e00e0885fed7c34e7b347308abe7678c22de21bea5dce	local_file	V	Proprietary-Internal	LRN-004,CHR-001,CHR-004
+C-ZENPI-TUI	/Users/mac/_from_50.14/Github/zenpi/src/tui.rs	833c508	2026-12-05	fbf287c7d53fdb7983f6b849d9df12d50b2f59353e135f4f1c5c58f118615c4d	local_file	V	Proprietary-Internal	LRN-004,CHR-001,CHR-002,CHR-004
+C-HOST-M1ULTRA	local://host-probe/2026-12-05	macOS-26.5.2-rustc-1.97.1	2026-12-05	probe:m1-ultra-20c-64gb-rustc1.97.1-go1.26.5	host_probe	V	N/A	MST-001,PLT-001,MST-004

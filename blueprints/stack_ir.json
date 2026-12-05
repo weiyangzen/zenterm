@@ -1,0 +1,1352 @@
+{
+  "blueprints": [
+    {
+      "blueprint_id": "chrome",
+      "path": "blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md",
+      "role": "leaf",
+      "sha256": "ba5b63edd3a43a0d7cc096f216881b1784f067673cae20a8c68db32c273d2007"
+    },
+    {
+      "blueprint_id": "files",
+      "path": "blueprints/05_Leaf_HotCwdFiles_Widgets_Blueprint.md",
+      "role": "leaf",
+      "sha256": "ee023dd89f42bc797fca84343588ca94c83abe49dd61ae2be359d902333a8ed6"
+    },
+    {
+      "blueprint_id": "learn",
+      "path": "blueprints/01_Learn_WaveTerm_1to1_Blueprint.md",
+      "role": "platform",
+      "sha256": "e944a3c3af5544ac379db0a1140c0fef9191f36d8f3aa257c883071e8f7f86ff"
+    },
+    {
+      "blueprint_id": "plt",
+      "path": "blueprints/02_Platform_RustCore_Blueprint.md",
+      "role": "platform",
+      "sha256": "e0e3b1761feccccccc8ec4675fdb1a846667cbc3139ad18c71d941e7f55f5968"
+    },
+    {
+      "blueprint_id": "term",
+      "path": "blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md",
+      "role": "leaf",
+      "sha256": "ff011de8f255b6dc9be3a98b5a243a5d3644843fdad1c986a9610e3a3fce9aff"
+    },
+    {
+      "blueprint_id": "top",
+      "path": "blueprints/00_Master_Blueprint.md",
+      "role": "master",
+      "sha256": "0096c19e55db90f8bb56af0694bd9774d2c7dc71367d33a60046bc82ca075e0d"
+    }
+  ],
+  "default_budget_loc_cap": 5000,
+  "edges": [
+    {
+      "from": "chrome#CHR-001",
+      "kind": "local",
+      "to": "chrome#CHR-002"
+    },
+    {
+      "from": "chrome#CHR-002",
+      "kind": "local",
+      "to": "chrome#CHR-003"
+    },
+    {
+      "from": "chrome#CHR-003",
+      "kind": "local",
+      "to": "chrome#CHR-004"
+    },
+    {
+      "from": "chrome#CHR-004",
+      "kind": "cross",
+      "to": "top#MST-003"
+    },
+    {
+      "from": "files#FIL-001",
+      "kind": "local",
+      "to": "files#FIL-002"
+    },
+    {
+      "from": "files#FIL-002",
+      "kind": "local",
+      "to": "files#FIL-003"
+    },
+    {
+      "from": "files#FIL-003",
+      "kind": "local",
+      "to": "files#FIL-004"
+    },
+    {
+      "from": "files#FIL-004",
+      "kind": "cross",
+      "to": "top#MST-003"
+    },
+    {
+      "from": "learn#LRN-001",
+      "kind": "local",
+      "to": "learn#LRN-002"
+    },
+    {
+      "from": "learn#LRN-001",
+      "kind": "local",
+      "to": "learn#LRN-003"
+    },
+    {
+      "from": "learn#LRN-001",
+      "kind": "local",
+      "to": "learn#LRN-004"
+    },
+    {
+      "from": "learn#LRN-002",
+      "kind": "local",
+      "to": "learn#LRN-005"
+    },
+    {
+      "from": "learn#LRN-003",
+      "kind": "local",
+      "to": "learn#LRN-005"
+    },
+    {
+      "from": "learn#LRN-004",
+      "kind": "local",
+      "to": "learn#LRN-005"
+    },
+    {
+      "from": "learn#LRN-005",
+      "kind": "local",
+      "to": "learn#LRN-006"
+    },
+    {
+      "from": "learn#LRN-005",
+      "kind": "cross",
+      "to": "top#MST-002"
+    },
+    {
+      "from": "learn#LRN-006",
+      "kind": "cross",
+      "to": "top#MST-002"
+    },
+    {
+      "from": "plt#PLT-001",
+      "kind": "cross",
+      "to": "chrome#CHR-001"
+    },
+    {
+      "from": "plt#PLT-001",
+      "kind": "cross",
+      "to": "files#FIL-001"
+    },
+    {
+      "from": "plt#PLT-001",
+      "kind": "local",
+      "to": "plt#PLT-002"
+    },
+    {
+      "from": "plt#PLT-001",
+      "kind": "cross",
+      "to": "term#TRM-001"
+    },
+    {
+      "from": "plt#PLT-002",
+      "kind": "local",
+      "to": "plt#PLT-003"
+    },
+    {
+      "from": "plt#PLT-002",
+      "kind": "local",
+      "to": "plt#PLT-004"
+    },
+    {
+      "from": "plt#PLT-002",
+      "kind": "local",
+      "to": "plt#PLT-007"
+    },
+    {
+      "from": "plt#PLT-003",
+      "kind": "local",
+      "to": "plt#PLT-005"
+    },
+    {
+      "from": "plt#PLT-003",
+      "kind": "local",
+      "to": "plt#PLT-006"
+    },
+    {
+      "from": "plt#PLT-003",
+      "kind": "local",
+      "to": "plt#PLT-007"
+    },
+    {
+      "from": "plt#PLT-004",
+      "kind": "local",
+      "to": "plt#PLT-005"
+    },
+    {
+      "from": "plt#PLT-004",
+      "kind": "local",
+      "to": "plt#PLT-007"
+    },
+    {
+      "from": "plt#PLT-005",
+      "kind": "local",
+      "to": "plt#PLT-007"
+    },
+    {
+      "from": "plt#PLT-006",
+      "kind": "local",
+      "to": "plt#PLT-007"
+    },
+    {
+      "from": "plt#PLT-007",
+      "kind": "cross",
+      "to": "chrome#CHR-001"
+    },
+    {
+      "from": "plt#PLT-007",
+      "kind": "cross",
+      "to": "files#FIL-001"
+    },
+    {
+      "from": "plt#PLT-007",
+      "kind": "cross",
+      "to": "term#TRM-001"
+    },
+    {
+      "from": "term#TRM-001",
+      "kind": "local",
+      "to": "term#TRM-002"
+    },
+    {
+      "from": "term#TRM-001",
+      "kind": "local",
+      "to": "term#TRM-003"
+    },
+    {
+      "from": "term#TRM-002",
+      "kind": "local",
+      "to": "term#TRM-004"
+    },
+    {
+      "from": "term#TRM-003",
+      "kind": "local",
+      "to": "term#TRM-004"
+    },
+    {
+      "from": "term#TRM-004",
+      "kind": "local",
+      "to": "term#TRM-005"
+    },
+    {
+      "from": "term#TRM-005",
+      "kind": "cross",
+      "to": "top#MST-003"
+    },
+    {
+      "from": "top#MST-001",
+      "kind": "cross",
+      "to": "chrome#CHR-001"
+    },
+    {
+      "from": "top#MST-001",
+      "kind": "cross",
+      "to": "files#FIL-001"
+    },
+    {
+      "from": "top#MST-001",
+      "kind": "cross",
+      "to": "learn#LRN-001"
+    },
+    {
+      "from": "top#MST-001",
+      "kind": "cross",
+      "to": "plt#PLT-001"
+    },
+    {
+      "from": "top#MST-001",
+      "kind": "cross",
+      "to": "term#TRM-001"
+    },
+    {
+      "from": "top#MST-001",
+      "kind": "local",
+      "to": "top#MST-002"
+    },
+    {
+      "from": "top#MST-002",
+      "kind": "cross",
+      "to": "chrome#CHR-001"
+    },
+    {
+      "from": "top#MST-002",
+      "kind": "cross",
+      "to": "files#FIL-001"
+    },
+    {
+      "from": "top#MST-002",
+      "kind": "cross",
+      "to": "plt#PLT-002"
+    },
+    {
+      "from": "top#MST-002",
+      "kind": "cross",
+      "to": "term#TRM-001"
+    },
+    {
+      "from": "top#MST-002",
+      "kind": "local",
+      "to": "top#MST-003"
+    },
+    {
+      "from": "top#MST-003",
+      "kind": "local",
+      "to": "top#MST-004"
+    },
+    {
+      "from": "top#MST-004",
+      "kind": "local",
+      "to": "top#MST-005"
+    }
+  ],
+  "layers": [
+    "L0",
+    "L1",
+    "L2",
+    "L3",
+    "L4"
+  ],
+  "mandatory_leaf_deps": [
+    "top#MST-001",
+    "top#MST-002",
+    "plt#PLT-001",
+    "plt#PLT-007"
+  ],
+  "nodes": [
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 3500,
+      "capabilities": [
+        "clean-object-store",
+        "secure-uds-rpc-config",
+        "two-layer-workspace-model"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "CHR-001",
+      "layer": "L2",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-workspace-model"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_workspace_model.sh"
+        ]
+      ],
+      "role": "leaf",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 4500,
+      "capabilities": [
+        "view-api-design-tokens",
+        "hot-cwd-bus",
+        "two-layer-chrome-tabbar"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "CHR-002",
+      "layer": "L2",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_tabbar.sh"
+        ]
+      ],
+      "role": "leaf",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 4500,
+      "capabilities": [
+        "view-api-design-tokens",
+        "tiling-layout-engine",
+        "native-window-shell"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "CHR-003",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_window_shell.sh"
+        ]
+      ],
+      "role": "leaf",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 2500,
+      "capabilities": [
+        "b3-gate-lib",
+        "chrome-leaf-closure"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "CHR-004",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "tests"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_closure.sh"
+        ]
+      ],
+      "role": "leaf",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "files",
+      "budget_loc": 3500,
+      "capabilities": [
+        "hot-cwd-bus",
+        "hardened-ssh-vfs",
+        "secure-uds-rpc-config",
+        "hot-cwd-files-model"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "FIL-001",
+      "layer": "L2",
+      "owned_paths": [
+        [
+          "targets",
+          "files",
+          "crates",
+          "zenterm-files-model"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_fil_hot_cwd_model.sh"
+        ]
+      ],
+      "role": "leaf",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "files",
+      "budget_loc": 4000,
+      "capabilities": [
+        "hardened-ssh-vfs",
+        "native-file-preview"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "FIL-002",
+      "layer": "L2",
+      "owned_paths": [
+        [
+          "targets",
+          "files",
+          "crates",
+          "zenterm-file-preview"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_fil_preview.sh"
+        ]
+      ],
+      "role": "leaf",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "files",
+      "budget_loc": 4500,
+      "capabilities": [
+        "view-api-design-tokens",
+        "tiling-layout-engine",
+        "virtualized-files-view"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "FIL-003",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "files",
+          "crates",
+          "zenterm-files-view"
+        ],
+        [
+          "targets",
+          "files",
+          "crates",
+          "zenterm-side-widgets"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_fil_view.sh"
+        ]
+      ],
+      "role": "leaf",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "files",
+      "budget_loc": 2500,
+      "capabilities": [
+        "waveterm-security-fixtures",
+        "b3-gate-lib",
+        "files-leaf-closure"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "FIL-004",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "files",
+          "tests"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_fil_closure.sh"
+        ]
+      ],
+      "role": "leaf",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "learn",
+      "budget_loc": 2500,
+      "capabilities": [
+        "waveterm-1to1-manifest"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "LRN-001",
+      "layer": "L0",
+      "owned_paths": [
+        [
+          "blueprints",
+          "learn",
+          "source_manifest.tsv"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "depth_map.tsv"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "route_decision.md"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "disposition_matrix.tsv"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_lrn_manifest.sh"
+        ]
+      ],
+      "role": "platform",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "learn",
+      "budget_loc": 4500,
+      "capabilities": [
+        "waveterm-backend-learn"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "LRN-002",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "blueprints",
+          "learn",
+          "files",
+          "cmd"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "files",
+          "pkg"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "files",
+          "db"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "cmd"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "pkg"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "db"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_lrn_backend.sh"
+        ]
+      ],
+      "role": "platform",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "learn",
+      "budget_loc": 4500,
+      "capabilities": [
+        "waveterm-frontend-learn"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "LRN-003",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "blueprints",
+          "learn",
+          "files",
+          "emain"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "files",
+          "frontend"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "emain"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "frontend"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_lrn_frontend.sh"
+        ]
+      ],
+      "role": "platform",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "learn",
+      "budget_loc": 3000,
+      "capabilities": [
+        "zenpi-ux-security-canon"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "LRN-004",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "blueprints",
+          "learn",
+          "canon",
+          "zenpi_two_layer_tabs.md"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "canon",
+          "zenterm_visual_craft_tokens.md"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "canon",
+          "zenterm_security_threat_model.md"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_lrn_zenpi_canon.sh"
+        ]
+      ],
+      "role": "platform",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "learn",
+      "budget_loc": 4000,
+      "capabilities": [
+        "rust-transform-contract"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "LRN-005",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "blueprints",
+          "learn",
+          "target_contract.md"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "mapping_policy.tsv"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "validation_policy.md"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "traceability_index.tsv"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "rationale"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "file_learn_index.tsv"
+        ],
+        [
+          "blueprints",
+          "learn",
+          "folder_learn_index.tsv"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_lrn_transform_contract.sh"
+        ]
+      ],
+      "role": "platform",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "learn",
+      "budget_loc": 3500,
+      "capabilities": [
+        "waveterm-security-fixtures"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "LRN-006",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "platform",
+          "learn_fixtures"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_lrn_diff_fixtures.sh"
+        ]
+      ],
+      "role": "platform",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "plt",
+      "budget_loc": 3000,
+      "capabilities": [
+        "b3-gate-lib",
+        "view-api-design-tokens",
+        "security-supply-chain-policy"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "PLT-001",
+      "layer": "L0",
+      "owned_paths": [
+        [
+          "Cargo.toml"
+        ],
+        [
+          "rust-toolchain.toml"
+        ],
+        [
+          "deny.toml"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-view-api"
+        ],
+        [
+          "verify",
+          "lib"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_plt_workspace.sh"
+        ]
+      ],
+      "role": "platform",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "plt",
+      "budget_loc": 3500,
+      "capabilities": [
+        "clean-object-store"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "PLT-002",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "platform",
+          "crates",
+          "zenterm-core"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-store"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_plt_store.sh"
+        ]
+      ],
+      "role": "platform",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "plt",
+      "budget_loc": 4500,
+      "capabilities": [
+        "secure-uds-rpc-config"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "PLT-003",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "platform",
+          "crates",
+          "zenterm-wps"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-rpc"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-secrets"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-config"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_plt_rpc_config.sh"
+        ]
+      ],
+      "role": "platform",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "plt",
+      "budget_loc": 3500,
+      "capabilities": [
+        "tiling-layout-engine"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "PLT-004",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "platform",
+          "crates",
+          "zenterm-layout"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_plt_layout.sh"
+        ]
+      ],
+      "role": "platform",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "plt",
+      "budget_loc": 2500,
+      "capabilities": [
+        "hot-cwd-bus"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "PLT-005",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "platform",
+          "crates",
+          "zenterm-cwd"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_plt_hot_cwd.sh"
+        ]
+      ],
+      "role": "platform",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "plt",
+      "budget_loc": 4500,
+      "capabilities": [
+        "hardened-ssh-vfs"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "PLT-006",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "platform",
+          "crates",
+          "zenterm-conn"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-fs"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_plt_conn_fs.sh"
+        ]
+      ],
+      "role": "platform",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "plt",
+      "budget_loc": 3500,
+      "capabilities": [
+        "headless-daemon-runtime"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "PLT-007",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "platform",
+          "crates",
+          "zenterm-srv"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_plt_daemon_parity.sh"
+        ]
+      ],
+      "role": "platform",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "term",
+      "budget_loc": 4500,
+      "capabilities": [
+        "view-api-design-tokens",
+        "hardened-ssh-vfs",
+        "hot-cwd-bus",
+        "term-pty-durable"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "TRM-001",
+      "layer": "L2",
+      "owned_paths": [
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-pty"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-shell-integration"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-durable-job"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_trm_pty.sh"
+        ]
+      ],
+      "role": "leaf",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "term",
+      "budget_loc": 4000,
+      "capabilities": [
+        "hot-cwd-bus",
+        "secure-uds-rpc-config",
+        "term-vt-osc"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "TRM-002",
+      "layer": "L2",
+      "owned_paths": [
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-vt"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_trm_vt.sh"
+        ]
+      ],
+      "role": "leaf",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "term",
+      "budget_loc": 4000,
+      "capabilities": [
+        "secure-uds-rpc-config",
+        "hardened-ssh-vfs",
+        "term-sh-cli"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "TRM-003",
+      "layer": "L2",
+      "owned_paths": [
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-sh"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_trm_wsh.sh"
+        ]
+      ],
+      "role": "leaf",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "term",
+      "budget_loc": 4500,
+      "capabilities": [
+        "view-api-design-tokens",
+        "tiling-layout-engine",
+        "term-gpu-view"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "TRM-004",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_trm_view.sh"
+        ]
+      ],
+      "role": "leaf",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "term",
+      "budget_loc": 2500,
+      "capabilities": [
+        "waveterm-security-fixtures",
+        "b3-gate-lib",
+        "term-leaf-closure"
+      ],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "TRM-005",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "term",
+          "tests"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_trm_closure.sh"
+        ]
+      ],
+      "role": "leaf",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "top",
+      "budget_loc": 1200,
+      "capabilities": [],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "MST-001",
+      "layer": "L0",
+      "owned_paths": [
+        [
+          "blueprints",
+          "OPEN_DECISIONS.md"
+        ],
+        [
+          "blueprints",
+          "canon",
+          "frozen_decisions.md"
+        ],
+        [
+          "blueprints",
+          "canon",
+          "external_ref_pin.md"
+        ],
+        [
+          "verify",
+          "instruments.tsv"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_mst_env_freeze.sh"
+        ]
+      ],
+      "role": "master",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "top",
+      "budget_loc": 1000,
+      "capabilities": [],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "MST-002",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "blueprints",
+          "reports",
+          "wave0_learn_closure.md"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_mst_wave0_learn.sh"
+        ]
+      ],
+      "role": "master",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "top",
+      "budget_loc": 1000,
+      "capabilities": [],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "MST-003",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "blueprints",
+          "reports",
+          "wave1_leaves_closure.md"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_mst_wave1_leaves.sh"
+        ]
+      ],
+      "role": "master",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "top",
+      "budget_loc": 3500,
+      "capabilities": [],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "MST-004",
+      "layer": "L4",
+      "owned_paths": [
+        [
+          "app",
+          "zenterm-desktop"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_mst_desktop_e2e.sh"
+        ]
+      ],
+      "role": "master",
+      "state": "open"
+    },
+    {
+      "blueprint_id": "top",
+      "budget_loc": 2500,
+      "capabilities": [],
+      "harvest": false,
+      "has_oracle": true,
+      "item_id": "MST-005",
+      "layer": "L4",
+      "owned_paths": [
+        [
+          "blueprints",
+          "reports",
+          "zenterm_v1_closure.md"
+        ],
+        [
+          "packaging"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_stack_all.sh"
+        ]
+      ],
+      "role": "master",
+      "state": "open"
+    }
+  ],
+  "owned_paths_policy": "dag_ordered",
+  "promoted_capabilities": [
+    "b3-gate-lib",
+    "clean-object-store",
+    "hardened-ssh-vfs",
+    "headless-daemon-runtime",
+    "hot-cwd-bus",
+    "rust-transform-contract",
+    "secure-uds-rpc-config",
+    "security-supply-chain-policy",
+    "tiling-layout-engine",
+    "view-api-design-tokens",
+    "waveterm-1to1-manifest",
+    "waveterm-backend-learn",
+    "waveterm-frontend-learn",
+    "waveterm-security-fixtures",
+    "zenpi-ux-security-canon"
+  ],
+  "schema_version": "b3ehive-stack-ir/v1",
+  "stack_id": "zenkit-labs-zenterm-v1",
+  "topo_witness": [
+    "top#MST-001",
+    "learn#LRN-001",
+    "plt#PLT-001",
+    "learn#LRN-002",
+    "learn#LRN-003",
+    "learn#LRN-004",
+    "learn#LRN-005",
+    "learn#LRN-006",
+    "top#MST-002",
+    "plt#PLT-002",
+    "plt#PLT-003",
+    "plt#PLT-004",
+    "plt#PLT-006",
+    "plt#PLT-005",
+    "plt#PLT-007",
+    "chrome#CHR-001",
+    "files#FIL-001",
+    "term#TRM-001",
+    "chrome#CHR-002",
+    "files#FIL-002",
+    "term#TRM-002",
+    "term#TRM-003",
+    "chrome#CHR-003",
+    "files#FIL-003",
+    "term#TRM-004",
+    "chrome#CHR-004",
+    "files#FIL-004",
+    "term#TRM-005",
+    "top#MST-003",
+    "top#MST-004",
+    "top#MST-005"
+  ]
+}

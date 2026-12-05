@@ -1,0 +1,13 @@
+tool	version	path	playbook
+rustc	1.97.1	/Users/mac/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc	workspace compiler (toolchain pinned by rust-toolchain.toml)
+cargo	1.97.1	/Users/mac/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo	build/test/clippy
+cargo-deny	0.22.3	/Users/mac/.cargo/bin/cargo-deny	cargo deny check (advisories bans licenses sources)
+cargo-audit	0.23.0	/Users/mac/.cargo/bin/cargo-audit	cargo audit (RustSec)
+go	go1.26.5	/opt/homebrew/bin/go	external oracle only; never builds zenterm
+git	2.50.1	/usr/bin/git	local VCS (/usr/bin/git for network)
+python3	3.15.2	/opt/homebrew/bin/python3	gates, b3ehive validators
+xcrun	26.5	/usr/bin/xcrun	swiftc/codesign/screencapture helpers (no Metal toolchain)
+lsof	system	/usr/sbin/lsof	zero-TCP listener audit
+screencapture	system	/usr/sbin/screencapture	GPUI golden window capture (-l<wid>)
+zig	0.17.1	/opt/homebrew/bin/zig	musl cross-linker via cargo-zigbuild
+swiftc	Apple	/usr/bin/swiftc	window-id probe for goldens

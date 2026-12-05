@@ -1,0 +1,7 @@
+ok: git repo at /Users/mac/Github/zenterm
+ok: DEC-01..DEC-08 frozen
+ok: external refs pinned outside repo
+ok: rustc 1.97.1, cargo-deny, cargo-audit, go 1.26.5
+ok: instruments.tsv complete
+ok: zero Go/TS/JS sources in repo
+PASS gate_mst_env_freeze

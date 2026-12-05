@@ -1,0 +1,1081 @@
+source_path	disposition	reason	rust_target	learn_depth	owner_item
+.editorconfig	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.gitattributes	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.github/FUNDING.yml	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.github/ISSUE_TEMPLATE/bug-report.yml	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.github/ISSUE_TEMPLATE/config.yml	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.github/copilot-instructions.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.github/dependabot.yml	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.github/workflows/build-helper.yml	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.github/workflows/bump-version.yml	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.github/workflows/codeql.yml	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.github/workflows/copilot-setup-steps.yml	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.github/workflows/deploy-docsite.yml	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.github/workflows/merge-gatekeeper.yml	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.github/workflows/publish-release.yml	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.gitignore	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.golangci.yml	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.kilocode/rules/overview.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.kilocode/rules/rules.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.kilocode/skills/add-config/SKILL.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.kilocode/skills/add-rpc/SKILL.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.kilocode/skills/add-wshcmd/SKILL.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.kilocode/skills/context-menu/SKILL.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.kilocode/skills/create-view/SKILL.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.kilocode/skills/electron-api/SKILL.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.kilocode/skills/waveenv/SKILL.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.kilocode/skills/wps-events/SKILL.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.prettierignore	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.roo/rules/overview.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.roo/rules/rules.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.vscode/extensions.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.vscode/settings.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+.zed/settings.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+ACKNOWLEDGEMENTS.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+BUILD.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+CLAUDE.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+CNAME	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+CODE_OF_CONDUCT.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+CONTRIBUTING.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+LICENSE	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+NOTICE	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+README.ko.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+README.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+README.zh-TW.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+RELEASES.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+SECURITY.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+Taskfile.yml	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/aimodesconfig.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/aisdk-streaming.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/aisdk-uimessage-type.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/anthropic-messages-api.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/anthropic-streaming.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/blockcontroller-lifecycle.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/config-system.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/conn-arch.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/contextmenu.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/fe-conn-arch.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/focus-layout.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/focus.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/getsetconfigvar.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/layout-simplification.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/layout.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/monaco-v0.53.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/newview.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/openai-request.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/openai-streaming-text.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/openai-streaming.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/tailwind-container-queries.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/tsunami-builder.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/usechat-backend-design.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/view-prompt.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/wave-osc-16162.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/waveai-architecture.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/waveai-focus-updates.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+aiprompts/wps-events.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+assets/appicon-windows.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+assets/appicon-windows.svg	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+assets/wave-dark.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+assets/wave-light.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+assets/wave-logo_icon-outline-duotone.svg	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+assets/wave-logo_icon-outline.svg	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+assets/wave-logo_icon-solid.svg	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+assets/wave-screenshot.webp	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+assets/waveterm-logo-horizontal-dark.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+assets/waveterm-logo-horizontal-light.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+assets/waveterm-logo-with-bg.ico	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+assets/waveterm-logo-with-bg.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+assets/waveterm-logo-with-bg.svg	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+build/deb-postinstall.tpl	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+build/entitlements.mac.plist	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+build/icon.icns	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+build/icon.ico	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+build/icons/128x128.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+build/icons/16x16.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+build/icons/256x256.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+build/icons/32x32.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+build/icons/48x48.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+build/icons/512x512.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+build/icons/64x64.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+cmd/generatego/main-generatego.go	drop_out_of_scope	codegen tooling	-	what	LRN-001
+cmd/generateschema/main-generateschema.go	drop_out_of_scope	codegen tooling	-	what	LRN-001
+cmd/generatets/main-generatets.go	drop_out_of_scope	codegen tooling	-	what	LRN-001
+cmd/packfiles/main-packfiles.go	drop_out_of_scope	electron packaging tooling	-	what	LRN-001
+cmd/server/main-server.go	harden_port	daemon entry	plt:zenterm-srv	why	LRN-002
+cmd/test-conn/cliprovider.go	drop_out_of_scope	manual upstream test harnesses	-	what	LRN-001
+cmd/test-conn/main-test-conn.go	drop_out_of_scope	manual upstream test harnesses	-	what	LRN-001
+cmd/test-conn/testutil.go	drop_out_of_scope	manual upstream test harnesses	-	what	LRN-001
+cmd/test-streammanager/bridge.go	drop_out_of_scope	manual upstream test harnesses	-	what	LRN-001
+cmd/test-streammanager/deliverypipe.go	drop_out_of_scope	manual upstream test harnesses	-	what	LRN-001
+cmd/test-streammanager/generator.go	drop_out_of_scope	manual upstream test harnesses	-	what	LRN-001
+cmd/test-streammanager/main-test-streammanager.go	drop_out_of_scope	manual upstream test harnesses	-	what	LRN-001
+cmd/test-streammanager/metrics.go	drop_out_of_scope	manual upstream test harnesses	-	what	LRN-001
+cmd/test-streammanager/verifier.go	drop_out_of_scope	manual upstream test harnesses	-	what	LRN-001
+cmd/test/test-main.go	drop_out_of_scope	manual upstream test harnesses	-	what	LRN-001
+cmd/testai/main-testai.go	drop_out_of_scope	AI test harness dropped	-	what	LRN-001
+cmd/testai/testschema.json	drop_out_of_scope	AI test harness dropped	-	what	LRN-001
+cmd/testopenai/main-testopenai.go	drop_out_of_scope	AI test harness dropped	-	what	LRN-001
+cmd/testsummarize/main-testsummarize.go	drop_out_of_scope	AI test harness dropped	-	what	LRN-001
+cmd/wsh/cmd/csscolormap.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/setmeta_test.go	clean_port	helper CLI	term:zenterm-sh	what	LRN-002
+cmd/wsh/cmd/wshcmd-ai.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-badge.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-blocks.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-conn.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-connserver.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-createblock.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-debug.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-debugterm.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-debugterm_test.go	clean_port	helper CLI	term:zenterm-sh	what	LRN-002
+cmd/wsh/cmd/wshcmd-deleteblock.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-editconfig.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-editor.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-file-util.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-file.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-focusblock.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-getmeta.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-getvar.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-jobdebug.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-jobmanager.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-launch.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-notify.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-rcfiles.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-readfile.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-root.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-run.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-secret.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-setbg.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-setconfig.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-setmeta.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-setvar.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-shell-unix.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-shell-win.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-ssh.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-ssh_test.go	clean_port	helper CLI	term:zenterm-sh	what	LRN-002
+cmd/wsh/cmd/wshcmd-tab.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-tab_test.go	clean_port	helper CLI	term:zenterm-sh	what	LRN-002
+cmd/wsh/cmd/wshcmd-tabindicator.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-term.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-termscrollback.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-test.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-token.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-version.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-view.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-wavepath.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-web.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-workspace.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/cmd/wshcmd-wsl.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+cmd/wsh/main-wsh.go	clean_port	helper CLI	term:zenterm-sh	how	LRN-002
+db/db.go	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-filestore/000001_init.down.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-filestore/000001_init.up.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000001_init.down.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000001_init.up.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000002_init.down.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000002_init.up.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000003_activity.down.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000003_activity.up.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000004_history.down.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000004_history.up.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000005_blockparent.down.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000005_blockparent.up.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000006_workspace.down.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000006_workspace.up.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000007_events.down.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000007_events.up.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000008_aimeta.down.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000008_aimeta.up.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000009_mainserver.down.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000009_mainserver.up.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000010_merge_pinned_tabs.down.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000010_merge_pinned_tabs.up.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000011_job.down.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+db/migrations-wstore/000011_job.up.sql	redesign_clean	clean schema, no legacy migrations	plt:zenterm-store	how	LRN-002
+docs/.editorconfig	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/.gitignore	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/.prettierignore	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/.remarkrc	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/README.md	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/babel.config.js	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/claude-code.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/config.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/connections.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/customization.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/customwidgets.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/durable-sessions.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/faq.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/gettingstarted.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/all-widgets-default.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/all-widgets-default.webp	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/all-widgets-extra.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/all-widgets-extra.webp	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/backgrounds-menu.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/block-drag-example.jpg	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/connection-dropdown.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/custom-widgets.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/drag-edge.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/drag-swap.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/node-resize.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/tab-context-menu.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/terminal-context-menu.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/wave-screenshot.webp	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/waveai-model-dropdown.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/widget-example-3mininfo.webp	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/widget-example-all-cpu.webp	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/widget-example-dua.webp	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/widget-example-fish.webp	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/widget-example-github.webp	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/widget-example-pwsh.webp	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/widget-example-speed.webp	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/widget-example-youtube.webp	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/widget-example.webp	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/img/workspace-switcher.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/index.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/keybindings.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/layout.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/releasenotes.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/secrets.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/tab-backgrounds.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/tabs.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/telemetry.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/waveai-modes.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/waveai.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/widgets.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/workspaces.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/wsh-reference.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docs/wsh.mdx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/docusaurus.config.ts	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/eslint.config.js	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/package.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/prettier.config.cjs	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/src/components/card.css	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/src/components/card.tsx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/src/components/kbd.css	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/src/components/kbd.tsx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/src/components/platformcontext.css	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/src/components/platformcontext.tsx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/src/components/versionbadge.css	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/src/components/versionbadge.tsx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/src/css/custom.scss	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/src/renderer/image-renderers.ts	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/src/theme/MDXComponents/Heading.tsx	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/.nojekyll	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/fontawesome/css/fontawesome.min.css	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/fontawesome/css/sharp-regular.min.css	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/fontawesome/css/sharp-solid.min.css	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/fontawesome/webfonts/fa-sharp-regular-400.woff2	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/fontawesome/webfonts/fa-sharp-solid-900.woff2	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/fonts/JetBrainsMono-Bold.woff2	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/fonts/JetBrainsMono-Regular.woff2	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/img/drag-move-24fps-crf43.mp4	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/img/github.svg	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/img/logo/wave-dark.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/img/logo/wave-light.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/img/logo/wave-logo_appicon.svg	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/img/logo/wave-logo_horizontal-coloronblack.svg	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/img/logo/wave-logo_horizontal-coloronwhite.svg	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/img/magnify-disabled.svg	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/img/magnify-enabled.svg	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/img/resize-24fps-crf43.mp4	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/static/img/workspace.svg	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+docs/tsconfig.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+electron-builder.config.cjs	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+electron.vite.config.ts	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+emain/authkey.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/emain-activity.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/emain-builder.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/emain-events.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/emain-ipc.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/emain-log.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/emain-menu.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/emain-platform.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/emain-tabview.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/emain-util.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/emain-wavesrv.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/emain-web.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/emain-window.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	why	LRN-003
+emain/emain-wsh.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/emain.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	why	LRN-003
+emain/launchsettings.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/preload-webview.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/preload.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+emain/updater.ts	replace_redesign	Electron main -> GPUI shell	chrome:zenterm-window-shell+app:zenterm-desktop	how	LRN-003
+eslint.config.js	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+frontend/app/aipanel/ai-utils.ts	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/aidroppedfiles.tsx	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/aifeedbackbuttons.tsx	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/aimessage.tsx	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/aimode.tsx	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/aipanel-contextmenu.ts	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/aipanel.tsx	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/aipanelheader.tsx	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/aipanelinput.tsx	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/aipanelmessages.tsx	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/aitooluse.tsx	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/aitypes.ts	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/nomodesconfigured.tsx	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/restorebackupmodal.tsx	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/waveai-focus-utils.ts	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/aipanel/waveai-model.tsx	drop_out_of_scope	DEC-03 AI panel dropped	-	what	LRN-001
+frontend/app/app-bg.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/app.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/app.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/asset/claude-color.svg	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/asset/dots-anim-4.svg	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/asset/logo.svg	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/asset/magnify-disabled.svg	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/asset/magnify.svg	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/asset/thunder.svg	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/asset/workspace.svg	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/block/block-model.ts	replace_redesign	block frame/header	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/block/block.scss	replace_redesign	block frame/header	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/block/block.tsx	replace_redesign	block frame/header	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/block/blockenv.ts	replace_redesign	block frame/header	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/block/blockframe-header.tsx	replace_redesign	block frame/header	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/block/blockframe.tsx	replace_redesign	block frame/header	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/block/blockregistry.ts	replace_redesign	block frame/header	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/block/blocktypes.ts	replace_redesign	block frame/header	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/block/blockutil.tsx	replace_redesign	block frame/header	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/block/connectionbutton.tsx	replace_redesign	block frame/header	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/block/connstatusoverlay.tsx	replace_redesign	block frame/header	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/block/durable-session-flyover.tsx	replace_redesign	block frame/header	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/ansiline.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/button.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/button.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/copybutton.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/copybutton.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/emojibutton.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/emojipalette.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/emojipalette.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/errorboundary.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/expandablemenu.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/expandablemenu.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/flyoutmenu.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/flyoutmenu.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/iconbutton.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/iconbutton.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/input.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/input.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/linkbutton.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/linkbutton.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/magnify.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/magnify.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/markdown-contentblock-plugin.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/markdown-util.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/markdown.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/markdown.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/menubutton.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/menubutton.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/modal.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/modal.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/multilineinput.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/multilineinput.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/popover.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/popover.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/progressbar.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/progressbar.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/quickelems.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/quickelems.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/quicktips.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/remark-mermaid-to-tag.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/search.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/search.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/streamdown.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/toggle.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/toggle.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/tooltip.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/element/typingindicator.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/element/typingindicator.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/hook/useDimensions.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/hook/useLongClick.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/modals/about.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/modals/conntypeahead.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/modals/messagemodal.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/modals/messagemodal.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/modals/modal.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/modals/modal.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/modals/modalregistry.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/modals/modalsrenderer.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/modals/typeaheadmodal.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/modals/typeaheadmodal.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/modals/userinputmodal.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/monaco/monaco-env.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/monaco/monaco-react.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/monaco/schemaendpoints.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/monaco/yamlworker.js	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/onboarding/fakechat.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-command.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-common.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-durable.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-features-footer.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-features.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-layout-term.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-layout.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-starask.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade-minor.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade-patch.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade-v0121.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade-v0122.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade-v0123.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade-v0130.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade-v0131.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade-v0140.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade-v0141.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade-v0142.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade-v0144.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade-v0145.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade-v0146.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding-upgrade.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/onboarding/onboarding.tsx	drop_out_of_scope	DEC-03 onboarding dropped	-	what	LRN-001
+frontend/app/reset.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/shadcn/lib/utils.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/store/badge.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/client-model.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/connections-model.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/contextmenu.test.ts	replace_redesign	client store/RPC	app:zenterm-desktop	what	LRN-003
+frontend/app/store/contextmenu.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/counters.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/focusManager.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/global-atoms.test.ts	replace_redesign	client store/RPC	app:zenterm-desktop	what	LRN-003
+frontend/app/store/global-atoms.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/global-model.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/global.ts	replace_redesign	client store/RPC	app:zenterm-desktop	why	LRN-003
+frontend/app/store/jotaiStore.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/keymodel.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/modalmodel.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/services.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/tab-model.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/tabrpcclient.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/windowtype.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/wos.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/wps.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/ws.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/wshclient.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/wshclientapi.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/wshrouter.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/wshrpcutil-base.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/store/wshrpcutil.ts	replace_redesign	client store/RPC	app:zenterm-desktop	how	LRN-003
+frontend/app/suggestion/suggestion.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/tab/tab.scss	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	what	LRN-003
+frontend/app/tab/tab.tsx	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	how	LRN-003
+frontend/app/tab/tabbadges.tsx	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	how	LRN-003
+frontend/app/tab/tabbar-model.ts	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	how	LRN-003
+frontend/app/tab/tabbar.scss	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	what	LRN-003
+frontend/app/tab/tabbar.tsx	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	why	LRN-003
+frontend/app/tab/tabbarenv.ts	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	how	LRN-003
+frontend/app/tab/tabcontent.tsx	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	how	LRN-003
+frontend/app/tab/tabcontextmenu.ts	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	how	LRN-003
+frontend/app/tab/updatebanner.tsx	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	how	LRN-003
+frontend/app/tab/vtab.test.tsx	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	what	LRN-003
+frontend/app/tab/vtab.tsx	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	how	LRN-003
+frontend/app/tab/vtabbar.tsx	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	how	LRN-003
+frontend/app/tab/vtabbarenv.ts	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	how	LRN-003
+frontend/app/tab/workspaceeditor.scss	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	what	LRN-003
+frontend/app/tab/workspaceeditor.tsx	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	how	LRN-003
+frontend/app/tab/workspaceswitcher.scss	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	what	LRN-003
+frontend/app/tab/workspaceswitcher.tsx	replace_redesign	tab bar -> two-layer chrome	chrome:zenterm-two-layer-tabbar	why	LRN-003
+frontend/app/theme.scss	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/treeview/treeview.test.ts	replace_redesign	tree widget	files:zenterm-files-view	what	LRN-003
+frontend/app/treeview/treeview.tsx	replace_redesign	tree widget	files:zenterm-files-view	how	LRN-003
+frontend/app/view/aifilediff/aifilediff.tsx	drop_out_of_scope	DEC-03 AI diff dropped	-	what	LRN-001
+frontend/app/view/codeeditor/codeeditor.tsx	replace_redesign	Monaco replaced by native quick-edit	files:zenterm-file-preview	how	LRN-003
+frontend/app/view/codeeditor/diffviewer.tsx	replace_redesign	Monaco replaced by native quick-edit	files:zenterm-file-preview	how	LRN-003
+frontend/app/view/helpview/helpview.tsx	drop_out_of_scope	DEC-03 onboarding help dropped	-	what	LRN-001
+frontend/app/view/launcher/launcher.tsx	drop_out_of_scope	DEC-03 tsunami app launcher dropped	-	what	LRN-001
+frontend/app/view/preview/csvview.scss	replace_redesign	files preview	files:zenterm-files-model+zenterm-file-preview+zenterm-files-view	what	LRN-003
+frontend/app/view/preview/csvview.tsx	replace_redesign	files preview	files:zenterm-files-model+zenterm-file-preview+zenterm-files-view	how	LRN-003
+frontend/app/view/preview/directorypreview.scss	replace_redesign	files preview	files:zenterm-files-model+zenterm-file-preview+zenterm-files-view	what	LRN-003
+frontend/app/view/preview/entry-manager.tsx	replace_redesign	files preview	files:zenterm-files-model+zenterm-file-preview+zenterm-files-view	how	LRN-003
+frontend/app/view/preview/preview-directory-utils.tsx	replace_redesign	files preview	files:zenterm-files-model+zenterm-file-preview+zenterm-files-view	how	LRN-003
+frontend/app/view/preview/preview-directory.tsx	replace_redesign	files preview	files:zenterm-files-model+zenterm-file-preview+zenterm-files-view	how	LRN-003
+frontend/app/view/preview/preview-edit.tsx	replace_redesign	files preview	files:zenterm-files-model+zenterm-file-preview+zenterm-files-view	how	LRN-003
+frontend/app/view/preview/preview-error-overlay.tsx	replace_redesign	files preview	files:zenterm-files-model+zenterm-file-preview+zenterm-files-view	how	LRN-003
+frontend/app/view/preview/preview-markdown.tsx	replace_redesign	files preview	files:zenterm-files-model+zenterm-file-preview+zenterm-files-view	how	LRN-003
+frontend/app/view/preview/preview-model.tsx	replace_redesign	files preview	files:zenterm-files-model+zenterm-file-preview+zenterm-files-view	why	LRN-003
+frontend/app/view/preview/preview-streaming.tsx	replace_redesign	files preview	files:zenterm-files-model+zenterm-file-preview+zenterm-files-view	how	LRN-003
+frontend/app/view/preview/preview.tsx	replace_redesign	files preview	files:zenterm-files-model+zenterm-file-preview+zenterm-files-view	how	LRN-003
+frontend/app/view/preview/previewenv.ts	replace_redesign	files preview	files:zenterm-files-model+zenterm-file-preview+zenterm-files-view	how	LRN-003
+frontend/app/view/processviewer/processviewer.tsx	port_p1	process viewer	files:zenterm-side-widgets	how	LRN-003
+frontend/app/view/quicktipsview/quicktipsview.tsx	drop_out_of_scope	DEC-03 onboarding tips dropped	-	what	LRN-001
+frontend/app/view/sysinfo/sysinfo.tsx	port_p1	sysinfo widget	files:zenterm-side-widgets	how	LRN-003
+frontend/app/view/term/fitaddon.ts	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	how	LRN-003
+frontend/app/view/term/ijson.tsx	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	how	LRN-003
+frontend/app/view/term/osc-handlers.test.ts	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	what	LRN-003
+frontend/app/view/term/osc-handlers.ts	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	why	LRN-003
+frontend/app/view/term/shellblocking.ts	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	how	LRN-003
+frontend/app/view/term/term-links.test.ts	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	what	LRN-003
+frontend/app/view/term/term-links.ts	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	how	LRN-003
+frontend/app/view/term/term-model.ts	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	why	LRN-003
+frontend/app/view/term/term-tooltip.test.tsx	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	what	LRN-003
+frontend/app/view/term/term-tooltip.tsx	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	how	LRN-003
+frontend/app/view/term/term-wsh.tsx	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	how	LRN-003
+frontend/app/view/term/term.scss	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	what	LRN-003
+frontend/app/view/term/term.tsx	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	how	LRN-003
+frontend/app/view/term/termsticker.tsx	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	how	LRN-003
+frontend/app/view/term/termtheme.ts	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	how	LRN-003
+frontend/app/view/term/termutil.ts	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	how	LRN-003
+frontend/app/view/term/termwrap.ts	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	why	LRN-003
+frontend/app/view/term/xterm.css	port_p0	terminal view + OSC	term:zenterm-vt+zenterm-term-view	what	LRN-003
+frontend/app/view/tsunami/tsunami.tsx	drop_out_of_scope	DEC-03 tsunami dropped	-	what	LRN-001
+frontend/app/view/vdom/vdom-model.tsx	drop_out_of_scope	DEC-03 VDOM dropped	-	what	LRN-001
+frontend/app/view/vdom/vdom-utils.tsx	drop_out_of_scope	DEC-03 VDOM dropped	-	what	LRN-001
+frontend/app/view/vdom/vdom.tsx	drop_out_of_scope	DEC-03 VDOM dropped	-	what	LRN-001
+frontend/app/view/waveai/waveai.tsx	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+frontend/app/view/waveconfig/secretscontent.tsx	replace_redesign	settings view	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/view/waveconfig/waveaivisual.tsx	replace_redesign	settings view	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/view/waveconfig/waveconfig-model.ts	replace_redesign	settings view	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/view/waveconfig/waveconfig.tsx	replace_redesign	settings view	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/view/waveconfig/waveconfigenv.ts	replace_redesign	settings view	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/view/webview/webview.scss	drop_out_of_scope	DEC-03 webview block dropped	-	what	LRN-001
+frontend/app/view/webview/webview.test.tsx	drop_out_of_scope	DEC-03 webview block dropped	-	what	LRN-001
+frontend/app/view/webview/webview.tsx	drop_out_of_scope	DEC-03 webview block dropped	-	what	LRN-001
+frontend/app/view/webview/webviewenv.ts	drop_out_of_scope	DEC-03 webview block dropped	-	what	LRN-001
+frontend/app/waveenv/mockboundary.tsx	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/waveenv/waveenv.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/waveenv/waveenvimpl.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/workspace/widgetfilter.test.ts	replace_redesign	workspace + widget rail	chrome:zenterm-window-shell	what	LRN-003
+frontend/app/workspace/widgetfilter.ts	replace_redesign	workspace + widget rail	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/workspace/widgets.tsx	replace_redesign	workspace + widget rail	chrome:zenterm-window-shell	why	LRN-003
+frontend/app/workspace/workspace-layout-model.ts	replace_redesign	workspace + widget rail	chrome:zenterm-window-shell	how	LRN-003
+frontend/app/workspace/workspace.tsx	replace_redesign	workspace + widget rail	chrome:zenterm-window-shell	how	LRN-003
+frontend/builder/app-selection-modal.tsx	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/builder/builder-app.tsx	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/builder/builder-apppanel.tsx	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/builder/builder-buildpanel.tsx	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/builder/builder-workspace.tsx	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/builder/store/builder-apppanel-model.ts	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/builder/store/builder-buildpanel-model.ts	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/builder/store/builder-focusmanager.ts	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/builder/tabs/builder-codetab.tsx	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/builder/tabs/builder-configdatatab.tsx	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/builder/tabs/builder-filestab.tsx	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/builder/tabs/builder-previewtab.tsx	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/builder/tabs/builder-secrettab.tsx	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/builder/utils/builder-focus-utils.ts	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+frontend/layout/index.ts	port_p0	binary tiling tree	plt:zenterm-layout	how	LRN-003
+frontend/layout/lib/TileLayout.tsx	port_p0	binary tiling tree	plt:zenterm-layout	how	LRN-003
+frontend/layout/lib/layoutAtom.ts	port_p0	binary tiling tree	plt:zenterm-layout	how	LRN-003
+frontend/layout/lib/layoutModel.ts	port_p0	binary tiling tree	plt:zenterm-layout	why	LRN-003
+frontend/layout/lib/layoutModelHooks.ts	port_p0	binary tiling tree	plt:zenterm-layout	how	LRN-003
+frontend/layout/lib/layoutNode.ts	port_p0	binary tiling tree	plt:zenterm-layout	how	LRN-003
+frontend/layout/lib/layoutTree.ts	port_p0	binary tiling tree	plt:zenterm-layout	why	LRN-003
+frontend/layout/lib/nodeRefMap.ts	port_p0	binary tiling tree	plt:zenterm-layout	how	LRN-003
+frontend/layout/lib/tilelayout.scss	port_p0	binary tiling tree	plt:zenterm-layout	what	LRN-003
+frontend/layout/lib/types.ts	port_p0	binary tiling tree	plt:zenterm-layout	how	LRN-003
+frontend/layout/lib/utils.ts	port_p0	binary tiling tree	plt:zenterm-layout	how	LRN-003
+frontend/layout/tests/layoutNode.test.ts	port_p0	binary tiling tree	plt:zenterm-layout	what	LRN-003
+frontend/layout/tests/layoutTree.test.ts	port_p0	binary tiling tree	plt:zenterm-layout	what	LRN-003
+frontend/layout/tests/model.ts	port_p0	binary tiling tree	plt:zenterm-layout	how	LRN-003
+frontend/layout/tests/utils.test.ts	port_p0	binary tiling tree	plt:zenterm-layout	what	LRN-003
+frontend/preview/index.html	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/mock/defaultconfig.ts	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/mock/mock-node-model.ts	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/mock/mockfilesystem.ts	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/mock/mockwaveenv.test.ts	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/mock/mockwaveenv.ts	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/mock/preview-electron-api.ts	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/mock/tabbar-mock.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/mock/use-rpc-override.ts	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/preview-contextmenu.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/preview.css	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/preview.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/.gitkeep	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/aifilediff.preview-util.ts	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/aifilediff.preview.test.ts	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/aifilediff.preview.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/modal-about.preview.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/onboarding.preview.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/processviewer.preview.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/sysinfo.preview-util.ts	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/sysinfo.preview.test.ts	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/sysinfo.preview.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/tab.preview.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/tabbar.preview.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/treeview.preview.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/vtabbar.preview.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/waveai.preview.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/web.preview.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/previews/widgets.preview.tsx	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/preview/vite.config.ts	drop_out_of_scope	storybook-style dev preview harness	-	what	LRN-001
+frontend/tailwindsetup.css	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/types/custom.d.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/types/gotypes.d.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/types/jsx.d.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/types/media.d.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/types/vite-env.d.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/types/waveevent.d.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/color-validator.test.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	what	LRN-003
+frontend/util/color-validator.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/endpoints.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/fetchutil.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/focusutil.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/fontutil.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/getenv.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/historyutil.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/ijson.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/isdev.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/keyutil.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/platformutil.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/previewutil.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/sharedconst.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/util.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/waveutil.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/util/wsutil.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+frontend/wave.ts	replace_redesign	generic React UI	chrome:zenterm-window-shell	how	LRN-003
+go.mod	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+go.sum	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+index.html	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+package-lock.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+package.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+pkg/aiusechat/aiutil/aiutil.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/anthropic/anthropic-backend.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/anthropic/anthropic-backend_test.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/anthropic/anthropic-convertmessage.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/chatstore/chatstore.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/gemini/doc.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/gemini/gemini-backend.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/gemini/gemini-convertmessage.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/gemini/gemini-types.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/google/doc.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/google/google-summarize.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/google/google-summarize_test.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/openai/openai-backend.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/openai/openai-backend_test.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/openai/openai-convertmessage.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/openai/openai-util.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/openai/stream-sample.txt	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/openai/tool-sample.txt	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/openaichat/openaichat-backend.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/openaichat/openaichat-backend_test.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/openaichat/openaichat-convertmessage.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/openaichat/openaichat-types.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/toolapproval.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/tools.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/tools_builder.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/tools_readdir.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/tools_readdir_test.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/tools_readfile.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/tools_screenshot.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/tools_term.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/tools_tsunami.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/tools_web.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/tools_writefile.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/uctypes/uctypes.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/usechat-backend.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/usechat-mode.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/usechat-prompts.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/usechat-utils.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/usechat.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/aiusechat/usechat_mode_test.go	drop_out_of_scope	DEC-03 Wave AI dropped	-	what	LRN-001
+pkg/authkey/authkey.go	harden_port	auth key replaced by PEERCRED	plt:zenterm-rpc	why	LRN-002
+pkg/baseds/baseds.go	harden_port	shared RPC datatypes	plt:zenterm-rpc	how	LRN-002
+pkg/blockcontroller/.gitignore	harden_port	block PTY lifecycle	term:zenterm-pty	what	LRN-002
+pkg/blockcontroller/blockcontroller.go	harden_port	block PTY lifecycle	term:zenterm-pty	why	LRN-002
+pkg/blockcontroller/durableshellcontroller.go	harden_port	block PTY lifecycle	term:zenterm-pty	how	LRN-002
+pkg/blockcontroller/shellcontroller.go	harden_port	block PTY lifecycle	term:zenterm-pty	why	LRN-002
+pkg/blockcontroller/tsunamicontroller.go	harden_port	block PTY lifecycle	term:zenterm-pty	how	LRN-002
+pkg/blocklogger/blocklogger.go	harden_port	per-block log	term:zenterm-durable-job	how	LRN-002
+pkg/buildercontroller/buildercontroller.go	drop_out_of_scope	DEC-03 builder dropped	-	what	LRN-001
+pkg/eventbus/eventbus.go	harden_port	event fanout	plt:zenterm-wps	how	LRN-002
+pkg/faviconcache/faviconcache.go	drop_out_of_scope	DEC-03 webview favicons dropped	-	what	LRN-001
+pkg/filebackup/filebackup.go	harden_port	atomic backup before write	plt:zenterm-fs	how	LRN-002
+pkg/filestore/blockstore.go	redesign_clean	block files folded into store	plt:zenterm-store	why	LRN-002
+pkg/filestore/blockstore_cache.go	redesign_clean	block files folded into store	plt:zenterm-store	how	LRN-002
+pkg/filestore/blockstore_dbops.go	redesign_clean	block files folded into store	plt:zenterm-store	how	LRN-002
+pkg/filestore/blockstore_dbsetup.go	redesign_clean	block files folded into store	plt:zenterm-store	how	LRN-002
+pkg/filestore/blockstore_test.go	redesign_clean	block files folded into store	plt:zenterm-store	what	LRN-002
+pkg/genconn/genconn.go	harden_port	generic connection exec	plt:zenterm-conn	how	LRN-002
+pkg/genconn/ssh-impl.go	harden_port	generic connection exec	plt:zenterm-conn	how	LRN-002
+pkg/genconn/wsl-impl.go	harden_port	generic connection exec	plt:zenterm-conn	how	LRN-002
+pkg/gogen/gogen.go	drop_out_of_scope	Go codegen tooling	-	what	LRN-001
+pkg/gogen/gogen_test.go	drop_out_of_scope	Go codegen tooling	-	what	LRN-001
+pkg/ijson/ijson.go	harden_port	incremental JSON; replaced by typed postcard/JSON	plt:zenterm-rpc	how	LRN-002
+pkg/ijson/ijson_test.go	harden_port	incremental JSON; replaced by typed postcard/JSON	plt:zenterm-rpc	what	LRN-002
+pkg/jobcontroller/jobcontroller.go	harden_port	durable jobs	term:zenterm-durable-job	how	LRN-002
+pkg/jobmanager/cirbuf.go	harden_port	durable jobs	term:zenterm-durable-job	how	LRN-002
+pkg/jobmanager/jobcmd.go	harden_port	durable jobs	term:zenterm-durable-job	how	LRN-002
+pkg/jobmanager/jobmanager.go	harden_port	durable jobs	term:zenterm-durable-job	why	LRN-002
+pkg/jobmanager/jobmanager_unix.go	harden_port	durable jobs	term:zenterm-durable-job	how	LRN-002
+pkg/jobmanager/jobmanager_windows.go	harden_port	durable jobs	term:zenterm-durable-job	how	LRN-002
+pkg/jobmanager/mainserverconn.go	harden_port	durable jobs	term:zenterm-durable-job	how	LRN-002
+pkg/jobmanager/streammanager.go	harden_port	durable jobs	term:zenterm-durable-job	how	LRN-002
+pkg/jobmanager/streammanager_test.go	harden_port	durable jobs	term:zenterm-durable-job	what	LRN-002
+pkg/panichandler/panichandler.go	harden_port	panic capture	plt:zenterm-srv	how	LRN-002
+pkg/remote/conncontroller/conncontroller.go	harden_port	russh strict known_hosts	plt:zenterm-conn	why	LRN-002
+pkg/remote/conncontroller/connmonitor.go	harden_port	russh strict known_hosts	plt:zenterm-conn	how	LRN-002
+pkg/remote/connparse/connparse.go	harden_port	russh strict known_hosts	plt:zenterm-conn	how	LRN-002
+pkg/remote/connparse/connparse_test.go	harden_port	russh strict known_hosts	plt:zenterm-conn	what	LRN-002
+pkg/remote/connutil.go	harden_port	russh strict known_hosts	plt:zenterm-conn	how	LRN-002
+pkg/remote/fileshare/fspath/fspath.go	harden_port	russh strict known_hosts	plt:zenterm-conn	how	LRN-002
+pkg/remote/fileshare/fspath/fspath_test.go	harden_port	russh strict known_hosts	plt:zenterm-conn	what	LRN-002
+pkg/remote/fileshare/fsutil/fsutil.go	harden_port	russh strict known_hosts	plt:zenterm-conn	how	LRN-002
+pkg/remote/fileshare/wshfs/wshfs.go	harden_port	russh strict known_hosts	plt:zenterm-conn	how	LRN-002
+pkg/remote/sshagent_unix.go	harden_port	russh strict known_hosts	plt:zenterm-conn	how	LRN-002
+pkg/remote/sshagent_unix_test.go	harden_port	russh strict known_hosts	plt:zenterm-conn	what	LRN-002
+pkg/remote/sshagent_windows.go	harden_port	russh strict known_hosts	plt:zenterm-conn	how	LRN-002
+pkg/remote/sshagent_windows_test.go	harden_port	russh strict known_hosts	plt:zenterm-conn	what	LRN-002
+pkg/remote/sshclient.go	harden_port	russh strict known_hosts	plt:zenterm-conn	why	LRN-002
+pkg/schema/schema.go	drop_out_of_scope	JSON-schema codegen; replaced by serde types	-	what	LRN-001
+pkg/secretstore/secretstore.go	harden_port	OS keychain	plt:zenterm-secrets	why	LRN-002
+pkg/service/blockservice/blockservice.go	redesign_clean	service RPC surface	plt:zenterm-srv	how	LRN-002
+pkg/service/clientservice/clientservice.go	redesign_clean	service RPC surface	plt:zenterm-srv	how	LRN-002
+pkg/service/objectservice/objectservice.go	redesign_clean	service RPC surface	plt:zenterm-srv	how	LRN-002
+pkg/service/service.go	redesign_clean	service RPC surface	plt:zenterm-srv	how	LRN-002
+pkg/service/userinputservice/userinputservice.go	redesign_clean	service RPC surface	plt:zenterm-srv	how	LRN-002
+pkg/service/windowservice/windowservice.go	redesign_clean	service RPC surface	plt:zenterm-srv	how	LRN-002
+pkg/service/workspaceservice/workspaceservice.go	redesign_clean	service RPC surface	plt:zenterm-srv	how	LRN-002
+pkg/shellexec/conninterface.go	harden_port	PTY spawn	term:zenterm-pty	how	LRN-002
+pkg/shellexec/shellexec.go	harden_port	PTY spawn	term:zenterm-pty	why	LRN-002
+pkg/streamclient/stream_test.go	harden_port	stream framing	plt:zenterm-rpc	what	LRN-002
+pkg/streamclient/streambroker.go	harden_port	stream framing	plt:zenterm-rpc	how	LRN-002
+pkg/streamclient/streambroker_test.go	harden_port	stream framing	plt:zenterm-rpc	what	LRN-002
+pkg/streamclient/streamreader.go	harden_port	stream framing	plt:zenterm-rpc	how	LRN-002
+pkg/streamclient/streamwriter.go	harden_port	stream framing	plt:zenterm-rpc	how	LRN-002
+pkg/suggestion/filewalk.go	port_p1	path suggestions	files:zenterm-files-model	how	LRN-002
+pkg/suggestion/suggestion.go	port_p1	path suggestions	files:zenterm-files-model	how	LRN-002
+pkg/telemetry/telemetry.go	drop_out_of_scope	DEC-03 telemetry dropped	-	what	LRN-001
+pkg/telemetry/telemetrydata/telemetrydata.go	drop_out_of_scope	DEC-03 telemetry dropped	-	what	LRN-001
+pkg/trimquotes/trimquotes.go	port_p1	quote helper	plt:zenterm-config	how	LRN-002
+pkg/tsgen/tsgen.go	drop_out_of_scope	TS codegen tooling; no TS in zenterm	-	what	LRN-001
+pkg/tsgen/tsgen_wshclientapi_test.go	drop_out_of_scope	TS codegen tooling; no TS in zenterm	-	what	LRN-001
+pkg/tsgen/tsgenevent.go	drop_out_of_scope	TS codegen tooling; no TS in zenterm	-	what	LRN-001
+pkg/tsgen/tsgenevent_test.go	drop_out_of_scope	TS codegen tooling; no TS in zenterm	-	what	LRN-001
+pkg/tsgen/tsgenmeta/tsgenmeta.go	drop_out_of_scope	TS codegen tooling; no TS in zenterm	-	what	LRN-001
+pkg/tsunamiutil/tsunamiutil.go	drop_out_of_scope	DEC-03 tsunami dropped	-	what	LRN-001
+pkg/userinput/userinput.go	harden_port	TOFU/confirm prompts	plt:zenterm-conn	how	LRN-002
+pkg/util/daystr/daystr.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/daystr/daystr_test.go	port_p1	general utilities	plt:zenterm-core	what	LRN-002
+pkg/util/dbutil/dbmappable.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/dbutil/dbutil.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/ds/expmap.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/ds/syncmap.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/ds/syncmap_test.go	port_p1	general utilities	plt:zenterm-core	what	LRN-002
+pkg/util/envutil/envutil.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/fileutil/fileutil.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/fileutil/fileutil_test.go	port_p1	general utilities	plt:zenterm-core	what	LRN-002
+pkg/util/fileutil/mimetypes.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/fileutil/readdir.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/iochan/iochan.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/iochan/iochan_test.go	port_p1	general utilities	plt:zenterm-core	what	LRN-002
+pkg/util/iochan/iochantypes/iochantypes.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/iterfn/iterfn.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/iterfn/iterfn_test.go	port_p1	general utilities	plt:zenterm-core	what	LRN-002
+pkg/util/logutil/logutil.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/logview/logview.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/logview/multibuf.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/migrateutil/migrateutil.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/packetparser/packetparser.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/pamparse/pamparse.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/pamparse/pamparse_test.go	port_p1	general utilities	plt:zenterm-core	what	LRN-002
+pkg/util/procinfo/procinfo.go	harden_port	OS process cwd fallback	term:zenterm-pty	why	LRN-002
+pkg/util/procinfo/procinfo_darwin.go	harden_port	OS process cwd fallback	term:zenterm-pty	how	LRN-002
+pkg/util/procinfo/procinfo_linux.go	harden_port	OS process cwd fallback	term:zenterm-pty	how	LRN-002
+pkg/util/procinfo/procinfo_windows.go	harden_port	OS process cwd fallback	term:zenterm-pty	how	LRN-002
+pkg/util/readutil/readutil.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/shellutil/shellintegration/bash_bashrc.sh	harden_port	shell integration rc files	term:zenterm-shell-integration	how	LRN-002
+pkg/util/shellutil/shellintegration/bash_preexec.sh	harden_port	shell integration rc files	term:zenterm-shell-integration	how	LRN-002
+pkg/util/shellutil/shellintegration/fish_wavefish.sh	harden_port	shell integration rc files	term:zenterm-shell-integration	how	LRN-002
+pkg/util/shellutil/shellintegration/pwsh_wavepwsh.sh	harden_port	shell integration rc files	term:zenterm-shell-integration	how	LRN-002
+pkg/util/shellutil/shellintegration/zsh_zlogin.sh	harden_port	shell integration rc files	term:zenterm-shell-integration	how	LRN-002
+pkg/util/shellutil/shellintegration/zsh_zprofile.sh	harden_port	shell integration rc files	term:zenterm-shell-integration	how	LRN-002
+pkg/util/shellutil/shellintegration/zsh_zshenv.sh	harden_port	shell integration rc files	term:zenterm-shell-integration	how	LRN-002
+pkg/util/shellutil/shellintegration/zsh_zshrc.sh	harden_port	shell integration rc files	term:zenterm-shell-integration	how	LRN-002
+pkg/util/shellutil/shellquote.go	harden_port	shell integration rc files	term:zenterm-shell-integration	how	LRN-002
+pkg/util/shellutil/shellquote_test.go	harden_port	shell integration rc files	term:zenterm-shell-integration	what	LRN-002
+pkg/util/shellutil/shellutil.go	harden_port	shell integration rc files	term:zenterm-shell-integration	why	LRN-002
+pkg/util/shellutil/tokenswap.go	harden_port	shell integration rc files	term:zenterm-shell-integration	how	LRN-002
+pkg/util/sigutil/sigusr1_notwindows.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/sigutil/sigusr1_windows.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/sigutil/sigutil.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/syncbuf/syncbuf.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/unixutil/unixutil_unix.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/unixutil/unixutil_windows.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/utilfn/compare.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/utilfn/marshal.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/utilfn/partial.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/utilfn/partial_test.go	port_p1	general utilities	plt:zenterm-core	what	LRN-002
+pkg/util/utilfn/streamtolines.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/util/utilfn/utilfn.go	port_p1	general utilities	plt:zenterm-core	how	LRN-002
+pkg/utilds/codederror.go	port_p1	utility datastructures	plt:zenterm-core	how	LRN-002
+pkg/utilds/idlist.go	port_p1	utility datastructures	plt:zenterm-core	how	LRN-002
+pkg/utilds/multireaderlinebuffer.go	port_p1	utility datastructures	plt:zenterm-core	how	LRN-002
+pkg/utilds/quickreorderqueue.go	port_p1	utility datastructures	plt:zenterm-core	how	LRN-002
+pkg/utilds/quickreorderqueue_test.go	port_p1	utility datastructures	plt:zenterm-core	what	LRN-002
+pkg/utilds/readerlinebuffer.go	port_p1	utility datastructures	plt:zenterm-core	how	LRN-002
+pkg/utilds/synccache.go	port_p1	utility datastructures	plt:zenterm-core	how	LRN-002
+pkg/utilds/versionts.go	port_p1	utility datastructures	plt:zenterm-core	how	LRN-002
+pkg/utilds/workqueue.go	port_p1	utility datastructures	plt:zenterm-core	how	LRN-002
+pkg/vdom/cssparser/cssparser.go	drop_out_of_scope	DEC-03 VDOM dropped	-	what	LRN-001
+pkg/vdom/cssparser/cssparser_test.go	drop_out_of_scope	DEC-03 VDOM dropped	-	what	LRN-001
+pkg/vdom/vdom.go	drop_out_of_scope	DEC-03 VDOM dropped	-	what	LRN-001
+pkg/vdom/vdom_comp.go	drop_out_of_scope	DEC-03 VDOM dropped	-	what	LRN-001
+pkg/vdom/vdom_html.go	drop_out_of_scope	DEC-03 VDOM dropped	-	what	LRN-001
+pkg/vdom/vdom_root.go	drop_out_of_scope	DEC-03 VDOM dropped	-	what	LRN-001
+pkg/vdom/vdom_test.go	drop_out_of_scope	DEC-03 VDOM dropped	-	what	LRN-001
+pkg/vdom/vdom_types.go	drop_out_of_scope	DEC-03 VDOM dropped	-	what	LRN-001
+pkg/waveapp/streamingresp.go	drop_out_of_scope	DEC-03 waveapp dropped	-	what	LRN-001
+pkg/waveapp/waveapp.go	drop_out_of_scope	DEC-03 waveapp dropped	-	what	LRN-001
+pkg/waveapp/waveappserverimpl.go	drop_out_of_scope	DEC-03 waveapp dropped	-	what	LRN-001
+pkg/waveappstore/waveappstore.go	drop_out_of_scope	DEC-03 waveapp dropped	-	what	LRN-001
+pkg/waveapputil/waveapputil.go	drop_out_of_scope	DEC-03 waveapp dropped	-	what	LRN-001
+pkg/wavebase/wavebase-posix.go	harden_port	paths/env bootstrap	plt:zenterm-config	how	LRN-002
+pkg/wavebase/wavebase-win.go	harden_port	paths/env bootstrap	plt:zenterm-config	how	LRN-002
+pkg/wavebase/wavebase.go	harden_port	paths/env bootstrap	plt:zenterm-config	how	LRN-002
+pkg/wavejwt/wavejwt.go	harden_port	JWT replaced by PEERCRED	plt:zenterm-rpc	how	LRN-002
+pkg/waveobj/ctxupdate.go	redesign_clean	native 2-layer schema	plt:zenterm-core	how	LRN-002
+pkg/waveobj/metaconsts.go	redesign_clean	native 2-layer schema	plt:zenterm-core	how	LRN-002
+pkg/waveobj/metamap.go	redesign_clean	native 2-layer schema	plt:zenterm-core	how	LRN-002
+pkg/waveobj/objrtinfo.go	redesign_clean	native 2-layer schema	plt:zenterm-core	how	LRN-002
+pkg/waveobj/waveobj.go	redesign_clean	native 2-layer schema	plt:zenterm-core	how	LRN-002
+pkg/waveobj/wtype.go	redesign_clean	native 2-layer schema	plt:zenterm-core	why	LRN-002
+pkg/waveobj/wtypemeta.go	redesign_clean	native 2-layer schema	plt:zenterm-core	how	LRN-002
+pkg/wcloud/wcloud.go	drop_out_of_scope	DEC-03 Wave Cloud dropped	-	what	LRN-001
+pkg/wcloud/wclouddata.go	drop_out_of_scope	DEC-03 Wave Cloud dropped	-	what	LRN-001
+pkg/wconfig/defaultconfig/backgrounds.json	harden_port	config + defaults ($HOT_CWD)	plt:zenterm-config	what	LRN-002
+pkg/wconfig/defaultconfig/defaultconfig.go	harden_port	config + defaults ($HOT_CWD)	plt:zenterm-config	how	LRN-002
+pkg/wconfig/defaultconfig/mimetypes.json	harden_port	config + defaults ($HOT_CWD)	plt:zenterm-config	what	LRN-002
+pkg/wconfig/defaultconfig/presets.json	harden_port	config + defaults ($HOT_CWD)	plt:zenterm-config	what	LRN-002
+pkg/wconfig/defaultconfig/presets/ai.json	harden_port	config + defaults ($HOT_CWD)	plt:zenterm-config	what	LRN-002
+pkg/wconfig/defaultconfig/settings.json	harden_port	config + defaults ($HOT_CWD)	plt:zenterm-config	what	LRN-002
+pkg/wconfig/defaultconfig/termthemes.json	harden_port	config + defaults ($HOT_CWD)	plt:zenterm-config	what	LRN-002
+pkg/wconfig/defaultconfig/waveai.json	harden_port	config + defaults ($HOT_CWD)	plt:zenterm-config	what	LRN-002
+pkg/wconfig/defaultconfig/widgets.json	harden_port	config + defaults ($HOT_CWD)	plt:zenterm-config	what	LRN-002
+pkg/wconfig/filewatcher.go	harden_port	config + defaults ($HOT_CWD)	plt:zenterm-config	how	LRN-002
+pkg/wconfig/metaconsts.go	harden_port	config + defaults ($HOT_CWD)	plt:zenterm-config	how	LRN-002
+pkg/wconfig/settingsconfig.go	harden_port	config + defaults ($HOT_CWD)	plt:zenterm-config	why	LRN-002
+pkg/wcore/badge.go	redesign_clean	workspace/tab/block ops	plt:zenterm-store+chrome:zenterm-workspace-model	how	LRN-002
+pkg/wcore/block.go	redesign_clean	workspace/tab/block ops	plt:zenterm-store+chrome:zenterm-workspace-model	how	LRN-002
+pkg/wcore/layout.go	redesign_clean	workspace/tab/block ops	plt:zenterm-store+chrome:zenterm-workspace-model	why	LRN-002
+pkg/wcore/wcore.go	redesign_clean	workspace/tab/block ops	plt:zenterm-store+chrome:zenterm-workspace-model	how	LRN-002
+pkg/wcore/window.go	redesign_clean	workspace/tab/block ops	plt:zenterm-store+chrome:zenterm-workspace-model	how	LRN-002
+pkg/wcore/workspace.go	redesign_clean	workspace/tab/block ops	plt:zenterm-store+chrome:zenterm-workspace-model	why	LRN-002
+pkg/wcore/workspace_test.go	redesign_clean	workspace/tab/block ops	plt:zenterm-store+chrome:zenterm-workspace-model	what	LRN-002
+pkg/web/sse/ssehandler.go	harden_port	HTTP/WS replaced by 0600 UDS	plt:zenterm-rpc	how	LRN-002
+pkg/web/web.go	harden_port	HTTP/WS replaced by 0600 UDS	plt:zenterm-rpc	why	LRN-002
+pkg/web/web_test.go	harden_port	HTTP/WS replaced by 0600 UDS	plt:zenterm-rpc	what	LRN-002
+pkg/web/webcmd/webcmd.go	harden_port	HTTP/WS replaced by 0600 UDS	plt:zenterm-rpc	how	LRN-002
+pkg/web/webvdomproto.go	harden_port	HTTP/WS replaced by 0600 UDS	plt:zenterm-rpc	how	LRN-002
+pkg/web/ws.go	harden_port	HTTP/WS replaced by 0600 UDS	plt:zenterm-rpc	how	LRN-002
+pkg/wps/wps.go	harden_port	wildcard pubsub	plt:zenterm-wps	why	LRN-002
+pkg/wps/wpstypes.go	harden_port	wildcard pubsub	plt:zenterm-wps	how	LRN-002
+pkg/wshrpc/wshclient/barerpcclient.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshclient/wshclient.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshclient/wshclientutil.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshremote/processviewer.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshremote/sysinfo.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshremote/wshremote.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshremote/wshremote_file.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshremote/wshremote_job.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshrpcmeta.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshrpcmeta_test.go	harden_port	typed RPC	plt:zenterm-rpc	what	LRN-002
+pkg/wshrpc/wshrpctypes.go	harden_port	typed RPC	plt:zenterm-rpc	why	LRN-002
+pkg/wshrpc/wshrpctypes_builder.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshrpctypes_const.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshrpctypes_file.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshserver/resolvers.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshserver/wshserver.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshrpc/wshserver/wshserverutil.go	harden_port	typed RPC	plt:zenterm-rpc	how	LRN-002
+pkg/wshutil/wshadapter.go	harden_port	RPC routing	plt:zenterm-rpc	how	LRN-002
+pkg/wshutil/wshcmdreader.go	harden_port	RPC routing	plt:zenterm-rpc	how	LRN-002
+pkg/wshutil/wshevent.go	harden_port	RPC routing	plt:zenterm-rpc	how	LRN-002
+pkg/wshutil/wshproxy.go	harden_port	RPC routing	plt:zenterm-rpc	how	LRN-002
+pkg/wshutil/wshrouter.go	harden_port	RPC routing	plt:zenterm-rpc	why	LRN-002
+pkg/wshutil/wshrouter_controlimpl.go	harden_port	RPC routing	plt:zenterm-rpc	how	LRN-002
+pkg/wshutil/wshrpc.go	harden_port	RPC routing	plt:zenterm-rpc	how	LRN-002
+pkg/wshutil/wshrpcio.go	harden_port	RPC routing	plt:zenterm-rpc	how	LRN-002
+pkg/wshutil/wshstreamadapter.go	harden_port	RPC routing	plt:zenterm-rpc	how	LRN-002
+pkg/wshutil/wshutil.go	harden_port	RPC routing	plt:zenterm-rpc	how	LRN-002
+pkg/wsl/wsl-unix.go	harden_port	WSL bridge	plt:zenterm-conn	how	LRN-002
+pkg/wsl/wsl-win.go	harden_port	WSL bridge	plt:zenterm-conn	how	LRN-002
+pkg/wslconn/wsl-util.go	harden_port	WSL connections	plt:zenterm-conn	how	LRN-002
+pkg/wslconn/wslconn.go	harden_port	WSL connections	plt:zenterm-conn	how	LRN-002
+pkg/wstore/wstore.go	redesign_clean	0600 WAL store	plt:zenterm-store	why	LRN-002
+pkg/wstore/wstore_dboldmigration.go	redesign_clean	0600 WAL store	plt:zenterm-store	how	LRN-002
+pkg/wstore/wstore_dbops.go	redesign_clean	0600 WAL store	plt:zenterm-store	how	LRN-002
+pkg/wstore/wstore_dbsetup.go	redesign_clean	0600 WAL store	plt:zenterm-store	how	LRN-002
+pkg/wstore/wstore_rtinfo.go	redesign_clean	0600 WAL store	plt:zenterm-store	how	LRN-002
+postinstall.cjs	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+prettier.config.cjs	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fontawesome/css/brands.min.css	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fontawesome/css/custom-icons.min.css	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fontawesome/css/fontawesome.min.css	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fontawesome/css/sharp-regular.min.css	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fontawesome/css/sharp-solid.min.css	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fontawesome/css/solid.min.css	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fontawesome/webfonts/custom-icons.woff2	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fontawesome/webfonts/fa-brands-400.woff2	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fontawesome/webfonts/fa-sharp-regular-400.woff2	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fontawesome/webfonts/fa-sharp-solid-900.woff2	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fontawesome/webfonts/fa-solid-900.woff2	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fonts/hacknerdmono-bold.ttf	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fonts/hacknerdmono-bolditalic.ttf	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fonts/hacknerdmono-italic.ttf	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fonts/hacknerdmono-regular.ttf	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fonts/inter-variable.woff2	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fonts/jetbrains-mono-v13-latin-200.woff2	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fonts/jetbrains-mono-v13-latin-700.woff2	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/fonts/jetbrains-mono-v13-latin-regular.woff2	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/logos/wave-dark.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/logos/wave-logo-256.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/logos/wave-logo-dark.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+public/logos/wave-logo.png	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+schema/aipresets.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+schema/backgrounds.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+schema/connections.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+schema/settings.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+schema/waveai.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+schema/widgets.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+staticcheck.conf	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test000.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test001.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test002.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test003.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test004.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test005.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test006.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test007.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test008.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test009.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test010.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test011.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test012.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test013.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test014.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test015.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test016.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test017.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test018.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test019.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test020.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test021.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test022.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test023.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test024.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test025.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test026.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test027.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test028.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test029.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test030.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test032.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test034.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test036.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test037.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test038.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test040.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test041.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test042.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test043.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test044.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test045.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test046.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test047.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test048.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test049.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test051.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/cases/test052.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/runner.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tests/copytests/testutil.sh	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tsconfig.json	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+tsunami/.gitignore	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/app/atom.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/app/defaultclient.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/app/hooks.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/build/build-ast.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/build/build.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/build/buildutil.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/cmd/main-tsunami.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/.gitignore	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/cpuchart/app.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/cpuchart/go.mod	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/cpuchart/go.sum	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/cpuchart/static/tw.css	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/githubaction/app.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/githubaction/go.mod	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/githubaction/go.sum	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/githubaction/static/tw.css	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/modaltest/app.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/modaltest/go.mod	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/modaltest/go.sum	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/modaltest/static/tw.css	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/pomodoro/app.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/pomodoro/go.mod	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/pomodoro/go.sum	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/pomodoro/static/tw.css	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/recharts/app.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/recharts/go.mod	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/recharts/go.sum	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/recharts/static/tw.css	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/tabletest/app.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/tabletest/go.mod	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/tabletest/go.sum	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/tabletest/static/tw.css	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/todo/app.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/todo/go.mod	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/todo/go.sum	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/todo/static/tw.css	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/todo/style.css	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/tsunamiconfig/app.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/tsunamiconfig/go.mod	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/tsunamiconfig/go.sum	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/demo/tsunamiconfig/static/tw.css	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/engine/asyncnotify.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/engine/atomimpl.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/engine/clientimpl.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/engine/comp.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/engine/errcomponent.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/engine/globalctx.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/engine/hooks.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/engine/render.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/engine/render.md	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/engine/rootelem.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/engine/schema.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/engine/serverhandlers.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/.gitignore	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/index.html	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/package.json	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/public/fonts/hack-bold.woff2	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/public/fonts/hack-regular.woff2	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/public/fonts/inter-variable.woff2	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/public/wave-logo-256.png	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/app.tsx	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/element/markdown.tsx	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/element/modals.tsx	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/element/tsunamiterm.tsx	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/input.tsx	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/main.tsx	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/model/model-utils.ts	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/model/tsunami-model.tsx	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/recharts/recharts.tsx	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/tailwind.css	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/types/custom.d.ts	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/types/vdom.d.ts	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/util/base64.ts	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/util/clientid.ts	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/util/keyutil.ts	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/util/platformutil.ts	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/src/vdom.tsx	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/tsconfig.json	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/frontend/vite.config.ts	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/go.mod	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/go.sum	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/rpctypes/diff.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/rpctypes/diff_test.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/rpctypes/protocoltypes.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/templates/app-init.go.tmpl	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/templates/app-main.go.tmpl	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/templates/empty-gomod.tmpl	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/templates/gitignore.tmpl	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/templates/package.json.tmpl	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/templates/tailwind.css	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/tsunamibase/tsunamibase.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/ui/table.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/util/compare.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/util/marshal.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/util/streamtolines.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/util/util.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/vdom/vdom.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/vdom/vdom_test.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+tsunami/vdom/vdom_types.go	drop_out_of_scope	DEC-03 tsunami VDOM dropped	-	what	LRN-001
+version.cjs	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
+vitest.config.ts	drop_out_of_scope	tooling/docs/assets/CI/upstream tests (audit only)	-	what	LRN-001
