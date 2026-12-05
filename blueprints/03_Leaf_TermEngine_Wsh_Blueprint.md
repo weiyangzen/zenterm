@@ -37,7 +37,7 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - capability: [view-api-design-tokens, hardened-ssh-vfs, hot-cwd-bus, term-pty-durable]
   - canon: [C-WAVE-OSC, C-WAVETERM-UPSTREAM]
 
-- [ ] [TRM-002] Build `zenterm-vt` (`#![forbid(unsafe_code)]`): high-throughput VT/xterm-256/TrueColor/Kitty-keyboard/bracketed-paste grid (`alacritty_terminal` core + lock-free SPSC PTY→render ringbuffer + dirty-line bitset), **Terminal Security Sanitizer** (OSC 52 `<= 64 KiB` cap & hard `?` block, OSC 8 URL allowlist & control-char strip, `CSI 21 t`/`18 t`/DECRQSS block, `\x1b[201~` spoof strip), OSC 7/133/16162 handlers, prompt marker index, regex scrollback search, and CLI agent badge (`claude`/`codex`/`zenpi`/`opencode`) publishing live CWD/state into `zenterm-cwd`
+- [_] [TRM-002] Build `zenterm-vt` (`#![forbid(unsafe_code)]`): high-throughput VT/xterm-256/TrueColor/Kitty-keyboard/bracketed-paste grid (`alacritty_terminal` core + lock-free SPSC PTY→render ringbuffer + dirty-line bitset), **Terminal Security Sanitizer** (OSC 52 `<= 64 KiB` cap & hard `?` block, OSC 8 URL allowlist & control-char strip, `CSI 21 t`/`18 t`/DECRQSS block, `\x1b[201~` spoof strip), OSC 7/133/16162 handlers, prompt marker index, regex scrollback search, and CLI agent badge (`claude`/`codex`/`zenpi`/`opencode`) publishing live CWD/state into `zenterm-cwd`
   - layer: L2
   - depends_on: [TRM-001]
   - owned_paths: targets/term/crates/zenterm-vt/, verify/gates/gate_trm_vt.sh
