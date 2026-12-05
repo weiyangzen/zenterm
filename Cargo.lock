@@ -8528,6 +8528,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "zenterm-term-view"
+version = "0.1.0"
+dependencies = [
+ "alacritty_terminal",
+ "anyhow",
+ "crossbeam-channel",
+ "dirs 6.0.0",
+ "futures",
+ "gpui",
+ "parking_lot",
+ "serde_json",
+ "smallvec",
+ "tempfile",
+ "tracing",
+ "unicode-width",
+ "zenterm-config",
+ "zenterm-pty",
+ "zenterm-shell-integration",
+ "zenterm-view-api",
+ "zenterm-vt",
+]
+
+[[package]]
 name = "zenterm-two-layer-tabbar"
 version = "0.1.0"
 dependencies = [
