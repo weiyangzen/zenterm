@@ -102,10 +102,16 @@ impl SpawnSpec {
             ));
         }
         if self.program.is_empty() || self.program.contains('\0') {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid program name"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid program name",
+            ));
         }
         if self.args.iter().any(|a| a.contains('\0')) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "argument contains NUL"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "argument contains NUL",
+            ));
         }
         for (k, v) in &self.env {
             if k.is_empty() || k.contains(['=', '\0']) || v.contains('\0') {

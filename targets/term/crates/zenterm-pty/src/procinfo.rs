@@ -46,7 +46,12 @@ mod imp {
         let info: VnodePathInfo = pidinfo(pid, 0).ok()?;
         let raw = &info.0.pvi_cdir.vip_path;
         // The path is a NUL-terminated C string inside a fixed MAXPATHLEN buffer.
-        let bytes: Vec<u8> = raw.iter().flatten().map(|&c| c as u8).take_while(|&b| b != 0).collect();
+        let bytes: Vec<u8> = raw
+            .iter()
+            .flatten()
+            .map(|&c| c as u8)
+            .take_while(|&b| b != 0)
+            .collect();
         if bytes.is_empty() || bytes.len() == raw.iter().flatten().count() {
             return None; // empty, or unterminated (truncated / layout drift)
         }
@@ -94,16 +99,26 @@ mod tests {
     fn own_cwd_matches_std() {
         let me = std::process::id();
         let got = process_cwd(me).expect("own cwd");
-        assert_eq!(got.canonicalize().unwrap(), std::env::current_dir().unwrap().canonicalize().unwrap());
+        assert_eq!(
+            got.canonicalize().unwrap(),
+            std::env::current_dir().unwrap().canonicalize().unwrap()
+        );
     }
 
     #[test]
     fn child_name_and_cwd() {
         let d = tempfile::tempdir().unwrap();
-        let mut c = std::process::Command::new("sleep").arg("5").current_dir(d.path()).spawn().unwrap();
+        let mut c = std::process::Command::new("sleep")
+            .arg("5")
+            .current_dir(d.path())
+            .spawn()
+            .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(100));
         assert_eq!(process_name(c.id()).as_deref(), Some("sleep"));
-        assert_eq!(process_cwd(c.id()).map(|p| p.canonicalize().unwrap()), Some(d.path().canonicalize().unwrap()));
+        assert_eq!(
+            process_cwd(c.id()).map(|p| p.canonicalize().unwrap()),
+            Some(d.path().canonicalize().unwrap())
+        );
         c.kill().unwrap();
         c.wait().unwrap();
     }
