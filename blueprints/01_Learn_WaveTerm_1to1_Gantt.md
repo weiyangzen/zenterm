@@ -5,7 +5,7 @@
 
 - Items: **6** | Accepted `[x]`: **4** | Submitted `[_]`: **0** | Open `[ ]`: **2**
 
-| Layer | Mark | ID | Title | Budget | Depends On | Oracle |
+| Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
 | `L0` | `[x]` | `LRN-001` | Lock 1:1 `blueprints/learn/source_manifest.tsv` over external read-only WaveTerm reference (`2583a631`), classify 100% of rows in `disposition_matrix.tsv` (`harden_port`/`redesign_clean`/`port_p0`/`port_p1`/`replace_redesign`/`drop_out_of_scope` per locked `DEC-03`), and freeze `depth_map.tsv` + `route_decision.md` | `loc<2500` | `[top#MST-001]` | `verify/gates/gate_lrn_manifest.sh` |
 | `L1` | `[x]` | `LRN-002` | Execute 1:1 `understand` pass (`what`/`how`/`why` per `depth_map.tsv`) on external WaveTerm Go backend (`cmd/wavesrv`, `cmd/wsh`, `pkg/`, `db/migrations-wstore`), documenting all concurrency, PTY/durable-job, SSH, RPC, and security-surface findings under `blueprints/learn/files/{cmd,pkg,db}/` + folder notes, passing `check_depth.py` | `loc<4500` | `[LRN-001]` | `verify/gates/gate_lrn_backend.sh` |

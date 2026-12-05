@@ -79,7 +79,7 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - capability: [hot-cwd-bus]
   - canon: [C-WAVE-WIDGETS, C-WAVE-OSC]
 
-- [ ] [PLT-006] Build hardened `zenterm-conn` & `zenterm-fs`: multiplexed `russh` + `russh-sftp` SSH connection manager (`~/.ssh/config`, strict `known_hosts` SHA-256 verification failing closed on MITM mismatch, TOFU callback, agent-forwarding OFF by default, keepalive/reconnect, WSL2 bridge) and canonical-path-contained async `VfsProvider` (`stat`, `read_dir`, `read_file`, atomic temp+fsync+rename `write_file`, `rename`, trash-first `remove`, `mkdir`, `watch`, `realpath`, symlink-loop & `O_NOFOLLOW` escape guards)
+- [_] [PLT-006] Build hardened `zenterm-conn` & `zenterm-fs`: multiplexed `russh` + `russh-sftp` SSH connection manager (`~/.ssh/config`, strict `known_hosts` SHA-256 verification failing closed on MITM mismatch, TOFU callback, agent-forwarding OFF by default, keepalive/reconnect, WSL2 bridge) and canonical-path-contained async `VfsProvider` (`stat`, `read_dir`, `read_file`, atomic temp+fsync+rename `write_file`, `rename`, trash-first `remove`, `mkdir`, `watch`, `realpath`, symlink-loop & `O_NOFOLLOW` escape guards)
   - layer: L1
   - depends_on: [PLT-003]
   - owned_paths: platform/crates/zenterm-conn/, platform/crates/zenterm-fs/, verify/gates/gate_plt_conn_fs.sh
