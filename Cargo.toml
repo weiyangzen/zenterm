@@ -1,0 +1,85 @@
+[workspace]
+resolver = "3"
+# Globs are widened (targets/*/crates/*, app/*) by the master once those trees exist;
+# cargo rejects globs with zero matches.
+members = [
+  "platform/crates/*",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "LicenseRef-Proprietary"
+publish = false
+repository = "https://github.com/zenkit-labs/zenterm"
+
+# Security baseline (DEC-02): unsafe is forbidden workspace-wide. The only crates
+# allowed to opt out are listed in verify/lib/unsafe_allowlist.txt and must
+# carry `// SAFETY:` on every unsafe block.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "allow"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+print_stderr = "allow"
+
+[workspace.dependencies]
+# internal platform crates (leaves may depend on these; platform never depends on targets/*)
+zenterm-view-api = { path = "platform/crates/zenterm-view-api" }
+zenterm-core = { path = "platform/crates/zenterm-core" }
+zenterm-store = { path = "platform/crates/zenterm-store" }
+zenterm-wps = { path = "platform/crates/zenterm-wps" }
+zenterm-rpc = { path = "platform/crates/zenterm-rpc" }
+zenterm-secrets = { path = "platform/crates/zenterm-secrets" }
+zenterm-config = { path = "platform/crates/zenterm-config" }
+zenterm-layout = { path = "platform/crates/zenterm-layout" }
+zenterm-cwd = { path = "platform/crates/zenterm-cwd" }
+zenterm-conn = { path = "platform/crates/zenterm-conn" }
+zenterm-fs = { path = "platform/crates/zenterm-fs" }
+zenterm-srv = { path = "platform/crates/zenterm-srv" }
+
+# UI (DEC-02). runtime_shaders: host lacks the offline Metal toolchain (frozen_decisions.md).
+gpui = { version = "0.2.2", default-features = false, features = ["font-kit", "runtime_shaders"] }
+
+# common
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+parking_lot = "0.12"
+uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
+crossbeam-channel = "0.5.17"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "fs", "process", "signal"] }
+regex = "1.13.2"
+tempfile = "3.27.0"
+dirs = "6"
+sha2 = "0.10"
+secrecy = "0.10.3"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"
+
+# zenterm-sh remote binary (<= 6 MB): cargo build --profile zt-min -p zenterm-sh
+[profile.zt-min]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
