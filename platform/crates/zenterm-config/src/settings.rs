@@ -1,0 +1,138 @@
+//! `settings.toml` schema.
+
+use serde::{Deserialize, Serialize};
+use zenterm_view_api::ThemeMode;
+
+use crate::error::ConfigError;
+
+/// Smallest/largest accepted font size (points).
+pub(crate) const FONT_SIZE_RANGE: std::ops::RangeInclusive<f32> = 6.0..=72.0;
+/// Upper bound on terminal scrollback.
+pub(crate) const MAX_SCROLLBACK_LINES: usize = 1_000_000;
+
+/// Clipboard policy for OSC 52. There is deliberately no "read" variant:
+/// programs in the terminal may never read the clipboard.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Osc52Policy {
+    /// Ignore OSC 52 entirely.
+    Disabled,
+    /// Allow programs to set the clipboard.
+    #[default]
+    WriteOnly,
+    /// Allow setting the clipboard only while the pane is focused.
+    WriteOnlyFocused,
+}
+
+/// User settings (`settings.toml`). Every key is optional; unknown keys are rejected.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Settings {
+    pub theme: ThemeMode,
+    pub font_family: Option<String>,
+    pub font_size: f32,
+    pub scrollback_lines: usize,
+    pub osc52: Osc52Policy,
+    pub confirm_multiline_paste: bool,
+    pub default_shell: Option<String>,
+    /// SSH agent forwarding is opt-in only.
+    pub ssh_agent_forwarding: bool,
+    /// `None` follows the OS accessibility setting.
+    pub reduce_motion: Option<bool>,
+    pub files_show_hidden: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: ThemeMode::default(),
+            font_family: None,
+            font_size: 13.0,
+            scrollback_lines: 10_000,
+            osc52: Osc52Policy::WriteOnly,
+            confirm_multiline_paste: true,
+            default_shell: None,
+            ssh_agent_forwarding: false,
+            reduce_motion: None,
+            files_show_hidden: false,
+        }
+    }
+}
+
+impl Settings {
+    /// Checks value ranges and string sanity.
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        if !self.font_size.is_finite() || !FONT_SIZE_RANGE.contains(&self.font_size) {
+            return Err(ConfigError::Invalid(format!(
+                "font_size {} outside {}..={}",
+                self.font_size,
+                FONT_SIZE_RANGE.start(),
+                FONT_SIZE_RANGE.end()
+            )));
+        }
+        if self.scrollback_lines > MAX_SCROLLBACK_LINES {
+            return Err(ConfigError::Invalid(format!(
+                "scrollback_lines {} exceeds {MAX_SCROLLBACK_LINES}",
+                self.scrollback_lines
+            )));
+        }
+        check_opt_str("font_family", self.font_family.as_deref())?;
+        check_opt_str("default_shell", self.default_shell.as_deref())?;
+        Ok(())
+    }
+}
+
+fn check_opt_str(field: &str, v: Option<&str>) -> Result<(), ConfigError> {
+    match v {
+        Some(s) if s.trim().is_empty() || s.contains('\0') || s.len() > 4096 => Err(ConfigError::Invalid(
+            format!("{field} must be a non-empty string without NUL"),
+        )),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn secure_defaults() {
+        let s = Settings::default();
+        assert!(!s.ssh_agent_forwarding);
+        assert_eq!(s.osc52, Osc52Policy::WriteOnly);
+        assert!(s.confirm_multiline_paste);
+        s.validate().unwrap();
+    }
+
+    #[test]
+    fn partial_toml_fills_defaults() {
+        let s: Settings =
+            toml::from_str("font_size = 15.0\ntheme = \"light\"\nosc52 = \"disabled\"").unwrap();
+        assert_eq!(s.font_size, 15.0);
+        assert_eq!(s.theme, ThemeMode::Light);
+        assert_eq!(s.osc52, Osc52Policy::Disabled);
+        assert_eq!(s.scrollback_lines, Settings::default().scrollback_lines);
+    }
+
+    #[test]
+    fn unknown_keys_and_read_policy_rejected() {
+        assert!(toml::from_str::<Settings>("fontsize = 1.0").is_err());
+        assert!(toml::from_str::<Settings>("osc52 = \"read\"").is_err());
+        assert!(toml::from_str::<Settings>("osc52 = \"read_write\"").is_err());
+    }
+
+    #[test]
+    fn validation_ranges() {
+        let bad = |f: fn(&mut Settings)| {
+            let mut s = Settings::default();
+            f(&mut s);
+            s.validate().is_err()
+        };
+        assert!(bad(|s| s.font_size = 0.0));
+        assert!(bad(|s| s.font_size = f32::NAN));
+        assert!(bad(|s| s.font_size = 500.0));
+        assert!(bad(|s| s.scrollback_lines = usize::MAX));
+        assert!(bad(|s| s.default_shell = Some("  ".into())));
+        assert!(bad(|s| s.font_family = Some("a\0b".into())));
+    }
+}
