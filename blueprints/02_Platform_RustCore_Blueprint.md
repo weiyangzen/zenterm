@@ -69,7 +69,7 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - capability: [tiling-layout-engine]
   - canon: [C-WAVE-OBJ]
 
-- [ ] [PLT-005] Build `zenterm-cwd` (`#![forbid(unsafe_code)]`, **Hot-Window CWD & Connection Resolution Bus**): tracks per-window/workspace/tab focused & MRU terminal `(connection, cwd, git_branch, source_kind)` from OSC 7, OSC 16162, `zenterm-sh`, and OS process-CWD fallbacks; enforces the deterministic 5-level zero-`~/` resolution chain (`focused term -> MRU term -> L2 tab/worktree root -> L1 workspace root -> ~` only if none exist) and emits debounced (`<= 50 ms`) `HotCwdChanged` events
+- [_] [PLT-005] Build `zenterm-cwd` (`#![forbid(unsafe_code)]`, **Hot-Window CWD & Connection Resolution Bus**): tracks per-window/workspace/tab focused & MRU terminal `(connection, cwd, git_branch, source_kind)` from OSC 7, OSC 16162, `zenterm-sh`, and OS process-CWD fallbacks; enforces the deterministic 5-level zero-`~/` resolution chain (`focused term -> MRU term -> L2 tab/worktree root -> L1 workspace root -> ~` only if none exist) and emits debounced (`<= 50 ms`) `HotCwdChanged` events
   - layer: L1
   - depends_on: [PLT-003, PLT-004]
   - owned_paths: platform/crates/zenterm-cwd/, verify/gates/gate_plt_hot_cwd.sh

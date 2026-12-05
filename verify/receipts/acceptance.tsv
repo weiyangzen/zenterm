@@ -4,3 +4,4 @@ LRN-001	verify/gates/gate_lrn_manifest.sh	0	3eb399982e3685c742741f92011114190dab
 PLT-001	verify/gates/gate_plt_workspace.sh	0	17ad6fae575d72fa6125a527833c3667447dba29dc65ecd035474f73530ee0df	36d5fdd7236114f73ff823af79e36cbd75fb1aa3	2026-12-05T17:07:51	4	zenterm-exec-spec/v1
 LRN-004	verify/gates/gate_lrn_zenpi_canon.sh	0	c55613ec28a888820c5638f8862fa18f98388391d36cc99129f2ad307ffa7c57	8e68cff8ef0417cc96756334691c3ebb4b295740	2026-12-05T17:10:32	0	zenterm-exec-spec/v1
 LRN-003	verify/gates/gate_lrn_frontend.sh	0	9212832ec300bb6a49d9c1c6c90bb664c0d48fea9a8cf527fdd5481b2ec41c04	3922cca85b12b6406be1184dd3f0a4ee18228c06	2026-12-05T17:20:56	0	zenterm-exec-spec/v1
+LRN-002	verify/gates/gate_lrn_backend.sh	0	dca4f58021a641617c7b4816ed06eabdcc34594de80d0dae637b2a2620a50174	aa2f2ab672d49ccb3666fd6cc2669865f12b174a	2026-12-05T17:22:14	0	zenterm-exec-spec/v1
