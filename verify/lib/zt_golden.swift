@@ -44,6 +44,14 @@ case "stats":
     if (i / 4) % 7 == 0 { colors.insert(UInt32(b[i]) << 16 | UInt32(b[i+1]) << 8 | UInt32(b[i+2])) }
   }
   print("\(w) \(h) \(String(format: "%.1f", sum / Double(w * h))) \(colors.count)")
+case "band":
+  // band IMG Y0FRAC Y1FRAC -> mean luma of rows in [y0,y1) given as fractions of height
+  guard let (w, h, b) = load(a[2]) else { exit(2) }
+  let y0 = Int(Double(h) * Double(a[3])!), y1 = max(y0 + 1, Int(Double(h) * Double(a[4])!))
+  var sum = 0.0
+  for y in y0..<min(y1, h) { for x in 0..<w { let i = (y * w + x) * 4
+    sum += 0.2126 * Double(b[i]) + 0.7152 * Double(b[i+1]) + 0.0722 * Double(b[i+2]) } }
+  print(String(format: "%.1f", sum / Double(w * (min(y1, h) - y0))))
 default:
-  print("usage: zt-golden winid|compare|stats"); exit(2)
+  print("usage: zt-golden winid|compare|stats|band"); exit(2)
 }
