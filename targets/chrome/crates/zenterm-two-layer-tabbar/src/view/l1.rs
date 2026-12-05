@@ -1,0 +1,628 @@
+//! Layer 1: the 34 px workspace rail (traffic-light inset, accent dots, `!N` badges,
+//! connected active-card silhouette, overflow fade, `[+]`).
+
+use super::paint;
+use super::text::{TextCache, TextRole, with_tnum};
+use super::{Hover, Layer, Rename, TwoLayerTabBar};
+use crate::events::{TabBarEvent, TabHit};
+use crate::labels::badge_text;
+use crate::metrics::ChromeMetrics;
+use crate::snapshot::L1Card;
+use gpui::{
+    AnyElement, Bounds, Context, FontWeight, MouseButton, ScrollWheelEvent, Window, WindowControlArea,
+    canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, size,
+};
+use std::time::Instant;
+use zenterm_view_api::AccentToken;
+use zenterm_view_api::tokens::Typography;
+
+/// What Layer 2 needs from Layer 1 this frame.
+pub(super) struct L1Info {
+    /// A tween is running.
+    pub animating: bool,
+    /// Active card's accent-dot centre in window coords (connector anchor).
+    pub active_dot_x: Option<f32>,
+    /// Active card's accent (connector tint).
+    pub active_accent: Option<AccentToken>,
+}
+
+/// Intrinsic width of a card: pad · dot · label · [ssh] · [badge] · close · pad.
+fn natural_width(
+    text: &mut TextCache,
+    window: &Window,
+    t: &Typography,
+    m: &ChromeMetrics,
+    c: &L1Card,
+) -> f32 {
+    let mut w = m.l1.pad_x + m.dot + m.inner_gap + text.width(window, t, TextRole::Label, &c.label);
+    if !c.connection.is_local() {
+        w += m.inner_gap_tight + ssh_tag_width(text, window, t, m);
+    }
+    if let Some(b) = badge_text(c.attention) {
+        w += m.inner_gap_tight + badge_width(text, window, t, m, &b);
+    }
+    w + m.inner_gap_tight + m.close_hit + (m.l1.pad_x - m.inner_gap_tight)
+}
+
+fn badge_width(text: &mut TextCache, window: &Window, t: &Typography, m: &ChromeMetrics, b: &str) -> f32 {
+    (text.width(window, t, TextRole::Badge, b) + 2.0 * m.inner_gap_tight).max(m.badge_h)
+}
+
+fn ssh_tag_width(text: &mut TextCache, window: &Window, t: &Typography, m: &ChromeMetrics) -> f32 {
+    text.width(window, t, TextRole::Mono, SSH_TAG) + 2.0 * m.inner_gap_tight + 2.0
+}
+
+const SSH_TAG: &str = "ssh";
+
+impl TwoLayerTabBar {
+    pub(super) fn render_l1(
+        &mut self,
+        width: f32,
+        now: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (AnyElement, L1Info) {
+        let m = self.metrics;
+        let sm = m.l1;
+        let inset = m.l1_inset(window.is_fullscreen());
+        let hair = 1.0 / window.scale_factor().max(1.0);
+
+        let natural: Vec<f32> = self
+            .snapshot
+            .workspaces
+            .iter()
+            .map(|c| natural_width(&mut self.text, window, &self.tokens.typography, &m, c))
+            .collect();
+        let keys: Vec<&str> = self.snapshot.workspaces.iter().map(|c| c.id.as_str()).collect();
+        let add_gap = m.flare + m.xxs();
+        let avail = (width - inset - m.inset_trailing - m.add - add_gap).max(0.0);
+        let active = self.snapshot.active_workspace;
+        let dur = self.duration();
+        let frame = self.l1.frame(
+            &keys,
+            &natural,
+            active,
+            avail,
+            (sm.min_w, sm.max_w, m.gap),
+            m.fade,
+            0,
+            dur,
+            now,
+        );
+        self.l1_slots.clone_from(&frame.slots);
+        let scroll = self.l1.scroll;
+
+        let vp_left = inset - m.flare;
+        let vp_w = if frame.overflow {
+            avail + m.flare
+        } else {
+            frame.content + 2.0 * m.flare
+        };
+        let add_x = if frame.overflow {
+            width - m.inset_trailing - m.add
+        } else {
+            inset + frame.content + add_gap
+        };
+        let to_vp = |x: f32| m.flare + x - scroll;
+
+        // Paint order: inactive, then active (silhouette over neighbours), then dragged.
+        let n = self.snapshot.workspaces.len();
+        let mut order: Vec<usize> = (0..n)
+            .filter(|&i| Some(i) != active && Some(i) != frame.dragging)
+            .collect();
+        order.extend(active.filter(|&a| Some(a) != frame.dragging));
+        order.extend(frame.dragging);
+
+        let mut tabs: Vec<AnyElement> = Vec::with_capacity(n + n.saturating_sub(1) + 2);
+        tabs.extend(self.l1_separators(&frame.shown_x, &frame.slots, active, frame.dragging, &to_vp, hair));
+        for i in order {
+            let x = to_vp(frame.shown_x[i]);
+            let w = frame.slots[i].w;
+            tabs.push(self.l1_tab(i, x, w, Some(i) == active, hair, window, cx));
+        }
+        let (lead, trail) = crate::geometry::overflow_edges(scroll, frame.content, avail);
+        if frame.overflow {
+            if lead {
+                tabs.push(self.fade(0.0, sm.row_h, true));
+            }
+            if trail {
+                tabs.push(self.fade(vp_w - m.fade, sm.row_h, false));
+            }
+        }
+
+        let info = L1Info {
+            animating: frame.animating,
+            active_dot_x: active.and_then(|a| frame.shown_x.get(a)).map(|x| {
+                let dot = vp_left + to_vp(*x) + sm.pad_x + m.dot / 2.0;
+                dot.clamp(vp_left + m.flare, vp_left + vp_w - m.flare)
+            }),
+            active_accent: self.snapshot.active_card().map(|c| c.accent),
+        };
+
+        let content = frame.content;
+        let viewport = div()
+            .id("l1-viewport")
+            .absolute()
+            .left(px(vp_left))
+            .top_0()
+            .w(px(vp_w))
+            .h(px(sm.row_h))
+            .overflow_hidden()
+            .occlude()
+            .on_scroll_wheel(cx.listener(move |this, ev: &ScrollWheelEvent, _, cx| {
+                let d = ev.delta.pixel_delta(px(20.0));
+                let (dx, dy) = (f32::from(d.x), f32::from(d.y));
+                let delta = if dx.abs() > dy.abs() { dx } else { dy };
+                if this.l1.scroll_by(delta, content, avail) {
+                    cx.notify();
+                }
+            }))
+            .children(tabs);
+
+        let p = &self.palette;
+        let row = div()
+            .relative()
+            .w_full()
+            .h(px(sm.row_h))
+            .flex_shrink_0()
+            .bg(p.rail)
+            // Free space is the window drag region; double-click zooms (macOS convention).
+            .child(
+                div()
+                    .id("l1-drag-region")
+                    .absolute()
+                    .inset_0()
+                    .window_control_area(WindowControlArea::Drag)
+                    .on_mouse_down(MouseButton::Left, |ev, window, _| {
+                        if ev.click_count >= 2 {
+                            window.titlebar_double_click();
+                        } else {
+                            window.start_window_move();
+                        }
+                    }),
+            )
+            // Bottom hairline; the active card's silhouette paints over it (seamless join).
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .h(px(hair))
+                    .bg(p.hairline_subtle),
+            )
+            .child(viewport)
+            .child(self.add_button(
+                "l1-add",
+                add_x,
+                sm.tab_top + (sm.tab_h - m.add) / 2.0,
+                TabBarEvent::OpenFolder,
+                cx,
+            ))
+            .children(self.drag_listener(Layer::One, cx));
+        (row.into_any_element(), info)
+    }
+
+    /// 1 px separators centred in the 2 px gaps, hidden next to the active, hovered or
+    /// dragged tab (Chrome rule).
+    fn l1_separators(
+        &self,
+        shown_x: &[f32],
+        slots: &[crate::geometry::TabGeom],
+        active: Option<usize>,
+        dragging: Option<usize>,
+        to_vp: &dyn Fn(f32) -> f32,
+        hair: f32,
+    ) -> Vec<AnyElement> {
+        separators(
+            &self.metrics,
+            self.metrics.l1,
+            shown_x,
+            slots,
+            |i| Some(i) == active || Some(i) == dragging || self.is_hovered(Layer::One, i),
+            to_vp,
+            hair,
+            self.palette.hairline_subtle,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn l1_tab(
+        &self,
+        i: usize,
+        x: f32,
+        w: f32,
+        is_active: bool,
+        hair: f32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let m = self.metrics;
+        let sm = m.l1;
+        let p = &self.palette;
+        let card = &self.snapshot.workspaces[i];
+        let hovered = self.is_hovered(Layer::One, i);
+        let close_hovered = self.hover == Some(Hover::Close(Layer::One, i));
+        let accent = p.accent_of(card.accent);
+        let id = card.id.clone();
+        let renaming = self
+            .rename
+            .as_ref()
+            .filter(|r| matches!(&r.target, TabHit::Workspace(w) if *w == card.id));
+
+        let mut el = div()
+            .id(("l1-tab", i))
+            .absolute()
+            .left(px(x))
+            .top(px(sm.tab_top))
+            .w(px(w))
+            .h(px(sm.tab_h))
+            .cursor_default();
+        if is_active {
+            let (r, flare, fill, outline, top) = (m.radius, m.flare, p.l2, p.hairline_strong, accent);
+            let body_h = sm.row_h - sm.tab_top;
+            el = el.child(
+                canvas(
+                    |_, _, _| (),
+                    move |b, _, window, _| {
+                        let body =
+                            Bounds::new(point(b.origin.x + px(flare), b.origin.y), size(px(w), px(body_h)));
+                        paint::silhouette(window, body, r, flare, fill);
+                        paint::silhouette_outline(window, body, r, flare, hair, outline);
+                        // 2 px accent stripe along the card's top edge (canon §4).
+                        let stripe = Bounds::new(
+                            point(body.origin.x + px(r), body.origin.y),
+                            size(px((w - 2.0 * r).max(0.0)), px(2.0)),
+                        );
+                        window.paint_quad(gpui::fill(stripe, top));
+                    },
+                )
+                .absolute()
+                .top_0()
+                .left(px(-flare))
+                .w(px(w + 2.0 * flare))
+                .h(px(body_h)),
+            );
+        } else if hovered {
+            el = el.bg(p.hover).rounded(px(m.radius));
+        }
+
+        let label_color = if card.missing {
+            p.text_muted
+        } else if is_active {
+            p.text
+        } else {
+            p.text_secondary
+        };
+        let dot = if card.missing {
+            div()
+                .size(px(m.dot))
+                .rounded_full()
+                .border_1()
+                .border_color(accent)
+        } else {
+            div().size(px(m.dot)).rounded_full().bg(accent)
+        };
+        let label: AnyElement = match renaming {
+            Some(r) => self.rename_field(r, sm.tab_h - 6.0, cx),
+            None => div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .line_height(px(18.0))
+                .text_color(label_color)
+                .when(is_active, |d| {
+                    d.font_weight(FontWeight(self.tokens.typography.ui_weight_active as f32))
+                })
+                .child(card.label.clone())
+                .into_any_element(),
+        };
+        let t = &self.tokens.typography;
+        let content = div()
+            .relative()
+            .flex()
+            .items_center()
+            .h_full()
+            .pl(px(sm.pad_x))
+            .pr(px(sm.pad_x - m.inner_gap_tight))
+            .child(dot.flex_shrink_0().mr(px(m.inner_gap)))
+            .child(label)
+            .when(!card.connection.is_local(), |d| {
+                d.child(
+                    div()
+                        .flex_shrink_0()
+                        .ml(px(m.inner_gap_tight))
+                        .h(px(m.badge_h))
+                        .px(px(m.inner_gap_tight))
+                        .flex()
+                        .items_center()
+                        .rounded(px(m.radius_sm))
+                        .border_1()
+                        .border_color(p.hairline_strong)
+                        .font_family(t.mono_family.clone())
+                        .text_size(px(t.ui_size_small))
+                        .line_height(px(m.badge_h))
+                        .text_color(p.text_muted)
+                        .child(SSH_TAG),
+                )
+            })
+            .when_some(badge_text(card.attention), |d, b| {
+                d.child(with_tnum(
+                    div()
+                        .flex_shrink_0()
+                        .ml(px(m.inner_gap_tight))
+                        .h(px(m.badge_h))
+                        .min_w(px(m.badge_h))
+                        .px(px(m.inner_gap_tight))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(p.badge_bg)
+                        .text_size(px(t.ui_size_small))
+                        .line_height(px(m.badge_h))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.warn)
+                        .child(b),
+                ))
+            })
+            .child(self.close_button(
+                ("l1-close", i),
+                Layer::One,
+                i,
+                is_active || hovered,
+                close_hovered,
+                if is_active { p.hover_on_l2 } else { p.hover },
+                TabBarEvent::CloseWorkspace(id.clone()),
+                cx,
+            ));
+        let _ = window;
+
+        let key = id.as_str().to_owned();
+        let id_sel = id.clone();
+        let id_mid = id.clone();
+        let id_ctx = id;
+        el.child(content)
+            .on_hover(cx.listener(move |this, h: &bool, _, cx| {
+                if *h {
+                    this.set_hover(Some(Hover::Tab(Layer::One, i)), cx);
+                } else if this.hover == Some(Hover::Tab(Layer::One, i)) {
+                    this.set_hover(None, cx);
+                }
+            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
+                    if ev.click_count >= 2 {
+                        this.l1.press = None;
+                        this.begin_rename(TabHit::Workspace(id_sel.clone()), window, cx);
+                        return;
+                    }
+                    if !is_active {
+                        cx.emit(TabBarEvent::SelectWorkspace(id_sel.clone()));
+                    }
+                    this.l1.arm(&key, i, f32::from(ev.position.x));
+                    cx.notify();
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(move |_, _, _, cx| cx.emit(TabBarEvent::CloseWorkspace(id_mid.clone()))),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |_, ev: &gpui::MouseDownEvent, _, cx| {
+                    cx.emit(TabBarEvent::ContextMenu {
+                        target: TabHit::Workspace(id_ctx.clone()),
+                        x: f32::from(ev.position.x),
+                        y: f32::from(ev.position.y),
+                    })
+                }),
+            )
+            .into_any_element()
+    }
+
+    pub(super) fn is_hovered(&self, layer: Layer, i: usize) -> bool {
+        matches!(self.hover, Some(Hover::Tab(l, j) | Hover::Close(l, j)) if l == layer && j == i)
+    }
+
+    /// Edge fade over overflowing content (`chrome.overflow.fade`).
+    pub(super) fn fade(&self, x: f32, h: f32, leading: bool) -> AnyElement {
+        let solid = self.palette.rail;
+        let clear = solid.opacity(0.0);
+        let bg = if leading {
+            linear_gradient(90.0, linear_color_stop(solid, 0.0), linear_color_stop(clear, 1.0))
+        } else {
+            linear_gradient(90.0, linear_color_stop(clear, 0.0), linear_color_stop(solid, 1.0))
+        };
+        div()
+            .absolute()
+            .left(px(x))
+            .top_0()
+            .w(px(self.metrics.fade))
+            .h(px(h))
+            .bg(bg)
+            .into_any_element()
+    }
+
+    /// Inline rename editor (replaces the label while editing).
+    pub(super) fn rename_field(&self, r: &Rename, h: f32, cx: &mut Context<Self>) -> AnyElement {
+        let p = &self.palette;
+        let m = self.metrics;
+        let border = if r.error.is_some() { p.error } else { p.accent };
+        let text = r.buffer.text().to_owned();
+        let body = if r.buffer.is_pristine() {
+            div().flex().items_center().child(
+                div()
+                    .bg(crate::palette::hsla(self.tokens.terminal.selection))
+                    .child(text),
+            )
+        } else {
+            div()
+                .flex()
+                .items_center()
+                .child(text)
+                .child(div().w(px(1.0)).h(px(14.0)).ml(px(1.0)).bg(p.text))
+        };
+        div()
+            .id("rename-field")
+            .flex_1()
+            .min_w_0()
+            .h(px(h))
+            .px(px(m.inner_gap_tight))
+            .flex()
+            .items_center()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .rounded(px(m.radius_sm))
+            .bg(p.canvas)
+            .border(px(self.tokens.geometry.focus_ring_width))
+            .border_color(border)
+            .text_color(p.text)
+            .line_height(px(18.0))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, _, cx| cx.stop_propagation()),
+            )
+            .child(body)
+            .into_any_element()
+    }
+
+    /// `[×]` with a reserved 16 px hit area; the glyph shows on hover or active only.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn close_button(
+        &self,
+        id: (&'static str, usize),
+        layer: Layer,
+        i: usize,
+        visible: bool,
+        hovered: bool,
+        hover_bg: gpui::Hsla,
+        ev: TabBarEvent,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let m = self.metrics;
+        let color = if hovered {
+            self.palette.error
+        } else {
+            self.palette.text_muted
+        };
+        let (glyph, hair) = (m.close_glyph, 1.25);
+        div()
+            .id(id)
+            .flex_shrink_0()
+            .ml(px(m.inner_gap_tight))
+            .size(px(m.close_hit))
+            .rounded(px(m.radius_sm))
+            .when(hovered, |d| d.bg(hover_bg))
+            .when(visible, |d| {
+                d.child(
+                    canvas(
+                        |_, _, _| (),
+                        move |b, _, window, _| paint::cross(window, b, glyph, hair, color),
+                    )
+                    .size_full(),
+                )
+            })
+            .on_hover(cx.listener(move |this, h: &bool, _, cx| {
+                if *h {
+                    this.set_hover(Some(Hover::Close(layer, i)), cx);
+                } else if this.hover == Some(Hover::Close(layer, i)) {
+                    this.set_hover(Some(Hover::Tab(layer, i)), cx);
+                }
+            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, _, cx| cx.stop_propagation()),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(move |_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(ev.clone());
+                }),
+            )
+            .into_any_element()
+    }
+
+    /// 24 px square `[+]` button.
+    pub(super) fn add_button(
+        &self,
+        id: &'static str,
+        x: f32,
+        y: f32,
+        ev: TabBarEvent,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let m = self.metrics;
+        let color = self.palette.text_secondary;
+        let glyph = m.add_glyph - 2.0;
+        div()
+            .id(id)
+            .absolute()
+            .left(px(x))
+            .top(px(y))
+            .size(px(m.add))
+            .rounded(px(m.radius))
+            .occlude()
+            .hover(|s| s.bg(self.palette.hover))
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |b, _, window, _| paint::plus(window, b, glyph, 1.25, color),
+                )
+                .size_full(),
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, _, cx| cx.stop_propagation()),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(move |_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(ev.clone());
+                }),
+            )
+            .into_any_element()
+    }
+}
+
+/// Separators for one strip (shared with Layer 2).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn separators(
+    m: &ChromeMetrics,
+    sm: crate::metrics::StripMetrics,
+    shown_x: &[f32],
+    slots: &[crate::geometry::TabGeom],
+    hidden: impl Fn(usize) -> bool,
+    to_vp: &dyn Fn(f32) -> f32,
+    hair: f32,
+    color: gpui::Hsla,
+) -> Vec<AnyElement> {
+    let mut out = Vec::new();
+    for i in 0..slots.len().saturating_sub(1) {
+        if hidden(i) || hidden(i + 1) {
+            continue;
+        }
+        let x = to_vp(shown_x[i] + slots[i].w + m.gap / 2.0) - hair / 2.0;
+        out.push(
+            div()
+                .absolute()
+                .left(px(x))
+                .top(px(sm.tab_top + (sm.tab_h - m.separator_h) / 2.0))
+                .w(px(hair))
+                .h(px(m.separator_h))
+                .bg(color)
+                .into_any_element(),
+        );
+    }
+    out
+}
+
+impl ChromeMetrics {
+    /// `space.xxs` (2 px) — the optical gap between a flare and the next control.
+    fn xxs(&self) -> f32 {
+        self.gap
+    }
+}
