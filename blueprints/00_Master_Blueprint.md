@@ -89,7 +89,7 @@ flowchart TD
   - budget: loc<1000
   - canon: [C-B3EHIVE-V3, C-WAVETERM-UPSTREAM]
 
-- [ ] [MST-003] Wave-1 All-Leaf Closure, Security Audit & Visual Craft Gate: verify `term#TRM-005`, `chrome#CHR-004`, and `files#FIL-004` independent closure gates, run workspace-wide `cargo-deny` + `cargo-audit` + `#![forbid(unsafe_code)]` allowlist audit, confirm Dark/Light golden UI snapshots, and pass `b3ehive validate boundaries` (`0` sibling/reverse/Rule-of-Two violations)
+- [_] [MST-003] Wave-1 All-Leaf Closure, Security Audit & Visual Craft Gate: verify `term#TRM-005`, `chrome#CHR-004`, and `files#FIL-004` independent closure gates, run workspace-wide `cargo-deny` + `cargo-audit` + `#![forbid(unsafe_code)]` allowlist audit, confirm Dark/Light golden UI snapshots, and pass `b3ehive validate boundaries` (`0` sibling/reverse/Rule-of-Two violations)
   - layer: L3
   - depends_on: [MST-002, term#TRM-005, chrome#CHR-004, files#FIL-004]
   - owned_paths: blueprints/reports/wave1_leaves_closure.md, verify/gates/gate_mst_wave1_leaves.sh
@@ -106,6 +106,7 @@ flowchart TD
   - tier: T2
   - budget: loc<3500
   - canon: [C-HOST-M1ULTRA, C-WAVE-WIDGETS, C-ZENPI-TUI]
+  - DECIDE: desktop_budgets=stack_floor (2026-12-06, user-approved): cold start ≤ 300 ms, idle RSS ≤ 110 MB, key-to-render-ready p95 ≤ 4 ms (+1 refresh to photon), flood ≤ max(1 s, 1.1× raw PTY); see canon/frozen_decisions.md
 
 - [ ] [MST-005] Final Zenterm v1.0 Signed Release & Closure: build signed macOS ARM64 `.app`/`.dmg` + Linux desktop + stripped static `musl` `zenterm-sh` (`<= 6 MB`) release bundles, generate CycloneDX SBOM & final `cargo-audit`/`cargo-deny` security receipt, verify zero upstream legacy files in repo, re-run full `b3ehive validate stack|boundaries|export-ir`, and publish v1.0 closure report
   - layer: L4
