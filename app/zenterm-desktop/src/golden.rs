@@ -9,7 +9,7 @@
 
 use crate::{app::fatal, app::term_factory, hub::Hub};
 use gpui::{App, Application};
-use std::{rc::Rc, sync::Arc, time::Duration};
+use std::{rc::Rc, sync::Arc};
 use zenterm_core::{AccentToken, Block, LayoutRecord, Tab, Workspace};
 use zenterm_files_view::fixture::{MemVfs, SingleVfs};
 use zenterm_files_view::{Clock, FilesView, FilesViewFactory, GitBadges, Pill};
@@ -67,18 +67,12 @@ fn tree() -> (Arc<MemVfs>, GitBadges) {
         let f: Vec<&str> = line.split(' ').collect();
         let [name, age, size, badge] = f[..] else { continue };
         let mtime = NOW_MS - age.parse::<i64>().unwrap_or(0) * MIN;
-        let name = match name.strip_suffix('/') {
-            Some(dir) => {
-                vfs.add_dir(&format!("{ROOT}/{dir}"), mtime);
-                dir
-            }
-            None => {
-                vfs.add_sized_file(&format!("{ROOT}/{name}"), size.parse().unwrap_or(0), mtime);
-                name
-            }
-        };
+        match name.strip_suffix('/') {
+            Some(dir) => vfs.add_dir(&format!("{ROOT}/{dir}"), mtime),
+            None => vfs.add_sized_file(&format!("{ROOT}/{name}"), size.parse().unwrap_or(0), mtime),
+        }
         if let Some(c) = badge.chars().next().filter(|c| *c != '-') {
-            git.insert(name.to_owned(), c);
+            git.insert(name.trim_end_matches('/').to_owned(), c);
         }
     }
     (vfs, git)
@@ -89,11 +83,7 @@ pub type Pane<'a> = (&'a str, &'a str, &'a str);
 
 /// Store one tab with its blocks and a layout (`ratio` splits the first two panes).
 pub fn put_tab(
-    store: &Store,
-    ws: &Workspace,
-    tab: Tab,
-    panes: &[Pane<'_>],
-    ratio: f32,
+    store: &Store, ws: &Workspace, tab: Tab, panes: &[Pane<'_>], ratio: f32,
 ) -> anyhow::Result<()> {
     store.put_tab(&tab)?;
     let mut layout = LayoutState::new();
@@ -167,13 +157,11 @@ pub fn run(dark: bool) {
         // Replayed terminals (settled on the whole script) and fixture files.
         let bytes = script();
         let opts = ViewOptions {
-            static_pointer: true,
-            blink: false,
             home: Some(HOME.into()),
             reduce_motion: Some(true),
             settle_bytes: Some(bytes.len() as u64),
             spawn_size: Some(GridSize { rows: 40, cols: 96, ..GridSize::default() }),
-            ..ViewOptions::default()
+            ..crate::app::quiet_opts()
         };
         let backend = Arc::new(move |_: &BlockSpec, _: GridSize| {
             Ok(Box::new(FakeBackend::replay(bytes.clone(), ShellKind::Zsh)) as Box<dyn PtyBackend>)
@@ -187,29 +175,19 @@ pub fn run(dark: bool) {
         let registry = hub.registry(vec![Rc::new(term_factory(&hub, backend, opts)), Rc::new(files)]);
         let mut deps = ShellDeps::new(store, zenterm_cwd::HotCwdBus::new(HOME), registry, config);
         (deps.tokens, deps.home) = (DesignTokens::for_mode(mode), Some(HOME.into()));
-        deps.style = WindowStyle {
-            title: Some("zenterm golden main".into()),
-            size: (1280.0, 800.0),
-            opaque: true,
-            ignore_hover: true,
-        };
+        let (title, size) = (Some("zenterm golden main".into()), (1280.0, 800.0));
+        deps.style = WindowStyle { title, size, opaque: true, ignore_hover: true };
         let handle = open_main_window(cx, deps)
             .unwrap_or_else(|e| fatal(&format!("cannot open the golden window: {e:#}")));
         // Deterministic: wait (bounded) until the files pane follows the replayed terminal
         // and finished listing, then report after the next painted frame.
         cx.spawn(async move |cx| {
-            for _ in 0..300 {
-                let settled = cx.update(|cx| {
-                    hub.all::<FilesView>().iter().all(|(_, f)| {
-                        let c = f.read(cx).controller();
-                        !c.is_loading() && c.pill() == Pill::Following { label: "zsh".into() }
-                    })
-                });
-                if settled.unwrap_or(true) {
-                    break;
-                }
-                cx.background_executor().timer(Duration::from_millis(10)).await;
-            }
+            let following = Pill::Following { label: "zsh".into() };
+            crate::probe::until(cx, 3_000, |cx| {
+                let c = |f: &gpui::Entity<FilesView>| f.read(cx).controller();
+                hub.all::<FilesView>().iter().all(|(_, f)| !c(f).is_loading() && c(f).pill() == following)
+            })
+            .await;
             let _ = handle.update(cx, |_, window, _| {
                 window.refresh();
                 window.on_next_frame(|window, _| window.on_next_frame(|_, _| crate::emit("ZT_GOLDEN_READY")));

@@ -102,6 +102,11 @@ pub fn term_factory(hub: &Rc<Hub>, backend: BackendFactory, opts: ViewOptions) -
     )
 }
 
+/// Term options without timers or pointer dependence (goldens, probes).
+pub fn quiet_opts() -> ViewOptions {
+    ViewOptions { blink: false, static_pointer: true, ..ViewOptions::default() }
+}
+
 /// The production factory set (term, files, preview, sysinfo, processes).
 pub fn factories(hub: &Rc<Hub>, server: &Server, opts: ViewOptions) -> Vec<Rc<dyn BlockViewFactory>> {
     vec![
@@ -118,7 +123,7 @@ pub fn factories(hub: &Rc<Hub>, server: &Server, opts: ViewOptions) -> Vec<Rc<dy
 pub fn forward(server: &Server, pattern: &str) -> UnboundedReceiver<zenterm_wps::Event> {
     let sub = server.broker.subscribe(pattern, 256);
     let (tx, rx) = unbounded();
-    let spawned = std::thread::Builder::new().name(format!("zenterm-pump-{pattern}")).spawn(move || {
+    std::thread::spawn(move || {
         while !tx.is_closed() {
             if let Some(ev) = sub.recv_timeout(Duration::from_millis(250))
                 && tx.unbounded_send(ev).is_err()
@@ -127,9 +132,6 @@ pub fn forward(server: &Server, pattern: &str) -> UnboundedReceiver<zenterm_wps:
             }
         }
     });
-    if let Err(e) = spawned {
-        tracing::error!(error = %e, "cannot start broker pump");
-    }
     rx
 }
 
@@ -139,11 +141,11 @@ pub fn pump_zt(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>
     let hub = hub.clone();
     cx.spawn(async move |cx| {
         while let Some(ev) = rx.next().await {
-            let r = cx.update_window(handle.into(), |_, window, cx| zt::route(&hub, &ev.data, window, cx));
-            match r {
-                Ok(Err(e)) => tracing::debug!(topic = %ev.topic, error = %e, "zt event refused"),
-                Err(_) => break,
-                Ok(Ok(())) => {}
+            let Ok(r) = cx.update_window(handle.into(), |_, w, cx| zt::route(&hub, &ev.data, w, cx)) else {
+                break;
+            };
+            if let Err(e) = r {
+                tracing::debug!(topic = %ev.topic, error = %e, "zt event refused");
             }
         }
     })
@@ -171,11 +173,8 @@ impl gpui::Global for Daemon {}
 /// Keep the shell's tokens on the configured theme, or on the OS appearance when unpinned.
 fn follow_theme(server: &Server, handle: WindowHandle<WindowShell>, cx: &mut App) {
     fn apply(shell: &mut WindowShell, window: &mut gpui::Window, cx: &mut gpui::Context<WindowShell>) {
-        let pinned = theme_pinned()
-            .then(|| cx.try_global::<Daemon>().and_then(|d| d.0.as_ref()))
-            .flatten()
-            .map(|s| s.config().settings.theme);
-        let mode = pinned.unwrap_or_else(|| mode_of(window.appearance()));
+        let daemon = cx.try_global::<Daemon>().and_then(|d| d.0.as_ref()).filter(|_| theme_pinned());
+        let mode = daemon.map_or_else(|| mode_of(window.appearance()), |s| s.config().settings.theme);
         if shell.tokens().mode != mode {
             shell.set_tokens(DesignTokens::for_mode(mode), cx);
         }
@@ -222,35 +221,24 @@ fn install_menus(cx: &mut App) {
     cx.set_menus(menus);
 }
 
-/// The folder a first run opens: the launch directory, or `$HOME` from Finder (cwd `/`).
-fn launch_dir() -> Option<std::path::PathBuf> {
-    std::env::current_dir().ok().filter(|d| d.as_os_str() != "/").or_else(dirs::home_dir)
-}
-
 /// Open the main window over `server` with `factories`.
 pub fn open_shell(
-    cx: &mut App,
-    server: &Server,
-    hub: &Rc<Hub>,
-    factories: Vec<Rc<dyn BlockViewFactory>>,
-    config: Config,
+    cx: &mut App, server: &Server, hub: &Rc<Hub>, factories: Vec<Rc<dyn BlockViewFactory>>, config: Config,
     style: WindowStyle,
 ) -> anyhow::Result<WindowHandle<WindowShell>> {
     let mut deps = ShellDeps::new(server.store.clone(), server.cwd.clone(), hub.registry(factories), config);
-    deps.launch_dir = launch_dir();
+    // A first run opens the launch directory, or `$HOME` from Finder (cwd `/`).
+    deps.launch_dir = std::env::current_dir().ok().filter(|d| d.as_os_str() != "/").or_else(dirs::home_dir);
     deps.home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
     deps.style = style;
     open_main_window(cx, deps)
 }
 
-/// Start the daemon on a helper thread (overlapping GPUI start-up).
-pub fn start_server() -> std::thread::JoinHandle<anyhow::Result<Server>> {
-    std::thread::spawn(|| Server::start(ServerConfig::from_env()))
-}
-
-/// Join the daemon thread, exiting the process on failure.
-pub fn join_server(t: std::thread::JoinHandle<anyhow::Result<Server>>) -> Server {
-    match t.join() {
+/// Start the daemon on a helper thread (overlapping GPUI start-up); the returned closure
+/// joins it, exiting the process on failure.
+pub fn start_server() -> impl FnOnce() -> Server {
+    let t = std::thread::spawn(|| Server::start(ServerConfig::from_env()));
+    move || match t.join() {
         Ok(Ok(s)) => s,
         Ok(Err(e)) => fatal(&format!("cannot start the zenterm daemon: {e:#}")),
         Err(_) => fatal("daemon start-up panicked"),
@@ -265,17 +253,15 @@ pub fn fatal(msg: &str) -> ! {
 
 /// Normal launch.
 pub fn run_normal() {
-    let srv = start_server();
+    let server = start_server();
     Application::new().run(move |cx: &mut App| {
-        let server = join_server(srv);
+        let server = server();
         let hub = Rc::new(Hub::default());
         let config = server.config();
         let opts = ViewOptions { scrollback: config.settings.scrollback_lines, ..ViewOptions::default() };
         let facs = factories(&hub, &server, opts);
-        let handle = match open_shell(cx, &server, &hub, facs, config, WindowStyle::default()) {
-            Ok(h) => h,
-            Err(e) => fatal(&format!("cannot open the main window: {e:#}")),
-        };
+        let handle = open_shell(cx, &server, &hub, facs, config, WindowStyle::default())
+            .unwrap_or_else(|e| fatal(&format!("cannot open the main window: {e:#}")));
         let _ = handle.update(cx, |_, window, _| {
             window.on_next_frame(|_, _| crate::emit("ZT_FIRST_FRAME"));
         });
@@ -290,11 +276,6 @@ pub fn run_normal() {
             async {}
         })
         .detach();
-        cx.on_window_closed(|cx| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
+        cx.on_window_closed(|cx| cx.windows().is_empty().then(|| cx.quit()).unwrap_or_default()).detach();
     });
 }

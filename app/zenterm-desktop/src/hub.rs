@@ -61,11 +61,6 @@ impl Hub {
         self.blocks.borrow().get(block).map(|m| m.spec.clone())
     }
 
-    /// Number of mounted blocks.
-    pub fn len(&self) -> usize {
-        self.blocks.borrow().len()
-    }
-
     /// Whether `block` is mounted.
     pub fn contains(&self, block: &BlockId) -> bool {
         self.blocks.borrow().contains_key(block)
@@ -105,11 +100,7 @@ impl BlockViewFactory for Tap {
     }
 
     fn create(
-        &self,
-        spec: BlockSpec,
-        host: Rc<dyn ShellHostApi>,
-        window: &mut Window,
-        cx: &mut App,
+        &self, spec: BlockSpec, host: Rc<dyn ShellHostApi>, window: &mut Window, cx: &mut App,
     ) -> anyhow::Result<Box<dyn BlockView>> {
         self.1.host.replace(Some(host.clone()));
         let inner = self.0.create(spec.clone(), host, window, cx)?;

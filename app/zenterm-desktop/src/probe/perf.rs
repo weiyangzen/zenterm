@@ -5,7 +5,7 @@ use crate::{app::Proc, app::spawn_argv, golden::put_tab, hub::Hub};
 use futures::future::{Either, select};
 use gpui::{App, AppContext as _, AsyncApp, EntityInputHandler as _, Keystroke, WindowHandle};
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering::Acquire};
 use std::{cell::Cell, cell::RefCell, rc::Rc, sync::Arc, time::Instant};
 use zenterm_core::{AccentToken, Tab, Workspace};
 use zenterm_srv::Server;
@@ -21,12 +21,11 @@ const SAMPLES: usize = 240;
 const FLOOD_BYTES: usize = 100 * 1024 * 1024;
 /// In-band marker ending the flood (parsed strictly after every payload byte).
 const FLOOD_DONE: &str = "zt-flood-done";
+const FLOOD_END: &str = "\x1b[0m\r\n\x1b]16162;zt;{\"verb\":\"notify\",\"body\":\"zt-flood-done\"}\x07";
 
 /// A backend factory running `argv` on a local PTY with counted output.
 fn counted_proc(
-    argv: Vec<String>,
-    bytes: Arc<AtomicU64>,
-    started: Arc<Mutex<Option<Instant>>>,
+    argv: Vec<String>, bytes: Arc<AtomicU64>, started: Arc<Mutex<Option<Instant>>>,
 ) -> BackendFactory {
     Arc::new(move |spec: &BlockSpec, size: GridSize| {
         *started.lock() = Some(Instant::now());
@@ -65,30 +64,21 @@ pub fn latency(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<P
         let (l, b) = (lat.clone(), bytes.clone());
         let _sub = cx.update(|cx| {
             cx.observe(&term, move |_, _| {
-                if l.sent.get().is_some()
-                    && l.drained_at.get().is_none()
-                    && b.load(Ordering::Acquire) >= l.expect.get()
+                if l.drained_at.get().is_none() && l.sent.get().is_some() && b.load(Acquire) >= l.expect.get()
                 {
                     l.drained_at.set(Some(Instant::now()));
                 }
             })
         })?;
         sleep(cx, 400).await;
-        let mut rng = 0x9E37_79B9_7F4A_7C15u64;
         for i in 0..WARMUP + SAMPLES {
-            rng ^= rng << 13;
-            rng ^= rng >> 7;
-            rng ^= rng << 17;
-            sleep(cx, 3 + rng % 11).await;
+            // 3..13 ms between keys, de-phased from the display's frame clock.
+            sleep(cx, 3 + (i as u64 * 7) % 11).await;
             let key = Keystroke::parse(&((b'a' + (i % 26) as u8) as char).to_string())?;
-            lat.expect.set(bytes.load(Ordering::Acquire) + 1);
+            lat.expect.set(bytes.load(Acquire) + 1);
             lat.sent.set(Some(Instant::now()));
             cx.update_window(handle.into(), |_, window, cx| window.dispatch_keystroke(key, cx))?;
-            let read = bytes.load(Ordering::Acquire);
-            anyhow::ensure!(
-                until(cx, 3000, |_| lat.sent.get().is_none()).await,
-                "key {i} never painted (read {read})"
-            );
+            anyhow::ensure!(until(cx, 3000, |_| lat.sent.get().is_none()).await, "key {i} never painted");
             if i + 1 == WARMUP {
                 lat.total.take();
                 lat.to_drain.take();
@@ -111,16 +101,14 @@ pub fn flood(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pro
     let line = "\x1b[32m2026-12-05T10:00:00Z\x1b[0m \x1b[1mINFO\x1b[0m zenterm::flood worker=7 bytes=4096 \u{2502} ok \u{2714}\r\n";
     let mut data = line.repeat(FLOOD_BYTES / line.len() + 1).into_bytes();
     data.truncate(FLOOD_BYTES);
-    data.extend(
-        format!("\x1b[0m\r\n\x1b]16162;zt;{{\"verb\":\"notify\",\"body\":\"{FLOOD_DONE}\"}}\x07").bytes(),
-    );
+    data.extend(FLOOD_END.bytes());
     std::fs::write(&file, data)?;
     let (bytes, started) = (Arc::new(AtomicU64::new(0)), Arc::new(Mutex::new(None)));
     let script = format!("stty raw -echo; exec cat '{}'", file.display());
     let backend = counted_proc(sh(&script), bytes.clone(), started.clone());
     let (parsed, painted) = (Rc::new(Cell::new(None::<Instant>)), Rc::new(Cell::new(None::<Instant>)));
     let (p, d) = (parsed.clone(), painted.clone());
-    let factory = TermViewFactory::default().with_options(super::quiet_opts()).with_backend(backend);
+    let factory = TermViewFactory::default().with_options(crate::app::quiet_opts()).with_backend(backend);
     let factory = factory.with_zt_handler(move |_, req, _, _| {
         if req["body"].as_str() == Some(FLOOD_DONE) {
             p.set(Some(Instant::now()));
@@ -136,18 +124,13 @@ pub fn flood(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pro
     Ok(cx.spawn(async move |cx| {
         let _dir = dir;
         let done = until(cx, 60_000, |_| painted.get().is_some()).await;
-        anyhow::ensure!(done, "flood did not finish (read {} bytes)", bytes.load(Ordering::Acquire));
+        anyhow::ensure!(done, "flood did not finish (read {} bytes)", bytes.load(Acquire));
         let t0 = started.lock().ok_or_else(|| anyhow::anyhow!("flood process never started"))?;
         let since = |t: Option<Instant>| t.map_or(0.0, |t| (t - t0).as_secs_f64() * 1e3);
         let (parse, total) = (since(parsed.get()), since(painted.get()));
-        let rate = FLOOD_BYTES as f64 / 1048576.0 / (total / 1e3);
-        let read = bytes.load(Ordering::Acquire);
-        Ok(vec![
-            format!("ZT_FLOOD_MS={total:.0}"),
-            format!(
-                "ZT_FLOOD_DETAIL bytes={read} parsed_ms={parse:.0} painted_ms={total:.0} mib_per_s={rate:.0}"
-            ),
-        ])
+        let (rate, read) = (FLOOD_BYTES as f64 / 1048576.0 / (total / 1e3), bytes.load(Acquire));
+        let detail = format!("bytes={read} parsed_ms={parse:.0} painted_ms={total:.0} mib_per_s={rate:.0}");
+        Ok(vec![format!("ZT_FLOOD_MS={total:.0}"), format!("ZT_FLOOD_DETAIL {detail}")])
     }))
 }
 
@@ -161,18 +144,13 @@ fn seed_stress(server: &Server, root: &std::path::Path) -> anyhow::Result<()> {
         let path = std::fs::canonicalize(&dir)?.to_string_lossy().into_owned();
         let mut ws = Workspace::new(&path, ConnectionRef::Local, AccentToken::Cobalt);
         (ws.id, ws.order) = (WorkspaceId::new(format!("ws-{w}")), w);
-        let tabs: Vec<Tab> = (0..5)
-            .map(|t| {
-                let kind = if t == 0 { TabKind::Main } else { TabKind::TermTab };
-                let mut tab = Tab::new(ws.id.clone(), kind, format!("t{t}"), &path);
-                (tab.id, tab.order) = (TabId::new(format!("tab-{w}-{t}")), t);
-                tab
-            })
-            .collect();
-        ws.tab_order = tabs.iter().map(|t| t.id.clone()).collect();
-        ws.active_tab = Some(tabs[0].id.clone());
+        ws.tab_order = (0..5).map(|t| TabId::new(format!("tab-{w}-{t}"))).collect();
+        ws.active_tab = ws.tab_order.first().cloned();
         store.put_workspace(&ws)?;
-        for tab in tabs {
+        for (t, id) in ws.tab_order.iter().enumerate() {
+            let kind = if t == 0 { TabKind::Main } else { TabKind::TermTab };
+            let mut tab = Tab::new(ws.id.clone(), kind, format!("t{t}"), &path);
+            (tab.id, tab.order) = (id.clone(), t as i64);
             let ids: Vec<String> = (0..4).map(|p| format!("blk-{}-{p}", tab.id)).collect();
             let panes: Vec<_> = ids.iter().map(|id| (id.as_str(), view_kind::TERM, "zsh")).collect();
             put_tab(store, &ws, tab, &panes, 0.5)?;
@@ -242,7 +220,7 @@ pub fn stress(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pr
             format!("ZT_STRESS_P95_FRAME_MS={:.1}", pct(&mut frames, 0.95)),
             format!(
                 "ZT_STRESS_DETAIL mounted_panes={} frame_ms {} switch_ms {} draw_ms {}",
-                hub.len(),
+                hub.all::<zenterm_term_view::TermBlockView>().len(),
                 spread(&mut frames),
                 spread(&mut work),
                 spread(&mut render)
