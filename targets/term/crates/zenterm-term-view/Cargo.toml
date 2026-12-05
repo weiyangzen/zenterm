@@ -8,6 +8,9 @@ publish.workspace = true
 
 [dependencies]
 zenterm-vt = { path = "../zenterm-vt" }
+zenterm-pty = { path = "../zenterm-pty", default-features = false }
+zenterm-shell-integration = { path = "../zenterm-shell-integration" }
+zenterm-config = { workspace = true }
 zenterm-view-api = { workspace = true, features = ["gpui"] }
 gpui = { workspace = true }
 alacritty_terminal = { version = "0.26", default-features = false }
@@ -20,6 +23,9 @@ serde_json = { workspace = true }
 tracing = { workspace = true }
 smallvec = "1.15"
 unicode-width = "0.2"
+
+[dev-dependencies]
+tempfile = { workspace = true }
 
 [lints]
 workspace = true
