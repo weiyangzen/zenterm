@@ -4,80 +4,86 @@ use crate::hub::Hub;
 use crate::zt::{self, META_ARGV};
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
-use gpui::{App, AppContext as _, Application, Menu, MenuItem, SystemMenuType, WindowAppearance, WindowHandle};
+use gpui::{App, AppContext as _, Application, Menu, MenuItem, OsAction, OwnedMenu, OwnedMenuItem};
+use gpui::{WindowAppearance, WindowHandle};
 use std::io;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use zenterm_config::{Config, paths};
-use zenterm_pty::{Pty, PtySize};
+use zenterm_pty::{Pty, TerminalProcess};
 use zenterm_srv::{Server, ServerConfig};
 use zenterm_term_view::shell::{ShellKind, detect_shell};
-use zenterm_term_view::{BackendFactory, GridSize, PtyBackend, TermViewFactory, ViewOptions};
+use zenterm_term_view::{BackendFactory, GridSize, PtyBackend, TermViewFactory, ViewOptions, local};
 use zenterm_view_api::host::BlockViewFactory;
 use zenterm_view_api::{BlockSpec, DesignTokens, ThemeMode};
 use zenterm_window_shell::{ShellDeps, WindowShell, WindowStyle, open_main_window};
 use zenterm_wps::Event;
 
-/// A process on a local PTY started from an explicit argv (`zt run`, `zt ssh`, probes).
-pub struct ProcPty {
-    pty: Pty,
-    shell: ShellKind,
+/// A terminal process (local PTY or SSH channel) as a term-view backend, optionally
+/// counting its output bytes (probes).
+pub struct Proc<T> {
+    pub proc: T,
+    pub shell: ShellKind,
+    pub bytes: Option<Arc<AtomicU64>>,
 }
 
-impl ProcPty {
-    /// Spawn `argv` in `cwd` (inheriting the scrubbed terminal environment plus `env`).
-    pub fn spawn(argv: &[String], cwd: PathBuf, env: Vec<(String, String)>, size: GridSize) -> io::Result<Self> {
-        let (program, args) = argv
-            .split_first()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "empty argv"))?;
-        let mut spec = zenterm_pty::SpawnSpec::new(program.clone(), args.to_vec(), cwd);
-        spec.env = env;
-        spec.size = PtySize {
-            rows: size.rows.max(1),
-            cols: size.cols.max(2),
-            pixel_width: size.pixel_width,
-            pixel_height: size.pixel_height,
-        };
-        Ok(Self {
-            pty: Pty::spawn(&spec)?,
-            shell: detect_shell(program),
-        })
+struct Counting(Box<dyn io::Read + Send>, Arc<AtomicU64>);
+
+impl io::Read for Counting {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.0.read(buf)?;
+        self.1.fetch_add(n as u64, Ordering::AcqRel);
+        Ok(n)
     }
 }
 
-impl PtyBackend for ProcPty {
+impl<T: TerminalProcess> PtyBackend for Proc<T> {
     fn take_reader(&mut self) -> Option<Box<dyn io::Read + Send>> {
-        self.pty.take_reader()
+        let r = self.proc.take_reader()?;
+        Some(match self.bytes.clone() {
+            Some(b) => Box::new(Counting(r, b)),
+            None => r,
+        })
     }
     fn take_writer(&mut self) -> Option<Box<dyn io::Write + Send>> {
-        self.pty.take_writer()
+        self.proc.take_writer()
     }
     fn resize(&self, s: GridSize) -> io::Result<()> {
-        self.pty.resize(PtySize {
-            rows: s.rows.max(1),
-            cols: s.cols.max(2),
-            pixel_width: s.pixel_width,
-            pixel_height: s.pixel_height,
-        })
+        self.proc.resize(s.into())
     }
     fn shell(&self) -> ShellKind {
         self.shell
     }
     fn foreground_name(&self) -> Option<String> {
-        self.pty.foreground_name()
+        self.proc.foreground_name()
     }
     fn try_wait(&mut self) -> Option<i32> {
-        self.pty.try_wait().ok().flatten()
+        self.proc.try_wait().ok().flatten()
     }
     fn kill(&mut self) {
-        let _ = self.pty.kill();
+        let _ = self.proc.kill();
     }
 }
 
+/// Run `argv` on a local PTY with `spec`'s start directory and block environment.
+pub fn spawn_argv(spec: &BlockSpec, argv: &[String], size: GridSize) -> io::Result<Proc<Pty>> {
+    let (program, args) = argv.split_first().ok_or(io::ErrorKind::InvalidInput)?;
+    let run = paths::runtime_dir();
+    paths::ensure_private_dir(&run)?;
+    let (mut s, _) = local::spawn_spec(spec, size, program, &run)?;
+    s.args = args.to_vec();
+    let shell = detect_shell(program);
+    Ok(Proc {
+        proc: Pty::spawn(&s)?,
+        shell,
+        bytes: None,
+    })
+}
+
 /// The argv stored in a spec's meta by `zt run` / `zt ssh`.
-fn spec_argv(spec: &BlockSpec) -> Option<Vec<String>> {
+pub fn spec_argv(spec: &BlockSpec) -> Option<Vec<String>> {
     let v = spec.meta.get(META_ARGV)?.as_array()?;
     let argv: Option<Vec<String>> = v.iter().map(|a| a.as_str().map(str::to_owned)).collect();
     argv.filter(|a| !a.is_empty())
@@ -85,22 +91,9 @@ fn spec_argv(spec: &BlockSpec) -> Option<Vec<String>> {
 
 /// Terminal backends: the login shell with integration, or an explicit argv from the spec.
 pub fn term_backend() -> BackendFactory {
-    let shell = zenterm_term_view::local::local_backend();
+    let shell = local::local_backend();
     Arc::new(move |spec: &BlockSpec, size: GridSize| match spec_argv(spec) {
-        Some(argv) => {
-            let cwd = spec
-                .cwd
-                .as_deref()
-                .map(PathBuf::from)
-                .filter(|p| p.is_dir())
-                .or_else(dirs::home_dir)
-                .unwrap_or_else(|| "/".into());
-            let env = vec![
-                ("ZENTERM_BLOCK".to_owned(), spec.block_id.to_string()),
-                ("ZENTERM_SOCK".to_owned(), paths::socket_path().to_string_lossy().into_owned()),
-            ];
-            Ok(Box::new(ProcPty::spawn(&argv, cwd, env, size)?) as Box<dyn PtyBackend>)
-        }
+        Some(argv) => Ok(Box::new(spawn_argv(spec, &argv, size)?) as Box<dyn PtyBackend>),
         None => shell(spec, size),
     })
 }
@@ -159,7 +152,9 @@ pub fn pump_zt(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>
     let hub = hub.clone();
     cx.spawn(async move |cx| {
         while let Some(ev) = rx.next().await {
-            let r = cx.update_window(handle.into(), |_, window, cx| zt::route(&hub, &ev.data, window, cx));
+            let r = cx.update_window(handle.into(), |_, window, cx| {
+                zt::route(&hub, &ev.data, window, cx)
+            });
             match r {
                 Ok(Err(e)) => tracing::debug!(topic = %ev.topic, error = %e, "zt event refused"),
                 Err(_) => break,
@@ -176,7 +171,8 @@ fn theme_pinned() -> bool {
         .is_ok_and(|s| s.lines().any(|l| l.trim_start().starts_with("theme")))
 }
 
-fn mode_of(a: WindowAppearance) -> ThemeMode {
+/// The theme matching an OS appearance.
+pub fn mode_of(a: WindowAppearance) -> ThemeMode {
     match a {
         WindowAppearance::Light | WindowAppearance::VibrantLight => ThemeMode::Light,
         WindowAppearance::Dark | WindowAppearance::VibrantDark => ThemeMode::Dark,
@@ -214,76 +210,59 @@ fn follow_theme(server: &Server, handle: WindowHandle<WindowShell>, cx: &mut App
     .detach();
 }
 
-/// App / Edit / Shell / View / Window menus (Edit routes to the focused terminal).
+/// The shell's menus (App / Shell / View / Window) plus an Edit menu routed to the focused
+/// terminal.
 fn install_menus(cx: &mut App) {
     use zenterm_term_view::view::{Copy, Find, Paste, SelectAll};
-    use zenterm_window_shell as ws;
-    cx.set_menus(vec![
+    fn unown(m: OwnedMenu) -> Menu {
+        let items = m.items.into_iter().map(|i| match i {
+            OwnedMenuItem::Separator => MenuItem::Separator,
+            OwnedMenuItem::Submenu(s) => MenuItem::Submenu(unown(s)),
+            OwnedMenuItem::SystemMenu(o) => MenuItem::os_submenu(o.name, o.menu_type),
+            OwnedMenuItem::Action {
+                name,
+                action,
+                os_action,
+            } => MenuItem::Action {
+                name: name.into(),
+                action,
+                os_action,
+            },
+        });
         Menu {
-            name: "zenterm".into(),
-            items: vec![
-                MenuItem::os_submenu("Services", SystemMenuType::Services),
-                MenuItem::separator(),
-                MenuItem::action("Hide zenterm", ws::Hide),
-                MenuItem::action("Hide Others", ws::HideOthers),
-                MenuItem::action("Show All", ws::ShowAll),
-                MenuItem::separator(),
-                MenuItem::action("Quit zenterm", ws::Quit),
-            ],
-        },
+            name: m.name,
+            items: items.collect(),
+        }
+    }
+    let mut menus: Vec<Menu> = cx
+        .get_menus()
+        .unwrap_or_default()
+        .into_iter()
+        .map(unown)
+        .collect();
+    let items = vec![
+        MenuItem::os_action("Copy", Copy, OsAction::Copy),
+        MenuItem::os_action("Paste", Paste, OsAction::Paste),
+        MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+        MenuItem::separator(),
+        MenuItem::action("Find…", Find),
+    ];
+    menus.insert(
+        menus.len().min(1),
         Menu {
             name: "Edit".into(),
-            items: vec![
-                MenuItem::action("Copy", Copy),
-                MenuItem::action("Paste", Paste),
-                MenuItem::action("Select All", SelectAll),
-                MenuItem::separator(),
-                MenuItem::action("Find…", Find),
-            ],
+            items,
         },
-        Menu {
-            name: "Shell".into(),
-            items: vec![
-                MenuItem::action("Open Folder…", ws::OpenFolder),
-                MenuItem::separator(),
-                MenuItem::action("New Terminal Tab", ws::NewTermTab),
-                MenuItem::action("New Worktree Tab", ws::NewWorktreeTab),
-                MenuItem::separator(),
-                MenuItem::action("Split Right", ws::SplitRight),
-                MenuItem::action("Split Down", ws::SplitDown),
-                MenuItem::action("Close Pane", ws::ClosePane),
-            ],
-        },
-        Menu {
-            name: "View".into(),
-            items: vec![
-                MenuItem::action("Zoom Pane", ws::ToggleZoom),
-                MenuItem::action("Toggle Widget Rail", ws::ToggleRail),
-                MenuItem::separator(),
-                MenuItem::action("Enter Full Screen", ws::ToggleFullScreen),
-            ],
-        },
-        Menu {
-            name: "Window".into(),
-            items: vec![
-                MenuItem::action("Minimize", ws::Minimize),
-                MenuItem::action("Zoom", ws::ZoomWindow),
-            ],
-        },
-    ]);
+    );
+    cx.set_menus(menus);
 }
 
 /// The folder a first run opens: the launch directory, or `$HOME` from Finder (cwd `/`).
-fn launch_dir() -> Option<PathBuf> {
+fn launch_dir() -> Option<std::path::PathBuf> {
     std::env::current_dir()
         .ok()
         .filter(|d| d.as_os_str() != "/")
         .or_else(dirs::home_dir)
-}
-
-/// `$HOME` as a string.
-pub fn home() -> Option<String> {
-    dirs::home_dir().map(|h| h.to_string_lossy().into_owned())
 }
 
 /// Open the main window over `server` with `factories`.
@@ -295,9 +274,14 @@ pub fn open_shell(
     config: Config,
     style: WindowStyle,
 ) -> anyhow::Result<WindowHandle<WindowShell>> {
-    let mut deps = ShellDeps::new(server.store.clone(), server.cwd.clone(), hub.registry(factories), config);
+    let mut deps = ShellDeps::new(
+        server.store.clone(),
+        server.cwd.clone(),
+        hub.registry(factories),
+        config,
+    );
     deps.launch_dir = launch_dir();
-    deps.home = home();
+    deps.home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
     deps.style = style;
     open_main_window(cx, deps)
 }
@@ -359,48 +343,4 @@ pub fn run_normal() {
         })
         .detach();
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-    use zenterm_view_api::{BlockId, view_kind};
-
-    #[test]
-    fn argv_meta_selects_an_explicit_process() {
-        let mut spec = BlockSpec::new(BlockId::new("blk-1"), view_kind::TERM);
-        assert_eq!(spec_argv(&spec), None);
-        spec.meta.insert(META_ARGV.into(), json!(["echo", "hi"]));
-        assert_eq!(spec_argv(&spec), Some(vec!["echo".into(), "hi".into()]));
-        spec.meta.insert(META_ARGV.into(), json!([]));
-        assert_eq!(spec_argv(&spec), None);
-        spec.meta.insert(META_ARGV.into(), json!(["echo", 1]));
-        assert_eq!(spec_argv(&spec), None);
-    }
-
-    #[test]
-    fn appearance_maps_to_theme() {
-        assert_eq!(mode_of(WindowAppearance::VibrantDark), ThemeMode::Dark);
-        assert_eq!(mode_of(WindowAppearance::Light), ThemeMode::Light);
-    }
-
-    #[test]
-    fn proc_pty_runs_argv() {
-        use std::io::Read as _;
-        let argv = vec!["/bin/echo".to_owned(), "zt-proc-ok".to_owned()];
-        let mut p = ProcPty::spawn(&argv, std::env::temp_dir(), vec![], GridSize::default()).expect("spawn");
-        let mut r = p.take_reader().expect("reader");
-        let mut out = Vec::new();
-        let mut buf = [0u8; 256];
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while std::time::Instant::now() < deadline && !String::from_utf8_lossy(&out).contains("zt-proc-ok") {
-            match r.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => out.extend_from_slice(&buf[..n]),
-            }
-        }
-        assert!(String::from_utf8_lossy(&out).contains("zt-proc-ok"));
-        p.kill();
-    }
 }

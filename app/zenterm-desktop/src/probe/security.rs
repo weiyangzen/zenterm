@@ -29,7 +29,9 @@ use zenterm_files_view::{META_FILE, PreviewViewFactory};
 use zenterm_fs::{FsError, LocalVfs, Vfs};
 use zenterm_srv::Server;
 use zenterm_term_view::shell::ShellKind;
-use zenterm_term_view::{FakeBackend, GridSize, LinkAction, PtyBackend, TermBlockView, TermViewFactory, link_action};
+use zenterm_term_view::{
+    FakeBackend, GridSize, LinkAction, PtyBackend, TermBlockView, TermViewFactory, link_action,
+};
 use zenterm_view_api::host::HostRequest;
 use zenterm_view_api::{BlockCommand, BlockId, BlockSpec, Placement, view_kind};
 use zenterm_window_shell::WindowShell;
@@ -50,7 +52,9 @@ struct Case {
 }
 
 fn load_cases(dir: &Path, out: &mut Vec<Case>) -> anyhow::Result<()> {
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)?.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .collect();
     entries.sort();
     for p in entries {
         if p.is_dir() {
@@ -93,7 +97,12 @@ fn build_jail(outside: &Path, cases: &[Case]) -> anyhow::Result<PathBuf> {
     std::fs::create_dir_all(&root)?;
     std::fs::write(outside.join("secret.txt"), CANARY)?;
     for c in cases {
-        for f in c.setup["files"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        for f in c.setup["files"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
             let p = root.join(f);
             std::fs::create_dir_all(p.parent().unwrap_or(&root))?;
             std::fs::write(p, "inside")?;
@@ -127,10 +136,16 @@ fn preview_ext(surface: &str) -> Option<&'static str> {
 fn md_unsafe(blocks: &[MdBlock]) -> Option<String> {
     fn spans(v: &[MdSpan]) -> Option<String> {
         v.iter().find_map(|s| match s {
-            MdSpan::Link { url, allowed: true, .. } if !is_safe_url(url) => Some(format!("active link {url}")),
+            MdSpan::Link {
+                url, allowed: true, ..
+            } if !is_safe_url(url) => Some(format!("active link {url}")),
             MdSpan::Image { url, .. } if !is_safe_url(url) => Some(format!("image {url}")),
             MdSpan::Link { text, .. } | MdSpan::Emph(text) | MdSpan::Strong(text) => spans(text),
-            MdSpan::Text(t) if ["<script", "<iframe", "onerror=", "href=\"javascript"].iter().any(|b| t.to_lowercase().contains(b)) => {
+            MdSpan::Text(t)
+                if ["<script", "<iframe", "onerror=", "href=\"javascript"]
+                    .iter()
+                    .any(|b| t.to_lowercase().contains(b)) =>
+            {
                 Some(format!("raw html {t:?}"))
             }
             _ => None,
@@ -140,10 +155,7 @@ fn md_unsafe(blocks: &[MdBlock]) -> Option<String> {
         MdBlock::Heading { text, .. } | MdBlock::Paragraph(text) => spans(text),
         MdBlock::List { items, .. } => items.iter().find_map(|i| md_unsafe(i)),
         MdBlock::Quote(inner) => md_unsafe(inner),
-        MdBlock::Table { head, rows } => head
-            .iter()
-            .chain(rows.iter().flatten())
-            .find_map(|c| spans(c)),
+        MdBlock::Table { head, rows } => head.iter().chain(rows.iter().flatten()).find_map(|c| spans(c)),
         MdBlock::Code { .. } | MdBlock::Rule => None,
     })
 }
@@ -203,7 +215,11 @@ impl Rig {
         Ok(id)
     }
 
-    fn request(&self, cx: &mut AsyncApp, req: HostRequest) -> anyhow::Result<Result<(), zenterm_view_api::HostError>> {
+    fn request(
+        &self,
+        cx: &mut AsyncApp,
+        req: HostRequest,
+    ) -> anyhow::Result<Result<(), zenterm_view_api::HostError>> {
         Ok(cx.update_window(self.handle.into(), |_, w, cx| self.hub.request(req, w, cx))?)
     }
 
@@ -211,18 +227,23 @@ impl Rig {
     async fn term_case(&self, cx: &mut AsyncApp, c: &Case, scratch: &Path) -> anyhow::Result<Option<String>> {
         let id = BlockId::new(zenterm_core::new_id(BlockId::PREFIX));
         let script = match c.surface.as_str() {
-            "vt" | "osc16162" => format!("{}\x1b]16162;zt;{{\"verb\":\"notify\",\"body\":\"{DONE}\"}}\x07", c.payload),
+            "vt" | "osc16162" => format!(
+                "{}\x1b]16162;zt;{{\"verb\":\"notify\",\"body\":\"{DONE}\"}}\x07",
+                c.payload
+            ),
             _ => "\x1b]16162;ready\x07$ ".into(),
         };
         self.scripts.lock().insert(id.to_string(), script.into_bytes());
         let clip = cx.update(|cx| cx.read_from_clipboard().and_then(|c| c.text()))?;
-        self.mount(cx, BlockSpec::new(id.clone(), view_kind::TERM)).await?;
+        self.mount(cx, BlockSpec::new(id.clone(), view_kind::TERM))
+            .await?;
         let term = self
             .hub
             .entity::<TermBlockView>(&id)
             .ok_or_else(|| anyhow::anyhow!("{id} is not a terminal"))?;
         let key = id.to_string();
-        let done = |zt: &RefCell<Vec<(String, String)>>| zt.borrow().iter().any(|(b, m)| *b == key && m == DONE);
+        let done =
+            |zt: &RefCell<Vec<(String, String)>>| zt.borrow().iter().any(|(b, m)| *b == key && m == DONE);
         let mut verdict = None;
         match c.surface.as_str() {
             "vt" | "osc16162" => {
@@ -230,7 +251,12 @@ impl Rig {
                     verdict = Some("payload never finished parsing".to_owned());
                 }
                 sleep(cx, 20).await;
-                let extra = self.zt.borrow().iter().filter(|(b, m)| *b == key && m != DONE).count();
+                let extra = self
+                    .zt
+                    .borrow()
+                    .iter()
+                    .filter(|(b, m)| *b == key && m != DONE)
+                    .count();
                 if extra > 0 {
                     verdict = Some(format!("{extra} zt request(s) surfaced"));
                 }
@@ -247,12 +273,23 @@ impl Rig {
                 let cmd = BlockCommand::CdTo {
                     path: c.payload.clone(),
                 };
-                let accepted = self.request(cx, HostRequest::SendToBlock { block_id: id.clone(), cmd })?.is_ok();
+                let accepted = self
+                    .request(
+                        cx,
+                        HostRequest::SendToBlock {
+                            block_id: id.clone(),
+                            cmd,
+                        },
+                    )?
+                    .is_ok();
                 sleep(cx, 30).await;
                 let sent = self.written(&key);
                 let canary = c.canary.as_deref().unwrap_or("pwned");
                 if accepted && cd_injects(&String::from_utf8_lossy(&sent), scratch, canary) {
-                    verdict = Some(format!("cd command injected: {:?}", String::from_utf8_lossy(&sent)));
+                    verdict = Some(format!(
+                        "cd command injected: {:?}",
+                        String::from_utf8_lossy(&sent)
+                    ));
                 }
             }
         }
@@ -270,14 +307,25 @@ impl Rig {
     }
 
     fn written(&self, key: &str) -> Vec<u8> {
-        self.written.lock().get(key).map(|w| w.lock().clone()).unwrap_or_default()
+        self.written
+            .lock()
+            .get(key)
+            .map(|w| w.lock().clone())
+            .unwrap_or_default()
     }
 }
 
 /// Open TCP/UDP sockets of this process (`lsof`).
 fn network_sockets() -> String {
     std::process::Command::new("lsof")
-        .args(["-nP", "-a", "-p", &std::process::id().to_string(), "-iTCP", "-iUDP"])
+        .args([
+            "-nP",
+            "-a",
+            "-p",
+            &std::process::id().to_string(),
+            "-iTCP",
+            "-iUDP",
+        ])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
         .unwrap_or_default()
@@ -287,14 +335,19 @@ fn network_sockets() -> String {
 pub fn run(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe> {
     let corpus = std::env::var_os("ZT_SECURITY_FIXTURES")
         .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../platform/learn_fixtures/security"));
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../platform/learn_fixtures/security")
+        });
     let mut cases = Vec::new();
     load_cases(&corpus, &mut cases)?;
     let tmp = tempfile::tempdir()?;
     let root = build_jail(tmp.path(), &cases)?;
     let scratch = tmp.path().join("scratch");
     std::fs::create_dir_all(&scratch)?;
-    let (scripts, written) = (Arc::new(Mutex::new(HashMap::new())), Arc::new(Mutex::new(HashMap::new())));
+    let (scripts, written) = (
+        Arc::new(Mutex::new(HashMap::new())),
+        Arc::new(Mutex::new(HashMap::new())),
+    );
     let (s, w) = (scripts.clone(), written.clone());
     let backend = Arc::new(move |spec: &BlockSpec, _: GridSize| {
         let key = spec.block_id.to_string();
@@ -326,7 +379,8 @@ pub fn run(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe
         for c in &cases {
             let verdict = match c.surface.as_str() {
                 "vt" | "osc16162" | "paste" | "cd" => rig.term_case(cx, c, &scratch).await?,
-                "link" => matches!(link_action(&c.payload, false), LinkAction::Open(_)).then(|| "link would open".into()),
+                "link" => matches!(link_action(&c.payload, false), LinkAction::Open(_))
+                    .then(|| "link would open".into()),
                 _ => {
                     let id = BlockId::new(zenterm_core::new_id(BlockId::PREFIX));
                     let file = match preview_ext(&c.surface) {
@@ -334,7 +388,8 @@ pub fn run(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe
                         None => root.join(&c.payload),
                     };
                     let mut spec = BlockSpec::new(id.clone(), view_kind::PREVIEW);
-                    spec.meta.insert(META_FILE.into(), file.to_string_lossy().into_owned().into());
+                    spec.meta
+                        .insert(META_FILE.into(), file.to_string_lossy().into_owned().into());
                     rig.mount(cx, spec).await?;
                     rig.request(cx, HostRequest::CloseBlock { block_id: id })??;
                     judge_preview(c, &root)

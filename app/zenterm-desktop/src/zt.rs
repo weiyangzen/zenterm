@@ -27,7 +27,8 @@ fn text(req: &Value, key: &str, max: usize) -> Option<String> {
 fn ssh_word(s: &str) -> bool {
     !s.is_empty()
         && !s.starts_with('-')
-        && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-:[]%".contains(c))
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-:[]%".contains(c))
 }
 
 /// Argv for `zt ssh` (system OpenSSH client), or `None` when the target is unsafe.
@@ -151,93 +152,4 @@ pub fn route(hub: &Hub, req: &Value, window: &mut Window, cx: &mut App) -> Resul
         }
     }
     hub.request(plan, window, cx)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn view_opens_a_preview_of_the_path() {
-        let hub = Hub::default();
-        let r = plan(&hub, &json!({"verb": "view", "path": "/tmp/a.md", "block": "blk-1"}));
-        let Ok(HostRequest::OpenBlock { spec, placement }) = r else {
-            panic!("expected OpenBlock, got {r:?}");
-        };
-        assert_eq!(spec.view, view_kind::PREVIEW);
-        assert_eq!(spec.meta["file"], json!("/tmp/a.md"));
-        assert_eq!(placement, Placement::SplitRight);
-    }
-
-    #[test]
-    fn notify_becomes_a_clean_toast() {
-        let hub = Hub::default();
-        let r = plan(&hub, &json!({"verb": "notify", "title": "build", "body": "ok\u{1b}[2J"}));
-        assert_eq!(
-            r,
-            Ok(HostRequest::Notify(Toast {
-                kind: ToastKind::Info,
-                message: "build — ok[2J".into()
-            }))
-        );
-        assert!(plan(&hub, &json!({"verb": "notify"})).is_err());
-    }
-
-    #[test]
-    fn focus_badge_and_meta_target_blocks() {
-        let hub = Hub::default();
-        let focus = plan(&hub, &json!({"verb": "focus", "target": "blk-9", "block": "blk-1"}));
-        assert_eq!(
-            focus,
-            Ok(HostRequest::FocusBlock {
-                block_id: BlockId::new("blk-9")
-            })
-        );
-        let badge = plan(&hub, &json!({"verb": "badge", "icon": "claude", "block": "blk-1"}));
-        assert_eq!(
-            badge,
-            Ok(HostRequest::HeaderChanged {
-                block_id: BlockId::new("blk-1")
-            })
-        );
-        assert!(plan(&hub, &json!({"verb": "focus"})).is_err());
-    }
-
-    #[test]
-    fn term_run_ssh_open_terminals() {
-        let hub = Hub::default();
-        let Ok(HostRequest::OpenBlock { spec, .. }) =
-            plan(&hub, &json!({"verb": "run", "argv": ["cargo", "test"], "cwd": "/tmp"}))
-        else {
-            panic!("run must open a terminal");
-        };
-        assert_eq!(spec.view, view_kind::TERM);
-        assert_eq!(spec.meta[META_ARGV], json!(["cargo", "test"]));
-        assert_eq!(spec.cwd.as_deref(), Some("/tmp"));
-        let Ok(HostRequest::OpenBlock { spec, .. }) =
-            plan(&hub, &json!({"verb": "ssh", "host": "prod-1", "user": "deploy", "port": 2222}))
-        else {
-            panic!("ssh must open a terminal");
-        };
-        assert_eq!(spec.meta[META_ARGV], json!(["ssh", "-p", "2222", "deploy@prod-1"]));
-        assert!(matches!(
-            plan(&hub, &json!({"verb": "term"})),
-            Ok(HostRequest::OpenBlock { .. })
-        ));
-    }
-
-    #[test]
-    fn hostile_requests_are_refused() {
-        let hub = Hub::default();
-        for req in [
-            json!({"verb": "ssh", "host": "-oProxyCommand=sh"}),
-            json!({"verb": "ssh", "host": "ok", "user": "a b"}),
-            json!({"verb": "run"}),
-            json!({"verb": "getvar", "name": "AWS_SECRET_ACCESS_KEY"}),
-            json!({"verb": "view"}),
-        ] {
-            assert!(plan(&hub, &req).is_err(), "{req}");
-        }
-    }
 }

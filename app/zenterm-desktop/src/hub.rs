@@ -166,11 +166,11 @@ struct PaintTap {
 impl Render for PaintTap {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let (id, hook) = (self.id.clone(), self.hook.clone());
-        div()
-            .size_full()
-            .relative()
-            .child(self.inner.clone())
-            .child(canvas(|_, _, _| (), move |_, _, _, cx| hook(&id, cx)).absolute().size_full())
+        div().size_full().relative().child(self.inner.clone()).child(
+            canvas(|_, _, _| (), move |_, _, _, cx| hook(&id, cx))
+                .absolute()
+                .size_full(),
+        )
     }
 }
 
