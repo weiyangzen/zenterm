@@ -222,8 +222,9 @@ fn read_loop(
         };
         let mut data = &buf[..n];
         while !data.is_empty() {
-            let free = producer.slots();
-            if free == 0 {
+            // One memcpy into the ring (wrapping at most once); no per-chunk allocation.
+            let (pushed, rest) = producer.push_partial_slice(data);
+            if pushed.is_empty() {
                 if shared.stop.load(Ordering::Acquire) {
                     break 'read;
                 }
@@ -231,14 +232,7 @@ fn read_loop(
                 thread::park_timeout(Duration::from_millis(2));
                 continue;
             }
-            let k = free.min(data.len());
-            match producer.write_chunk_uninit(k) {
-                Ok(slot) => {
-                    slot.fill_from_iter(data[..k].iter().copied());
-                    data = &data[k..];
-                }
-                Err(_) => continue,
-            }
+            data = rest;
             parser.unpark();
         }
     }

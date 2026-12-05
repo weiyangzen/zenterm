@@ -7876,6 +7876,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
+ "futures",
  "gpui",
  "image",
  "parking_lot",

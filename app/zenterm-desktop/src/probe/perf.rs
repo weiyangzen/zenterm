@@ -6,7 +6,7 @@ use futures::future::{Either, select};
 use gpui::{App, AppContext as _, AsyncApp, EntityInputHandler as _, Keystroke, WindowHandle};
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering::Acquire};
-use std::{cell::Cell, cell::RefCell, rc::Rc, sync::Arc, time::Instant};
+use std::{cell::Cell, cell::RefCell, io::Read as _, rc::Rc, sync::Arc, time::Instant};
 use zenterm_core::{AccentToken, Tab, Workspace};
 use zenterm_srv::Server;
 use zenterm_term_view::{BackendFactory, GridSize, PtyBackend, TermViewFactory};
@@ -17,6 +17,8 @@ use zenterm_window_shell::WindowShell;
 const WARMUP: usize = 20;
 /// Measured keys.
 const SAMPLES: usize = 240;
+/// Display-link frames timed to report the refresh interval.
+const REFRESH_FRAMES: usize = 60;
 /// Flood payload size.
 const FLOOD_BYTES: usize = 100 * 1024 * 1024;
 /// In-band marker ending the flood (parsed strictly after every payload byte).
@@ -45,7 +47,10 @@ struct Lat {
 }
 
 /// `latency`: a raw-mode `cat` echoes keys injected through the window's key dispatch; each
-/// sample runs from dispatch to the paint of the terminal frame that holds the echo.
+/// sample runs from dispatch to the paint of the terminal frame that holds the echo
+/// (`ZT_P95_US`). Also reported: dispatch → echo parsed and the terminal ready to render
+/// (`ZT_PROCESS_P95_US`) and the median display-link interval (`ZT_REFRESH_US`): GPUI
+/// paints on the display link, so key → paint = processing + the wait for the next frame.
 pub fn latency(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe> {
     let bytes = Arc::new(AtomicU64::new(0));
     let backend = counted_proc("stty raw -echo; exec cat".into(), bytes.clone(), Arc::default());
@@ -85,9 +90,22 @@ pub fn latency(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<P
             }
         }
         let (mut total, mut drain) = (lat.total.take(), lat.to_drain.take());
+        let mut refresh = Vec::with_capacity(REFRESH_FRAMES);
+        let mut last = next_frame(cx, handle).await?;
+        for _ in 0..REFRESH_FRAMES {
+            let now = next_frame(cx, handle).await?;
+            refresh.push((now - last).as_secs_f64() * 1e6);
+            last = now;
+        }
         Ok(vec![
             format!("ZT_P95_US={:.0}", pct(&mut total, 0.95)),
-            format!("ZT_LATENCY_DETAIL us {} dispatch_to_drain {}", spread(&mut total), spread(&mut drain)),
+            format!("ZT_PROCESS_P95_US={:.0}", pct(&mut drain, 0.95)),
+            format!("ZT_REFRESH_US={:.0}", pct(&mut refresh, 0.5)),
+            format!(
+                "ZT_LATENCY_DETAIL us key_to_paint {} key_to_ready {}",
+                spread(&mut total),
+                spread(&mut drain)
+            ),
         ])
     }))
 }
@@ -105,7 +123,7 @@ pub fn flood(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pro
     std::fs::write(&file, data)?;
     let (bytes, started) = (Arc::new(AtomicU64::new(0)), Arc::new(Mutex::new(None)));
     let script = format!("stty raw -echo; exec cat '{}'", file.display());
-    let backend = counted_proc(script, bytes.clone(), started.clone());
+    let backend = counted_proc(script.clone(), bytes.clone(), started.clone());
     let (parsed, painted) = (Rc::new(Cell::new(None::<Instant>)), Rc::new(Cell::new(None::<Instant>)));
     let (p, d) = (parsed.clone(), painted.clone());
     let factory = TermViewFactory::default().with_options(crate::app::quiet_opts()).with_backend(backend);
@@ -129,9 +147,37 @@ pub fn flood(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pro
         let since = |t: Option<Instant>| t.map_or(0.0, |t| (t - t0).as_secs_f64() * 1e3);
         let (parse, total) = (since(parsed.get()), since(painted.get()));
         let (rate, read) = (FLOOD_BYTES as f64 / 1048576.0 / (total / 1e3), bytes.load(Acquire));
+        let raw = raw_pty_mibs(script).await?;
         let detail = format!("bytes={read} parsed_ms={parse:.0} painted_ms={total:.0} mib_per_s={rate:.0}");
-        Ok(vec![format!("ZT_FLOOD_MS={total:.0}"), format!("ZT_FLOOD_DETAIL {detail}")])
+        Ok(vec![
+            format!("ZT_FLOOD_MS={total:.0}"),
+            format!("ZT_FLOOD_MIBS={rate:.1}"),
+            format!("ZT_FLOOD_RAW_PTY_MIBS={raw:.1}"),
+            format!("ZT_FLOOD_DETAIL {detail}"),
+        ])
     }))
+}
+
+/// The PTY ceiling measured in the same run: `script` on a fresh PTY, its output read in
+/// 64 KiB chunks and discarded (no parsing) — MiB/s from spawn to EOF.
+async fn raw_pty_mibs(script: String) -> anyhow::Result<f64> {
+    let (tx, rx) = futures::channel::oneshot::channel();
+    std::thread::spawn(move || {
+        let run = || -> anyhow::Result<f64> {
+            let spec = BlockSpec::new(zenterm_view_api::BlockId::new("flood-raw"), view_kind::TERM);
+            let size = GridSize { rows: 40, cols: 120, ..GridSize::default() };
+            let t0 = Instant::now();
+            let mut p = spawn_argv(&spec, &["/bin/sh".into(), "-c".into(), script], size)?;
+            let mut r = p.take_reader().ok_or_else(|| anyhow::anyhow!("no PTY reader"))?;
+            let (mut buf, mut n) = (vec![0u8; 64 * 1024], 0u64);
+            while let Ok(k @ 1..) = r.read(&mut buf) {
+                n += k as u64;
+            }
+            Ok(n as f64 / 1048576.0 / t0.elapsed().as_secs_f64())
+        };
+        let _ = tx.send(run());
+    });
+    rx.await?
 }
 
 /// Seed 10 workspaces × 5 tabs × 4 terminal panes into the daemon's store.

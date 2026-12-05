@@ -401,16 +401,24 @@ impl TermBlockView {
         if bytes.is_empty() {
             return;
         }
-        {
+        // Repaint now only when the input itself changed what is shown (viewport snap,
+        // selection cleared, cursor un-blinked); an echo repaints through the PTY wake-up.
+        // A speculative repaint here would present a frame without the echo and, with the
+        // drawable queue full, hold the UI thread until the next vsync — delaying the echo.
+        let changed = {
             let mut t = self.io.terminal().lock();
-            if t.display_offset() > 0 {
+            let scrolled = t.display_offset() > 0;
+            if scrolled {
                 t.scroll_to_bottom();
             }
-            t.term_mut().selection = None;
-        }
+            scrolled || t.term_mut().selection.take().is_some()
+        };
         self.io.write(bytes);
+        let was_on = self.cursor_on;
         self.restart_blink(cx);
-        cx.notify();
+        if changed || !was_on {
+            cx.notify();
+        }
     }
 
     /// Route a host command.

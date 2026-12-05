@@ -6,7 +6,7 @@ use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui::{App, AppContext as _, Application, Menu, MenuItem, OsAction, OwnedMenu, OwnedMenuItem};
 use gpui::{Context, Window, WindowAppearance, WindowHandle};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::{io, rc::Rc, sync::Arc, time::Duration};
+use std::{io, rc::Rc, sync::Arc, time::Duration, time::Instant};
 use zenterm_config::{Config, paths};
 use zenterm_pty::{Pty, TerminalProcess};
 use zenterm_srv::{Server, ServerConfig};
@@ -131,9 +131,11 @@ pub fn forward(server: &Server, pattern: &str) -> UnboundedReceiver<zenterm_wps:
     rx
 }
 
-/// Route daemon `zt:**` events through the shell host.
-pub fn pump_zt(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>, cx: &mut App) {
-    let mut rx = forward(server, "zt:**");
+/// Route daemon `zt:**` events (`rx`, see [`forward`]) through the shell host.
+pub fn pump_zt(
+    mut rx: UnboundedReceiver<zenterm_wps::Event>, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>,
+    cx: &mut App,
+) {
     let hub = hub.clone();
     cx.spawn(async move |cx| {
         while let Some(ev) = rx.next().await {
@@ -169,7 +171,10 @@ impl gpui::Global for Daemon {}
 
 /// Keep the shell's tokens (and the terminals', which only re-read them on request) on
 /// [`theme_mode`] as the OS appearance or the configuration change.
-fn follow_theme(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>, cx: &mut App) {
+fn follow_theme(
+    mut rx: UnboundedReceiver<zenterm_wps::Event>, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>,
+    cx: &mut App,
+) {
     let hub = hub.clone();
     let apply = move |shell: &mut WindowShell, window: &mut Window, cx: &mut Context<WindowShell>| {
         let Some(server) = cx.try_global::<Daemon>().and_then(|d| d.0.as_ref()) else { return };
@@ -183,7 +188,6 @@ fn follow_theme(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell
     };
     let mut again = apply.clone();
     let _ = handle.update(cx, |_, window, cx| cx.observe_window_appearance(window, apply).detach());
-    let mut rx = forward(server, zenterm_srv::TOPIC_CONFIG_CHANGED);
     cx.spawn(async move |cx| {
         while rx.next().await.is_some() {
             if handle.update(cx, &mut again).is_err() {
@@ -246,29 +250,52 @@ pub fn start_server() -> impl FnOnce() -> Server {
     }
 }
 
+/// Milliseconds since `t`.
+fn ms(t: Instant) -> f64 {
+    t.elapsed().as_secs_f64() * 1e3
+}
+
 /// Report an unrecoverable start-up error and exit.
 pub fn fatal(msg: &str) -> ! {
     eprintln!("zenterm-desktop: {msg}");
     std::process::exit(1)
 }
 
-/// Normal launch.
+/// Normal launch. The window opens as soon as the daemon's store is up (the daemon starts
+/// on a helper thread while GPUI initialises); menus, theme following and the `zt` pump are
+/// wired after the first frame. Prints `ZT_FIRST_FRAME`, then a start-up breakdown.
 pub fn run_normal() {
+    let t0 = Instant::now();
     let server = start_server();
     Application::new().run(move |cx: &mut App| {
+        let t_run = ms(t0);
         let server = server();
+        let t_srv = ms(t0);
         let hub = Rc::new(Hub::default());
         let config = server.config();
         let opts = ViewOptions { scrollback: config.settings.scrollback_lines, ..ViewOptions::default() };
         let facs = factories(&hub, &server, opts);
         let handle = open_shell(cx, &server, &hub, facs, config, WindowStyle::default())
             .unwrap_or_else(|e| fatal(&format!("cannot open the main window: {e:#}")));
+        let t_open = ms(t0);
+        let h = hub.clone();
         let _ = handle.update(cx, |_, window, _| {
-            window.on_next_frame(|_, _| crate::emit("ZT_FIRST_FRAME"));
+            window.on_next_frame(move |_, cx| {
+                crate::emit("ZT_FIRST_FRAME");
+                crate::emit(&format!(
+                    "ZT_STARTUP_DETAIL main_to_run_ms={t_run:.1} server_ready_ms={t_srv:.1} \
+                     window_open_ms={t_open:.1} first_frame_ms={:.1}",
+                    ms(t0)
+                ));
+                install_menus(cx);
+                if let Some(server) = cx.try_global::<Daemon>().and_then(|d| d.0.as_ref()) {
+                    let (zt, theme) =
+                        (forward(server, "zt:**"), forward(server, zenterm_srv::TOPIC_CONFIG_CHANGED));
+                    follow_theme(theme, &h, handle, cx);
+                    pump_zt(zt, &h, handle, cx);
+                }
+            });
         });
-        install_menus(cx);
-        follow_theme(&server, &hub, handle, cx);
-        pump_zt(&server, &hub, handle, cx);
         cx.set_global(Daemon(Some(server)));
         cx.on_app_quit(|cx| {
             if let Some(s) = cx.global_mut::<Daemon>().0.take() {
