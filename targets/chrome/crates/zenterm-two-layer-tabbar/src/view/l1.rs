@@ -565,7 +565,7 @@ impl TwoLayerTabBar {
             .size(px(m.add))
             .rounded(px(m.radius))
             .occlude()
-            .hover(|s| s.bg(self.palette.hover))
+            .when(self.hover_enabled, |d| d.hover(|s| s.bg(self.palette.hover)))
             .child(
                 canvas(
                     |_, _, _| (),

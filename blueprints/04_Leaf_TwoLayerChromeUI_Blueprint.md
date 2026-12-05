@@ -44,7 +44,7 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
   - capability: [view-api-design-tokens, hot-cwd-bus, two-layer-chrome-tabbar]
   - canon: [C-ZENPI-TUI, C-WAVE-TABBAR]
 
-- [ ] [CHR-003] Build `zenterm-window-shell` (`#![forbid(unsafe_code)]`): native GPUI desktop window shell (macOS vibrancy, OS menus, Retina DPI/fullscreen, Reduce Motion compliance), Wave binary tiling split-pane canvas driven by `zenterm-layout` (crisp `1.5 px` active-pane focus ring, `60%` dimmed inactive headers, smooth drag-to-split/swap drop overlay, `Cmd+M` zoom, ephemeral overlay, arbitrary `BlockViewFactory` slot mounting), and slim collapsible right term-first widget rail (`terminal`, `files`, optional `sysinfo`/`processes`, settings)
+- [x] [CHR-003] Build `zenterm-window-shell` (`#![forbid(unsafe_code)]`): native GPUI desktop window shell (macOS vibrancy, OS menus, Retina DPI/fullscreen, Reduce Motion compliance), Wave binary tiling split-pane canvas driven by `zenterm-layout` (crisp `1.5 px` active-pane focus ring, `60%` dimmed inactive headers, smooth drag-to-split/swap drop overlay, `Cmd+M` zoom, ephemeral overlay, arbitrary `BlockViewFactory` slot mounting), and slim collapsible right term-first widget rail (`terminal`, `files`, optional `sysinfo`/`processes`, settings)
   - layer: L3
   - depends_on: [CHR-002]
   - owned_paths: targets/chrome/crates/zenterm-window-shell/, verify/gates/gate_chr_window_shell.sh
@@ -54,7 +54,7 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
   - capability: [view-api-design-tokens, tiling-layout-engine, native-window-shell]
   - canon: [C-WAVE-TABBAR, C-HOST-M1ULTRA]
 
-- [ ] [CHR-004] Two-Layer Chrome UI, Security & Visual Craft Closure Gate: deterministic suite using mock `BlockViewFactory` stubs verifying Layer-1 CRUD + duplicate-select + last-workspace guard, Layer-2 terminal & `git worktree` lifecycle + malicious worktree-name injection rejection + dirty-refuse-close, zero shortcut collision (`L1` vs `L2` vs terminal `Ctrl+*`), split/magnify/focus-stack invariance, `#![forbid(unsafe_code)]` check, AND automated **Dark + Light GPUI golden screenshot renders** across 1/4/12 workspaces, overflow, worktree pills, and macOS traffic-light insets
+- [x] [CHR-004] Two-Layer Chrome UI, Security & Visual Craft Closure Gate: deterministic suite using mock `BlockViewFactory` stubs verifying Layer-1 CRUD + duplicate-select + last-workspace guard, Layer-2 terminal & `git worktree` lifecycle + malicious worktree-name injection rejection + dirty-refuse-close, zero shortcut collision (`L1` vs `L2` vs terminal `Ctrl+*`), split/magnify/focus-stack invariance, `#![forbid(unsafe_code)]` check, AND automated **Dark + Light GPUI golden screenshot renders** across 1/4/12 workspaces, overflow, worktree pills, and macOS traffic-light insets
   - layer: L3
   - depends_on: [CHR-003]
   - owned_paths: targets/chrome/tests/, verify/gates/gate_chr_closure.sh

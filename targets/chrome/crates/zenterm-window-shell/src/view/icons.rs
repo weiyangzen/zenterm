@@ -1,0 +1,261 @@
+//! Small vector icons for the widget rail and pane headers, stroked as paths for pixel
+//! exactness (no icon font). Every icon is drawn in a square box of side `s`.
+
+use gpui::{Bounds, Canvas, Hsla, Path, PathBuilder, Pixels, Styled, Window, canvas, point, px};
+use zenterm_view_api::view_kind;
+
+/// Icon shapes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Icon {
+    Terminal,
+    Folder,
+    Document,
+    Gauge,
+    List,
+    Gear,
+    Unknown,
+    ChevronLeft,
+    ChevronRight,
+    Close,
+    Pin,
+}
+
+impl Icon {
+    /// Icon for a widget `icon` name from `widgets.toml`, falling back to the view kind.
+    pub fn for_widget(icon: &str, view: &str) -> Self {
+        match icon {
+            "terminal" => Icon::Terminal,
+            "folder" | "files" => Icon::Folder,
+            "gauge" | "sysinfo" => Icon::Gauge,
+            "list" | "processes" => Icon::List,
+            "gear" | "settings" => Icon::Gear,
+            "document" | "file" => Icon::Document,
+            _ => Icon::for_kind(view),
+        }
+    }
+
+    /// Icon for a block view kind.
+    pub fn for_kind(kind: &str) -> Self {
+        match kind {
+            view_kind::TERM => Icon::Terminal,
+            view_kind::FILES => Icon::Folder,
+            view_kind::PREVIEW => Icon::Document,
+            view_kind::SYSINFO => Icon::Gauge,
+            view_kind::PROCESSES => Icon::List,
+            crate::view::SETTINGS_KIND => Icon::Gear,
+            _ => Icon::Unknown,
+        }
+    }
+}
+
+/// An element painting `icon` at `size` px in `color`.
+pub(crate) fn icon(icon: Icon, size: f32, color: Hsla) -> Canvas<()> {
+    canvas(
+        |_, _, _| (),
+        move |b, _, window, _| paint_icon(window, icon, b, color),
+    )
+    .size(px(size))
+    .flex_shrink_0()
+}
+
+fn paint(window: &mut Window, path: Result<Path<Pixels>, impl std::fmt::Display>, color: Hsla) {
+    match path {
+        Ok(p) => window.paint_path(p, color),
+        Err(e) => tracing::debug!(error = %e, "icon tessellation failed"),
+    }
+}
+
+/// Paint `icon` into `b` (a square).
+pub(crate) fn paint_icon(window: &mut Window, icon: Icon, b: Bounds<Pixels>, color: Hsla) {
+    let s = f32::from(b.size.width.min(b.size.height));
+    let (ox, oy) = (f32::from(b.origin.x), f32::from(b.origin.y));
+    // Unit coordinates (0..1) → pixels.
+    let p = |x: f32, y: f32| point(px(ox + x * s), px(oy + y * s));
+    let w = (s / 11.0).clamp(1.0, 1.6);
+    let stroke = || PathBuilder::stroke(px(w));
+    match icon {
+        Icon::Terminal => {
+            rounded_rect(window, p(0.06, 0.14), p(0.94, 0.86), 0.14 * s, w, color);
+            let mut pb = stroke();
+            pb.move_to(p(0.25, 0.36));
+            pb.line_to(p(0.42, 0.5));
+            pb.line_to(p(0.25, 0.64));
+            paint(window, pb.build(), color);
+            let mut pb = stroke();
+            pb.move_to(p(0.5, 0.66));
+            pb.line_to(p(0.74, 0.66));
+            paint(window, pb.build(), color);
+        }
+        Icon::Folder => {
+            let mut pb = stroke();
+            pb.move_to(p(0.06, 0.82));
+            pb.line_to(p(0.06, 0.2));
+            pb.line_to(p(0.38, 0.2));
+            pb.line_to(p(0.48, 0.32));
+            pb.line_to(p(0.94, 0.32));
+            pb.line_to(p(0.94, 0.82));
+            pb.close();
+            paint(window, pb.build(), color);
+            let mut pb = stroke();
+            pb.move_to(p(0.06, 0.44));
+            pb.line_to(p(0.94, 0.44));
+            paint(window, pb.build(), color);
+        }
+        Icon::Document => {
+            let mut pb = stroke();
+            pb.move_to(p(0.2, 0.06));
+            pb.line_to(p(0.6, 0.06));
+            pb.line_to(p(0.82, 0.28));
+            pb.line_to(p(0.82, 0.94));
+            pb.line_to(p(0.2, 0.94));
+            pb.close();
+            paint(window, pb.build(), color);
+            for y in [0.5, 0.68] {
+                let mut pb = stroke();
+                pb.move_to(p(0.34, y));
+                pb.line_to(p(0.68, y));
+                paint(window, pb.build(), color);
+            }
+        }
+        Icon::Gauge => {
+            let mut pb = stroke();
+            pb.move_to(p(0.08, 0.72));
+            pb.arc_to(
+                point(px(0.42 * s), px(0.42 * s)),
+                px(0.0),
+                false,
+                true,
+                p(0.92, 0.72),
+            );
+            paint(window, pb.build(), color);
+            let mut pb = stroke();
+            pb.move_to(p(0.5, 0.72));
+            pb.line_to(p(0.7, 0.42));
+            paint(window, pb.build(), color);
+            dot(window, p(0.5, 0.72), 0.08 * s, color);
+        }
+        Icon::List => {
+            for y in [0.24, 0.5, 0.76] {
+                dot(window, p(0.14, y), 0.07 * s, color);
+                let mut pb = stroke();
+                pb.move_to(p(0.32, y));
+                pb.line_to(p(0.92, y));
+                paint(window, pb.build(), color);
+            }
+        }
+        Icon::Gear => {
+            circle(window, p(0.5, 0.5), 0.17 * s, w, color);
+            circle(window, p(0.5, 0.5), 0.33 * s, w, color);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                let (c, sn) = (a.cos(), a.sin());
+                let mut pb = PathBuilder::stroke(px(w * 1.6));
+                pb.move_to(p(0.5 + 0.33 * c, 0.5 + 0.33 * sn));
+                pb.line_to(p(0.5 + 0.46 * c, 0.5 + 0.46 * sn));
+                paint(window, pb.build(), color);
+            }
+        }
+        Icon::Unknown => {
+            let mut pb = stroke().dash_array(&[px(2.0), px(2.0)]);
+            pb.move_to(p(0.1, 0.1));
+            pb.line_to(p(0.9, 0.1));
+            pb.line_to(p(0.9, 0.9));
+            pb.line_to(p(0.1, 0.9));
+            pb.close();
+            paint(window, pb.build(), color);
+        }
+        Icon::ChevronLeft | Icon::ChevronRight => {
+            let (a, b2) = if icon == Icon::ChevronLeft {
+                (0.62, 0.38)
+            } else {
+                (0.38, 0.62)
+            };
+            let mut pb = stroke();
+            pb.move_to(p(a, 0.22));
+            pb.line_to(p(b2, 0.5));
+            pb.line_to(p(a, 0.78));
+            paint(window, pb.build(), color);
+        }
+        Icon::Close => {
+            for (a, b2) in [((0.25, 0.25), (0.75, 0.75)), ((0.75, 0.25), (0.25, 0.75))] {
+                let mut pb = stroke();
+                pb.move_to(p(a.0, a.1));
+                pb.line_to(p(b2.0, b2.1));
+                paint(window, pb.build(), color);
+            }
+        }
+        Icon::Pin => {
+            // A "dock into the tree" glyph: arrow into a bar on the right.
+            let mut pb = stroke();
+            pb.move_to(p(0.12, 0.5));
+            pb.line_to(p(0.66, 0.5));
+            pb.move_to(p(0.46, 0.3));
+            pb.line_to(p(0.66, 0.5));
+            pb.line_to(p(0.46, 0.7));
+            pb.move_to(p(0.86, 0.18));
+            pb.line_to(p(0.86, 0.82));
+            paint(window, pb.build(), color);
+        }
+    }
+}
+
+fn rounded_rect(
+    window: &mut Window,
+    a: gpui::Point<Pixels>,
+    b: gpui::Point<Pixels>,
+    r: f32,
+    w: f32,
+    color: Hsla,
+) {
+    let (x0, y0, x1, y1) = (f32::from(a.x), f32::from(a.y), f32::from(b.x), f32::from(b.y));
+    let r = r.min((x1 - x0) / 2.0).min((y1 - y0) / 2.0);
+    let rr = point(px(r), px(r));
+    let mut pb = PathBuilder::stroke(px(w));
+    pb.move_to(point(px(x0 + r), px(y0)));
+    pb.line_to(point(px(x1 - r), px(y0)));
+    pb.arc_to(rr, px(0.0), false, true, point(px(x1), px(y0 + r)));
+    pb.line_to(point(px(x1), px(y1 - r)));
+    pb.arc_to(rr, px(0.0), false, true, point(px(x1 - r), px(y1)));
+    pb.line_to(point(px(x0 + r), px(y1)));
+    pb.arc_to(rr, px(0.0), false, true, point(px(x0), px(y1 - r)));
+    pb.line_to(point(px(x0), px(y0 + r)));
+    pb.arc_to(rr, px(0.0), false, true, point(px(x0 + r), px(y0)));
+    pb.close();
+    paint(window, pb.build(), color);
+}
+
+fn circle(window: &mut Window, c: gpui::Point<Pixels>, r: f32, w: f32, color: Hsla) {
+    let (cx, cy) = (f32::from(c.x), f32::from(c.y));
+    let rr = point(px(r), px(r));
+    let mut pb = PathBuilder::stroke(px(w));
+    pb.move_to(point(px(cx - r), px(cy)));
+    pb.arc_to(rr, px(0.0), false, true, point(px(cx + r), px(cy)));
+    pb.arc_to(rr, px(0.0), false, true, point(px(cx - r), px(cy)));
+    pb.close();
+    paint(window, pb.build(), color);
+}
+
+fn dot(window: &mut Window, c: gpui::Point<Pixels>, r: f32, color: Hsla) {
+    let (cx, cy) = (f32::from(c.x), f32::from(c.y));
+    let rr = point(px(r), px(r));
+    let mut pb = PathBuilder::fill();
+    pb.move_to(point(px(cx - r), px(cy)));
+    pb.arc_to(rr, px(0.0), false, true, point(px(cx + r), px(cy)));
+    pb.arc_to(rr, px(0.0), false, true, point(px(cx - r), px(cy)));
+    pb.close();
+    paint(window, pb.build(), color);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn widget_icons_resolve_by_name_then_kind() {
+        assert_eq!(Icon::for_widget("terminal", "x"), Icon::Terminal);
+        assert_eq!(Icon::for_widget("", view_kind::FILES), Icon::Folder);
+        assert_eq!(Icon::for_widget("bogus", view_kind::PROCESSES), Icon::List);
+        assert_eq!(Icon::for_widget("", "nope"), Icon::Unknown);
+        assert_eq!(Icon::for_kind(crate::view::SETTINGS_KIND), Icon::Gear);
+    }
+}
