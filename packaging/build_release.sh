@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Zenterm v1.0 release builder (MST-005). Produces target/release-bundle/:
+#   Zenterm.app (ad-hoc signed, hardened runtime), Zenterm-1.0.0-arm64.dmg,
+#   zenterm-sh-{aarch64-apple-darwin,x86_64-unknown-linux-musl,aarch64-unknown-linux-musl},
+#   zenterm.cdx.json (CycloneDX SBOM), SHA256SUMS.
+# Signing: ad-hoc (`codesign -s -`) per DECIDE in blueprints/canon/frozen_decisions.md; a Developer ID
+# identity can be supplied via ZT_SIGN_IDENTITY (notarization is out of scope for this host).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+VERSION=1.0.0
+OUT=target/release-bundle
+IDENT="${ZT_SIGN_IDENTITY:--}"
+rm -rf "$OUT"; mkdir -p "$OUT"
+
+# 1. desktop binary (release, arm64)
+cargo build --release -p zenterm-desktop
+cargo build --profile zt-min -p zenterm-sh
+
+# 2. .app bundle
+APP="$OUT/Zenterm.app"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp target/release/zenterm-desktop "$APP/Contents/MacOS/zenterm-desktop"
+cp target/zt-min/zenterm-sh "$APP/Contents/MacOS/zenterm-sh"
+[ -f packaging/macos/Zenterm.icns ] && cp packaging/macos/Zenterm.icns "$APP/Contents/Resources/"
+sed "s/@VERSION@/$VERSION/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
+plutil -lint "$APP/Contents/Info.plist" >/dev/null
+codesign --force --options runtime --entitlements packaging/macos/entitlements.plist -s "$IDENT" "$APP/Contents/MacOS/zenterm-sh"
+codesign --force --options runtime --entitlements packaging/macos/entitlements.plist -s "$IDENT" "$APP"
+codesign --verify --deep --strict "$APP"
+
+# 3. dmg
+STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
+cp -R "$APP" "$STAGE/"; ln -s /Applications "$STAGE/Applications"
+hdiutil create -quiet -volname "Zenterm $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO "$OUT/Zenterm-$VERSION-arm64.dmg"
+codesign --force -s "$IDENT" "$OUT/Zenterm-$VERSION-arm64.dmg"
+
+# 4. zenterm-sh static helpers
+cp target/zt-min/zenterm-sh "$OUT/zenterm-sh-aarch64-apple-darwin"
+for t in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
+  cargo zigbuild --profile zt-min -p zenterm-sh --target "$t"
+  cp "target/$t/zt-min/zenterm-sh" "$OUT/zenterm-sh-$t"
+done
+
+# 5. SBOM (CycloneDX JSON for the desktop app's full dependency graph)
+cargo cyclonedx --format json --spec-version 1.5 --manifest-path app/zenterm-desktop/Cargo.toml >/dev/null
+SB="$(ls app/zenterm-desktop/*.cdx.json | head -1)"; mv "$SB" "$OUT/zenterm.cdx.json"
+
+(cd "$OUT" && shasum -a 256 Zenterm-$VERSION-arm64.dmg zenterm-sh-* zenterm.cdx.json > SHA256SUMS)
+echo "release bundle ready in $OUT"
