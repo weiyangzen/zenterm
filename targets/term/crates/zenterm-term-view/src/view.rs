@@ -528,7 +528,7 @@ impl TermBlockView {
 
     // ── Keyboard ──────────────────────────────────────────────────────────────────────────
 
-    pub(crate) fn key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn key_down(&mut self, ev: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let k = &ev.keystroke;
         let plain = !k.modifiers.platform && !k.modifiers.control && !k.modifiers.alt;
         if self.session.pending_paste().is_some() {
@@ -577,15 +577,11 @@ impl TermBlockView {
             }
             return;
         }
-        let (app_cursor, _) = {
-            let t = self.io.terminal().lock();
-            (t.mode_app_cursor(), ())
-        };
+        let app_cursor = self.io.terminal().lock().mode_app_cursor();
         if let Some(bytes) = encode_keystroke(k, app_cursor, self.opts.option_as_meta) {
             self.write_input(bytes, cx);
             cx.stop_propagation();
         }
-        let _ = window;
     }
 
     /// Scroll so a search match is visible (centred when off-screen).
