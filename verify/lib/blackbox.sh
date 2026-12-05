@@ -14,7 +14,7 @@ zt_blackbox() {
     echo '[profile.dev.package."*"]'; echo 'opt-level = 1'
   } > "$dir/Cargo.toml"
   echo "" > "$dir/src/lib.rs"
-  cp "$test_rs" "$dir/tests/acceptance.rs"
+  sed "s#@ROOT@#$ZT_ROOT#g" "$test_rs" > "$dir/tests/acceptance.rs"
   cp "$ZT_ROOT/Cargo.lock" "$dir/Cargo.lock" 2>/dev/null || true
   zt_step "black-box acceptance: $name" env CARGO_TARGET_DIR="$ZT_ROOT/target/acceptance" \
     cargo test --manifest-path "$dir/Cargo.toml" "$@" -- --test-threads=4
