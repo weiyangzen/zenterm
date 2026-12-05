@@ -27,7 +27,7 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
 
 ## Checklist
 
-- [ ] [TRM-001] Build `zenterm-pty`, `zenterm-shell-integration`, & `zenterm-durable-job`: thin audited OS PTY wrapper (`openpty`/ConPTY, every `unsafe` block carrying `// SAFETY:` invariant) + multiplexed SSH/WSL PTY over `zenterm-conn`, clean shell rc integration (`zsh`, `bash`, `fish`, `pwsh`) emitting OSC 7 + OSC 16162, OS-level foreground-process CWD fallback (`proc_pidinfo` macOS / `/proc/<fg_pid>/cwd` Linux, disabled when `shell:hascurcwd == true`), and durable reattachable shell jobs across disconnects
+- [_] [TRM-001] Build `zenterm-pty`, `zenterm-shell-integration`, & `zenterm-durable-job`: thin audited OS PTY wrapper (`openpty`/ConPTY, every `unsafe` block carrying `// SAFETY:` invariant) + multiplexed SSH/WSL PTY over `zenterm-conn`, clean shell rc integration (`zsh`, `bash`, `fish`, `pwsh`) emitting OSC 7 + OSC 16162, OS-level foreground-process CWD fallback (`proc_pidinfo` macOS / `/proc/<fg_pid>/cwd` Linux, disabled when `shell:hascurcwd == true`), and durable reattachable shell jobs across disconnects
   - layer: L2
   - depends_on: [top#MST-001, top#MST-002, plt#PLT-001, plt#PLT-007]
   - owned_paths: targets/term/crates/zenterm-pty/, targets/term/crates/zenterm-shell-integration/, targets/term/crates/zenterm-durable-job/, verify/gates/gate_trm_pty.sh
