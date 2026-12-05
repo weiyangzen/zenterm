@@ -15,6 +15,8 @@
 mod csi;
 mod osc;
 
+pub(crate) use csi::CoreFix;
+
 use memchr::memchr;
 
 use crate::types::{BlockedKind, SanitizerPolicy, TermSignal};
@@ -29,6 +31,9 @@ const MAX_DCS_HEAD: usize = 16;
 pub(crate) trait SignalSink {
     /// Record `signal` at sanitized-stream offset `at`.
     fn emit(&mut self, at: usize, signal: TermSignal);
+    /// The sequence ending at sanitized-stream offset `at` needs `fix` applied once the VT
+    /// core has executed it (see [`CoreFix`]). Ignored by plain signal sinks.
+    fn fix(&mut self, _at: usize, _fix: CoreFix) {}
 }
 
 impl SignalSink for Vec<TermSignal> {
@@ -293,7 +298,12 @@ impl Sanitizer {
                             sink.emit(out.len(), TermSignal::Blocked(kind));
                         }
                     }
-                    None => out.extend_from_slice(&self.csi),
+                    None => {
+                        out.extend_from_slice(&self.csi);
+                        if let Some(fix) = csi::core_fix(&self.csi) {
+                            sink.fix(out.len(), fix);
+                        }
+                    }
                 }
                 self.csi.clear();
             }

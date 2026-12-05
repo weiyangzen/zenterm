@@ -35,6 +35,12 @@ tempfile = "3.27.0"
 opt-level = 1
 debug = false
 
+# Same release settings as the product workspace, so the perf probes measure shipped codegen.
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"
+
 # gpui 0.2.2 -> gpui_http_client -> zed-async-tar -> xattr 0.2.3: same vendored fix as the root
 # workspace (packaging/vendor/xattr-0.2.3).
 [patch.crates-io]

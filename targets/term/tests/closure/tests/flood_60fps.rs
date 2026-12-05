@@ -89,8 +89,13 @@ fn flood_60fps() {
     };
     let terminal = Terminal::new(50, 200, 10_000, SanitizerPolicy::default());
     let start = Instant::now();
-    let pipeline = VtPipeline::spawn(Box::new(Flood::new(TOTAL_BYTES)), terminal, EofSink(eof.clone()), config)
-        .expect("spawn pipeline");
+    let pipeline = VtPipeline::spawn(
+        Box::new(Flood::new(TOTAL_BYTES)),
+        terminal,
+        EofSink(eof.clone()),
+        config,
+    )
+    .expect("spawn pipeline");
 
     let (mut presented_ticks, mut frames, mut rows_drawn, mut text_bytes) = (Vec::new(), 0u64, 0u64, 0usize);
     let (mut worst_lock, mut worst_work, mut worst_jitter) = (Duration::ZERO, Duration::ZERO, Duration::ZERO);
@@ -126,15 +131,26 @@ fn flood_60fps() {
         let present = since.div_ceil(VSYNC.as_nanos()) as u64;
         presented_ticks.push(present);
         tick = present.max(tick + 1);
-        assert!(start.elapsed() < Duration::from_secs(60), "flood did not finish within 60 s");
+        assert!(
+            start.elapsed() < Duration::from_secs(60),
+            "flood did not finish within 60 s"
+        );
     };
 
     assert_eq!(pipeline.bytes_parsed(), TOTAL_BYTES as u64, "every byte parsed");
-    let worst_ticks = presented_ticks.windows(2).map(|w| w[1] - w[0]).max().unwrap_or(1).max(1);
+    let worst_ticks = presented_ticks
+        .windows(2)
+        .map(|w| w[1] - w[0])
+        .max()
+        .unwrap_or(1)
+        .max(1);
     let worst_interval = VSYNC * worst_ticks as u32;
     let min_fps = 1.0 / worst_interval.as_secs_f64();
     let tail = pipeline.terminal().lock().line_text(48);
-    assert!(tail.contains("compiling crate_"), "terminal shows the flood: {tail:?}");
+    assert!(
+        tail.contains("compiling crate_"),
+        "terminal shows the flood: {tail:?}"
+    );
     pipeline.shutdown();
 
     println!(
@@ -149,6 +165,12 @@ fn flood_60fps() {
         worst_jitter.as_secs_f64() * 1e3,
     );
     println!("ZT_MIN_FPS={min_fps:.1}");
-    assert!(frames >= 3, "the renderer must actually draw during the flood ({frames} frames)");
-    assert!(parse_secs < 1.0, "100 MiB parse took {parse_secs:.3} s (budget 1.0 s)");
+    assert!(
+        frames >= 3,
+        "the renderer must actually draw during the flood ({frames} frames)"
+    );
+    assert!(
+        parse_secs < 1.0,
+        "100 MiB parse took {parse_secs:.3} s (budget 1.0 s)"
+    );
 }
