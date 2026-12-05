@@ -1,0 +1,32 @@
+ok: rustfmt zenterm-files-view zenterm-side-widgets
+ok: clippy -D warnings zenterm-files-view zenterm-side-widgets
+ok: cargo test zenterm-files-view zenterm-side-widgets
+ok: unsafe audit
+ok: static craft/security checks
+ok: required behaviour tests present + passing
+ok: black-box acceptance: fil_view
+ok: golden render following/dark
+ok: golden sanity following/dark
+ok: golden render following/light
+ok: golden sanity following/light
+ok: golden render pinned/dark
+ok: golden sanity pinned/dark
+ok: golden render pinned/light
+ok: golden sanity pinned/light
+ok: golden render preview-md/dark
+ok: golden sanity preview-md/dark
+ok: golden render preview-md/light
+ok: golden sanity preview-md/light
+ok: golden render preview-code/dark
+ok: golden sanity preview-code/dark
+ok: golden render preview-code/light
+ok: golden sanity preview-code/light
+ok: golden render big/dark
+ok: golden sanity big/dark
+ok: golden render big/light
+ok: golden sanity big/light
+ok: scenes visually distinct
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_fil_view

@@ -44,7 +44,7 @@ Deliver a blazing-fast, `#![forbid(unsafe_code)]` pure-Rust `files` explorer & p
   - capability: [hardened-ssh-vfs, native-file-preview]
   - canon: [C-WAVE-PREVIEW]
 
-- [_] [FIL-003] Build `zenterm-files-view` & `zenterm-side-widgets` (`#![forbid(unsafe_code)]`): high-craft virtualized GPUI directory table powered by `zenterm-view-api::DesignTokens` (`O(visible_rows)` rendering for `50,000+` files, crisp filetype icons, `tabular-nums` right-aligned sizes/timestamps, git status badges, clickable pill breadcrumbs, unmistakable emerald **`● Following <term>`** vs amber **`🔒 Pinned`** header pill + 1-click Re-sync, inline `/` filter bar, clean line-numbered code & Markdown preview) implementing `BlockViewFactory` (`view = "preview"` / `"files"`), plus optional P1 lightweight `sysinfo` & `processviewer` widgets
+- [x] [FIL-003] Build `zenterm-files-view` & `zenterm-side-widgets` (`#![forbid(unsafe_code)]`): high-craft virtualized GPUI directory table powered by `zenterm-view-api::DesignTokens` (`O(visible_rows)` rendering for `50,000+` files, crisp filetype icons, `tabular-nums` right-aligned sizes/timestamps, git status badges, clickable pill breadcrumbs, unmistakable emerald **`● Following <term>`** vs amber **`🔒 Pinned`** header pill + 1-click Re-sync, inline `/` filter bar, clean line-numbered code & Markdown preview) implementing `BlockViewFactory` (`view = "preview"` / `"files"`), plus optional P1 lightweight `sysinfo` & `processviewer` widgets
   - layer: L3
   - depends_on: [FIL-002]
   - owned_paths: targets/files/crates/zenterm-files-view/, targets/files/crates/zenterm-side-widgets/, verify/gates/gate_fil_view.sh
