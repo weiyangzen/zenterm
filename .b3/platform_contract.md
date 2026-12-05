@@ -187,7 +187,7 @@ impl LayoutState {
 }
 pub fn replay(actions: &[LayoutAction]) -> Result<LayoutState, LayoutError>;
 ```
-Removing the focused block focuses the next MRU entry. Rects tile `bounds` exactly (no overlap; gaps between siblings). Hot paths (`compute_rects`, `focused`) do not allocate beyond the output Vec.
+Removing the focused block focuses the next MRU entry. Removing the LAST tree block is `LayoutError::LastBlock` (a tab always holds ≥ 1 pane; callers close the tab instead). JSON: nodes tagged `"type"`, actions tagged `"action"`, snake_case. Rects tile `bounds` exactly (no overlap; gaps between siblings). Hot paths (`compute_rects`, `focused`) do not allocate beyond the output Vec.
 
 ## zenterm-cwd (PLT-005)
 ```rust
