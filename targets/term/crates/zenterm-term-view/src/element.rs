@@ -45,6 +45,19 @@ pub struct RowPaint {
     glyphs: Vec<(usize, Shapes, Hsla)>,
 }
 
+/// What one frame copies out of the terminal while holding its lock.
+struct FrameSnapshot {
+    offset: i32,
+    colors: alacritty_terminal::term::color::Colors,
+    /// Rows the cache lacked, built from the grid (shaped after the lock is released).
+    fresh: Vec<(usize, RowContent)>,
+    selection: Option<alacritty_terminal::selection::SelectionRange>,
+    cursor: alacritty_terminal::term::RenderableCursor,
+    /// Character and flags under the cursor when the cursor row is visible.
+    cursor_cell: Option<(char, Flags)>,
+    marks: Vec<(i32, zenterm_vt::PromptMark)>,
+}
+
 /// Render-side state owned by the view.
 #[derive(Default)]
 pub struct RenderState {
@@ -236,23 +249,52 @@ impl TermBlockView {
         let cell_x = |col: usize| origin.x + cw * col as f32;
         let row_y = |row: usize| origin.y + lh * row as f32;
 
+        // Hold the terminal lock only to copy what this frame needs (dirty rows as plain
+        // runs, selection, cursor, marks): the parser thread waits on this lock, so text
+        // shaping and painting happen after it is released.
         self.io.frame_started();
-        let terminal = self.io.terminal().clone();
-        let mut term = terminal.lock();
-        self.render.last_paint = Some((std::time::Instant::now(), self.io.bytes_parsed()));
-        self.render.cache.sync(&mut term);
-        let offset = term.display_offset() as i32;
-        let t = term.term();
-        let palette = Palette::new(&theme.tokens.terminal, Some(t.colors()));
+        let frame = {
+            let terminal = self.io.terminal().clone();
+            let mut term = terminal.lock();
+            self.render.last_paint = Some((std::time::Instant::now(), self.io.bytes_parsed()));
+            self.render.cache.sync(&mut term);
+            let offset = term.display_offset() as i32;
+            let marks = term.prompt_marks();
+            let t = term.term();
+            let colors = *t.colors();
+            let palette = Palette::new(&theme.tokens.terminal, Some(&colors));
+            let fresh: Vec<(usize, RowContent)> = (0..rows)
+                .filter(|&r| self.render.cache.get(r).is_none())
+                .map(|r| (r, build_row(t, Line(r as i32 - offset), &palette)))
+                .collect();
+            let cursor = t.renderable_content().cursor;
+            let cell = (cursor.point.line.0 + offset >= 0 && (cursor.point.line.0 + offset) < rows as i32)
+                .then(|| {
+                    let ccol = cursor.point.column.0.min(cols.saturating_sub(1));
+                    let cell = &t.grid()[Line(cursor.point.line.0)][Column(ccol)];
+                    (cell.c, cell.flags)
+                });
+            FrameSnapshot {
+                offset,
+                colors,
+                fresh,
+                selection: t.selection.as_ref().and_then(|s| s.to_range(t)),
+                cursor,
+                cursor_cell: cell,
+                marks,
+            }
+        };
+        let FrameSnapshot { offset, colors, fresh, selection, cursor, cursor_cell, marks } = frame;
+        let palette = Palette::new(&theme.tokens.terminal, Some(&colors));
+        for (r, content) in fresh {
+            let paint = paint_row(&content, &theme, m, window);
+            self.render.cache.insert(r, (content, paint));
+        }
         window.paint_quad(fill(bounds, c(palette.background())));
 
-        // 1. Build dirty rows; paint backgrounds.
+        // 1. Backgrounds.
         for r in 0..rows {
-            let Some((content, _)) = self.render.cache.get_or_build(r, || {
-                let content = build_row(t, Line(r as i32 - offset), &palette);
-                let paint = paint_row(&content, &theme, m, window);
-                (content, paint)
-            }) else {
+            let Some((content, _)) = self.render.cache.get(r) else {
                 continue;
             };
             for span in &content.bgs {
@@ -270,7 +312,7 @@ impl TermBlockView {
                 size(cw * (c1.saturating_sub(c0)) as f32, lh),
             )
         };
-        if let Some(sel) = t.selection.as_ref().and_then(|s| s.to_range(t)) {
+        if let Some(sel) = selection {
             for r in 0..rows {
                 let line = r as i32 - offset;
                 if line < sel.start.line.0 || line > sel.end.line.0 {
@@ -343,13 +385,11 @@ impl TermBlockView {
         }
 
         // 5. Cursor or IME preedit.
-        let cursor = t.renderable_content().cursor;
         let crow = cursor.point.line.0 + offset;
         self.render.cursor_cell = None;
-        if crow >= 0 && (crow as usize) < rows {
+        if let Some((ch, flags)) = cursor_cell {
             let (crow, ccol) = (crow as usize, cursor.point.column.0.min(cols.saturating_sub(1)));
-            let cell = &t.grid()[Line(cursor.point.line.0)][Column(ccol)];
-            let wide = cell.flags.contains(Flags::WIDE_CHAR);
+            let wide = flags.contains(Flags::WIDE_CHAR);
             let cb = Bounds::new(
                 point(cell_x(ccol), row_y(crow)),
                 size(cw * if wide { 2.0 } else { 1.0 }, lh),
@@ -358,14 +398,12 @@ impl TermBlockView {
             if self.preedit.is_active() {
                 self.paint_preedit(cb.origin, m, &palette, window, cx);
             } else if cursor.shape != CursorShape::Hidden {
-                let ch = cell.c;
-                let bold = cell.flags.contains(Flags::BOLD);
+                let bold = flags.contains(Flags::BOLD);
                 self.paint_cursor(cb, cursor.shape, focused, ch, bold, &palette, m, window, cx);
             }
         }
 
         // 6. Prompt gutter ticks.
-        let marks = term.prompt_marks();
         let ticks = compute_ticks(&marks, cursor.point.line.0);
         let phase = pulse_phase(
             self.started.elapsed().as_millis() as u64,
@@ -389,7 +427,6 @@ impl TermBlockView {
             window.paint_quad(fill(b, c(tick_color(tick.state, &theme.tokens, phase))).corner_radii(px(1.0)));
         }
         self.render.needs_pulse = running && !theme.reduce_motion;
-        drop(term);
         self.sync_pulse(cx);
     }
 

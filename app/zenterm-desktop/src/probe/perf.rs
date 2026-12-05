@@ -57,24 +57,17 @@ pub fn latency(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<P
             sleep(cx, 3 + (i as u64 * 7) % 11).await;
             let key = Keystroke::parse(&((b'a' + (i % 26) as u8) as char).to_string())?;
             let expect = term.read_with(cx, |t, _| t.bytes_parsed())? + 1;
-            // Render-ready: the echo is parsed and the view notified (it repaints next frame).
-            let at = Rc::new(Cell::new(None));
-            let a = at.clone();
-            let _sub = cx.update(|cx| {
-                cx.observe(&term, move |t, cx| {
-                    if a.get().is_none() && t.read(cx).bytes_parsed() >= expect {
-                        a.set(Some(Instant::now()));
-                    }
-                })
-            })?;
             let sent = Instant::now();
             cx.update_window(handle.into(), |_, window, cx| window.dispatch_keystroke(key, cx))?;
             let shown = painted(cx, &term, expect, 3000)
                 .await
                 .ok_or_else(|| anyhow::anyhow!("key {i} never painted"))?;
+            // Render-ready: the parser thread had the echo in the grid (its own timestamp;
+            // the only output since `sent` is this one echoed byte).
+            let ready_at = term.read_with(cx, |t, _| t.last_parsed_at())?.unwrap_or(shown);
             if i >= WARMUP {
                 total.push((shown - sent).as_secs_f64() * 1e6);
-                ready.push((at.get().unwrap_or(shown) - sent).as_secs_f64() * 1e6);
+                ready.push((ready_at.max(sent) - sent).as_secs_f64() * 1e6);
             }
         }
         let mut refresh = Vec::with_capacity(REFRESH_FRAMES);

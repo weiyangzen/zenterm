@@ -1,36 +1,47 @@
-//! Throughput probe: `cargo run --release -p zenterm-vt --example flood [MiB]`.
-//! Feeds coloured build-log lines through `Terminal::advance` (sanitizer + VT core).
+//! Throughput probe: `cargo run --release -p zenterm-vt --example flood [MiB] [build|log]`.
+//! Feeds coloured lines through `Terminal::advance` (sanitizer + VT core): `build` = long
+//! build-log lines with many SGR runs, `log` = the desktop flood probe's short log lines.
 
 use std::time::Instant;
 
 use zenterm_vt::{Sanitizer, SanitizerPolicy, Terminal};
 
-fn main() {
-    let mib: usize = std::env::args()
-        .nth(1)
-        .and_then(|a| a.parse().ok())
-        .unwrap_or(100);
+/// One long build-log line (64 coloured segments).
+fn build_line() -> Vec<u8> {
     let mut line = Vec::new();
     for i in 0..64 {
-        let seg = format!(
-            "\x1b[3{}m[{:>5}] compiling crate_{} v0.1.{} \x1b[0m",
-            i % 8,
-            i,
-            i,
-            i
-        );
+        let seg = format!("\x1b[3{}m[{:>5}] compiling crate_{} v0.1.{} \x1b[0m", i % 8, i, i, i);
         line.extend_from_slice(seg.as_bytes());
     }
     line.extend_from_slice(b"\r\n");
+    line
+}
+
+/// The desktop flood probe's line.
+fn log_line() -> Vec<u8> {
+    "\x1b[32m2026-12-05T10:00:00Z\x1b[0m \x1b[1mINFO\x1b[0m zenterm::flood worker=7 bytes=4096 \u{2502} ok \u{2714}\r\n"
+        .as_bytes()
+        .to_vec()
+}
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let mib: usize = args.next().and_then(|a| a.parse().ok()).unwrap_or(100);
+    let line = match args.next().as_deref() {
+        Some("log") => log_line(),
+        _ => build_line(),
+    };
     let mut chunk = Vec::new();
     while chunk.len() < 1 << 20 {
         chunk.extend_from_slice(&line);
     }
-    let mut term = Terminal::new(50, 200, 10_000, SanitizerPolicy::default());
+    let mut term = Terminal::new(40, 120, 10_000, SanitizerPolicy::default());
     let start = Instant::now();
     let mut total = 0usize;
     while total < mib << 20 {
-        term.advance(&chunk);
+        for batch in chunk.chunks(256 * 1024) {
+            term.advance(batch);
+        }
         total += chunk.len();
     }
     let secs = start.elapsed().as_secs_f64();

@@ -291,6 +291,13 @@ impl<T> RowCache<T> {
         self.rows.get(r).and_then(Option::as_ref)
     }
 
+    /// Store a freshly built row `r` (ignored when `r` is outside the viewport).
+    pub fn insert(&mut self, r: usize, row: (RowContent, T)) {
+        if let Some(slot) = self.rows.get_mut(r) {
+            *slot = Some(row);
+        }
+    }
+
     /// Row `r`, building it (and its renderer payload) if needed.
     pub fn get_or_build(
         &mut self,
