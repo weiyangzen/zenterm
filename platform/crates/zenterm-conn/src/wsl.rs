@@ -1,0 +1,71 @@
+//! WSL2 bridge (Windows Tier-2). On other platforms every entry point returns
+//! [`ConnError::Unsupported`].
+
+use crate::error::ConnError;
+use std::process::Command;
+
+/// Validate a WSL distribution name (no option injection, no separators).
+fn valid_distro(d: &str) -> bool {
+    !d.is_empty()
+        && d.len() <= 64
+        && !d.starts_with('-')
+        && d.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+}
+
+/// Build a `wsl.exe -d <distro> --exec <argv...>` command (no shell interpolation).
+pub fn wsl_command(distro: &str, argv: &[&str]) -> Result<Command, ConnError> {
+    if !valid_distro(distro) {
+        return Err(ConnError::InvalidTarget(format!("wsl distro {distro:?}")));
+    }
+    if !cfg!(windows) {
+        return Err(ConnError::Unsupported("WSL is only available on Windows".into()));
+    }
+    let mut cmd = Command::new("wsl.exe");
+    cmd.arg("-d").arg(distro).arg("--exec").args(argv);
+    Ok(cmd)
+}
+
+/// List installed WSL distributions.
+pub fn wsl_list_distros() -> Result<Vec<String>, ConnError> {
+    if !cfg!(windows) {
+        return Err(ConnError::Unsupported("WSL is only available on Windows".into()));
+    }
+    let out = Command::new("wsl.exe").args(["--list", "--quiet"]).output()?;
+    // wsl.exe prints UTF-16LE.
+    let units: Vec<u16> = out
+        .stdout
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    Ok(String::from_utf16_lossy(&units)
+        .lines()
+        .map(|l| l.trim().trim_matches('\0').to_owned())
+        .filter(|l| !l.is_empty())
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distro_validation() {
+        assert!(valid_distro("Ubuntu-22.04"));
+        assert!(!valid_distro("-d"));
+        assert!(!valid_distro("a b"));
+        assert!(matches!(
+            wsl_command("--evil", &[]),
+            Err(ConnError::InvalidTarget(_))
+        ));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn unsupported_off_windows() {
+        assert!(matches!(
+            wsl_command("Ubuntu", &["ls"]),
+            Err(ConnError::Unsupported(_))
+        ));
+        assert!(matches!(wsl_list_distros(), Err(ConnError::Unsupported(_))));
+    }
+}
