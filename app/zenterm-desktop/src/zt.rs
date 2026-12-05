@@ -46,12 +46,19 @@ pub fn ssh_argv(req: &Value) -> Option<Vec<String>> {
 
 /// Argv for `zt run`: explicit `argv`, or `shell_cmd` run by `/bin/sh -c`.
 pub fn run_argv(req: &Value) -> Option<Vec<String>> {
-    if let Some(cmd) = req.get("shell_cmd").and_then(Value::as_str) {
-        return Some(vec!["/bin/sh".into(), "-c".into(), cmd.to_owned()]);
+    match req.get("shell_cmd").and_then(Value::as_str) {
+        Some(cmd) => Some(vec!["/bin/sh".into(), "-c".into(), cmd.to_owned()]),
+        None => strings(req.get("argv")?),
     }
-    let argv: Vec<String> =
-        req.get("argv")?.as_array()?.iter().map(|v| v.as_str().map(str::to_owned)).collect::<Option<_>>()?;
-    (!argv.is_empty()).then_some(argv)
+}
+
+/// A non-empty JSON array of strings.
+pub fn strings(v: &Value) -> Option<Vec<String>> {
+    v.as_array()?
+        .iter()
+        .map(|a| a.as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()
+        .filter(|a| !a.is_empty())
 }
 
 fn term_spec(req: &Value, argv: Option<Vec<String>>) -> BlockSpec {

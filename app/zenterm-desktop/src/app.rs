@@ -52,9 +52,6 @@ impl<T: TerminalProcess> PtyBackend for Proc<T> {
     fn shell(&self) -> ShellKind {
         self.shell
     }
-    fn foreground_name(&self) -> Option<String> {
-        self.proc.foreground_name()
-    }
     fn try_wait(&mut self) -> Option<i32> {
         self.proc.try_wait().ok().flatten()
     }
@@ -76,9 +73,7 @@ pub fn spawn_argv(spec: &BlockSpec, argv: &[String], size: GridSize) -> io::Resu
 
 /// The argv stored in a spec's meta by `zt run` / `zt ssh`.
 pub fn spec_argv(spec: &BlockSpec) -> Option<Vec<String>> {
-    let v = spec.meta.get(META_ARGV)?.as_array()?;
-    let argv: Option<Vec<String>> = v.iter().map(|a| a.as_str().map(str::to_owned)).collect();
-    argv.filter(|a| !a.is_empty())
+    zt::strings(spec.meta.get(META_ARGV)?)
 }
 
 /// Terminal backends: the login shell with integration, or an explicit argv from the spec.
@@ -94,10 +89,9 @@ pub fn term_backend() -> BackendFactory {
 pub fn term_factory(hub: &Rc<Hub>, backend: BackendFactory, opts: ViewOptions) -> TermViewFactory {
     let hub = Rc::downgrade(hub);
     TermViewFactory::default().with_options(opts).with_backend(backend).with_zt_handler(
-        move |_block, req, window, cx| {
-            if let Some(hub) = hub.upgrade()
-                && let Err(e) = zt::route(&hub, &req, window, cx)
-            {
+        move |_, req, w, cx| {
+            let Some(hub) = hub.upgrade() else { return };
+            if let Err(e) = zt::route(&hub, &req, w, cx) {
                 tracing::debug!(error = %e, "in-band zt request refused");
             }
         },
