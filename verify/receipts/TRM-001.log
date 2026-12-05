@@ -1,0 +1,10 @@
+ok: rustfmt zenterm-pty zenterm-shell-integration zenterm-durable-job
+ok: clippy -D warnings zenterm-pty zenterm-shell-integration zenterm-durable-job
+ok: cargo test zenterm-pty zenterm-shell-integration zenterm-durable-job
+ok: unsafe audit (pty allowlisted with SAFETY)
+ok: durable reattach test
+ok: black-box acceptance: trm_pty
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_trm_pty

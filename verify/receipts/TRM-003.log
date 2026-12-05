@@ -1,0 +1,39 @@
+ok: rustfmt zenterm-sh
+ok: clippy -D warnings zenterm-sh
+ok: cargo test zenterm-sh
+ok: unsafe audit
+ok: lean dependency tree (no tokio/gpui/http)
+ok: zt-min macOS build
+ok: macOS zenterm-sh = 487440 bytes
+ok: zigbuild x86_64-unknown-linux-musl
+ok: x86_64-unknown-linux-musl zenterm-sh = 599848 bytes, static
+ok: zigbuild aarch64-unknown-linux-musl
+ok: aarch64-unknown-linux-musl zenterm-sh = 555024 bytes, static
+ok: all 14 subcommands present
+ok: in-band fallback restricted to push verbs
+ok: build zenterm-srv
+{"pong":true}
+ok: zt local UDS transport
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_trm_wsh
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import json,sys; json.load(sys.stdin)
+                     ~~~~~~~~~^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/json/__init__.py", line 306, in load
+    return loads(fp.read(),
+        cls=cls, object_hook=object_hook,
+        parse_float=parse_float, parse_int=parse_int,
+        parse_constant=parse_constant, object_pairs_hook=object_pairs_hook,
+        array_hook=array_hook, **kw)
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/json/__init__.py", line 371, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/json/decoder.py", line 358, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/json/decoder.py", line 376, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
