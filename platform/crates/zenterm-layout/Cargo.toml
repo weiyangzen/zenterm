@@ -1,0 +1,16 @@
+[package]
+name = "zenterm-layout"
+description = "Pure-data binary split tiling tree: MRU focus stack, magnify, ephemeral overlay, drop geometry and deterministic action replay."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zenterm-view-api = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
