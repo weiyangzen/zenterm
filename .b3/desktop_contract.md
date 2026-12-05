@@ -28,3 +28,6 @@ Same protocol as `.b3/leaf_contract.md` "Golden scenes" (opaque 1280×800, deter
 
 ## Budgets (oracle `verify/gates/gate_mst_desktop_e2e.sh`)
 Cold start to first frame ≤ 100 ms (best of 5), idle RSS ≤ 45 MB after 3 s, zero TCP/UDP sockets, socket 0600, key-to-photon p95 ≤ 4 ms, 100 MB flood < 1 s, stress p95 frame ≤ 16.7 ms, hot-CWD sync ≤ 100 ms local and SSH with zero focus steal, security corpus 0 failures, CJK IME commit.
+
+## zt request events (from TRM-003)
+`zenterm-sh` publishes push requests to the daemon as `event.publish` with topic `zt:<verb>` (`zt:view`, `zt:edit`, `zt:notify`, `zt:badge`, `zt:focus`, `zt:term`, `zt:run`, `zt:ssh`, `zt:meta.set`). Payload: the same JSON as the in-band form (`verb`, plus `path`, `kind`, `url`, `body`, `title`, `icon`, `target`, `argv`, `shell_cmd` as applicable) and `block` from `ZENTERM_BLOCK`. In-band `OSC 16162;zt;{json}` arrives as `TermSignal::ZtRequest` with the same JSON. The desktop subscribes to `zt:**` and handles both paths identically through `ShellHostApi` (view/edit → open preview block, notify → toast, badge → header badge, focus → focus block, term/run/ssh → new term block, meta.set → block meta).
