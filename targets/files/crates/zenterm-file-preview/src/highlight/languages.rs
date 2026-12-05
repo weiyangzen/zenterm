@@ -90,8 +90,22 @@ pub(crate) static LANGS: &[LangDef] = &[
     LangDef {
         name: "json",
         aliases: &["jsonc", "json5", "jsonl"],
-        extensions: &["json", "jsonc", "json5", "geojson", "jsonl", "ndjson", "webmanifest"],
-        file_names: &[".babelrc", ".eslintrc", ".prettierrc", "composer.lock", "flake.lock"],
+        extensions: &[
+            "json",
+            "jsonc",
+            "json5",
+            "geojson",
+            "jsonl",
+            "ndjson",
+            "webmanifest",
+        ],
+        file_names: &[
+            ".babelrc",
+            ".eslintrc",
+            ".prettierrc",
+            "composer.lock",
+            "flake.lock",
+        ],
         language: || tree_sitter_json::LANGUAGE.into(),
         highlights: &[tree_sitter_json::HIGHLIGHTS_QUERY],
         injections: "",
@@ -120,7 +134,9 @@ pub(crate) static LANGS: &[LangDef] = &[
     LangDef {
         name: "cpp",
         aliases: &["c++", "cxx", "cc", "hpp", "hxx"],
-        extensions: &["cc", "cpp", "cxx", "c++", "hh", "hpp", "hxx", "h++", "ino", "ipp", "tpp"],
+        extensions: &[
+            "cc", "cpp", "cxx", "c++", "hh", "hpp", "hxx", "h++", "ino", "ipp", "tpp",
+        ],
         file_names: &[],
         language: || tree_sitter_cpp::LANGUAGE.into(),
         highlights: &[tree_sitter_cpp::HIGHLIGHT_QUERY, tree_sitter_c::HIGHLIGHT_QUERY],
@@ -184,7 +200,14 @@ pub(crate) static LANGS: &[LangDef] = &[
         name: "ruby",
         aliases: &["rb"],
         extensions: &["rb", "rake", "gemspec", "ru", "erb-rb"],
-        file_names: &["Gemfile", "Rakefile", "Vagrantfile", "Brewfile", "Podfile", "Fastfile"],
+        file_names: &[
+            "Gemfile",
+            "Rakefile",
+            "Vagrantfile",
+            "Brewfile",
+            "Podfile",
+            "Fastfile",
+        ],
         language: || tree_sitter_ruby::LANGUAGE.into(),
         highlights: &[tree_sitter_ruby::HIGHLIGHTS_QUERY],
         injections: "",
@@ -304,8 +327,23 @@ pub(crate) static LANGS: &[LangDef] = &[
         name: "xml",
         aliases: &["plist", "xsd", "xsl", "rss", "atom"],
         extensions: &[
-            "xml", "plist", "xsd", "xsl", "xslt", "rss", "atom", "csproj", "fsproj", "vcxproj",
-            "xaml", "storyboard", "xib", "wsdl", "kml", "gpx", "opml",
+            "xml",
+            "plist",
+            "xsd",
+            "xsl",
+            "xslt",
+            "rss",
+            "atom",
+            "csproj",
+            "fsproj",
+            "vcxproj",
+            "xaml",
+            "storyboard",
+            "xib",
+            "wsdl",
+            "kml",
+            "gpx",
+            "opml",
         ],
         file_names: &[],
         language: || tree_sitter_xml::LANGUAGE_XML.into(),
@@ -553,9 +591,18 @@ mod tests {
 
     #[test]
     fn shebang_detection() {
-        assert_eq!(detect_by_shebang(b"#!/usr/bin/env python3\n").map(|l| l.name), Some("python"));
-        assert_eq!(detect_by_shebang(b"#!/bin/zsh -f\necho").map(|l| l.name), Some("bash"));
-        assert_eq!(detect_by_shebang(b"#!/usr/bin/env -S node --x").map(|l| l.name), Some("javascript"));
+        assert_eq!(
+            detect_by_shebang(b"#!/usr/bin/env python3\n").map(|l| l.name),
+            Some("python")
+        );
+        assert_eq!(
+            detect_by_shebang(b"#!/bin/zsh -f\necho").map(|l| l.name),
+            Some("bash")
+        );
+        assert_eq!(
+            detect_by_shebang(b"#!/usr/bin/env -S node --x").map(|l| l.name),
+            Some("javascript")
+        );
         assert!(detect_by_shebang(b"#!/usr/bin/perl").is_none());
         assert!(detect_by_shebang(b"echo").is_none());
     }

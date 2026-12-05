@@ -35,7 +35,10 @@ pub enum MdBlock {
     /// Block quote (also GFM alerts such as `> [!NOTE]`).
     Quote(Vec<MdBlock>),
     /// GFM table: header cells and body rows of cells.
-    Table { head: Vec<Vec<MdSpan>>, rows: Vec<Vec<Vec<MdSpan>>> },
+    Table {
+        head: Vec<Vec<MdSpan>>,
+        rows: Vec<Vec<Vec<MdSpan>>>,
+    },
     /// Thematic break.
     Rule,
 }
@@ -52,7 +55,11 @@ pub enum MdSpan {
     /// Strong emphasis.
     Strong(Vec<MdSpan>),
     /// A hyperlink; only `allowed` links may ever be activated.
-    Link { url: String, allowed: bool, text: Vec<MdSpan> },
+    Link {
+        url: String,
+        allowed: bool,
+        text: Vec<MdSpan>,
+    },
     /// An image with a safe (http/https/mailto/relative) URL. Never fetched by
     /// this crate; the view decides (local-only, contained).
     Image { alt: String, url: String },
@@ -206,7 +213,10 @@ fn html_tag_name(html: &str) -> String {
 impl Builder {
     fn frames_mut(&mut self) -> &mut Vec<Frame> {
         if self.frames.is_empty() {
-            self.frames.push(Frame { kind: FrameKind::Root, blocks: Vec::new() });
+            self.frames.push(Frame {
+                kind: FrameKind::Root,
+                blocks: Vec::new(),
+            });
         }
         &mut self.frames
     }
@@ -221,7 +231,10 @@ impl Builder {
         self.flush_implicit();
         self.inline = Some(Inline {
             target,
-            frames: vec![InlineFrame { kind: InlineKind::Root, spans: Vec::new() }],
+            frames: vec![InlineFrame {
+                kind: InlineKind::Root,
+                spans: Vec::new(),
+            }],
             pushed: Vec::new(),
             suppress: false,
         });
@@ -244,7 +257,10 @@ impl Builder {
     fn spans_mut(&mut self) -> &mut Vec<MdSpan> {
         let inl = self.inline_mut();
         if inl.frames.is_empty() {
-            inl.frames.push(InlineFrame { kind: InlineKind::Root, spans: Vec::new() });
+            inl.frames.push(InlineFrame {
+                kind: InlineKind::Root,
+                spans: Vec::new(),
+            });
         }
         let last = inl.frames.len() - 1;
         &mut inl.frames[last].spans
@@ -261,7 +277,10 @@ impl Builder {
     }
 
     fn flush_implicit(&mut self) {
-        if self.inline.as_ref().is_some_and(|i| i.target == InlineTarget::Implicit)
+        if self
+            .inline
+            .as_ref()
+            .is_some_and(|i| i.target == InlineTarget::Implicit)
             && let Some((_, spans)) = self.take_inline()
             && !spans.is_empty()
         {
@@ -270,7 +289,9 @@ impl Builder {
     }
 
     fn close_inline_target(&mut self) {
-        let Some((target, spans)) = self.take_inline() else { return };
+        let Some((target, spans)) = self.take_inline() else {
+            return;
+        };
         match target {
             InlineTarget::Paragraph | InlineTarget::Implicit => {
                 if !spans.is_empty() {
@@ -293,11 +314,16 @@ impl Builder {
         self.flush_implicit();
         let allowed = self.frames_mut().len() <= MAX_BLOCK_DEPTH
             && match kind {
-                FrameKind::Item => matches!(self.frames.last().map(|f| &f.kind), Some(FrameKind::List { .. })),
+                FrameKind::Item => {
+                    matches!(self.frames.last().map(|f| &f.kind), Some(FrameKind::List { .. }))
+                }
                 _ => true,
             };
         if allowed {
-            self.frames.push(Frame { kind, blocks: Vec::new() });
+            self.frames.push(Frame {
+                kind,
+                blocks: Vec::new(),
+            });
         }
         self.pushed.push(allowed);
     }
@@ -312,7 +338,11 @@ impl Builder {
             FrameKind::Quote => self.push_block(MdBlock::Quote(frame.blocks)),
             FrameKind::List { ordered, items } => self.push_block(MdBlock::List { ordered, items }),
             FrameKind::Item => {
-                if let Some(Frame { kind: FrameKind::List { items, .. }, .. }) = self.frames.last_mut() {
+                if let Some(Frame {
+                    kind: FrameKind::List { items, .. },
+                    ..
+                }) = self.frames.last_mut()
+                {
                     items.push(frame.blocks);
                 }
             }
@@ -324,7 +354,10 @@ impl Builder {
         let inl = self.inline_mut();
         let ok = inl.frames.len() <= MAX_INLINE_DEPTH;
         if ok {
-            inl.frames.push(InlineFrame { kind, spans: Vec::new() });
+            inl.frames.push(InlineFrame {
+                kind,
+                spans: Vec::new(),
+            });
         }
         inl.pushed.push(ok);
     }
@@ -419,7 +452,10 @@ impl Builder {
                 self.flush_implicit();
                 self.in_html_block = true;
             }
-            Tag::List(start) => self.open_container(FrameKind::List { ordered: start.is_some(), items: Vec::new() }),
+            Tag::List(start) => self.open_container(FrameKind::List {
+                ordered: start.is_some(),
+                items: Vec::new(),
+            }),
             Tag::Item => self.open_container(FrameKind::Item),
             Tag::Table(_) => {
                 self.flush_implicit();
@@ -433,16 +469,24 @@ impl Builder {
             Tag::TableCell => self.open_inline(InlineTarget::Cell),
             Tag::Emphasis => self.open_inline_tag(InlineKind::Emph),
             Tag::Strong => self.open_inline_tag(InlineKind::Strong),
-            Tag::Strikethrough | Tag::Superscript | Tag::Subscript => self.open_inline_tag(InlineKind::Strike),
-            Tag::Link { link_type, dest_url, .. } => {
-                let url = if link_type == LinkType::Email && !dest_url.to_ascii_lowercase().starts_with("mailto:") {
+            Tag::Strikethrough | Tag::Superscript | Tag::Subscript => {
+                self.open_inline_tag(InlineKind::Strike)
+            }
+            Tag::Link {
+                link_type, dest_url, ..
+            } => {
+                let url = if link_type == LinkType::Email
+                    && !dest_url.to_ascii_lowercase().starts_with("mailto:")
+                {
                     format!("mailto:{dest_url}")
                 } else {
                     dest_url.into_string()
                 };
                 self.open_inline_tag(InlineKind::Link { url });
             }
-            Tag::Image { dest_url, .. } => self.open_inline_tag(InlineKind::Image { url: dest_url.into_string() }),
+            Tag::Image { dest_url, .. } => self.open_inline_tag(InlineKind::Image {
+                url: dest_url.into_string(),
+            }),
             Tag::DefinitionList | Tag::DefinitionListTitle | Tag::DefinitionListDefinition => {
                 self.flush_implicit();
             }
@@ -474,7 +518,10 @@ impl Builder {
             }
             TagEnd::Table => {
                 if let Some(t) = self.table.take() {
-                    self.push_block(MdBlock::Table { head: t.head, rows: t.rows });
+                    self.push_block(MdBlock::Table {
+                        head: t.head,
+                        rows: t.rows,
+                    });
                 }
             }
             TagEnd::Emphasis
@@ -502,7 +549,10 @@ impl Builder {
             self.close_container();
         }
         let blocks = self.frames.pop().map(|f| f.blocks).unwrap_or_default();
-        MdDoc { blocks, toc: self.toc }
+        MdDoc {
+            blocks,
+            toc: self.toc,
+        }
     }
 }
 
@@ -527,7 +577,11 @@ fn close_inline_frame(frames: &mut Vec<InlineFrame>) {
         }
         InlineKind::Link { url } => {
             let allowed = is_safe_url(&url);
-            parent.spans.push(MdSpan::Link { url, allowed, text: f.spans });
+            parent.spans.push(MdSpan::Link {
+                url,
+                allowed,
+                text: f.spans,
+            });
         }
         InlineKind::Image { url } => {
             let alt = spans_plain_text(&f.spans);
@@ -583,10 +637,16 @@ mod tests {
     #[test]
     fn headings_and_toc() {
         let d = render_markdown("# One *x*\n\ntext\n\n## Two\n\nSetext\n---\n");
-        assert_eq!(d.toc, vec![(1, "One x".into()), (2, "Two".into()), (2, "Setext".into())]);
+        assert_eq!(
+            d.toc,
+            vec![(1, "One x".into()), (2, "Two".into()), (2, "Setext".into())]
+        );
         assert_eq!(
             d.blocks[0],
-            MdBlock::Heading { level: 1, text: vec![text("One "), MdSpan::Emph(vec![text("x")])] }
+            MdBlock::Heading {
+                level: 1,
+                text: vec![text("One "), MdSpan::Emph(vec![text("x")])]
+            }
         );
         assert_eq!(d.blocks[1], MdBlock::Paragraph(vec![text("text")]));
     }
@@ -600,7 +660,10 @@ mod tests {
         for bad in ["<", "onclick", "onerror", "evil()", "alert", "Html"] {
             assert!(!dbg.contains(bad), "{bad} in {dbg}");
         }
-        assert_eq!(d.blocks, vec![MdBlock::Paragraph(vec![text("hi bold   end\nnext")])]);
+        assert_eq!(
+            d.blocks,
+            vec![MdBlock::Paragraph(vec![text("hi bold   end\nnext")])]
+        );
     }
 
     #[test]
@@ -623,11 +686,15 @@ mod tests {
 
     #[test]
     fn images_safe_or_alt() {
-        let d = render_markdown("![logo](img/a.png) ![x](javascript:alert(1)) ![y](data:image/png;base64,AA)");
+        let d =
+            render_markdown("![logo](img/a.png) ![x](javascript:alert(1)) ![y](data:image/png;base64,AA)");
         assert_eq!(
             d.blocks,
             vec![MdBlock::Paragraph(vec![
-                MdSpan::Image { alt: "logo".into(), url: "img/a.png".into() },
+                MdSpan::Image {
+                    alt: "logo".into(),
+                    url: "img/a.png".into()
+                },
                 text(" x y"),
             ])]
         );
@@ -635,16 +702,41 @@ mod tests {
 
     #[test]
     fn code_blocks_and_front_matter() {
-        let d = render_markdown("---\ntitle: x\n---\n\n```rust title=\"a\"\nfn main() {}\n```\n\n    indented\n");
-        assert_eq!(d.blocks[0], MdBlock::Code { lang: Some("yaml".into()), text: "title: x\n".into() });
-        assert_eq!(d.blocks[1], MdBlock::Code { lang: Some("rust".into()), text: "fn main() {}\n".into() });
-        assert_eq!(d.blocks[2], MdBlock::Code { lang: None, text: "indented\n".into() });
+        let d =
+            render_markdown("---\ntitle: x\n---\n\n```rust title=\"a\"\nfn main() {}\n```\n\n    indented\n");
+        assert_eq!(
+            d.blocks[0],
+            MdBlock::Code {
+                lang: Some("yaml".into()),
+                text: "title: x\n".into()
+            }
+        );
+        assert_eq!(
+            d.blocks[1],
+            MdBlock::Code {
+                lang: Some("rust".into()),
+                text: "fn main() {}\n".into()
+            }
+        );
+        assert_eq!(
+            d.blocks[2],
+            MdBlock::Code {
+                lang: None,
+                text: "indented\n".into()
+            }
+        );
     }
 
     #[test]
     fn lists_tasks_quotes() {
         let d = render_markdown("- [ ] todo\n- [x] done\n  - nested\n\n1. one\n\n> quote\n> - in\n");
-        let MdBlock::List { ordered: false, items } = &d.blocks[0] else { panic!("{d:?}") };
+        let MdBlock::List {
+            ordered: false,
+            items,
+        } = &d.blocks[0]
+        else {
+            panic!("{d:?}")
+        };
         assert_eq!(items[0], vec![MdBlock::Paragraph(vec![text("☐ todo")])]);
         assert_eq!(items[1][0], MdBlock::Paragraph(vec![text("☑ done")]));
         assert!(matches!(&items[1][1], MdBlock::List { ordered: false, items } if items.len() == 1));
@@ -657,7 +749,9 @@ mod tests {
     #[test]
     fn tables_and_strike() {
         let d = render_markdown("| a | **b** |\n|---|:-:|\n| 1 | ~~2~~ |\n| [l](https://x) | |\n");
-        let MdBlock::Table { head, rows } = &d.blocks[0] else { panic!("{d:?}") };
+        let MdBlock::Table { head, rows } = &d.blocks[0] else {
+            panic!("{d:?}")
+        };
         assert_eq!(head[0], vec![text("a")]);
         assert_eq!(head[1], vec![MdSpan::Strong(vec![text("b")])]);
         assert_eq!(rows[0], vec![vec![text("1")], vec![text("2")]]);
@@ -670,14 +764,25 @@ mod tests {
         let deep = ">".repeat(5000) + " x";
         let d = render_markdown(&deep);
         fn depth(b: &[MdBlock]) -> usize {
-            b.iter().map(|x| if let MdBlock::Quote(q) = x { 1 + depth(q) } else { 0 }).max().unwrap_or(0)
+            b.iter()
+                .map(|x| {
+                    if let MdBlock::Quote(q) = x {
+                        1 + depth(q)
+                    } else {
+                        0
+                    }
+                })
+                .max()
+                .unwrap_or(0)
         }
         assert!(depth(&d.blocks) <= MAX_BLOCK_DEPTH);
         let stars = "*".repeat(3000) + "x" + &"*".repeat(3000);
         let _ = render_markdown(&stars);
         let brackets = "[".repeat(3000) + "x" + &"](a)".repeat(3000);
         let _ = render_markdown(&brackets);
-        let list = (0..200).map(|i| format!("{}- x\n", "  ".repeat(i))).collect::<String>();
+        let list = (0..200)
+            .map(|i| format!("{}- x\n", "  ".repeat(i)))
+            .collect::<String>();
         let _ = render_markdown(&list);
     }
 }

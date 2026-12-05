@@ -37,7 +37,15 @@ mod tests {
 
     #[test]
     fn allowlist() {
-        for ok in ["https://ok.dev", "HTTP://x", "mailto:a@b.c", "docs/a.md", "#toc", "?q=1", " https://x "] {
+        for ok in [
+            "https://ok.dev",
+            "HTTP://x",
+            "mailto:a@b.c",
+            "docs/a.md",
+            "#toc",
+            "?q=1",
+            " https://x ",
+        ] {
             assert!(is_safe_url(ok), "{ok}");
         }
         for bad in [

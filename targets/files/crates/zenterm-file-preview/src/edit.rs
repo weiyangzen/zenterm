@@ -178,7 +178,9 @@ impl EditBuffer {
     }
 
     fn write(&mut self, expected: Option<i64>) -> Result<(), FsError> {
-        let stat = self.vfs.write_file_atomic(&self.path, self.text.as_bytes(), expected)?;
+        let stat = self
+            .vfs
+            .write_file_atomic(&self.path, self.text.as_bytes(), expected)?;
         self.modified_ms = stat.modified_ms;
         self.dirty = false;
         Ok(())
@@ -204,7 +206,12 @@ mod tests {
         let now = std::time::SystemTime::now();
         let d = std::time::Duration::from_secs(secs.unsigned_abs());
         let t = if secs < 0 { now - d } else { now + d };
-        std::fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(p)
+            .unwrap()
+            .set_modified(t)
+            .unwrap();
     }
 
     #[test]
@@ -282,7 +289,10 @@ mod tests {
     #[test]
     fn rejects_binary_dirs_and_missing() {
         let (d, p, vfs) = setup(b"\xff\xfe\x00");
-        assert_eq!(EditBuffer::open(vfs.clone(), &p).unwrap_err(), FsError::Unsupported);
+        assert_eq!(
+            EditBuffer::open(vfs.clone(), &p).unwrap_err(),
+            FsError::Unsupported
+        );
         assert!(EditBuffer::open(vfs.clone(), d.path().to_str().unwrap()).is_err());
         assert_eq!(
             EditBuffer::open(vfs, d.path().join("nope").to_str().unwrap()).unwrap_err(),
@@ -298,6 +308,7 @@ mod tests {
         assert_eq!(b.text(), "h!");
         b.replace(50..60, "?");
         assert_eq!(b.text(), "h!?");
+        #[allow(clippy::reversed_empty_ranges)]
         b.replace(3..1, "");
         assert_eq!(b.text(), "h!?");
     }

@@ -8060,6 +8060,7 @@ dependencies = [
  "image",
  "pulldown-cmark",
  "resvg",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
