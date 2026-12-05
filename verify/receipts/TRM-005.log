@@ -1,0 +1,42 @@
+ok: sub-gate trm_pty
+   Compiling zenterm-vt v0.1.0 (/Users/mac/Github/zenterm/targets/term/crates/zenterm-vt)
+   Compiling zt-acceptance-trm_vt v0.0.0 (/Users/mac/Github/zenterm/target/zt-acceptance/trm_vt)
+    Finished `release` profile [optimized] target(s) in 11.91s
+     Running unittests src/lib.rs (target/acceptance/release/deps/zt_acceptance_trm_vt-fd239e31d32873cd)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/acceptance.rs (target/acceptance/release/deps/acceptance-c84fdc545fb0252d)
+
+running 10 tests
+test csi_window_reports_and_decrqss_blocked ... ok
+test osc52_readback_blocked_write_capped ... ok
+test key_encoding_and_agents ... ok
+test osc7_16162_133_signals ... ok
+test osc8_scheme_allowlist ... ok
+test streaming_split_sequences ... ok
+test terminal_grid_basics ... ok
+test paste_guard ... ok
+test title_sanitized ... ok
+test flood_100mb_under_1s ... FAILED
+
+failures:
+
+---- flood_100mb_under_1s stdout ----
+FLOOD_100MB_SECONDS=2.663
+
+thread 'flood_100mb_under_1s' (7918331) panicked at tests/acceptance.rs:156:5:
+100 MB flood took 2.662797625s
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    flood_100mb_under_1s
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.68s
+
+error: test failed, to rerun pass `--test acceptance`
+FAIL: black-box acceptance: trm_vt
+FAIL: sub-gate trm_vt
