@@ -1,0 +1,16 @@
+[package]
+name = "zenterm-core"
+description = "Clean-room native domain types for zenterm's two-layer model: Window, Layer-1 Workspace, Layer-2 Tab, LayoutRecord, Block, Job."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zenterm-view-api = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+
+[lints]
+workspace = true

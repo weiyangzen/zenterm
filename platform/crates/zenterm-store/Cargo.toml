@@ -1,0 +1,22 @@
+[package]
+name = "zenterm-store"
+description = "Clean-room two-layer SQLite store (WAL, owner-only 0600 files, prepared statements only) for zenterm-core records."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zenterm-core = { workspace = true }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+parking_lot = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
