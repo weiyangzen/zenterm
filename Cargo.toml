@@ -6,6 +6,7 @@ members = [
   "platform/crates/*",
   "targets/*/crates/*",
 ]
+exclude = ["packaging/vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -84,3 +85,8 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# gpui 0.2.2 -> gpui_http_client -> zed-async-tar -> xattr 0.2.3 uses libc::ENOATTR, which current libc
+# no longer exports on Linux. Vendored copy with a one-line cfg fix (MIT/Apache-2.0, licenses kept).
+[patch.crates-io]
+xattr = { path = "packaging/vendor/xattr-0.2.3" }
