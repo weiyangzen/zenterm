@@ -1,0 +1,908 @@
+//! [`TermBlockView`]: the GPUI terminal pane entity — input routing (keys, IME, mouse,
+//! wheel), clipboard, search, paste guard, links, and the bridge between PTY events and the
+//! host (`publish_term_state`, header changes, attention).
+use std::ops::Range;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use alacritty_terminal::index::{Column, Line, Point as GridPoint, Side};
+use alacritty_terminal::selection::{Selection, SelectionType};
+use alacritty_terminal::term::TermMode;
+use futures::StreamExt;
+use futures::channel::mpsc::UnboundedReceiver;
+use gpui::{
+    App, Bounds, ClipboardItem, Context, EntityInputHandler, FocusHandle, Focusable, Global, KeyBinding,
+    KeyDownEvent, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, Point, ScrollDelta, ScrollWheelEvent, Subscription, Task, UTF16Selection, Window, actions,
+};
+use zenterm_view_api::host::{HostRequest, ShellHostApi};
+use zenterm_view_api::{BlockCommand, BlockId, BlockSpec, HostError, Toast, ToastKind};
+use zenterm_vt::SanitizerPolicy;
+
+use crate::element::RenderState;
+use crate::ime::Preedit;
+use crate::io::{PaneIo, PtyEvent};
+use crate::keys::encode_keystroke;
+use crate::mouse::{MouseAction, MouseButtonCode, MouseMods, alternate_scroll, encode_mouse};
+use crate::search::SearchState;
+use crate::session::{Effect, LinkAction, PasteOutcome, TermSession, link_action};
+use crate::shell::ShellKind;
+use crate::theme::Theme;
+
+actions!(
+    zenterm_term,
+    [
+        Copy,
+        Paste,
+        Find,
+        FindNext,
+        FindPrevious,
+        SelectAll,
+        ClearScrollback,
+        ScrollPageUp,
+        ScrollPageDown,
+        ConfirmPaste,
+    ]
+);
+
+/// Key context of the pane (bindings installed by [`init`]).
+pub const KEY_CONTEXT: &str = "ZentermTerm";
+
+struct BindingsInstalled;
+impl Global for BindingsInstalled {}
+
+/// Install the pane's key bindings once per app.
+pub fn init(cx: &mut App) {
+    if cx.has_global::<BindingsInstalled>() {
+        return;
+    }
+    cx.set_global(BindingsInstalled);
+    let ctx = Some(KEY_CONTEXT);
+    cx.bind_keys([
+        KeyBinding::new("cmd-c", Copy, ctx),
+        KeyBinding::new("cmd-v", Paste, ctx),
+        KeyBinding::new("cmd-f", Find, ctx),
+        KeyBinding::new("cmd-g", FindNext, ctx),
+        KeyBinding::new("cmd-shift-g", FindPrevious, ctx),
+        KeyBinding::new("cmd-a", SelectAll, ctx),
+        KeyBinding::new("cmd-k", ClearScrollback, ctx),
+        KeyBinding::new("shift-pageup", ScrollPageUp, ctx),
+        KeyBinding::new("shift-pagedown", ScrollPageDown, ctx),
+        KeyBinding::new("cmd-enter", ConfirmPaste, ctx),
+    ]);
+}
+
+/// How a pane behaves (factory options).
+#[derive(Clone, Debug)]
+pub struct ViewOptions {
+    /// Ignore the pointer for hover effects/tooltips (deterministic golden renders).
+    pub static_pointer: bool,
+    /// Blink the focused cursor.
+    pub blink: bool,
+    /// Draw the `local · ~/path` header inside the pane (the window shell normally does).
+    pub show_header: bool,
+    /// Treat Option as Meta (ESC prefix) instead of composing characters.
+    pub option_as_meta: bool,
+    /// Scrollback lines.
+    pub scrollback: usize,
+    /// Home directory for `~` abbreviation.
+    pub home: Option<String>,
+    /// Force Reduce Motion on/off (`None`: follow the tokens).
+    pub reduce_motion: Option<bool>,
+    /// Block until this many bytes of output were parsed before the first frame (golden).
+    pub settle_bytes: Option<u64>,
+    /// Sanitizer policy (OSC 52, file links).
+    pub policy: SanitizerPolicy,
+    /// Grid size to start the process with (before the first layout); default 24×80.
+    pub spawn_size: Option<crate::backend::GridSize>,
+}
+
+impl Default for ViewOptions {
+    fn default() -> Self {
+        Self {
+            static_pointer: false,
+            blink: true,
+            show_header: false,
+            option_as_meta: false,
+            scrollback: 10_000,
+            home: dirs::home_dir().map(|h| h.to_string_lossy().into_owned()),
+            reduce_motion: None,
+            settle_bytes: None,
+            policy: SanitizerPolicy::default(),
+            spawn_size: None,
+        }
+    }
+}
+
+/// The hovered OSC 8 link.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HoverLink {
+    pub row: usize,
+    pub cols: Range<usize>,
+    pub url: String,
+    pub pos: Point<Pixels>,
+}
+
+/// Cursor blink half-period.
+const BLINK: Duration = Duration::from_millis(530);
+/// Foreground / exit / cwd polling period.
+const POLL: Duration = Duration::from_millis(750);
+/// Transient toast lifetime.
+const TOAST_FOR: Duration = Duration::from_secs(4);
+/// Search refresh throttle while output streams.
+const SEARCH_REFRESH: Duration = Duration::from_millis(200);
+/// Pulse frame interval (~30 fps is plenty for a 1.6 s sine).
+const PULSE_FRAME: Duration = Duration::from_millis(33);
+
+/// The terminal pane.
+pub struct TermBlockView {
+    pub(crate) focus: FocusHandle,
+    host: Rc<dyn ShellHostApi>,
+    spec: BlockSpec,
+    pub(crate) session: TermSession,
+    pub(crate) io: PaneIo,
+    pub(crate) theme: Theme,
+    pub(crate) opts: ViewOptions,
+    pub(crate) render: RenderState,
+    pub(crate) preedit: Preedit,
+    pub(crate) search: SearchState,
+    pub(crate) toast: Option<Toast>,
+    pub(crate) link_confirm: Option<String>,
+    pub(crate) hover: Option<HoverLink>,
+    pub(crate) cursor_on: bool,
+    pub(crate) exited: bool,
+    pub(crate) started: Instant,
+    selecting: bool,
+    scroll_px: f32,
+    last_search: Instant,
+    blink_epoch: u64,
+    _tasks: Vec<Task<()>>,
+    _subs: Vec<Subscription>,
+    pulse_task: Option<Task<()>>,
+    blink_task: Option<Task<()>>,
+    toast_task: Option<Task<()>>,
+}
+
+impl TermBlockView {
+    /// Build the pane around a started [`PaneIo`]; `bell` wakes the UI for PTY events.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        spec: BlockSpec,
+        host: Rc<dyn ShellHostApi>,
+        io: PaneIo,
+        bell: UnboundedReceiver<()>,
+        shell: ShellKind,
+        opts: ViewOptions,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let theme = Theme::new(host.tokens(cx), opts.reduce_motion);
+        let session = TermSession::new(spec.block_id.clone(), spec.connection.clone(), shell, spec.cwd.clone(), opts.home.clone());
+        let focus = cx.focus_handle();
+        let mut tasks = vec![cx.spawn_in(window, async move |this, cx| {
+            let mut bell = bell;
+            while bell.next().await.is_some() {
+                if this.update_in(cx, |v, w, cx| v.drain_events(w, cx)).is_err() {
+                    break;
+                }
+            }
+        })];
+        if opts.settle_bytes.is_none() {
+            tasks.push(cx.spawn_in(window, async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(POLL).await;
+                    if this.update_in(cx, |v, w, cx| v.poll_process(w, cx)).is_err() {
+                        break;
+                    }
+                }
+            }));
+        }
+        let subs = vec![
+            cx.on_focus(&focus, window, |v, w, cx| v.focus_changed(true, w, cx)),
+            cx.on_blur(&focus, window, |v, w, cx| v.focus_changed(false, w, cx)),
+        ];
+        let mut view = Self {
+            focus,
+            host,
+            spec,
+            session,
+            io,
+            theme,
+            opts,
+            render: RenderState::default(),
+            preedit: Preedit::default(),
+            search: SearchState::default(),
+            toast: None,
+            link_confirm: None,
+            hover: None,
+            cursor_on: true,
+            exited: false,
+            started: Instant::now(),
+            selecting: false,
+            scroll_px: 0.0,
+            last_search: Instant::now(),
+            blink_epoch: 0,
+            _tasks: tasks,
+            _subs: subs,
+            pulse_task: None,
+            blink_task: None,
+            toast_task: None,
+        };
+        if let Some(bytes) = view.opts.settle_bytes {
+            if !view.io.wait_parsed(bytes, Duration::from_secs(5)) {
+                tracing::warn!("golden replay did not finish parsing in time");
+            }
+            view.drain_events(window, cx);
+        }
+        view
+    }
+
+    /// The pane's block id.
+    pub fn block_id(&self) -> &BlockId {
+        &self.spec.block_id
+    }
+
+    /// Headless session state (shell state, cwd, header).
+    pub fn session(&self) -> &TermSession {
+        &self.session
+    }
+
+    /// The spec, with the live cwd for workspace restore.
+    pub fn spec(&self) -> BlockSpec {
+        let mut spec = self.spec.clone();
+        if let Some(cwd) = self.session.cwd() {
+            spec.cwd = Some(cwd.to_owned());
+        }
+        spec
+    }
+
+    /// Re-read theme tokens from the host (appearance change).
+    pub fn refresh_theme(&mut self, cx: &mut Context<Self>) {
+        self.theme = Theme::new(self.host.tokens(cx), self.opts.reduce_motion);
+        self.render.cache.clear();
+        cx.notify();
+    }
+
+    // ── PTY events ────────────────────────────────────────────────────────────────────────
+
+    fn drain_events(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut redraw = false;
+        for ev in self.io.drain() {
+            match ev {
+                PtyEvent::Signals(signals) => {
+                    let fx = self.session.on_signals(signals);
+                    self.apply(fx, window, cx);
+                }
+                PtyEvent::Wake => redraw = true,
+                PtyEvent::Eof => {
+                    self.exited = true;
+                    redraw = true;
+                }
+            }
+        }
+        if redraw {
+            if self.search.is_open() && self.last_search.elapsed() >= SEARCH_REFRESH {
+                self.search.refresh(&self.io.terminal().lock());
+                self.last_search = Instant::now();
+            }
+            cx.notify();
+        }
+    }
+
+    fn apply(&mut self, effects: Vec<Effect>, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.spec.block_id.clone();
+        for fx in effects {
+            match fx {
+                Effect::Publish(update) => self.host.publish_term_state(update, cx),
+                Effect::HeaderChanged => {
+                    let _ = self.host.request(HostRequest::HeaderChanged { block_id: id.clone() }, window, cx);
+                    cx.notify();
+                }
+                Effect::Clipboard(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+                Effect::Attention => {
+                    let _ = self.host.request(HostRequest::Attention { block_id: id.clone() }, window, cx);
+                }
+                Effect::Toast(t) => self.show_toast(t, cx),
+            }
+        }
+    }
+
+    fn poll_process(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (fg, cwd, exit) = {
+            let mut b = self.io.backend().lock();
+            let cwd = if self.session.has_cur_cwd() { None } else { b.process_cwd() };
+            (b.foreground_name(), cwd, b.try_wait())
+        };
+        let mut fx = self.session.on_foreground(fg.as_deref());
+        if let Some(cwd) = cwd {
+            fx.extend(self.session.on_process_cwd(&cwd.to_string_lossy()));
+        }
+        if exit.is_some() && !self.exited {
+            self.exited = true;
+            cx.notify();
+        }
+        self.apply(fx, window, cx);
+    }
+
+    /// Show a transient toast (auto-hides; stays put in deterministic mode).
+    pub fn show_toast(&mut self, toast: Toast, cx: &mut Context<Self>) {
+        self.toast = Some(toast);
+        if self.opts.settle_bytes.is_none() {
+            self.toast_task = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(TOAST_FOR).await;
+                let _ = this.update(cx, |v, cx| {
+                    v.toast = None;
+                    cx.notify();
+                });
+            }));
+        }
+        cx.notify();
+    }
+
+    // ── Output to the PTY ─────────────────────────────────────────────────────────────────
+
+    /// Send user input: snaps the viewport back to live output and clears the selection.
+    pub fn write_input(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
+        if bytes.is_empty() {
+            return;
+        }
+        {
+            let mut t = self.io.terminal().lock();
+            if t.display_offset() > 0 {
+                t.scroll_to_bottom();
+            }
+            t.term_mut().selection = None;
+        }
+        self.io.write(bytes);
+        self.restart_blink(cx);
+        cx.notify();
+    }
+
+    /// Route a host command.
+    pub fn handle_command(&mut self, cmd: BlockCommand, window: &mut Window, cx: &mut Context<Self>) -> Result<(), HostError> {
+        match cmd {
+            BlockCommand::CdTo { path } => {
+                let bytes = self.session.cd_to(&path)?;
+                self.write_input(bytes, cx);
+                Ok(())
+            }
+            BlockCommand::Paste { text } => {
+                self.paste_text(&text, cx);
+                Ok(())
+            }
+            BlockCommand::Focus => {
+                window.focus(&self.focus);
+                Ok(())
+            }
+            BlockCommand::OpenPath { .. } => Err(HostError::Unsupported),
+        }
+    }
+
+    /// Paste through the guard (toast when confirmation is needed).
+    pub fn paste_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        let bracketed = self.io.terminal().lock().mode_bracketed_paste();
+        match self.session.paste(text, bracketed) {
+            PasteOutcome::Write(bytes) => self.write_input(bytes, cx),
+            PasteOutcome::NeedsConfirm => cx.notify(),
+            PasteOutcome::Empty => {}
+        }
+    }
+
+    pub(crate) fn confirm_paste(&mut self, cx: &mut Context<Self>) {
+        if let Some(bytes) = self.session.confirm_paste() {
+            self.write_input(bytes, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_paste(&mut self, cx: &mut Context<Self>) {
+        self.session.cancel_paste();
+        cx.notify();
+    }
+
+    pub(crate) fn open_link(&mut self, url: &str, cx: &mut Context<Self>) {
+        match link_action(url, self.opts.policy.allow_file_links) {
+            LinkAction::Open(u) => cx.open_url(&u),
+            LinkAction::Confirm(u) => {
+                self.link_confirm = Some(u);
+                cx.notify();
+            }
+            LinkAction::Deny(u) => self.show_toast(
+                Toast {
+                    kind: ToastKind::Error,
+                    message: format!("Blocked link: {}", u.chars().filter(|c| !c.is_control()).take(80).collect::<String>()),
+                },
+                cx,
+            ),
+        }
+    }
+
+    pub(crate) fn resolve_link_confirm(&mut self, open: bool, cx: &mut Context<Self>) {
+        if let Some(url) = self.link_confirm.take()
+            && open
+        {
+            cx.open_url(&url);
+        }
+        cx.notify();
+    }
+
+    // ── Focus & blink ─────────────────────────────────────────────────────────────────────
+
+    fn focus_changed(&mut self, focused: bool, _window: &mut Window, cx: &mut Context<Self>) {
+        self.session.set_focused(focused);
+        let report = {
+            let mut t = self.io.terminal().lock();
+            t.set_focused(focused);
+            t.term().mode().contains(TermMode::FOCUS_IN_OUT)
+        };
+        if report {
+            self.io.write(if focused { b"\x1b[I".to_vec() } else { b"\x1b[O".to_vec() });
+        }
+        if focused {
+            self.restart_blink(cx);
+        } else {
+            self.hover = None;
+        }
+        cx.notify();
+    }
+
+    fn restart_blink(&mut self, cx: &mut Context<Self>) {
+        self.cursor_on = true;
+        if !self.opts.blink {
+            return;
+        }
+        self.blink_epoch += 1;
+        let epoch = self.blink_epoch;
+        let task = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(BLINK).await;
+                let alive = this.update(cx, |v, cx| {
+                    if v.blink_epoch != epoch {
+                        return false;
+                    }
+                    v.cursor_on = !v.cursor_on;
+                    cx.notify();
+                    true
+                });
+                if !matches!(alive, Ok(true)) {
+                    break;
+                }
+            }
+        });
+        self.blink_task = Some(task);
+    }
+
+    /// Keep a ~30 fps repaint running while a pulsing tick is visible.
+    pub(crate) fn sync_pulse(&mut self, cx: &mut Context<Self>) {
+        if self.render.needs_pulse && self.pulse_task.is_none() {
+            self.pulse_task = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(PULSE_FRAME).await;
+                    let keep = this.update(cx, |v, cx| {
+                        if v.render.needs_pulse {
+                            cx.notify();
+                            true
+                        } else {
+                            v.pulse_task = None;
+                            false
+                        }
+                    });
+                    if !matches!(keep, Ok(true)) {
+                        break;
+                    }
+                }
+            }));
+        }
+    }
+
+    // ── Keyboard ──────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let k = &ev.keystroke;
+        let plain = !k.modifiers.platform && !k.modifiers.control && !k.modifiers.alt;
+        if self.session.pending_paste().is_some() {
+            match k.key.as_str() {
+                "escape" => self.cancel_paste(cx),
+                "enter" if plain => self.confirm_paste(cx),
+                _ => {}
+            }
+            cx.stop_propagation();
+            return;
+        }
+        if self.link_confirm.is_some() {
+            match k.key.as_str() {
+                "escape" => self.resolve_link_confirm(false, cx),
+                "enter" => self.resolve_link_confirm(true, cx),
+                _ => {}
+            }
+            cx.stop_propagation();
+            return;
+        }
+        if self.search.is_open() && !k.modifiers.platform {
+            let handled = match k.key.as_str() {
+                "escape" => {
+                    self.search.close();
+                    true
+                }
+                "enter" => {
+                    let m = if k.modifiers.shift { self.search.prev() } else { self.search.next() };
+                    self.reveal(m);
+                    true
+                }
+                "backspace" => {
+                    self.search.backspace(&self.io.terminal().lock());
+                    self.reveal(self.search.current_match());
+                    true
+                }
+                _ => false,
+            };
+            if handled {
+                cx.notify();
+                cx.stop_propagation();
+            }
+            return;
+        }
+        let (app_cursor, _) = {
+            let t = self.io.terminal().lock();
+            (t.mode_app_cursor(), ())
+        };
+        if let Some(bytes) = encode_keystroke(k, app_cursor, self.opts.option_as_meta) {
+            self.write_input(bytes, cx);
+            cx.stop_propagation();
+        }
+        let _ = window;
+    }
+
+    /// Scroll so a search match is visible (centred when off-screen).
+    fn reveal(&mut self, m: Option<crate::search::Match>) {
+        let Some((line, _, _)) = m else { return };
+        let mut t = self.io.terminal().lock();
+        let rows = t.rows() as i32;
+        let offset = t.display_offset() as i32;
+        let r = line + offset;
+        if r < 0 || r >= rows {
+            let target = (rows / 2 - line).clamp(0, t.history_size() as i32);
+            t.scroll_display(target - offset);
+        }
+    }
+
+    // ── Actions ───────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = self.io.terminal().lock().term().selection_to_string()
+            && !text.is_empty()
+        {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+    }
+
+    pub(crate) fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = cx.read_from_clipboard().and_then(|i| i.text()) {
+            if self.search.is_open() {
+                let line = text.lines().next().unwrap_or_default().to_owned();
+                self.search.push_str(&line, &self.io.terminal().lock());
+                cx.notify();
+            } else {
+                self.paste_text(&text, cx);
+            }
+        }
+    }
+
+    /// Open the search pill with `query` and focus the newest match.
+    pub fn open_search(&mut self, query: &str, cx: &mut Context<Self>) {
+        self.search.open();
+        self.search.set_query(query, &self.io.terminal().lock());
+        let m = self.search.current_match();
+        self.reveal(m);
+        cx.notify();
+    }
+
+    pub(crate) fn find(&mut self, _: &Find, _: &mut Window, cx: &mut Context<Self>) {
+        self.search.open();
+        let q = self.search.query().to_owned();
+        self.search.set_query(&q, &self.io.terminal().lock());
+        cx.notify();
+    }
+
+    pub(crate) fn find_next(&mut self, _: &FindNext, _: &mut Window, cx: &mut Context<Self>) {
+        let m = self.search.next();
+        self.reveal(m);
+        cx.notify();
+    }
+
+    pub(crate) fn find_previous(&mut self, _: &FindPrevious, _: &mut Window, cx: &mut Context<Self>) {
+        let m = self.search.prev();
+        self.reveal(m);
+        cx.notify();
+    }
+
+    pub(crate) fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
+        let mut t = self.io.terminal().lock();
+        let top = -(t.history_size() as i32);
+        let bottom = t.rows() as i32 - 1;
+        let cols = t.cols();
+        let mut sel = Selection::new(SelectionType::Simple, GridPoint::new(Line(top), Column(0)), Side::Left);
+        sel.update(GridPoint::new(Line(bottom), Column(cols.saturating_sub(1))), Side::Right);
+        t.term_mut().selection = Some(sel);
+        drop(t);
+        cx.notify();
+    }
+
+    pub(crate) fn clear_scrollback(&mut self, _: &ClearScrollback, _: &mut Window, cx: &mut Context<Self>) {
+        // Form feed asks the shell to redraw; history is dropped by ED 3 handled by the VT.
+        self.io.terminal().lock().advance(b"\x1b[3J");
+        self.write_input(b"\x0c".to_vec(), cx);
+    }
+
+    pub(crate) fn page_up(&mut self, _: &ScrollPageUp, _: &mut Window, cx: &mut Context<Self>) {
+        self.scroll_lines(i32::from(self.render.size.0.max(2)) - 1, cx);
+    }
+
+    pub(crate) fn page_down(&mut self, _: &ScrollPageDown, _: &mut Window, cx: &mut Context<Self>) {
+        self.scroll_lines(-(i32::from(self.render.size.0.max(2)) - 1), cx);
+    }
+
+    pub(crate) fn confirm_paste_action(&mut self, _: &ConfirmPaste, _: &mut Window, cx: &mut Context<Self>) {
+        self.confirm_paste(cx);
+    }
+
+    // ── Mouse ─────────────────────────────────────────────────────────────────────────────
+
+    fn grid_point(&self, row: usize, col: usize) -> GridPoint {
+        let offset = self.io.terminal().lock().display_offset() as i32;
+        GridPoint::new(Line(row as i32 - offset), Column(col))
+    }
+
+    /// Mouse reporting is active and not bypassed with Shift.
+    fn reporting(&self, mods: &Modifiers) -> Option<bool> {
+        let mode = *self.io.terminal().lock().term().mode();
+        let on = mode.intersects(TermMode::MOUSE_REPORT_CLICK | TermMode::MOUSE_DRAG | TermMode::MOUSE_MOTION);
+        (on && !mods.shift).then_some(mode.contains(TermMode::SGR_MOUSE))
+    }
+
+    fn mods(m: &Modifiers) -> MouseMods {
+        MouseMods {
+            shift: m.shift,
+            alt: m.alt,
+            ctrl: m.control,
+        }
+    }
+
+    pub(crate) fn mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus);
+        let Some((row, col, right)) = self.render.cell_at(ev.position) else { return };
+        let link = if ev.modifiers.platform { self.io.terminal().lock().hyperlink_at(row, col) } else { None };
+        if let Some(url) = link {
+            self.open_link(&url, cx);
+            return;
+        }
+        if let Some(sgr) = self.reporting(&ev.modifiers) {
+            let button = match ev.button {
+                MouseButton::Middle => MouseButtonCode::Middle,
+                MouseButton::Right => MouseButtonCode::Right,
+                _ => MouseButtonCode::Left,
+            };
+            if let Some(bytes) = encode_mouse(button, MouseAction::Press, row, col, Self::mods(&ev.modifiers), sgr) {
+                self.io.write(bytes);
+            }
+            return;
+        }
+        if ev.button != MouseButton::Left {
+            return;
+        }
+        let point = self.grid_point(row, col);
+        let side = if right { Side::Right } else { Side::Left };
+        let ty = match ev.click_count {
+            2 => SelectionType::Semantic,
+            n if n >= 3 => SelectionType::Lines,
+            _ => SelectionType::Simple,
+        };
+        let mut t = self.io.terminal().lock();
+        match (&mut t.term_mut().selection, ev.modifiers.shift) {
+            (Some(sel), true) => sel.update(point, side),
+            (slot, _) => *slot = Some(Selection::new(ty, point, side)),
+        }
+        drop(t);
+        self.selecting = true;
+        cx.notify();
+    }
+
+    pub(crate) fn mouse_move(&mut self, ev: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some((row, col, right)) = self.render.cell_at(ev.position) else { return };
+        if self.selecting && ev.pressed_button == Some(MouseButton::Left) {
+            let point = self.grid_point(row, col);
+            if let Some(sel) = self.io.terminal().lock().term_mut().selection.as_mut() {
+                sel.update(point, if right { Side::Right } else { Side::Left });
+            }
+            cx.notify();
+            return;
+        }
+        if ev.pressed_button.is_some()
+            && let Some(sgr) = self.reporting(&ev.modifiers)
+        {
+            if let Some(bytes) = encode_mouse(MouseButtonCode::Left, MouseAction::Drag, row, col, Self::mods(&ev.modifiers), sgr) {
+                self.io.write(bytes);
+            }
+            return;
+        }
+        self.update_hover(ev.position, ev.modifiers.platform, cx);
+    }
+
+    pub(crate) fn mouse_up(&mut self, ev: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.selecting {
+            self.selecting = false;
+            let mut t = self.io.terminal().lock();
+            if t.term().selection.as_ref().is_some_and(Selection::is_empty) {
+                t.term_mut().selection = None;
+            }
+            drop(t);
+            cx.notify();
+            return;
+        }
+        if let (Some(sgr), Some((row, col, _))) = (self.reporting(&ev.modifiers), self.render.cell_at(ev.position))
+            && let Some(bytes) = encode_mouse(MouseButtonCode::Left, MouseAction::Release, row, col, Self::mods(&ev.modifiers), sgr)
+        {
+            self.io.write(bytes);
+        }
+    }
+
+    pub(crate) fn modifiers_changed(&mut self, ev: &ModifiersChangedEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let pos = window.mouse_position();
+        self.update_hover(pos, ev.modifiers.platform, cx);
+    }
+
+    /// Cmd-hover over an OSC 8 link: underline it and show its URL.
+    fn update_hover(&mut self, pos: Point<Pixels>, cmd: bool, cx: &mut Context<Self>) {
+        if self.opts.static_pointer {
+            return;
+        }
+        let next = if cmd {
+            self.render.cell_at(pos).and_then(|(row, col, _)| {
+                let t = self.io.terminal().lock();
+                let url = t.hyperlink_at(row, col)?;
+                let (mut a, mut b) = (col, col + 1);
+                while a > 0 && t.hyperlink_at(row, a - 1).as_deref() == Some(url.as_str()) {
+                    a -= 1;
+                }
+                while b < t.cols() && t.hyperlink_at(row, b).as_deref() == Some(url.as_str()) {
+                    b += 1;
+                }
+                Some(HoverLink { row, cols: a..b, url, pos })
+            })
+        } else {
+            None
+        };
+        if next.as_ref().map(|h| (&h.url, h.row)) != self.hover.as_ref().map(|h| (&h.url, h.row)) {
+            self.hover = next;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn scroll_wheel(&mut self, ev: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let lh = self.render.metrics.map_or(16.0, |m| f32::from(m.line_h));
+        let dy = match ev.delta {
+            ScrollDelta::Pixels(p) => f32::from(p.y),
+            ScrollDelta::Lines(l) => l.y * lh,
+        };
+        self.scroll_px += dy;
+        let lines = (self.scroll_px / lh).trunc() as i32;
+        if lines == 0 {
+            return;
+        }
+        self.scroll_px -= lines as f32 * lh;
+        let (mode, app_cursor) = {
+            let t = self.io.terminal().lock();
+            (*t.term().mode(), t.mode_app_cursor())
+        };
+        if let Some(sgr) = self.reporting(&ev.modifiers) {
+            let (row, col, _) = self.render.cell_at(ev.position).unwrap_or((0, 0, false));
+            let button = if lines > 0 { MouseButtonCode::WheelUp } else { MouseButtonCode::WheelDown };
+            for _ in 0..lines.unsigned_abs().min(10) {
+                if let Some(bytes) = encode_mouse(button, MouseAction::Press, row, col, Self::mods(&ev.modifiers), sgr) {
+                    self.io.write(bytes);
+                }
+            }
+        } else if mode.contains(TermMode::ALT_SCREEN | TermMode::ALTERNATE_SCROLL) {
+            self.io.write(alternate_scroll(lines, app_cursor));
+        } else {
+            self.scroll_lines(lines, cx);
+        }
+    }
+
+    fn scroll_lines(&mut self, lines: i32, cx: &mut Context<Self>) {
+        self.io.terminal().lock().scroll_display(lines);
+        cx.notify();
+    }
+
+    pub(crate) fn jump_to_bottom(&mut self, cx: &mut Context<Self>) {
+        self.io.terminal().lock().scroll_to_bottom();
+        cx.notify();
+    }
+}
+
+impl Focusable for TermBlockView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl EntityInputHandler for TermBlockView {
+    fn text_for_range(
+        &mut self,
+        range: Range<usize>,
+        adjusted: &mut Option<Range<usize>>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<String> {
+        let (text, actual) = self.preedit.text_for_range(range);
+        *adjusted = Some(actual);
+        Some(text)
+    }
+
+    fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
+        Some(UTF16Selection {
+            range: self.preedit.selected_range(),
+            reversed: false,
+        })
+    }
+
+    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
+        self.preedit.marked_range()
+    }
+
+    fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.preedit.clear();
+        cx.notify();
+    }
+
+    fn replace_text_in_range(&mut self, _: Option<Range<usize>>, text: &str, _: &mut Window, cx: &mut Context<Self>) {
+        let text = self.preedit.commit(text);
+        if self.session.pending_paste().is_some() || self.link_confirm.is_some() {
+            cx.notify();
+            return;
+        }
+        if self.search.is_open() {
+            let clean: String = text.chars().filter(|c| !c.is_control()).collect();
+            self.search.push_str(&clean, &self.io.terminal().lock());
+            let m = self.search.current_match();
+            self.reveal(m);
+            cx.notify();
+            return;
+        }
+        // Typed text: newlines from the IME are carriage returns, like Enter.
+        self.write_input(text.replace('\n', "\r").into_bytes(), cx);
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        selected: Option<Range<usize>>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.preedit.set_marked(range, text, selected);
+        self.restart_blink(cx);
+        cx.notify();
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        range: Range<usize>,
+        _element: Bounds<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        let cell = self.render.cursor_cell?;
+        let (x, y, w, h) = self.preedit.anchor(
+            range,
+            (f32::from(cell.origin.x), f32::from(cell.origin.y)),
+            (f32::from(cell.size.width), f32::from(cell.size.height)),
+        );
+        Some(Bounds::new(gpui::point(gpui::px(x), gpui::px(y)), gpui::size(gpui::px(w), gpui::px(h))))
+    }
+
+    fn character_index_for_point(&mut self, _: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+        None
+    }
+}
