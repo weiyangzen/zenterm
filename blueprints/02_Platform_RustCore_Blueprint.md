@@ -49,7 +49,7 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - capability: [clean-object-store]
   - canon: [C-WAVE-OBJ]
 
-- [ ] [PLT-003] Build hardened `zenterm-wps`, `zenterm-rpc`, `zenterm-secrets`, & `zenterm-config`: wildcard-scoped PubSub (`*`/`**` + bounded ringbuffer), zero-TCP local IPC strictly via `0600` Unix Domain Socket + kernel `LOCAL_PEERCRED`/`SO_PEERCRED` UID verification, length-prefixed typed RPC framing (`postcard`/JSON) with bounded frame limits, OS Keychain (`security-framework`/`secret-service`) + `secrecy::SecretString` redaction, and `notify`-watched TOML/JSON config engine with `"file": "$HOT_CWD"` default
+- [_] [PLT-003] Build hardened `zenterm-wps`, `zenterm-rpc`, `zenterm-secrets`, & `zenterm-config`: wildcard-scoped PubSub (`*`/`**` + bounded ringbuffer), zero-TCP local IPC strictly via `0600` Unix Domain Socket + kernel `LOCAL_PEERCRED`/`SO_PEERCRED` UID verification, length-prefixed typed RPC framing (`postcard`/JSON) with bounded frame limits, OS Keychain (`security-framework`/`secret-service`) + `secrecy::SecretString` redaction, and `notify`-watched TOML/JSON config engine with `"file": "$HOT_CWD"` default
   - layer: L1
   - depends_on: [PLT-002]
   - owned_paths: platform/crates/zenterm-wps/, platform/crates/zenterm-rpc/, platform/crates/zenterm-secrets/, platform/crates/zenterm-config/, verify/gates/gate_plt_rpc_config.sh
