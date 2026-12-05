@@ -128,7 +128,9 @@ pub fn classify(path: &str, head: &[u8], size: u64) -> PreviewKind {
     let lang = detect_by_path(path)
         .or_else(|| detect_by_shebang(head))
         .map_or(PLAIN_TEXT, |l| l.name);
-    PreviewKind::Code { lang: lang.to_owned() }
+    PreviewKind::Code {
+        lang: lang.to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -146,14 +148,30 @@ mod tests {
         assert_eq!(classify("d.csv", b"a,b\n1,2", 7), PreviewKind::Csv);
         assert_eq!(classify("p.png", b"\x89PNG\r\n\x1a\n", 100), PreviewKind::Image);
         assert_eq!(classify("photo", b"\xFF\xD8\xFF\xE0", 100), PreviewKind::Image);
-        assert_eq!(classify("x.webp", b"RIFF\0\0\0\0WEBPVP8 ", 100), PreviewKind::Image);
+        assert_eq!(
+            classify("x.webp", b"RIFF\0\0\0\0WEBPVP8 ", 100),
+            PreviewKind::Image
+        );
         assert_eq!(classify("i.svg", b"<svg", 4), PreviewKind::Svg);
-        assert_eq!(classify("logo", b"\xEF\xBB\xBF<?xml version='1.0'?>\n<!-- c --><!DOCTYPE svg><svg>", 60), PreviewKind::Svg);
+        assert_eq!(
+            classify(
+                "logo",
+                b"\xEF\xBB\xBF<?xml version='1.0'?>\n<!-- c --><!DOCTYPE svg><svg>",
+                60
+            ),
+            PreviewKind::Svg
+        );
         assert_eq!(classify("b.bin", b"\x00\x01\x02\x03\xff", 5), PreviewKind::Binary);
-        assert_eq!(classify("huge.log", b"x", 11 * 1024 * 1024), PreviewKind::TooLarge);
+        assert_eq!(
+            classify("huge.log", b"x", 11 * 1024 * 1024),
+            PreviewKind::TooLarge
+        );
         assert_eq!(classify("e.txt", b"", 0), PreviewKind::Empty);
         assert_eq!(classify("notes.txt", b"hello", 5), code(PLAIN_TEXT));
-        assert_eq!(classify("run", b"#!/usr/bin/env python3\nprint()", 30), code("python"));
+        assert_eq!(
+            classify("run", b"#!/usr/bin/env python3\nprint()", 30),
+            code("python")
+        );
         assert_eq!(classify("/home/u/.zshrc", b"export A=1", 10), code("bash"));
         assert_eq!(classify("Makefile", b"all:\n\ttrue", 10), code("make"));
     }

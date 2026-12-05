@@ -27,7 +27,13 @@ pub fn hex_dump(bytes: &[u8], max_lines: usize) -> Vec<String> {
                 }
             }
             line.push_str(" |");
-            line.extend(chunk.iter().map(|&b| if b.is_ascii_graphic() || b == b' ' { b as char } else { '.' }));
+            line.extend(chunk.iter().map(|&b| {
+                if b.is_ascii_graphic() || b == b' ' {
+                    b as char
+                } else {
+                    '.'
+                }
+            }));
             line.push('|');
             line
         })

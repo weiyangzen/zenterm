@@ -12,8 +12,8 @@ use std::ops::Range;
 use std::sync::{LazyLock, OnceLock};
 use tree_sitter_highlight::{HighlightConfiguration, HighlightEvent, Highlighter};
 
-pub(crate) use languages::{detect_by_path, detect_by_shebang};
 use languages::{LANGS, LangDef, lookup};
+pub(crate) use languages::{detect_by_path, detect_by_shebang};
 
 /// Sources larger than this are not highlighted (rendered plain instead).
 pub const MAX_HIGHLIGHT_BYTES: usize = 4 * 1024 * 1024;
@@ -136,7 +136,13 @@ thread_local! {
 
 fn build_config(def: &LangDef) -> Option<HighlightConfiguration> {
     let highlights = def.highlights.join("\n");
-    match HighlightConfiguration::new((def.language)(), def.name, &highlights, def.injections, def.locals) {
+    match HighlightConfiguration::new(
+        (def.language)(),
+        def.name,
+        &highlights,
+        def.injections,
+        def.locals,
+    ) {
         Ok(mut cfg) => {
             let names: Vec<&str> = CAPTURES.iter().map(|(n, _)| *n).collect();
             cfg.configure(&names);
@@ -191,6 +197,8 @@ pub fn highlight(lang: &str, src: &str) -> Vec<(Range<usize>, HighlightKind)> {
 }
 
 fn run(h: &mut Highlighter, cfg: &HighlightConfiguration, src: &str) -> Vec<(Range<usize>, HighlightKind)> {
+    // A closure (not the fn item) so the injection lookup does not force `'static` onto `h`/`src`.
+    #[allow(clippy::redundant_closure)]
     let events = match h.highlight(cfg, src.as_bytes(), None, |name| config_for(name)) {
         Ok(ev) => ev,
         Err(e) => {
@@ -249,7 +257,9 @@ mod tests {
         let hl = highlight("rust", src);
         let kind_of = |needle: &str| {
             let at = src.find(needle).unwrap();
-            hl.iter().find(|(r, _)| r.start <= at && at < r.end).map(|(_, k)| *k)
+            hl.iter()
+                .find(|(r, _)| r.start <= at && at < r.end)
+                .map(|(_, k)| *k)
         };
         assert_eq!(kind_of("// hi"), Some(HighlightKind::Comment));
         assert_eq!(kind_of("fn"), Some(HighlightKind::Keyword));
@@ -257,6 +267,65 @@ mod tests {
         assert_eq!(kind_of("\"s\""), Some(HighlightKind::String));
         // Ranges are ascending and non-overlapping.
         assert!(hl.windows(2).all(|w| w[0].0.end <= w[1].0.start));
+    }
+
+    #[test]
+    fn common_languages_produce_expected_tokens() {
+        let cases: &[(&str, &str, &str, HighlightKind)] = &[
+            (
+                "typescript",
+                "const x: number = 1;",
+                "number",
+                HighlightKind::Type,
+            ),
+            (
+                "typescript",
+                "const x: number = 1;",
+                "const",
+                HighlightKind::Keyword,
+            ),
+            ("tsx", "const a = <div/>;", "div", HighlightKind::Tag),
+            (
+                "cpp",
+                "#include <x>\nint main() { return 0; }",
+                "return",
+                HighlightKind::Keyword,
+            ),
+            (
+                "cpp",
+                "#include <x>\nint main() { return 0; }",
+                "int",
+                HighlightKind::Type,
+            ),
+            (
+                "python",
+                "def f():\n    return 'a'",
+                "def",
+                HighlightKind::Keyword,
+            ),
+            (
+                "go",
+                "package main\nfunc main() {}",
+                "func",
+                HighlightKind::Keyword,
+            ),
+            ("bash", "echo \"hi\" # c", "# c", HighlightKind::Comment),
+            ("json", "{\"a\": 1}", "1", HighlightKind::Number),
+            ("yaml", "a: 'b'", "'b'", HighlightKind::String),
+            ("toml", "[x]\na = true", "true", HighlightKind::Constant),
+            ("sql", "SELECT 1 FROM t", "SELECT", HighlightKind::Keyword),
+            ("objc", "@interface A\n@end", "@interface", HighlightKind::Keyword),
+            ("glsl", "uniform float t;", "float", HighlightKind::Type),
+        ];
+        for (lang, src, needle, want) in cases {
+            let hl = highlight(lang, src);
+            let at = src.find(needle).unwrap();
+            let got = hl
+                .iter()
+                .find(|(r, _)| r.start <= at && at < r.end)
+                .map(|(_, k)| *k);
+            assert_eq!(got, Some(*want), "{lang}: {needle:?} in {hl:?}");
+        }
     }
 
     #[test]
@@ -272,7 +341,11 @@ mod tests {
         let src = "<script>const a = 1;</script>";
         let hl = highlight("html", src);
         let at = src.find("const").unwrap();
-        assert!(hl.iter().any(|(r, k)| r.start <= at && at < r.end && *k == HighlightKind::Keyword), "{hl:?}");
+        assert!(
+            hl.iter()
+                .any(|(r, k)| r.start <= at && at < r.end && *k == HighlightKind::Keyword),
+            "{hl:?}"
+        );
     }
 
     #[test]

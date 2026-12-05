@@ -70,11 +70,14 @@ fn supported_format(bytes: &[u8]) -> Option<image::ImageFormat> {
 pub(crate) fn check_dimensions(bytes: &[u8], max_pixels: u64) -> Result<(u32, u32), PreviewError> {
     let format = supported_format(bytes).ok_or(PreviewError::Unsupported)?;
     let reader = image::ImageReader::with_format(Cursor::new(bytes), format);
-    let (width, height) = reader.into_dimensions().map_err(|e| PreviewError::Decode(e.to_string()))?;
+    let (width, height) = reader
+        .into_dimensions()
+        .map_err(|e| PreviewError::Decode(e.to_string()))?;
     if width == 0 || height == 0 {
         return Err(PreviewError::Decode("empty image".into()));
     }
-    if width > MAX_IMAGE_SIDE || height > MAX_IMAGE_SIDE || u64::from(width) * u64::from(height) > max_pixels {
+    if width > MAX_IMAGE_SIDE || height > MAX_IMAGE_SIDE || u64::from(width) * u64::from(height) > max_pixels
+    {
         return Err(PreviewError::TooManyPixels { width, height });
     }
     Ok((width, height))
@@ -88,7 +91,10 @@ pub(crate) fn check_dimensions(bytes: &[u8], max_pixels: u64) -> Result<(u32, u3
 /// allocation budget either.
 pub fn decode_image(bytes: &[u8]) -> Result<RasterImage, PreviewError> {
     if bytes.len() > MAX_IMAGE_BYTES {
-        return Err(PreviewError::TooLarge { size: bytes.len() as u64, limit: MAX_IMAGE_BYTES as u64 });
+        return Err(PreviewError::TooLarge {
+            size: bytes.len() as u64,
+            limit: MAX_IMAGE_BYTES as u64,
+        });
     }
     check_dimensions(bytes, MAX_IMAGE_PIXELS)?;
     let format = supported_format(bytes).ok_or(PreviewError::Unsupported)?;
@@ -102,7 +108,11 @@ pub fn decode_image(bytes: &[u8]) -> Result<RasterImage, PreviewError> {
     let img = reader.decode().map_err(|e| PreviewError::Decode(e.to_string()))?;
     let rgba = img.into_rgba8();
     let (width, height) = rgba.dimensions();
-    Ok(RasterImage { width, height, rgba: rgba.into_raw() })
+    Ok(RasterImage {
+        width,
+        height,
+        rgba: rgba.into_raw(),
+    })
 }
 
 #[cfg(test)]
@@ -113,7 +123,8 @@ pub(crate) mod tests {
     pub(crate) fn png(width: u32, height: u32) -> Vec<u8> {
         let img = image::RgbaImage::from_pixel(width, height, image::Rgba([10, 20, 30, 255]));
         let mut out = Vec::new();
-        img.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+        img.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
         out
     }
 
@@ -128,7 +139,10 @@ pub(crate) mod tests {
     #[test]
     fn rejects_garbage_and_unsupported() {
         assert_eq!(decode_image(b"not an image"), Err(PreviewError::Unsupported));
-        assert!(matches!(decode_image(b"\x89PNG\r\n\x1a\n\0\0"), Err(PreviewError::Decode(_))));
+        assert!(matches!(
+            decode_image(b"\x89PNG\r\n\x1a\n\0\0"),
+            Err(PreviewError::Decode(_))
+        ));
     }
 
     #[test]
@@ -145,7 +159,13 @@ pub(crate) mod tests {
             data.extend_from_slice(chunk);
             data.extend_from_slice(&crc32(chunk).to_be_bytes());
         }
-        assert_eq!(decode_image(&data), Err(PreviewError::TooManyPixels { width: 30000, height: 30000 }));
+        assert_eq!(
+            decode_image(&data),
+            Err(PreviewError::TooManyPixels {
+                width: 30000,
+                height: 30000
+            })
+        );
     }
 
     #[test]
@@ -159,7 +179,11 @@ pub(crate) mod tests {
         for &b in data {
             crc ^= u32::from(b);
             for _ in 0..8 {
-                crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+                crc = if crc & 1 != 0 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
             }
         }
         !crc

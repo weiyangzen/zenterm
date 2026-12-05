@@ -70,7 +70,10 @@ fn decompress_svgz(bytes: &[u8]) -> Result<Vec<u8>, PreviewError> {
         .read_to_end(&mut out)
         .map_err(|e| PreviewError::Decode(e.to_string()))?;
     if out.len() > MAX_SVG_BYTES {
-        return Err(PreviewError::TooLarge { size: out.len() as u64, limit: MAX_SVG_BYTES as u64 });
+        return Err(PreviewError::TooLarge {
+            size: out.len() as u64,
+            limit: MAX_SVG_BYTES as u64,
+        });
     }
     Ok(out)
 }
@@ -162,7 +165,10 @@ fn prescan(text: &str) -> Result<usize, PreviewError> {
 /// `max_px`, clamped to 1..=8192). Output is straight RGBA.
 pub fn render_svg(bytes: &[u8], max_px: u32) -> Result<RasterImage, PreviewError> {
     if bytes.len() > MAX_SVG_BYTES {
-        return Err(PreviewError::TooLarge { size: bytes.len() as u64, limit: MAX_SVG_BYTES as u64 });
+        return Err(PreviewError::TooLarge {
+            size: bytes.len() as u64,
+            limit: MAX_SVG_BYTES as u64,
+        });
     }
     let owned;
     let data = if bytes.starts_with(&[0x1f, 0x8b]) {
@@ -173,8 +179,12 @@ pub fn render_svg(bytes: &[u8], max_px: u32) -> Result<RasterImage, PreviewError
     };
     let text = std::str::from_utf8(data).map_err(|_| PreviewError::Decode("svg is not UTF-8".into()))?;
     prescan(text)?;
-    let xml_opts = roxmltree::ParsingOptions { allow_dtd: true, nodes_limit: MAX_SVG_NODES };
-    let doc = roxmltree::Document::parse_with_options(text, xml_opts).map_err(|e| PreviewError::Decode(e.to_string()))?;
+    let xml_opts = roxmltree::ParsingOptions {
+        allow_dtd: true,
+        nodes_limit: MAX_SVG_NODES,
+    };
+    let doc = roxmltree::Document::parse_with_options(text, xml_opts)
+        .map_err(|e| PreviewError::Decode(e.to_string()))?;
 
     let opts = usvg::Options {
         resources_dir: None,
@@ -200,7 +210,11 @@ pub fn render_svg(bytes: &[u8], max_px: u32) -> Result<RasterImage, PreviewError
         let c = p.demultiply();
         rgba.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
     }
-    Ok(RasterImage { width: pw, height: ph, rgba })
+    Ok(RasterImage {
+        width: pw,
+        height: ph,
+        rgba,
+    })
 }
 
 #[cfg(test)]
@@ -283,8 +297,14 @@ mod tests {
 
     #[test]
     fn prescan_depth() {
-        assert_eq!(prescan("<a><b/><c x='>' y=\"/>\"><!-- <d> --><![CDATA[<e>]]></c></a>"), Ok(2));
-        assert_eq!(prescan("<?xml version='1.0'?><!DOCTYPE s [<!ENTITY e 'x'>]><s/>"), Ok(0));
+        assert_eq!(
+            prescan("<a><b/><c x='>' y=\"/>\"><!-- <d> --><![CDATA[<e>]]></c></a>"),
+            Ok(2)
+        );
+        assert_eq!(
+            prescan("<?xml version='1.0'?><!DOCTYPE s [<!ENTITY e 'x'>]><s/>"),
+            Ok(0)
+        );
         assert!(prescan("<!DOCTYPE s [<!ENTITY e '<g><g>'>]><s>&e;</s>").is_err());
         assert!(prescan(&"<g>".repeat(MAX_SVG_DEPTH + 1)).is_err());
     }
@@ -299,7 +319,10 @@ mod tests {
         assert!(render_svg(deep.as_bytes(), 16).is_err());
         assert!(render_svg(b"\xff\xfe", 16).is_err());
         assert!(render_svg(b"<html/>", 16).is_err());
-        assert!(matches!(render_svg(&vec![b' '; MAX_SVG_BYTES + 1], 16), Err(PreviewError::TooLarge { .. })));
+        assert!(matches!(
+            render_svg(&vec![b' '; MAX_SVG_BYTES + 1], 16),
+            Err(PreviewError::TooLarge { .. })
+        ));
     }
 
     #[test]
@@ -312,14 +335,19 @@ mod tests {
         assert_eq!(render_svg(&enc.finish().unwrap(), 8).unwrap().width, 8);
         let mut bomb = GzEncoder::new(Vec::new(), Compression::best());
         bomb.write_all(&vec![b' '; MAX_SVG_BYTES + 10]).unwrap();
-        assert!(matches!(render_svg(&bomb.finish().unwrap(), 8), Err(PreviewError::TooLarge { .. })));
+        assert!(matches!(
+            render_svg(&bomb.finish().unwrap(), 8),
+            Err(PreviewError::TooLarge { .. })
+        ));
     }
 
     fn base64_encode(data: &[u8]) -> String {
         const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         let mut out = String::new();
         for c in data.chunks(3) {
-            let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+            let n = (u32::from(c[0]) << 16)
+                | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+                | u32::from(*c.get(2).unwrap_or(&0));
             for i in 0..4 {
                 if i <= c.len() {
                     out.push(T[((n >> (18 - 6 * i)) & 63) as usize] as char);

@@ -20,7 +20,7 @@ pub struct CsvTable {
 /// quotes) among `,`, tab, `;` and `|`; ties and no hits favour `,`.
 fn sniff_delimiter(data: &[u8]) -> u8 {
     let mut counts = [0usize; 4];
-    const CANDIDATES: [u8; 4] = [b',', b'\t', b';', b'|'];
+    const CANDIDATES: [u8; 4] = *b",\t;|";
     let mut quoted = false;
     for &b in data.iter().take(64 * 1024) {
         match b {
@@ -70,7 +70,11 @@ pub fn parse_csv(bytes: &[u8], max_bytes: usize) -> CsvTable {
     let mut rec = csv::ByteRecord::new();
     loop {
         match reader.read_byte_record(&mut rec) {
-            Ok(true) => records.push(rec.iter().map(|f| String::from_utf8_lossy(f).into_owned()).collect()),
+            Ok(true) => records.push(
+                rec.iter()
+                    .map(|f| String::from_utf8_lossy(f).into_owned())
+                    .collect(),
+            ),
             Ok(false) => break,
             Err(e) => {
                 tracing::debug!(error = %e, "csv parse stopped");
@@ -78,7 +82,11 @@ pub fn parse_csv(bytes: &[u8], max_bytes: usize) -> CsvTable {
             }
         }
     }
-    let mut headers = if has_header && !records.is_empty() { records.remove(0) } else { Vec::new() };
+    let mut headers = if has_header && !records.is_empty() {
+        records.remove(0)
+    } else {
+        Vec::new()
+    };
     let width = records.iter().map(Vec::len).max().unwrap_or(0).max(headers.len());
     for i in headers.len()..width {
         headers.push(format!("Column {}", i + 1));
@@ -86,7 +94,11 @@ pub fn parse_csv(bytes: &[u8], max_bytes: usize) -> CsvTable {
     for r in &mut records {
         r.resize(width, String::new());
     }
-    CsvTable { headers, rows: records, truncated }
+    CsvTable {
+        headers,
+        rows: records,
+        truncated,
+    }
 }
 
 /// Parse a cell as a number only when it round-trips exactly (so `007`,
