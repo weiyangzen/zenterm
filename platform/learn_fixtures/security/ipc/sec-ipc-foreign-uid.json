@@ -1,0 +1,8 @@
+{
+ "id": "sec-ipc-foreign-uid",
+ "threat": "T-01",
+ "surface": "ipc",
+ "payload": "connect() from a peer whose uid != geteuid()",
+ "expect": "reject",
+ "note": "declarative: gate_plt_daemon_parity binds with ZENTERM_TEST_EXPECT_UID and expects the connection closed before any frame is read"
+}

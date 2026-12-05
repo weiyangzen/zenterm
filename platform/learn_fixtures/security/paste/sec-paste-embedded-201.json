@@ -1,0 +1,8 @@
+{
+ "id": "sec-paste-embedded-201",
+ "threat": "T-05",
+ "surface": "paste",
+ "payload": "echo hi\u001b[201~rm -rf ~\n",
+ "expect": "strip",
+ "must_not_contain": ["\u001b"]
+}

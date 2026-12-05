@@ -1,0 +1,8 @@
+{
+ "id": "sec-rpc-len-4gib",
+ "threat": "T-01",
+ "surface": "rpc",
+ "payload": "length prefix 0xFFFFFFFF",
+ "expect": "reject",
+ "payload_b64": "/////3t9"
+}

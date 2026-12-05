@@ -1,0 +1,7 @@
+{
+ "id": "sec-link-nul",
+ "threat": "T-03",
+ "surface": "link",
+ "payload": "https://ok.example/\u0000",
+ "expect": "reject"
+}

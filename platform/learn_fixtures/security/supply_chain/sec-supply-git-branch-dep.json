@@ -1,0 +1,7 @@
+{
+ "id": "sec-supply-git-branch-dep",
+ "threat": "T-11",
+ "surface": "supply_chain",
+ "payload": "[dependencies]\nfoo = { git = \"https://github.com/example/foo\", branch = \"main\" }",
+ "expect": "reject"
+}

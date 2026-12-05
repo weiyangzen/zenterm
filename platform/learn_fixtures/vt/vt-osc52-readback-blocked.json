@@ -1,0 +1,7 @@
+{
+ "id": "vt-osc52-readback-blocked",
+ "rows": 5,
+ "cols": 40,
+ "input": "\u001b]52;c;?\u0007",
+ "expect": {"signals": [{"kind": "Blocked", "blocked": "Osc52Read"}], "no_signals": ["ClipboardWrite"]}
+}

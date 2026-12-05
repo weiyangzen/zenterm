@@ -1,0 +1,8 @@
+{
+ "id": "sec-vfs-symlink-file-escape",
+ "threat": "T-08",
+ "surface": "vfs",
+ "payload": "notes.txt",
+ "expect": "reject",
+ "setup": {"symlinks": [{"name": "notes.txt", "target": "@OUTSIDE@/secret.txt"}]}
+}

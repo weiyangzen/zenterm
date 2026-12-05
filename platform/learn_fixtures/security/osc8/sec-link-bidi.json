@@ -1,0 +1,7 @@
+{
+ "id": "sec-link-bidi",
+ "threat": "T-03",
+ "surface": "link",
+ "payload": "https://bank.example/\u202emoc.live",
+ "expect": "reject"
+}

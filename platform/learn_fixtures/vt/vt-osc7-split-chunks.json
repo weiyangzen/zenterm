@@ -1,0 +1,8 @@
+{
+ "id": "vt-osc7-split-chunks",
+ "rows": 5,
+ "cols": 40,
+ "input_chunks": ["\u001b]7;fi", "le://h/srv/app%2", "0data\u0007", "$"],
+ "expect": {"signals": [{"kind": "Cwd", "path": "/srv/app data"}], "lines": {"0": "$"}},
+ "note": "OSC split mid-payload and mid-percent-escape"
+}

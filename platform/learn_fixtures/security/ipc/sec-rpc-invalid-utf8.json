@@ -1,0 +1,8 @@
+{
+ "id": "sec-rpc-invalid-utf8",
+ "threat": "T-01",
+ "surface": "rpc",
+ "payload": "length 4 + invalid UTF-8",
+ "expect": "reject",
+ "payload_b64": "AAAABP/+/fw="
+}

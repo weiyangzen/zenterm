@@ -1,0 +1,6 @@
+{
+ "id": "hc-focus-switch-between-terms",
+ "home": "/Users/fixture",
+ "steps": [{"op": "set_context", "ctx": {"workspace": {"id": "ws-1", "connection": {"kind": "local"}, "root": "/w/proj", "git_branch": null}, "tab": {"id": "tab-main", "connection": {"kind": "local"}, "root": "/w/proj", "git_branch": null}, "tab_term_blocks": ["blk-term-1", "blk-term-2"]}}, {"op": "publish", "u": {"block_id": "blk-term-1", "connection": {"kind": "local"}, "cwd": "/w/proj/a", "source": "osc7", "shell_state": {"state": "ready"}, "has_cur_cwd": true, "agent_badge": null}}, {"op": "publish", "u": {"block_id": "blk-term-2", "connection": {"kind": "local"}, "cwd": "/w/proj/b", "source": "osc7", "shell_state": {"state": "ready"}, "has_cur_cwd": true, "agent_badge": null}}, {"op": "set_focus", "block": "blk-term-1"}, {"op": "set_focus", "block": "blk-term-2"}],
+ "expect": {"level": "focused_term", "connection": "local", "path": "/w/proj/b", "block": "blk-term-2"}
+}

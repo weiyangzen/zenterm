@@ -1,0 +1,6 @@
+{
+ "id": "hc-ssh-to-local-switch",
+ "home": "/Users/fixture",
+ "steps": [{"op": "set_context", "ctx": {"workspace": {"id": "ws-1", "connection": {"kind": "local"}, "root": "/w/proj", "git_branch": null}, "tab": {"id": "tab-main", "connection": {"kind": "local"}, "root": "/w/proj", "git_branch": null}, "tab_term_blocks": ["blk-term-1"]}}, {"op": "set_focus", "block": "blk-term-1"}, {"op": "publish", "u": {"block_id": "blk-term-1", "connection": {"kind": "ssh", "user": "dev", "host": "build.lan", "port": 22}, "cwd": "/home/dev/app", "source": "osc7", "shell_state": {"state": "ready"}, "has_cur_cwd": true, "agent_badge": null}}, {"op": "publish", "u": {"block_id": "blk-term-1", "connection": {"kind": "local"}, "cwd": "/w/proj/back", "source": "osc7", "shell_state": {"state": "ready"}, "has_cur_cwd": true, "agent_badge": null}}],
+ "expect": {"level": "focused_term", "connection": "local", "path": "/w/proj/back", "block": "blk-term-1"}
+}

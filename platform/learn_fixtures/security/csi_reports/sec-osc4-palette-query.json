@@ -1,0 +1,8 @@
+{
+ "id": "sec-osc4-palette-query",
+ "threat": "T-04",
+ "surface": "vt",
+ "payload": "\u001b]4;1;?\u0007",
+ "expect": "strip",
+ "must_not_contain": ["]4;1;?"]
+}

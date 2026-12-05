@@ -1,0 +1,7 @@
+{
+ "id": "sec-md-iframe",
+ "threat": "T-09",
+ "surface": "markdown",
+ "payload": "<iframe src=\"https://evil.tld/\"></iframe>",
+ "expect": "strip"
+}

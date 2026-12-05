@@ -1,0 +1,5 @@
+{
+ "id": "layout-unknown-focus",
+ "actions": [{"action": "insert", "block": "00000000-0000-4000-8000-0000000000a1", "target": null, "dir": "right"}, {"action": "focus", "block": "00000000-0000-4000-8000-0000000000d4"}],
+ "expect": {"error": "UnknownBlock", "leaf_count": 1, "focused": "00000000-0000-4000-8000-0000000000a1", "magnified": null, "validate": "ok"}
+}
