@@ -29,6 +29,9 @@ zenterm-files-view = { path = "../../targets/files/crates/zenterm-files-view" }
 zenterm-files-model = { path = "../../targets/files/crates/zenterm-files-model" }
 zenterm-file-preview = { path = "../../targets/files/crates/zenterm-file-preview" }
 zenterm-side-widgets = { path = "../../targets/files/crates/zenterm-side-widgets" }
+zenterm-settings-view = { path = "../../targets/chrome/crates/zenterm-settings-view" }
+zenterm-secrets = { workspace = true }
+zenterm-rpc = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }

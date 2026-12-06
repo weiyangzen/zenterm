@@ -22,6 +22,10 @@ jobs:
       - name: Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+      - name: Author contacts (packaging/author.env)
+        run: |
+          packaging/load_author_env.sh packaging/author.env >> "$GITHUB_ENV"
+          echo "ZENTERM_GIT_HASH=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
       - name: Build
         env:
           CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
@@ -35,6 +39,9 @@ jobs:
   smoke:
     needs: build
     runs-on: ubuntu-24.04
+    # xvfb-openbox (X11 + window manager) must reach the first frame; the other setups are
+    # informational (bare Xvfb never starts GPUI's refresh loop; headless Weston has no wl_seat).
+    continue-on-error: ${{ matrix.display != 'xvfb-openbox' }}
     strategy:
       fail-fast: false
       matrix:
