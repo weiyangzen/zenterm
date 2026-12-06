@@ -9533,6 +9533,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "zenterm-settings-view"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "gpui",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "zenterm-config",
+ "zenterm-core",
+ "zenterm-rpc",
+ "zenterm-view-api",
+]
+
+[[package]]
 name = "zenterm-sh"
 version = "1.0.0"
 dependencies = [
@@ -9684,6 +9699,8 @@ dependencies = [
  "zenterm-core",
  "zenterm-cwd",
  "zenterm-layout",
+ "zenterm-secrets",
+ "zenterm-settings-view",
  "zenterm-store",
  "zenterm-two-layer-tabbar",
  "zenterm-view-api",

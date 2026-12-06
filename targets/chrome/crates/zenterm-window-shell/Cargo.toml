@@ -15,10 +15,12 @@ zenterm-config = { workspace = true }
 zenterm-core = { workspace = true }
 zenterm-cwd = { workspace = true }
 zenterm-layout = { workspace = true }
+zenterm-secrets = { workspace = true }
 zenterm-store = { workspace = true }
 zenterm-view-api = { workspace = true, features = ["gpui"] }
 zenterm-workspace-model = { path = "../zenterm-workspace-model" }
 zenterm-two-layer-tabbar = { path = "../zenterm-two-layer-tabbar" }
+zenterm-settings-view = { path = "../zenterm-settings-view" }
 
 [dev-dependencies]
 tempfile = { workspace = true }

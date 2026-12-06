@@ -27,5 +27,8 @@ pub use cwd::{CwdSource, HotCwdSnapshot, ResolutionLevel, ShellState, TermStateU
 pub use ids::{BlockId, TabId, WorkspaceId};
 pub use tokens::{AccentToken, DesignTokens, Oklch, Rgba, ThemeMode};
 
+#[cfg(feature = "gpui")]
+pub use host::{BlockView, BlockViewFactory, BlockViewRegistry, HostRequest, ShellHostApi};
+
 /// Version of this contract. Bump on any breaking change to a public type.
 pub const VIEW_API_VERSION: u32 = 1;
