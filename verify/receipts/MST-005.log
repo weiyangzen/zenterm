@@ -1,0 +1,23 @@
+ok: every item except MST-005 accepted
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+ok: b3ehive export-ir
+ok: workspace unsafe audit
+ok: secret scan
+ok: Dark/Light golden approvals recorded for term/chrome/files/desktop
+ok: GUI/timing acceptance receipts present (MST-003, MST-004, leaf closures)
+ok: community testing checklist
+ok: Apache-2.0 license
+ok: release build
+ok: codesign verify .app
+ok: hdiutil verify dmg
+ok: zenterm-sh aarch64-apple-darwin: 1630896 bytes
+ok: zenterm-sh x86_64-unknown-linux-musl: 2129840 bytes
+ok: zenterm-sh aarch64-unknown-linux-musl: 2029680 bytes
+ok: Linux desktop compile check (zig cc)
+ok: SBOM 690 components
+ok: cargo-deny
+ok: cargo-audit
+ok: zero upstream legacy files
+PASS gate_stack_all
