@@ -99,8 +99,20 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - capability: [headless-daemon-runtime]
   - canon: [C-WAVETERM-UPSTREAM]
 
+- [ ] [PLT-008] Layered environment variables in the platform (`blueprints/ENV_SETTINGS_SPEC.md` §2–§6): `zenterm-config::env` (`EnvLayer`/`EnvOp` schema + validation + protected names, deterministic GLOBAL → TAB(L1) → PAGE(L2) `resolve` with `${VAR}`/`~` expansion, unset, prepend/append, secret lookup and `InvalidLayer`/`MissingSecret` warnings, comment-preserving atomic `0600` `write_global` via `toml_edit`, `Settings.env`), `zenterm-view-api` `EnvOverride` + never-serialized `BlockSpec.env`, TAB/PAGE layers in `workspace.meta["env"]`/`tab.meta["env"]`, env secrets in `zenterm-secrets` (`dev.zenkit.zenterm.env`, deleted with their workspace/tab), and daemon RPC `env.get`/`env.set`/`env.explain` in `zenterm-srv` with secrets masked everywhere
+  - layer: L1
+  - depends_on: [PLT-007]
+  - owned_paths: platform/crates/zenterm-config/, platform/crates/zenterm-view-api/src/block.rs, platform/crates/zenterm-srv/, verify/gates/gate_plt_env.sh
+  - oracle: verify/gates/gate_plt_env.sh
+  - tier: T1
+  - budget: loc<3000
+  - capability: [layered-env]
+  - canon: [C-ZT-ENV-SPEC]
+
 ## Decisions
 
 - DECIDE local_ipc_transport=uds_0600_plus_peercred_zero_tcp because WaveTerm's localhost HTTP/WS port introduces CSRF, DNS-rebinding, and cross-process sniffing risks, whereas a `0600` Unix Domain Socket validated by kernel `LOCAL_PEERCRED`/`SO_PEERCRED` eliminates network exposure with sub-millisecond latency; else add Windows Named Pipe DACL (owner-only SID) on Tier-2 Windows.
 - DECIDE clean_room_schema_no_waveterm_db=true because `DEC-01` & `DEC-06` drop all upstream baggage, letting `zenterm-store` model Layer-1 Workspaces and Layer-2 Tabs/Worktrees natively in a clean `0600` SQLite WAL schema without carrying 11 legacy WaveTerm migration tables; else legacy compatibility complicates every workspace query.
 - DECIDE strict_known_hosts_mitm_fail_closed=true because security is a co-equal pillar (`DEC-02`), so `zenterm-conn` verifies SHA-256 SSH host keys against `~/.ssh/known_hosts` and fails closed on mismatch with SSH agent forwarding OFF by default; else silent host-key acceptance exposes remote credentials.
+- DECIDE layered_env_resolution=platform_pure_function because GLOBAL/TAB/PAGE precedence, expansion and protected names must be identical for terminals, `zt run` jobs, `env.explain` and the Settings preview; one pure, black-box-tested `resolve` in `zenterm-config` gives every caller the same answer; else each leaf re-implements precedence and they drift.
+- DECIDE env_secrets=keychain_only_masked_everywhere because developers put API keys in env; values live only in `zenterm-secrets`, and settings.toml, SQLite, logs, RPC, `zt env`, `BlockSpec` serialization and goldens only ever see `{ secret = true }` or `••••`; else a convenience feature becomes the largest plaintext-secret surface in the app.

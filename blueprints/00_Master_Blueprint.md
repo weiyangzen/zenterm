@@ -20,7 +20,7 @@ Build and ship **Zenterm (`zenkit-labs/zenterm`)** as a **100% private, clean-ro
 2. **`zenpi`-Style High-Craft Two-Layer Chrome Tab Bar (`chrome` Leaf, `DEC-04` Locked)**: Compact `~64 px` macOS frosted-glass vibrancy dual-row Chrome bar — **Layer 1 (`34 px`)** for Workspaces/Folders and **Layer 2 (`30 px`)** for both free Terminal Tabs (`Cmd+T`) and first-class `git worktree` Tabs (`Cmd+Shift+T`) — verified by Dark & Light automated golden screenshots.
 3. **Terminal-First Pure Rust Performance & Security (`term` Leaf + `plt` Platform, `DEC-01..03` Locked)**: `<= 100 ms` cold start, `<= 45 MB` idle RSS, `<= 4 ms` key-to-photon @ 120 Hz, `< 1.0 s` 100 MB flood, `#![forbid(unsafe_code)]` default, zero localhost TCP (`0600` UDS + `PEERCRED`), strict SSH `known_hosts` + OS Keychain, OSC 52/8/CSI-21t/bracketed-paste hardening, zero-JS Markdown/tree-sitter preview, and `cargo-deny`/`cargo-audit` CI gates.
 
-## Anti-Cartesian Stack Architecture (`6 Blueprints / 31 Items`)
+## Anti-Cartesian Stack Architecture (`6 Blueprints / 36 Items`; v1.1 revision adds PLT-008, TRM-006, CHR-005, MST-006, MST-007)
 
 ```mermaid
 flowchart TD
@@ -60,6 +60,7 @@ flowchart TD
 | C-ZENPI-WS | `/Users/mac/_from_50.14/Github/zenpi/src/project_workspace.rs` | 833c508 | V | LRN-004, CHR-001, CHR-004 |
 | C-ZENPI-TUI | `/Users/mac/_from_50.14/Github/zenpi/src/tui.rs` | 833c508 | V | LRN-004, CHR-001, CHR-002, CHR-004 |
 | C-HOST-M1ULTRA | `local://host-probe/2026-12-05` | macOS-26.5.2-rustc-1.97.1 | V | MST-001, PLT-001, MST-004 |
+| C-ZT-ENV-SPEC | `blueprints/ENV_SETTINGS_SPEC.md` | 2026-12-06 | V | PLT-008, TRM-006, CHR-005, MST-006, MST-007 |
 
 ## Hard Engineering, Security & Craft Red Lines
 
@@ -117,9 +118,28 @@ flowchart TD
   - budget: loc<2500
   - canon: [C-B3EHIVE-V3]
 
+- [ ] [MST-006] Assemble Zenterm v1.1 (`blueprints/ENV_SETTINGS_SPEC.md`): register the `settings` factory in `app/zenterm-desktop`, give the window shell its env sources (live config dir + `zenterm-secrets`), wire the daemon event pumps on the first frame **or** 500 ms after the window opens (§9, idempotent), add `packaging/author.env` and export it from `packaging/build_release.sh` and both CI workflows, bump the workspace to `1.1.0`, extend the Linux smoke workflow to require `ZT_FIRST_FRAME` on at least one display setup, and pass a headless assembly gate (fmt/clippy/tests, env end-to-end through the in-process daemon, deny/audit/unsafe/secret scan, release build)
+  - layer: L4
+  - depends_on: [MST-005, plt#PLT-008, term#TRM-006, chrome#CHR-005]
+  - owned_paths: app/zenterm-desktop/, packaging/, .github/workflows/, Cargo.toml, verify/gates/gate_mst_v11_assembly.sh
+  - oracle: verify/gates/gate_mst_v11_assembly.sh
+  - tier: T2
+  - budget: loc<1500
+  - canon: [C-ZT-ENV-SPEC, C-B3EHIVE-V3]
+
+- [ ] [MST-007] Operator test session and Zenterm v1.1.0 release: the operator fills `packaging/author.env`; in one operator-scheduled GUI session, render and approve the `settings-env`/`settings-about` Dark/Light goldens and run the desktop probes listed in `docs/COMMUNITY_TESTING.md`; then rebuild, publish GitHub pre-release `v1.1.0` (macOS dmg + `zt` + SBOM + SHA256SUMS; Linux tarball from CI) and record the v1.1 closure report
+  - layer: L4
+  - depends_on: [MST-006]
+  - owned_paths: blueprints/reports/zenterm_v11_closure.md, verify/golden_approved/settings.sha256, targets/chrome/crates/zenterm-settings-view/tests/golden/, verify/gates/gate_mst_v11_release.sh
+  - oracle: verify/gates/gate_mst_v11_release.sh
+  - tier: T2
+  - budget: loc<800
+  - canon: [C-ZT-ENV-SPEC]
+
 ## Decisions
 
 - DECIDE repo_model=clean_room_private_pure_rust because operator ruled `DEC-01` all-private with zero upstream WaveTerm code retained while performing 1:1 `learn` against an external read-only WaveTerm reference (`~/.cache/zenterm-ref/waveterm`); else carrying 165k LOC of Go/Electron inside `zenterm` adds cutover churn and repo bloat.
 - DECIDE ui_and_security_stack=pure_rust_gpui_plus_uds_peercred because operator prioritized performance and security (`DEC-02`), and GPUI + `alacritty_terminal` + `0600` UDS/`PEERCRED` eliminates the entire Chromium/Electron/Node.js CVE and localhost-HTTP CSRF surface while achieving `<= 100 ms` cold start, `<= 45 MB` RSS, and `<= 4 ms` input latency; else Tauri/WebView inherits browser memory overhead and JS terminal latency.
 - DECIDE shared_design_tokens_in_platform=zenterm_view_api_tokens because `term`, `chrome`, and `files` all require coherent frosted-glass surfaces, hairlines, semantic colors, and typography to satisfy "做漂亮点" (`DEC-04`) without breaking `leaf ↛ leaf` isolation; else each leaf drifts into mismatched styles.
 - DECIDE formal_verifier=off_initially because host probe verified `elan`/`lean`/`lake` are absent on this M1 Ultra while `validate_blueprint_stack.py` enforces all six stack/boundary/Rule-of-Two/strict-disjoint invariants; else install Lean `v4.34.0` per `DEC-08` and enable `b3elean --cert`.
+- DECIDE v1_1_revision=minor_append (operator, 2026-12-06) because layered env + Settings + Linux first-frame fix extend v1.0 without changing any accepted item; new ids only, accepted items stay `[x]` and are protected by non-regression in the MST-006 gate; else re-opening accepted items invalidates their receipts.

@@ -1,9 +1,9 @@
 # 02_Platform_RustCore — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: 9a7d3657bdbd9b6f`).
+> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: 0ef5d57da0fcbdd7`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **7** | Accepted `[x]`: **7** | Submitted `[_]`: **0** | Open `[ ]`: **0**
+- Items: **8** | Accepted `[x]`: **7** | Submitted `[_]`: **0** | Open `[ ]`: **1**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -14,6 +14,7 @@
 | `L1` | `[x]` | `PLT-005` | Build `zenterm-cwd` (`#![forbid(unsafe_code)]`, **Hot-Window CWD & Connection Resolution Bus**): tracks per-window/workspace/tab focused & MRU terminal `(connection, cwd, git_branch, source_kind)` from OSC 7, OSC 16162, `zenterm-sh`, and OS process-CWD fallbacks; enforces the deterministic 5-level zero-`~/` resolution chain (`focused term -> MRU term -> L2 tab/worktree root -> L1 workspace root -> ~` only if none exist) and emits debounced (`<= 50 ms`) `HotCwdChanged` events | `loc<2500` | `[PLT-003, PLT-004]` | `verify/gates/gate_plt_hot_cwd.sh` |
 | `L1` | `[x]` | `PLT-006` | Build hardened `zenterm-conn` & `zenterm-fs`: multiplexed `russh` + `russh-sftp` SSH connection manager (`~/.ssh/config`, strict `known_hosts` SHA-256 verification failing closed on MITM mismatch, TOFU callback, agent-forwarding OFF by default, keepalive/reconnect, WSL2 bridge) and canonical-path-contained async `VfsProvider` (`stat`, `read_dir`, `read_file`, atomic temp+fsync+rename `write_file`, `rename`, trash-first `remove`, `mkdir`, `watch`, `realpath`, symlink-loop & `O_NOFOLLOW` escape guards) | `loc<4500` | `[PLT-003]` | `verify/gates/gate_plt_conn_fs.sh` |
 | `L1` | `[x]` | `PLT-007` | Build `zenterm-srv` headless daemon runtime and pass Platform Core Parity + Adversarial Security Gate against `learn#LRN-006` fixtures (proving ZERO listening TCP ports via `lsof`/socket audit, `0600` UDS + UID mismatch rejection, `cargo-deny`/`cargo-audit` zero findings, SSH MITM host-key rejection, `../../` & symlink VFS escape rejection, zero secret strings in logs, layout replay parity, and 5-level hot-CWD state machine) | `loc<3500` | `[PLT-002, PLT-003, PLT-004, PLT-005, PLT-006]` | `verify/gates/gate_plt_daemon_parity.sh` |
+| `L1` | `[ ]` | `PLT-008` | Layered environment variables in the platform (`blueprints/ENV_SETTINGS_SPEC.md` §2–§6): `zenterm-config::env` (`EnvLayer`/`EnvOp` schema + validation + protected names, deterministic GLOBAL → TAB(L1) → PAGE(L2) `resolve` with `${VAR}`/`~` expansion, unset, prepend/append, secret lookup and `InvalidLayer`/`MissingSecret` warnings, comment-preserving atomic `0600` `write_global` via `toml_edit`, `Settings.env`), `zenterm-view-api` `EnvOverride` + never-serialized `BlockSpec.env`, TAB/PAGE layers in `workspace.meta["env"]`/`tab.meta["env"]`, env secrets in `zenterm-secrets` (`dev.zenkit.zenterm.env`, deleted with their workspace/tab), and daemon RPC `env.get`/`env.set`/`env.explain` in `zenterm-srv` with secrets masked everywhere | `loc<3000` | `[PLT-007]` | `verify/gates/gate_plt_env.sh` |
 
 ```mermaid
 flowchart LR
@@ -24,6 +25,7 @@ flowchart LR
     PLT_005["PLT-005 [x]"]
     PLT_006["PLT-006 [x]"]
     PLT_007["PLT-007 [x]"]
+    PLT_008["PLT-008 [ ]"]
     PLT_001 --> PLT_002
     PLT_002 --> PLT_003
     PLT_002 --> PLT_004
@@ -35,4 +37,5 @@ flowchart LR
     PLT_004 --> PLT_007
     PLT_005 --> PLT_007
     PLT_006 --> PLT_007
+    PLT_007 --> PLT_008
 ```
