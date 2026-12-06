@@ -1,0 +1,24 @@
+[package]
+name = "zenterm-settings-view"
+description = "The zenterm Settings page (BlockViewFactory kind `settings`): layered GLOBAL / TAB / PAGE environment variables over the daemon's env RPC, plus About with build-time author contacts."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+gpui = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+zenterm-config = { workspace = true }
+zenterm-core = { workspace = true }
+zenterm-rpc = { workspace = true }
+zenterm-view-api = { workspace = true, features = ["gpui"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

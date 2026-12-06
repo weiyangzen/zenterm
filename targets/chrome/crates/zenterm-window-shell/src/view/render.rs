@@ -7,7 +7,7 @@ use super::{DraggedPane, WindowShell};
 use crate::geometry::pane_area;
 use crate::window::{
     ClosePane, EditCopy, EditFind, EditPaste, EditSelectAll, Minimize, NewTermTab, NewWorktreeTab,
-    OpenFolder, SplitDown, SplitRight, ToggleFullScreen, ToggleRail, ToggleZoom, ZoomWindow,
+    OpenFolder, OpenSettings, SplitDown, SplitRight, ToggleFullScreen, ToggleRail, ToggleZoom, ZoomWindow,
 };
 use gpui::{
     AnyElement, Context, IntoElement, MouseButton, ParentElement, Render, Styled, Window, div, prelude::*, px,
@@ -24,6 +24,7 @@ impl Render for WindowShell {
         let (cw, ch) = self.canvas_size(window);
         let canvas = self.render_canvas(cw, ch, window, cx);
         let rail = self.render_rail(cx);
+        let menu = self.render_context_menu(cx);
         let t = &self.tokens;
         div()
             .id("zenterm-window-shell")
@@ -60,6 +61,7 @@ impl Render for WindowShell {
                 cx.listener(|this, _: &EditSelectAll, window, cx| this.forward_edit("cmd-a", window, cx)),
             )
             .on_action(cx.listener(|this, _: &EditFind, window, cx| this.forward_edit("cmd-f", window, cx)))
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(None, window, cx)))
             .child(self.tabbar.clone())
             .child(
                 div()
@@ -70,6 +72,7 @@ impl Render for WindowShell {
                     .child(canvas)
                     .child(rail),
             )
+            .children(menu)
     }
 }
 
