@@ -12,6 +12,7 @@ fn spec(program: &str, args: &[&str], cwd: &std::path::Path) -> SpawnSpec {
         program: program.into(),
         args: args.iter().map(|s| s.to_string()).collect(),
         cwd: cwd.into(),
+        env_remove: vec![],
         env: vec![],
         size: PtySize::cells(24, 80),
     }

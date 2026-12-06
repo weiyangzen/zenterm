@@ -59,8 +59,8 @@ impl Pty {
     ///
     /// The inherited environment is scrubbed of outer-terminal markers (see
     /// [`scrubbed_env_vars`]), terminal identification is added
-    /// (`TERM=xterm-256color`, `TERM_PROGRAM=zenterm`, …) and `spec.env` is
-    /// applied last.
+    /// (`TERM=xterm-256color`, `TERM_PROGRAM=zenterm`, …), the names in
+    /// `spec.env_remove` are removed and `spec.env` is applied last, in order.
     ///
     /// # Errors
     /// `NotFound` if `spec.cwd` is not a directory, `InvalidInput` for malformed
@@ -77,6 +77,9 @@ impl Pty {
         }
         for (k, v) in base_env_overrides(|k| std::env::var(k).ok()) {
             cmd.env(k, v);
+        }
+        for key in &spec.env_remove {
+            cmd.env_remove(key);
         }
         for (k, v) in &spec.env {
             cmd.env(k, v);
@@ -147,6 +150,26 @@ impl Pty {
         Ok(child
             .try_wait()?
             .map(|st| *self.status.get_or_init(|| exit_code(&st))))
+    }
+
+    /// Blocks until the child exits and returns its exit code (`128 + N` when
+    /// killed by signal `N`). If an [`ExitWatcher`] owns the child, waits for it
+    /// to record the code. A child stuck writing output nobody reads never
+    /// exits: take and drain the reader first.
+    pub fn wait(&mut self) -> io::Result<i32> {
+        if let Some(child) = self.child.as_mut() {
+            if let Some(code) = self.status.get() {
+                return Ok(*code);
+            }
+            let st = child.wait()?;
+            return Ok(*self.status.get_or_init(|| exit_code(&st)));
+        }
+        loop {
+            if let Some(code) = self.status.get() {
+                return Ok(*code);
+            }
+            std::thread::sleep(POLL);
+        }
     }
 
     /// Moves the child handle into an [`ExitWatcher`] so a dedicated thread can
@@ -379,6 +402,7 @@ mod tests {
             program: program.into(),
             args: args.iter().map(|s| s.to_string()).collect(),
             cwd: cwd.into(),
+            env_remove: vec![],
             env: vec![],
             size: PtySize::cells(24, 80),
         }
@@ -422,6 +446,26 @@ mod tests {
     }
 
     #[test]
+    fn env_remove_runs_after_base_and_before_env() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = spec(
+            "/bin/sh",
+            &[
+                "-c",
+                "echo \"H=${HOME-gone} C=${COLORTERM-gone} Y=$ZT_Y\"; echo END",
+            ],
+            d.path(),
+        );
+        // COLORTERM comes from the base overrides: removing it must stick.
+        s.env_remove = vec!["HOME".into(), "COLORTERM".into(), "ZT_Y".into()];
+        // A later `env` entry wins over a removal of the same name.
+        s.env.push(("ZT_Y".into(), "back".into()));
+        let mut p = Pty::spawn(&s).unwrap();
+        let out = collect(p.take_reader().unwrap(), "END", Duration::from_secs(5));
+        assert!(out.contains("H=gone C=gone Y=back"), "{out}");
+    }
+
+    #[test]
     fn exit_code_is_reported_via_watcher_and_try_wait() {
         let d = tempfile::tempdir().unwrap();
         let mut p = Pty::spawn(&spec("/bin/sh", &["-c", "exit 7"], d.path())).unwrap();
@@ -429,6 +473,10 @@ mod tests {
         assert!(p.take_exit_watcher().is_none());
         assert_eq!(w.wait().unwrap(), 7);
         assert_eq!(p.try_wait().unwrap(), Some(7));
+        assert_eq!(p.wait().unwrap(), 7, "wait after a watcher recorded the code");
+        let mut q = Pty::spawn(&spec("/bin/sh", &["-c", "exit 3"], d.path())).unwrap();
+        assert_eq!(q.wait().unwrap(), 3);
+        assert_eq!(q.try_wait().unwrap(), Some(3));
         p.kill().unwrap(); // idempotent after exit
     }
 
