@@ -1,0 +1,21 @@
+ok: MST-005, PLT-008, TRM-006, CHR-005 accepted
+ok: rustfmt zenterm-desktop
+ok: clippy -D warnings zenterm-desktop
+ok: cargo test zenterm-desktop
+ok: unsafe audit (workspace)
+ok: secret scan
+ok: settings factory, env sources, first-frame fallback, env.gc wiring
+ok: author.env present and loaded by the release script and both workflows
+ok: non-regression gate_plt_env
+ok: non-regression gate_trm_env
+ok: non-regression gate_chr_settings
+ok: cargo-deny
+ok: cargo-audit
+ok: release build
+ok: codesign verify .app
+ok: Linux desktop compile check (zig cc)
+ok: linux-smoke run 47597336862 (1e0cc44) reached ZT_FIRST_FRAME on xvfb-openbox
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_mst_v11_assembly
