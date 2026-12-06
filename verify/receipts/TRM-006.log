@@ -1,0 +1,11 @@
+ok: rustfmt zenterm-pty zenterm-term-view zenterm-sh
+ok: clippy -D warnings zenterm-pty zenterm-term-view zenterm-sh
+ok: cargo test zenterm-pty zenterm-term-view zenterm-sh
+ok: unsafe audit
+ok: build zt (debug)
+ok: black-box acceptance: trm_env
+ok: no live-shell env injection
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_trm_env
