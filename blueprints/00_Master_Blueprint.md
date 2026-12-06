@@ -108,7 +108,7 @@ flowchart TD
   - canon: [C-HOST-M1ULTRA, C-WAVE-WIDGETS, C-ZENPI-TUI]
   - DECIDE: desktop_budgets=stack_floor (2026-12-06, user-approved): cold start ≤ 300 ms, idle RSS ≤ 110 MB, key-to-render-ready p95 ≤ 4 ms (+1 refresh to photon), flood ≤ max(1 s, 1.1× raw PTY); see canon/frozen_decisions.md
 
-- [ ] [MST-005] Final Zenterm v1.0 Signed Release & Closure: build signed macOS ARM64 `.app`/`.dmg` + Linux desktop + stripped static `musl` `zenterm-sh` (`<= 6 MB`) release bundles, generate CycloneDX SBOM & final `cargo-audit`/`cargo-deny` security receipt, verify zero upstream legacy files in repo, re-run full `b3ehive validate stack|boundaries|export-ir`, and publish v1.0 closure report
+- [_] [MST-005] Final Zenterm v1.0 Signed Release & Closure: build signed macOS ARM64 `.app`/`.dmg` + Linux desktop + stripped static `musl` `zenterm-sh` (`<= 6 MB`) release bundles, generate CycloneDX SBOM & final `cargo-audit`/`cargo-deny` security receipt, verify zero upstream legacy files in repo, re-run full `b3ehive validate stack|boundaries|export-ir`, and publish v1.0 closure report
   - layer: L4
   - depends_on: [MST-004]
   - owned_paths: blueprints/reports/zenterm_v1_closure.md, packaging/, verify/gates/gate_stack_all.sh

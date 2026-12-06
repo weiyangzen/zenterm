@@ -1,6 +1,6 @@
 # Zenterm v1.0 closure report (MST-005)
 
-Date: 2026-12-06. Repo: the local git repo `/Users/mac/Github/zenterm` is canonical. DECIDE `github_remote=deferred`: nothing was pushed or published.
+Date: 2026-12-06. Repo: public at https://github.com/weiyangzen/zenterm under Apache-2.0 (DECIDE `github_remote=weiyangzen/zenterm`, `license=Apache-2.0`). Release: **1.0.0, GitHub pre-release, labelled community testing** (DECIDE `release_gate=headless_community_testing`).
 
 Zenterm v1.0 is a clean-room, pure-Rust GPUI terminal built around three ideas:
 - terminal-first: zenterm-pty/vt/term-view;
@@ -29,7 +29,7 @@ Totals: 25 workspace crates, about 65k lines of Rust, 1,401 tracked files. The l
 | `zenterm-sh-x86_64-unknown-linux-musl` | 2.13 MB, static, stripped |
 | `zenterm-sh-aarch64-unknown-linux-musl` | 2.03 MB, static, stripped |
 | `zenterm.cdx.json` | CycloneDX SBOM, 676 components; no wry/webkit/tauri/openssl/v8/deno |
-| Linux desktop | `cargo-zigbuild check --target x86_64-unknown-linux-gnu` passes (compile check only; DECIDE `linux_xattr_patch`) |
+| `zenterm-1.0.0-x86_64-linux.tar.gz` | Ubuntu 24.04 x86_64 desktop + `zt`, built natively by `.github/workflows/release-linux.yml` with gpui Wayland/X11 backends. Smoke-tested only (Xvfb + lavapipe first frame). Locally, `cargo-zigbuild check` also passes. |
 | `SHA256SUMS` | Checksums for all of the above |
 
 ## Security receipt
@@ -72,11 +72,20 @@ Golden baselines were reviewed by the master and approved by sha256 (`verify/gol
 
 Every set covers Dark and Light. All renders are deterministic (two renders differ by 0.00000). Every colour and size comes from `DesignTokens`, aligned to the visual-craft canon (OKLCH accents, 34+30 px chrome, 1.5 px focus ring, 60% inactive panes, Reduce Motion respected). The app icon is rendered by CoreGraphics from `packaging/macos/make_icon.swift`.
 
+## Release gate (MST-005)
+The final gate is headless. It re-runs no window or timing tests, because those take over the operator's desktop and flip with host load: four automated attempts hit a flood timeout, a key-latency failure and an oracle self-match bug. Instead, it checks that:
+- every GUI/timing item has its passing acceptance receipt;
+- Dark/Light golden approvals are recorded;
+- the `docs/COMMUNITY_TESTING.md` checklist exists.
+
+It re-runs the security checks (cargo-deny, cargo-audit, unsafe audit, secret scan), the release build, codesign/hdiutil verification, the SBOM, the musl size and static-linking checks, the Linux compile check and the clean-room checks.
+
 ## Oracle revisions and decisions made during execution (all recorded in `blueprints/canon/frozen_decisions.md`)
 - **Oracle bugs fixed by the master:** a PLT-003 parent-side env assert, and `@ROOT@` substitution in black-box tests.
 - **`perf_oracles`:** wall-clock budgets run isolated, best of 3, with unchanged limits.
 - **`desktop_budgets=stack_floor`:** the user approved revising the MST-004 cold start/RSS/photon/flood budgets to the measured GPUI 0.2.2 floor.
-- **Other decisions:** `rpc_auth=peercred_only`, `unsafe_allowlist=pty,secrets`, `linux_xattr_patch=vendored`.
+- **Other decisions:** `rpc_auth=peercred_only`, `unsafe_allowlist=pty,secrets`, `linux_xattr_patch=vendored`, `linux_desktop=ci_ubuntu_24_04`, `macos_signing=adhoc_until_developer_id`, `windows=port_then_vm_test`.
+- **MST-005 oracle bug fixed by the master:** the upstream-attribution grep matched its own source line.
 - **Learn review:** the LRN-005 non-author review rejected 3 entries (R-02, R-04, R-06), which were corrected, and downgraded 7, which stand.
 
 ## Known limitations
@@ -86,9 +95,10 @@ Every set covers Dark and Light. All renders are deterministic (two renders diff
    - precompiled Metal shaders instead of `runtime_shaders`;
    - dropping 4× MSAA path textures.
 3. **Flood:** bounded by macOS PTY throughput (~1 KiB per read, roughly 20–118 MiB/s depending on host load).
-4. **Linux desktop:** compile-checked only, not run. The `zt` musl helpers are fully built.
+4. **Linux desktop:** built on Ubuntu 24.04 CI and smoke-tested under Xvfb only; it has not run on real Linux hardware (community testing). Saved secrets are unavailable on Linux: there is no Secret Service backend yet. The `zt` musl helpers are fully built.
 5. **Untested shells:** fish and pwsh integration scripts are written but were not executed on this host, which has neither installed.
 6. **Remote files:** remote preview/edit and create/rename/delete each still make one synchronous SFTP round-trip on the UI thread. Symlink resolution in SftpVfs is serial.
 7. **CLI gaps:** `zt edit --wait` is not implemented. Side-widgets capture their theme when created, so they don't follow live theme changes.
 8. **Item size:** some crates exceed the soft per-item LOC budget (files-view, term-view, tabbar, window-shell).
-9. **Publishing:** the GitHub remote (`zenkit-labs/zenterm`) was never created. Creating it is an outward-facing action left for the user.
+9. **Windows:** not available. A port (ConPTY, named pipes, credential store) follows, tested in a Windows VM before release.
+10. **Release verification:** GUI and timing checks were not re-run for the final gate; see `docs/COMMUNITY_TESTING.md`.

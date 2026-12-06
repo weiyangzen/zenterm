@@ -35,3 +35,14 @@ Authority: `blueprints/OPEN_DECISIONS.md`. This receipt freezes `DEC-01..DEC-08`
   - 100 MB flood ≤ max(1 s, 1.1 × raw-PTY reader time), capped at 2.5 s.
 
   Unchanged and strict: the 10×5×4 stress p95 frame ≤ 16.7 ms, hot-CWD ≤ 100 ms local and SSH with zero focus steal, zero TCP/UDP, socket 0600, security corpus 0 failures, CJK IME, and Dark/Light goldens. The original targets stay as v1.x performance goals: vendored-GPUI present-on-input, no 4× MSAA path textures, lazy atlas/font init.
+- DECIDE `release_gate=headless_community_testing` (2026-12-06, user-directed): the MST-005 oracle no longer re-runs GUI and timing gates. Those are the leaf closures with golden renders, and the desktop E2E probes. They open windows and take focus on the operator's desktop, and their wall-clock budgets flip between pass and fail under the unrelated load of 20–75 on this shared host. Each passed at its own item acceptance; the receipts are in `verify/receipts/`. In MST-005 they are replaced by:
+  - acceptance-receipt checks;
+  - golden-approval checks;
+  - a public checklist, `docs/COMMUNITY_TESTING.md`.
+
+  1.0.0 ships as a GitHub **pre-release**, labelled community testing. All headless security checks stay strict: cargo-deny, cargo-audit, unsafe audit, secret scan, SBOM, codesign/hdiutil verification, and zero upstream legacy files.
+- DECIDE `github_remote=weiyangzen/zenterm` (2026-12-06, user-directed; supersedes `github_remote=deferred`): public repository `weiyangzen/zenterm`, full history kept, `blueprints/` included.
+- DECIDE `license=Apache-2.0` (2026-12-06, user-chosen): `LICENSE` + `NOTICE`. `blueprints/learn/UPSTREAM_NOTICE.md` attributes the WaveTerm study notes (Apache-2.0).
+- DECIDE `macos_signing=adhoc_until_developer_id` (2026-12-06, user-chosen): the host has 0 code-signing identities, so 1.0.0 is ad-hoc signed with the hardened runtime and not notarized. `packaging/build_release.sh` honours `ZT_SIGN_IDENTITY` for a later Developer ID re-sign, followed by notarization and replacement of the release assets.
+- DECIDE `linux_desktop=ci_ubuntu_24_04` (2026-12-06): gpui's `wayland` and `x11` features are enabled for Linux targets; the previous `default-features = false` build had no Linux window backend. The Ubuntu 24.04 x86_64 bundle is built natively by `.github/workflows/release-linux.yml`, with a non-blocking Xvfb + lavapipe first-frame smoke test. `zenterm-secrets` has no Secret Service backend yet, so saved secrets are unavailable on Linux.
+- DECIDE `windows=port_then_vm_test` (2026-12-06, user-directed): no Windows release in 1.0.0. A Windows port (ConPTY, named pipes, Windows credential store) is a follow-up. It ships only after it has been tested in a Windows VM on the operator's host.
