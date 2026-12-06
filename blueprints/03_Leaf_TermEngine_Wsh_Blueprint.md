@@ -77,7 +77,7 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - capability: [waveterm-security-fixtures, b3-gate-lib, term-leaf-closure]
   - canon: [C-WAVE-OSC, C-WAVETERM-UPSTREAM]
 
-- [ ] [TRM-006] Apply layered env at spawn and add `zt env` (`blueprints/ENV_SETTINGS_SPEC.md` §3, §4, §6): `zenterm-pty` `SpawnSpec.env_remove` (unset support), `zenterm-term-view` applies `BlockSpec.env` after base overrides and before shell-integration + `ZENTERM_*` (protected names dropped even if present), only for local connections (ignored for SSH), the same for `command_backend`/`zt run` blocks and durable jobs; running shells are never touched; `zenterm-sh` gains read-only `zt env [--json] [NAME]` over the daemon socket (`env.explain`, no in-band fallback)
+- [_] [TRM-006] Apply layered env at spawn and add `zt env` (`blueprints/ENV_SETTINGS_SPEC.md` §3, §4, §6): `zenterm-pty` `SpawnSpec.env_remove` (unset support), `zenterm-term-view` applies `BlockSpec.env` after base overrides and before shell-integration + `ZENTERM_*` (protected names dropped even if present), only for local connections (ignored for SSH), the same for `command_backend`/`zt run` blocks and durable jobs; running shells are never touched; `zenterm-sh` gains read-only `zt env [--json] [NAME]` over the daemon socket (`env.explain`, no in-band fallback)
   - layer: L3
   - depends_on: [TRM-005, plt#PLT-008]
   - owned_paths: targets/term/crates/zenterm-pty/, targets/term/crates/zenterm-term-view/src/local.rs, targets/term/crates/zenterm-durable-job/, targets/term/crates/zenterm-sh/, verify/gates/gate_trm_env.sh
