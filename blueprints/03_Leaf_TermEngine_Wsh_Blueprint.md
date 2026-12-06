@@ -77,8 +77,20 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - capability: [waveterm-security-fixtures, b3-gate-lib, term-leaf-closure]
   - canon: [C-WAVE-OSC, C-WAVETERM-UPSTREAM]
 
+- [ ] [TRM-006] Apply layered env at spawn and add `zt env` (`blueprints/ENV_SETTINGS_SPEC.md` §3, §4, §6): `zenterm-pty` `SpawnSpec.env_remove` (unset support), `zenterm-term-view` applies `BlockSpec.env` after base overrides and before shell-integration + `ZENTERM_*` (protected names dropped even if present), only for local connections (ignored for SSH), the same for `command_backend`/`zt run` blocks and durable jobs; running shells are never touched; `zenterm-sh` gains read-only `zt env [--json] [NAME]` over the daemon socket (`env.explain`, no in-band fallback)
+  - layer: L3
+  - depends_on: [TRM-005, plt#PLT-008]
+  - owned_paths: targets/term/crates/zenterm-pty/, targets/term/crates/zenterm-term-view/src/local.rs, targets/term/crates/zenterm-durable-job/, targets/term/crates/zenterm-sh/, verify/gates/gate_trm_env.sh
+  - oracle: verify/gates/gate_trm_env.sh
+  - tier: T1
+  - budget: loc<1500
+  - capability: [layered-env]
+  - canon: [C-ZT-ENV-SPEC]
+
 ## Decisions
 
 - DECIDE lockfree_pty_to_vt_ringbuffer=spsc_dirty_bitset because decoupling PTY I/O + VTE parsing onto a dedicated worker thread with dirty-row bitset snapshots guarantees `< 1.0 s` `100 MB` flood drain at `>= 60 fps` and `<= 4 ms` input-to-frame p95; else synchronous UI-thread parsing stutters under build logs.
 - DECIDE security_sanitizer_in_vt_core=fail_closed_defaults because remote SSH sessions and untrusted CLI logs are hostile input surfaces (`DEC-02`), so blocking OSC 52 readback `?`, `CSI 21 t`, and `\x1b[201~` paste spoofs inside `zenterm-vt` protects every pane uniformly; else relying on frontend checks leaks data on headless or fast streams.
 - DECIDE geometric_box_drawing_shaders=builtin_exact_pixels because font-metric gaps break TUI borders (`vim`, `htop`, `zenpi`), and rendering box-drawing/Powerline/block glyphs geometrically at exact cell pixel bounds delivers crisp visual craft ("做漂亮点") across every font size and DPI; else borders flicker or detach.
+- DECIDE env_applies_to_new_shells_only=true (operator, 2026-12-06) because a running process's environment cannot be changed from outside, and injecting `export` lines into a live shell would surprise users and miss child processes; layered env reaches only terminals, `zt run` blocks and durable jobs created after the change; else half-synced shells give inconsistent, hard-to-debug environments.
+- DECIDE env_remote=not_applied_in_1_1 because forwarding local layered values (often tokens) to SSH hosts leaks them to remote machines; else a per-variable remote opt-in is a later revision.

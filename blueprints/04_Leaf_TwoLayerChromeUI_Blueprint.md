@@ -64,8 +64,22 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
   - capability: [b3-gate-lib, chrome-leaf-closure]
   - canon: [C-ZENPI-WS, C-ZENPI-TUI]
 
+- [ ] [CHR-005] Build `zenterm-settings-view` (`#![forbid(unsafe_code)]`, `BlockViewFactory` for `view = "settings"`, `blueprints/ENV_SETTINGS_SPEC.md` §7–§8) and wire env into the window shell: Environment section (GLOBAL / TAB / PAGE scope control, per-variable rows with op + masked secret + validation, effective preview, "applies to new terminals" note, saves via `env.set`), About section (version + git hash, Apache-2.0, repository link, build-time author contacts validated in `build.rs`, WeChat ID copy, `Open settings.toml`), `Cmd+,`/`Ctrl+,` and TAB/PAGE context-menu "Environment…" entry points, `ENV` indicator on TAB/PAGE with names-only tooltip, and `zenterm-window-shell` filling `BlockSpec.env` at mount from the GLOBAL (current config) + workspace + tab layers through `zenterm_config::env::resolve`
+  - layer: L3
+  - depends_on: [CHR-004, plt#PLT-008]
+  - owned_paths: targets/chrome/crates/zenterm-settings-view/, targets/chrome/crates/zenterm-window-shell/, targets/chrome/crates/zenterm-two-layer-tabbar/, verify/gates/gate_chr_settings.sh
+  - oracle: verify/gates/gate_chr_settings.sh
+  - tier: T2
+  - budget: loc<4000
+  - capability: [layered-env, settings-view]
+  - canon: [C-ZT-ENV-SPEC, C-ZENPI-TUI]
+
 ## Decisions
 
 - DECIDE dual_chrome_craft_geometry=34px_vibrancy_L1_plus_30px_connected_L2 because `34 px` aligns centered with macOS traffic lights while `30 px` keeps Layer-2 sub-tabs crisp and scannable (`64 px` total), delivering native macOS craft ("做漂亮点") without cramping terminal rows (`主体还是term`); else taller headers waste viewport and flat unstyled strips look cluttered.
 - DECIDE visual_craft_golden_screenshots=blocking_gate_in_CHR004 because aesthetic quality regresses silently without visual checks, and headless GPUI golden renders across Dark/Light themes + overflow + split states make "做漂亮点" mechanically auditable; else polish degrades during fast refactors.
 - DECIDE worktree_git_invocation=argv_only_strict_regex because worktree tab names come from user input and must never reach a shell interpreter (`DEC-02`); else spaces, `;`, or `../` in worktree names allow command or path injection.
+- DECIDE settings_scope_1_1=env_plus_about (operator, 2026-12-06) because the operator wants Settings to manage only layered environment variables plus an About/author section in this revision; all other preferences stay in `settings.toml`; else a sprawling half-finished preferences UI.
+- DECIDE env_layer_naming=TAB_is_L1_PAGE_is_L2 (operator, 2026-12-06) because the operator's vocabulary is TAB = first row (code: Workspace) and PAGE = second row (code: Tab); the Settings UI uses GLOBAL / TAB / PAGE while code keeps Workspace/Tab types; else the UI contradicts the operator's mental model.
+- DECIDE author_contacts=build_time_env because the operator fills `packaging/author.env` once and the values are compiled in (`option_env!`, validated in `build.rs`), with no runtime config to tamper with; else contacts drift between builds.
+- DECIDE settings_goldens=operator_session_only because golden renders open real windows and take focus on the operator's desktop; CHR-005's oracle is headless (view-model + GPUI test-platform tests), and its goldens are rendered and approved in the operator-scheduled MST-007 session; else gates fight the operator for the desktop.
