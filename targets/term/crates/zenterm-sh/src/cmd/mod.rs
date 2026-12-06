@@ -2,6 +2,7 @@
 
 mod blocks;
 mod connserver;
+mod env;
 mod file;
 mod jobmanager;
 mod meta;
@@ -40,6 +41,7 @@ pub const COMMANDS: &[Command] = &[
     file::FILE,
     blocks::BLOCKS,
     meta::META,
+    env::ENV,
     push::NOTIFY,
     push::BADGE,
     push::FOCUS,
@@ -93,6 +95,7 @@ mod tests {
             "file",
             "blocks",
             "meta",
+            "env",
             "notify",
             "badge",
             "focus",

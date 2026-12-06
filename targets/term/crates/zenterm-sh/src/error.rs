@@ -25,6 +25,11 @@ pub enum CliError {
     Io(String, io::Error),
     /// Invalid input that is not a parse error (bad color, missing file, …).
     Invalid(String),
+    /// The inner error, but exiting with the given code (e.g. `zt env` without a daemon: 2).
+    Coded(u8, Box<CliError>),
+    /// Exit with this code without printing anything more: the command already wrote its
+    /// answer (e.g. `zt env NAME` for a name zenterm does not set: 1).
+    Exit(u8),
 }
 
 impl CliError {
@@ -32,6 +37,7 @@ impl CliError {
     pub fn exit_code(&self) -> u8 {
         match self {
             CliError::Usage(_) => 2,
+            CliError::Coded(code, _) | CliError::Exit(code) => *code,
             _ => 1,
         }
     }
@@ -54,6 +60,8 @@ impl fmt::Display for CliError {
             ),
             CliError::Rpc(e) => write!(f, "{e}"),
             CliError::Io(ctx, e) => write!(f, "{ctx}: {e}"),
+            CliError::Coded(_, e) => e.fmt(f),
+            CliError::Exit(_) => Ok(()),
         }
     }
 }
@@ -86,5 +94,9 @@ mod tests {
         assert!(!msg.contains("16162"));
         let e = CliError::io("read x", io::Error::other("boom"));
         assert_eq!(e.to_string(), "read x: boom");
+        let e = CliError::Coded(2, Box::new(CliError::Invalid("inner".into())));
+        assert_eq!((e.exit_code(), e.to_string()), (2, "inner".to_owned()));
+        let e = CliError::Exit(1);
+        assert_eq!((e.exit_code(), e.to_string()), (1, String::new()));
     }
 }
