@@ -20,7 +20,10 @@ pub struct SpawnRequest {
     pub cmd: Vec<String>,
     /// Working directory.
     pub cwd: PathBuf,
-    /// Extra environment, applied last.
+    /// Variables removed from the job's environment before [`env`](Self::env) is applied
+    /// (layered `unset` entries, see [`with_overrides`](Self::with_overrides)).
+    pub env_remove: Vec<String>,
+    /// Extra environment, applied last and in order.
     pub env: Vec<(String, String)>,
     /// Initial terminal size.
     pub size: PtySize,
@@ -36,11 +39,35 @@ impl SpawnRequest {
         Self {
             cmd,
             cwd: cwd.into(),
+            env_remove: Vec::new(),
             env: Vec::new(),
             size: PtySize::default(),
             block_id: None,
             meta: MetaMap::new(),
         }
+    }
+
+    /// Applies a block's layered environment (already filtered for the spawn, e.g. by the
+    /// terminal's `layered_env`), given as `(name, Some(value))` for a set and
+    /// `(name, None)` for an unset: unsets go to [`env_remove`](Self::env_remove), sets are
+    /// placed *before* the existing [`env`](Self::env) entries so the caller's own variables
+    /// still win. The last entry per name wins.
+    pub fn with_overrides<I>(mut self, overrides: I) -> Self
+    where
+        I: IntoIterator<Item = (String, Option<String>)>,
+    {
+        let mut sets: Vec<(String, String)> = Vec::new();
+        for (name, value) in overrides {
+            self.env_remove.retain(|k| *k != name);
+            sets.retain(|(k, _)| *k != name);
+            match value {
+                Some(v) => sets.push((name, v)),
+                None => self.env_remove.push(name),
+            }
+        }
+        sets.append(&mut self.env);
+        self.env = sets;
+        self
     }
 }
 
@@ -146,6 +173,7 @@ impl JobClient {
         let wire = SpawnWire {
             cmd: req.cmd.clone(),
             cwd: req.cwd.to_string_lossy().into_owned(),
+            env_remove: req.env_remove.clone(),
             env: req.env.clone(),
             size: req.size.into(),
             block_id: req.block_id.clone(),
@@ -415,6 +443,21 @@ mod tests {
     fn spawn_request_defaults() {
         let r = SpawnRequest::new(vec!["/bin/sh".into()], "/");
         assert_eq!(r.size, PtySize::cells(24, 80));
-        assert!(r.env.is_empty() && r.block_id.is_none() && r.meta.is_empty());
+        assert!(r.env.is_empty() && r.env_remove.is_empty() && r.block_id.is_none() && r.meta.is_empty());
+    }
+
+    #[test]
+    fn overrides_go_before_own_env() {
+        let mut r = SpawnRequest::new(vec!["/bin/sh".into()], "/");
+        r.env.push(("OWN".into(), "1".into()));
+        let r = r.with_overrides([
+            ("A".to_owned(), Some("x".to_owned())),
+            ("HOME".to_owned(), None),
+            ("B".to_owned(), None),
+            ("B".to_owned(), Some("y".to_owned())),
+        ]);
+        assert_eq!(r.env_remove, vec!["HOME".to_owned()]);
+        let env: Vec<_> = r.env.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        assert_eq!(env, ["A=x", "B=y", "OWN=1"]);
     }
 }

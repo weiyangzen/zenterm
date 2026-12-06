@@ -407,3 +407,23 @@ fn jobd_binary_serves_and_exits_when_idle() {
     assert!(status.success());
     assert!(!sock.exists(), "socket removed on exit");
 }
+
+#[test]
+fn layered_env_reaches_the_job() {
+    let _w = Watchdog::new("layered_env", 30);
+    let f = Fixture::new(DEFAULT_RING_BYTES);
+    let script = "echo \"L=$ZT_JOB_LAYER H=${HOME-gone}\"; echo ENV-DONE; sleep 5";
+    let req = SpawnRequest::new(vec!["/bin/sh".into(), "-c".into(), script.into()], f.dir.path())
+        .with_overrides([
+            ("ZT_JOB_LAYER".to_owned(), Some("layered".to_owned())),
+            ("HOME".to_owned(), None),
+        ]);
+    let job = f.client.spawn(&req).unwrap();
+    let (replay, mut stream) = f.client.attach(&job.id).unwrap();
+    let seen = replay_then_until(replay, &mut stream, "ENV-DONE");
+    assert!(
+        has(&seen, "L=layered H=gone"),
+        "{}",
+        String::from_utf8_lossy(&seen)
+    );
+}

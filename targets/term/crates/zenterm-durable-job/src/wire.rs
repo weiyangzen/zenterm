@@ -268,6 +268,9 @@ impl From<WireSize> for PtySize {
 pub(crate) struct SpawnWire {
     pub cmd: Vec<String>,
     pub cwd: String,
+    /// Names removed before `env` is applied; absent from older clients.
+    #[serde(default)]
+    pub env_remove: Vec<String>,
     #[serde(default)]
     pub env: Vec<(String, String)>,
     pub size: WireSize,
