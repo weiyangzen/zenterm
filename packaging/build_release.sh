@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Zenterm v1.0 release builder (MST-005). Produces target/release-bundle/:
-#   Zenterm.app (ad-hoc signed, hardened runtime), Zenterm-1.0.0-arm64.dmg,
+# Zenterm release builder (MST-005, MST-006). Produces target/release-bundle/:
+#   Zenterm.app (ad-hoc signed, hardened runtime), Zenterm-<version>-arm64.dmg,
 #   zenterm-sh-{aarch64-apple-darwin,x86_64-unknown-linux-musl,aarch64-unknown-linux-musl},
 #   zenterm.cdx.json (CycloneDX SBOM), SHA256SUMS.
 # Signing: ad-hoc (`codesign -s -`) per DECIDE in blueprints/canon/frozen_decisions.md; a Developer ID
@@ -8,7 +8,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
-VERSION=1.0.0
+VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+[ -n "$VERSION" ] || { echo "cannot read the workspace version" >&2; exit 1; }
+# Author contacts compiled into Settings → About (blueprints/ENV_SETTINGS_SPEC.md §8).
+while IFS= read -r kv; do export "$kv"; done < <(packaging/load_author_env.sh packaging/author.env)
+export ZENTERM_GIT_HASH="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 OUT=target/release-bundle
 IDENT="${ZT_SIGN_IDENTITY:--}"
 rm -rf "$OUT"; mkdir -p "$OUT"

@@ -4,7 +4,7 @@ use crate::{hub::Hub, zt, zt::META_ARGV};
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui::{App, AppContext as _, Application, WindowHandle};
-use std::{path::PathBuf, rc::Rc, time::Duration, time::Instant};
+use std::{cell::Cell, path::PathBuf, rc::Rc, sync::Arc, time::Duration, time::Instant};
 use zenterm_config::{Config, paths};
 use zenterm_files_view::FilesViewFactory;
 use zenterm_srv::{Server, ServerConfig};
@@ -54,7 +54,24 @@ pub fn factories(
         Rc::new(zenterm_files_view::PreviewViewFactory::default()),
         Rc::new(zenterm_side_widgets::SysinfoFactory),
         Rc::new(zenterm_side_widgets::ProcessesFactory),
+        Rc::new(settings_factory(server)),
     ]
+}
+
+/// The Settings page (layered environment variables + About), talking to `server` over its socket.
+pub fn settings_factory(server: &Server) -> zenterm_settings_view::SettingsFactory {
+    let backend = zenterm_settings_view::model::RpcEnvBackend::new(server.socket_path().to_path_buf());
+    zenterm_settings_view::SettingsFactory::new(Arc::new(backend))
+}
+
+/// Ask the daemon to drop env secrets whose TAB/PAGE no longer exists (`env.gc`).
+fn env_gc(socket: &std::path::Path) {
+    let deleted = zenterm_rpc::RpcClient::connect(socket)
+        .map_err(anyhow::Error::from)
+        .and_then(|mut c| c.call("env.gc", serde_json::json!({})).map_err(|e| anyhow::anyhow!("{e}")));
+    if let Err(e) = deleted {
+        tracing::debug!(error = %e, "env.gc failed");
+    }
 }
 
 /// Forward broker events matching `pattern` to the UI thread (a pump thread per pattern
@@ -87,6 +104,25 @@ fn pump(
         }
     })
     .detach();
+}
+
+/// An idempotent "wire the daemon event pumps" action: the first call wires them, later
+/// calls do nothing (it is invoked from both the first frame and a start-up timer).
+fn wire_daemon_once(hub: Rc<Hub>, handle: WindowHandle<WindowShell>) -> Rc<dyn Fn(&mut App)> {
+    let done = Rc::new(Cell::new(false));
+    Rc::new(move |cx: &mut App| {
+        if done.replace(true) {
+            return;
+        }
+        if let Some(server) =
+            cx.try_global::<Daemon>().is_some().then(|| cx.global_mut::<Daemon>().0.take()).flatten()
+        {
+            pump_daemon(&server, &hub, handle, cx);
+            cx.global_mut::<Daemon>().0 = Some(server);
+        } else {
+            done.set(false);
+        }
+    })
 }
 
 /// Route daemon `zt:**` events through the shell, and keep the theme on the configured
@@ -131,6 +167,11 @@ pub fn open_shell(
     deps.home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
     deps.tokens = DesignTokens::for_mode(pin.unwrap_or_else(|| mode_of_appearance(cx.window_appearance())));
     (deps.style, deps.follow_appearance) = (style, true);
+    // Layered env (GLOBAL / TAB / PAGE) for newly mounted terminals; secrets via the keychain.
+    deps.env_secrets = Some(Arc::new(zenterm_secrets::KeychainStore::new()));
+    deps.config_dir = Some(paths::config_dir());
+    let socket = server.socket_path().to_path_buf();
+    deps.on_layer_closed = Some(Arc::new(move || env_gc(&socket)));
     let handle = open_main_window(cx, deps)?;
     handle.update(cx, |s, w, cx| s.set_theme_override(pin, w, cx))?;
     hub.bind(handle, cx)?;
@@ -188,6 +229,10 @@ pub fn run_normal() {
         let handle = open_shell(cx, &server, &hub, facs, config, WindowStyle::default())
             .unwrap_or_else(|e| fatal(&format!("cannot open the main window: {e:#}")));
         let t_open = ms();
+        // The daemon event pumps are wired on the first frame or 500 ms after the window opens,
+        // whichever comes first: on some displays (e.g. a bare X server) frames may never come.
+        let wire = wire_daemon_once(hub, handle);
+        let on_frame = wire.clone();
         let _ = handle.update(cx, |_, window, _| {
             window.on_next_frame(move |_, cx| {
                 crate::emit("ZT_FIRST_FRAME");
@@ -196,12 +241,14 @@ pub fn run_normal() {
                      window_open_ms={t_open:.1} first_frame_ms={:.1}",
                     ms()
                 ));
-                if let Some(server) = cx.global_mut::<Daemon>().0.take() {
-                    pump_daemon(&server, &hub, handle, cx);
-                    cx.global_mut::<Daemon>().0 = Some(server);
-                }
+                on_frame(cx);
             });
         });
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(Duration::from_millis(500)).await;
+            let _ = cx.update(|cx| wire(cx));
+        })
+        .detach();
         cx.set_global(Daemon(Some(server)));
         cx.on_app_quit(|cx| {
             if let Some(s) = cx.global_mut::<Daemon>().0.take() {

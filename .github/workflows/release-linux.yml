@@ -36,6 +36,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - name: Author contacts (packaging/author.env)
+        run: |
+          packaging/load_author_env.sh packaging/author.env >> "$GITHUB_ENV"
+          echo "ZENTERM_GIT_HASH=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
       - name: Build
         run: cargo build --release --locked -p zenterm-desktop -p zenterm-sh
 
