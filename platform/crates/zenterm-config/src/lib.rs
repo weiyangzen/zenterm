@@ -7,9 +7,12 @@
 //!   files fall back to defaults, unknown keys are errors.
 //! * [`ConfigWatcher`]: debounced `notify` watcher that emits only configs that
 //!   parse *and* validate; a broken edit keeps the last good config.
+//! * [`env`]: layered environment variables (GLOBAL → TAB → PAGE): schema, validation,
+//!   the shared `resolve` precedence function and the comment-preserving `write_global`.
 #![forbid(unsafe_code)]
 
 mod config;
+pub mod env;
 mod error;
 pub mod paths;
 mod settings;

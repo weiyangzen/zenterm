@@ -8,11 +8,13 @@ use parking_lot::RwLock;
 use zenterm_config::{Config, ConfigWatcher, paths};
 use zenterm_cwd::HotCwdBus;
 use zenterm_rpc::{EventSink, Router, RpcServer};
+use zenterm_secrets::KeychainStore;
 use zenterm_store::Store;
 use zenterm_wps::Broker;
 
 use crate::bridge::Bridges;
 use crate::config::{ServerConfig, StartOptions};
+use crate::env::{EnvDeps, EnvService};
 use crate::methods::register_core_methods;
 
 /// Topic carrying every debounced `HotCwdChanged` snapshot (data = `HotCwdSnapshot`).
@@ -70,6 +72,24 @@ impl Server {
         let cwd = HotCwdBus::new(cfg.home.clone());
         let router = Router::new();
         register_core_methods(&router, Arc::clone(&store), Arc::clone(&broker), Arc::clone(&cwd));
+        let env = EnvService::new(EnvDeps {
+            store: Arc::clone(&store),
+            config_dir: cfg.config_dir.clone(),
+            data_dir: cfg.data_dir(),
+            home: PathBuf::from(&cfg.home),
+            secrets: opts
+                .env_secrets
+                .clone()
+                .unwrap_or_else(|| Arc::new(KeychainStore::new())),
+            registry: opts.secret_registry.clone(),
+        });
+        env.register(&router);
+        // Start-up garbage collection of env secrets orphaned while the daemon was down.
+        match env.gc() {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(deleted = n, "start-up env.gc"),
+            Err(e) => tracing::warn!(error = %e.message, "start-up env.gc failed"),
+        }
 
         let mut bridges = Bridges::new();
         // Subscribe before anything can publish so no early event is lost.
@@ -118,6 +138,11 @@ impl Server {
             bridges,
             watcher: watcher.map(|(w, _)| w),
         })
+    }
+
+    /// The owner-only SQLite store (a clone of the `store` field handle).
+    pub fn store(&self) -> Arc<Store> {
+        Arc::clone(&self.store)
     }
 
     /// Path of the bound RPC socket.

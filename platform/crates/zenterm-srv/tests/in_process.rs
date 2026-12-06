@@ -105,6 +105,7 @@ fn foreign_expected_uid_rejects_connections() {
     let cfg = config(dir.path());
     let opts = StartOptions {
         expected_uid: Some(4_242_424),
+        ..StartOptions::default()
     };
     let server = Server::start_with(cfg.clone(), opts).expect("start");
     let r = RpcClient::connect(&cfg.socket_path)

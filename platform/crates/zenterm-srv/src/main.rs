@@ -44,6 +44,8 @@ fn run(signals: &SigSet, registry: &SecretRegistry) -> anyhow::Result<()> {
 
     let opts = StartOptions {
         expected_uid: expected_uid_from_env()?,
+        secret_registry: Some(registry.clone()),
+        ..StartOptions::default()
     };
     let server = Server::start_with(ServerConfig::from_env(), opts)?;
 
