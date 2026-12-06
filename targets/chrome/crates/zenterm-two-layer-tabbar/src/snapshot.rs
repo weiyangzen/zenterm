@@ -36,6 +36,8 @@ pub struct L1Card {
     pub connection: ConnectionRef,
     /// The folder vanished (canon E-04): drawn muted, selection refused by the host.
     pub missing: bool,
+    /// Non-empty TAB env layer: the `ENV` indicator with this names-only tooltip.
+    pub env: Option<String>,
 }
 
 /// Layer-2 tab flavour as drawn.
@@ -67,6 +69,8 @@ pub struct L2Item {
     pub status: TabStatus,
     /// Live CWD of the tab's hot terminal, if known.
     pub cwd: Option<String>,
+    /// Non-empty PAGE env layer: the `ENV` indicator with this names-only tooltip.
+    pub env: Option<String>,
 }
 
 impl L2Item {
@@ -89,6 +93,10 @@ pub struct LiveState {
     pub missing: HashMap<WorkspaceId, bool>,
     /// `$HOME`, for `~` contraction in the CWD chip.
     pub home: Option<String>,
+    /// ENV indicator tooltips (names only) of workspaces with a non-empty TAB layer.
+    pub env_ws: HashMap<WorkspaceId, String>,
+    /// ENV indicator tooltips (names only) of tabs with a non-empty PAGE layer.
+    pub env_tab: HashMap<TabId, String>,
 }
 
 /// Everything both strips render.
@@ -118,6 +126,7 @@ impl TabBarSnapshot {
                 accent: w.accent,
                 attention: w.attention,
                 missing: live.missing.get(&w.id).copied().unwrap_or(false),
+                env: live.env_ws.get(&w.id).cloned(),
                 connection: w.connection,
                 id: w.id,
             })
@@ -143,6 +152,7 @@ impl TabBarSnapshot {
                         title: t.title.clone(),
                         status: live.status.get(&t.id).copied().unwrap_or_default(),
                         cwd: live.cwd.get(&t.id).cloned(),
+                        env: live.env_tab.get(&t.id).cloned(),
                         id: t.id,
                     })
                     .collect();
@@ -222,6 +232,7 @@ mod tests {
         let mut live = LiveState::default();
         live.status.insert(term.clone(), TabStatus::Running);
         live.cwd.insert(term.clone(), "/tmp/x".into());
+        live.env_tab.insert(term.clone(), "A, B".into());
         let snap = TabBarSnapshot::from_model(&model, &live);
 
         assert_eq!(snap.workspaces.len(), 2);
@@ -240,6 +251,9 @@ mod tests {
         assert_eq!(snap.tabs[1].kind, L2Kind::Term);
         assert_eq!(snap.tabs[1].status, TabStatus::Running);
         assert_eq!(snap.tabs[1].cwd.as_deref(), Some("/tmp/x"));
+        assert_eq!(snap.tabs[1].env.as_deref(), Some("A, B"));
+        assert_eq!(snap.tabs[0].env, None);
+        assert!(snap.workspaces.iter().all(|c| c.env.is_none()));
         assert_eq!(snap.active_item().map(|t| &t.id), Some(&term));
         assert_eq!(snap.other_labels(&wa).len(), 1);
         assert_eq!(snap.other_titles(&term), vec![snap.tabs[0].title.as_str()]);

@@ -59,6 +59,8 @@ actions!(
         EditSelectAll,
         /// Edit ▸ Find: forwarded to the focused block as `Cmd+F`.
         EditFind,
+        /// Open the Settings page (`Cmd+,`; `Ctrl+,` off macOS).
+        OpenSettings,
     ]
 );
 
@@ -99,10 +101,13 @@ fn install_menus(cx: &mut App) {
         KeyBinding::new("ctrl-cmd-f", ToggleFullScreen, None),
         KeyBinding::new("cmd-\\", ToggleRail, None),
     ]);
+    cx.bind_keys(settings_bindings());
     cx.set_menus(vec![
         Menu {
             name: "zenterm".into(),
             items: vec![
+                MenuItem::action("Settings…", OpenSettings),
+                MenuItem::separator(),
                 MenuItem::os_submenu("Services", SystemMenuType::Services),
                 MenuItem::separator(),
                 MenuItem::action("Hide zenterm", Hide),
@@ -155,6 +160,19 @@ fn install_menus(cx: &mut App) {
             ],
         },
     ]);
+}
+
+/// The Settings chord: `Cmd+,` on macOS (the platform convention), `Ctrl+,` elsewhere.
+/// Plain `Ctrl+,` stays with the terminal on macOS (terminal supremacy).
+fn settings_bindings() -> Vec<KeyBinding> {
+    if cfg!(target_os = "macos") {
+        vec![KeyBinding::new("cmd-,", OpenSettings, None)]
+    } else {
+        vec![
+            KeyBinding::new("ctrl-,", OpenSettings, None),
+            KeyBinding::new("cmd-,", OpenSettings, None),
+        ]
+    }
 }
 
 /// Window options for `style` (vibrancy unless opaque, canon traffic lights).

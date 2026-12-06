@@ -20,6 +20,7 @@
 //! `Ctrl+*` (and anything unbound) always reaches the focused block.
 #![forbid(unsafe_code)]
 
+pub mod env;
 pub mod geometry;
 mod host;
 pub mod keys;
@@ -29,19 +30,21 @@ pub mod state;
 mod view;
 mod window;
 
+pub use crate::env::resolve_block_env;
 pub use crate::host::MountedBlocks;
 pub use crate::state::{CloseBlock, ShellCore, TabPanes};
 pub use view::{WindowShell, mode_of_appearance};
 pub use window::{
     ClosePane, EditCopy, EditFind, EditPaste, EditSelectAll, Hide, HideOthers, Minimize, NewTermTab,
-    NewWorktreeTab, OpenFolder, Quit, ShowAll, SplitDown, SplitRight, ToggleFullScreen, ToggleRail,
-    ToggleZoom, ZoomWindow, launch_specs, open_main_window,
+    NewWorktreeTab, OpenFolder, OpenSettings, Quit, ShowAll, SplitDown, SplitRight, ToggleFullScreen,
+    ToggleRail, ToggleZoom, ZoomWindow, launch_specs, open_main_window,
 };
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use zenterm_config::Config;
 use zenterm_cwd::HotCwdBus;
+use zenterm_secrets::SecretStore;
 use zenterm_store::Store;
 use zenterm_view_api::DesignTokens;
 use zenterm_view_api::host::BlockViewRegistry;
@@ -93,6 +96,16 @@ pub struct ShellDeps {
     /// Follow the OS appearance (dark / light) unless
     /// [`WindowShell::set_theme_override`] pins a mode. Off: `tokens` stay as given.
     pub follow_appearance: bool,
+    /// Secret store for `{ secret = true }` env entries. Together with [`Self::config_dir`]
+    /// it enables layered env: every newly mounted local terminal gets `spec.env` from
+    /// [`resolve_block_env`] against the real process environment.
+    pub env_secrets: Option<Arc<dyn SecretStore>>,
+    /// Folder holding `settings.toml` (the GLOBAL env layer, read fresh per mount).
+    pub config_dir: Option<PathBuf>,
+    /// Called (on a background thread) after a TAB (Layer-1 workspace) or PAGE (Layer-2 tab)
+    /// was closed, so the app can garbage-collect that layer's env secrets through the
+    /// daemon's env RPC. `None`: nothing to do.
+    pub on_layer_closed: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl ShellDeps {
@@ -113,6 +126,9 @@ impl ShellDeps {
             home: None,
             style: WindowStyle::default(),
             follow_appearance: false,
+            env_secrets: None,
+            config_dir: None,
+            on_layer_closed: None,
         }
     }
 }
@@ -124,6 +140,8 @@ impl std::fmt::Debug for ShellDeps {
             .field("mode", &self.tokens.mode)
             .field("launch_dir", &self.launch_dir)
             .field("style", &self.style)
+            .field("config_dir", &self.config_dir)
+            .field("env_secrets", &self.env_secrets.is_some())
             .finish_non_exhaustive()
     }
 }

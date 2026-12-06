@@ -1,6 +1,7 @@
 //! Layer 1: the 34 px workspace rail (traffic-light inset, accent dots, `!N` badges,
 //! connected active-card silhouette, overflow fade, `[+]`).
 
+use super::env_tag::env_tag_width;
 use super::paint;
 use super::text::{TextCache, TextRole, with_tnum};
 use super::{Hover, Layer, Rename, TwoLayerTabBar};
@@ -37,6 +38,9 @@ fn natural_width(
     let mut w = m.l1.pad_x + m.dot + m.inner_gap + text.width(window, t, TextRole::Label, &c.label);
     if !c.connection.is_local() {
         w += m.inner_gap_tight + ssh_tag_width(text, window, t, m);
+    }
+    if c.env.is_some() {
+        w += m.inner_gap_tight + env_tag_width(text, window, t, m);
     }
     if let Some(b) = badge_text(c.attention) {
         w += m.inner_gap_tight + badge_width(text, window, t, m, &b);
@@ -345,6 +349,9 @@ impl TwoLayerTabBar {
                         .text_color(p.text_muted)
                         .child(SSH_TAG),
                 )
+            })
+            .when_some(card.env.as_deref(), |d, names| {
+                d.child(self.env_tag(("l1-env", i), names))
             })
             .when_some(badge_text(card.attention), |d, b| {
                 d.child(with_tnum(

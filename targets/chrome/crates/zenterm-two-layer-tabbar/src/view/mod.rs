@@ -1,6 +1,7 @@
 //! The GPUI `TwoLayerTabBar` entity: renders both strips from a [`TabBarSnapshot`] and
 //! [`DesignTokens`], and emits [`TabBarEvent`]s.
 
+mod env_tag;
 mod l1;
 mod l2;
 mod paint;
