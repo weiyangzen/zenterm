@@ -48,7 +48,7 @@ zt_step "cargo-deny" cargo deny --log-level error check
 zt_step "cargo-audit" cargo audit -q
 LEG="$(git ls-files | grep -vE '^blueprints/' | grep -E '\.(go|ts|tsx|jsx|scss|less)$|(^|/)package\.json$|(^|/)go\.mod$' || true)"
 [ -z "$LEG" ] || { echo "$LEG"; zt_fail "upstream-style legacy files in repo"; }
-if git grep -nI -e 'Command Line Inc' -e 'wavetermdev' -- ':!blueprints' >/dev/null; then git grep -nI -e 'Command Line Inc' -e 'wavetermdev' -- ':!blueprints' | head; zt_fail "upstream attribution text outside blueprints"; fi
+if git grep -nI -e 'Command Line In[c]' -e 'waveterm[d]ev' -- ':!blueprints' >/dev/null; then git grep -nI -e 'Command Line In[c]' -e 'waveterm[d]ev' -- ':!blueprints' | head; zt_fail "upstream attribution text outside blueprints"; fi
 zt_ok "zero upstream legacy files"
 R=blueprints/reports/zenterm_v1_closure.md
 [ -s "$R" ] || zt_fail "missing $R"
