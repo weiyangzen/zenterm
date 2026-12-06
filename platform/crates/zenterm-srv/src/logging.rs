@@ -47,9 +47,16 @@ impl SecretRegistry {
         Self::default()
     }
 
-    /// Adds a secret; every later log line containing it is redacted.
+    /// Adds a secret; every later log line containing it is redacted. Empty and already
+    /// registered values are ignored.
     pub fn register(&self, secret: SecretString) {
-        self.secrets.write().push(secret);
+        use zenterm_secrets::ExposeSecret;
+        let mut guard = self.secrets.write();
+        let value = secret.expose_secret();
+        if value.is_empty() || guard.iter().any(|s| s.expose_secret() == value) {
+            return;
+        }
+        guard.push(secret);
     }
 
     /// Number of registered secrets.

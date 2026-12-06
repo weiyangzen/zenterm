@@ -495,6 +495,7 @@ fn spec_of(b: Block) -> BlockSpec {
         connection: b.connection,
         cwd: b.cwd,
         meta: b.meta,
+        env: Vec::new(),
     }
 }
 

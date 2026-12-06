@@ -1,9 +1,13 @@
 //! Server start-up configuration.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::{Context, bail};
 use zenterm_config::paths;
+use zenterm_secrets::SecretStore;
+
+use crate::logging::SecretRegistry;
 
 /// Test hook: when set to a UID, the daemon only serves peers running as that UID.
 ///
@@ -47,10 +51,26 @@ impl ServerConfig {
 }
 
 /// Optional knobs for [`Server::start_with`](crate::Server::start_with).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default)]
 pub struct StartOptions {
     /// Serve only peers with this UID instead of the current effective UID (test hook).
     pub expected_uid: Option<u32>,
+    /// Where env secrets (`{ secret = true }` values) live. `None` means the OS keychain
+    /// ([`KeychainStore`](zenterm_secrets::KeychainStore)); tests inject a `MemoryStore` and never touch the real keychain.
+    pub env_secrets: Option<Arc<dyn SecretStore>>,
+    /// Log redaction registry: env secret values passing through the daemon are added to it
+    /// so they can never reach `srv.log`.
+    pub secret_registry: Option<SecretRegistry>,
+}
+
+impl std::fmt::Debug for StartOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StartOptions")
+            .field("expected_uid", &self.expected_uid)
+            .field("env_secrets", &self.env_secrets.as_ref().map(|_| "custom"))
+            .field("secret_registry", &self.secret_registry)
+            .finish()
+    }
 }
 
 /// Parses [`ENV_TEST_EXPECT_UID`]. Unset or empty → `None`; a malformed value is an error so

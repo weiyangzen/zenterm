@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use zenterm_view_api::ThemeMode;
 
+use crate::env::EnvLayer;
 use crate::error::ConfigError;
 
 /// Smallest/largest accepted font size (points).
@@ -40,6 +41,10 @@ pub struct Settings {
     /// `None` follows the OS accessibility setting.
     pub reduce_motion: Option<bool>,
     pub files_show_hidden: bool,
+    /// GLOBAL environment layer (`[env]`). Validated when resolved, not here: an invalid layer
+    /// is skipped with a warning and never blocks loading the rest of the settings.
+    #[serde(skip_serializing_if = "EnvLayer::is_empty")]
+    pub env: EnvLayer,
 }
 
 impl Default for Settings {
@@ -55,6 +60,7 @@ impl Default for Settings {
             ssh_agent_forwarding: false,
             reduce_motion: None,
             files_show_hidden: false,
+            env: EnvLayer::default(),
         }
     }
 }
@@ -112,6 +118,16 @@ mod tests {
         assert_eq!(s.theme, ThemeMode::Light);
         assert_eq!(s.osc52, Osc52Policy::Disabled);
         assert_eq!(s.scrollback_lines, Settings::default().scrollback_lines);
+    }
+
+    #[test]
+    fn env_table_parses_and_invalid_layer_does_not_fail_settings() {
+        let s: Settings =
+            toml::from_str("[env]\nA = \"1\"\nTERM = \"dumb\"\nP = { prepend = [\"~/bin\"] }\n").unwrap();
+        assert_eq!(s.env.0.len(), 3);
+        s.validate().unwrap();
+        assert!(s.env.validate().is_err());
+        assert!(toml::from_str::<Settings>("[env]\nA = { bogus = 1 }\n").is_err());
     }
 
     #[test]

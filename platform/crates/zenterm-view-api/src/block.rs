@@ -28,6 +28,29 @@ pub struct BlockSpec {
     pub cwd: Option<String>,
     /// Free-form typed metadata (`term:durable`, `file`, `cmd`, …).
     pub meta: BTreeMap<String, serde_json::Value>,
+    /// Per-spawn environment overrides resolved from the GLOBAL/TAB/PAGE layers. May carry
+    /// secret values, so it is never serialized or persisted.
+    #[serde(skip)]
+    pub env: Vec<EnvOverride>,
+}
+
+/// One per-spawn environment override carried to the backend (never serialized).
+#[derive(Clone, PartialEq, Eq)]
+pub enum EnvOverride {
+    /// Set `NAME` to `value`.
+    Set(String, String),
+    /// Remove `NAME` from the inherited environment.
+    Unset(String),
+}
+
+impl std::fmt::Debug for EnvOverride {
+    /// Values may be secrets: only names are printed.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            EnvOverride::Set(name, _) => write!(f, "Set({name:?}, \"…\")"),
+            EnvOverride::Unset(name) => write!(f, "Unset({name:?})"),
+        }
+    }
 }
 
 impl BlockSpec {
@@ -39,7 +62,13 @@ impl BlockSpec {
             connection: ConnectionRef::Local,
             cwd: None,
             meta: BTreeMap::new(),
+            env: Vec::new(),
         }
+    }
+    /// Builder: set the per-spawn environment overrides.
+    pub fn with_env(mut self, env: Vec<EnvOverride>) -> Self {
+        self.env = env;
+        self
     }
     /// Builder: set cwd.
     pub fn with_cwd(mut self, cwd: impl Into<String>) -> Self {
@@ -133,4 +162,26 @@ pub enum HostError {
     Refused(String),
     #[error("{0}")]
     Other(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn env_is_never_serialized_or_debug_printed() {
+        let spec = BlockSpec::new(BlockId::new("blk-1"), view_kind::TERM).with_env(vec![
+            EnvOverride::Set("API_KEY".into(), "needle-123".into()),
+            EnvOverride::Unset("X".into()),
+        ]);
+        let json = serde_json::to_string(&spec).unwrap();
+        assert!(
+            !json.contains("needle-123") && !json.contains("API_KEY"),
+            "{json}"
+        );
+        let back: BlockSpec = serde_json::from_str(&json).unwrap();
+        assert!(back.env.is_empty());
+        let dbg = format!("{spec:?}");
+        assert!(!dbg.contains("needle-123") && dbg.contains("API_KEY"), "{dbg}");
+    }
 }

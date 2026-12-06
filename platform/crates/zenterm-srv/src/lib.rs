@@ -9,7 +9,10 @@
 //!   (including `cwd:hot`) reaches RPC connections that called `rpc.subscribe`;
 //! * the [`HotCwdBus`](zenterm_cwd::HotCwdBus), whose debounced snapshots are published on
 //!   topic [`TOPIC_CWD_HOT`];
-//! * a hot-reloading [`Config`](zenterm_config::Config).
+//! * a hot-reloading [`Config`](zenterm_config::Config);
+//! * the layered-environment RPC (`env.get` / `env.set` / `env.explain` / `env.gc`), whose
+//!   secret values live only in the injected [`SecretStore`](zenterm_secrets::SecretStore)
+//!   under service [`ENV_SECRET_SERVICE`].
 //!
 //! The desktop app embeds it in-process via [`Server::start`] / [`Server::shutdown`]; the
 //! `zenterm-srv` binary runs the same thing headless, logging to a `0600`, secret-redacted
@@ -18,11 +21,13 @@
 
 mod bridge;
 mod config;
+mod env;
 pub mod logging;
 mod methods;
 mod server;
 
 pub use config::{ENV_TEST_EXPECT_UID, ServerConfig, StartOptions, expected_uid_from_env};
+pub use env::SECRET_SERVICE as ENV_SECRET_SERVICE;
 pub use logging::{LOG_FILE, SecretRegistry};
 pub use methods::{PROTOCOL_VERSION, register_core_methods};
 pub use server::{Server, TOPIC_CONFIG_CHANGED, TOPIC_CWD_HOT};
