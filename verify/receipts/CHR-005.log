@@ -1,0 +1,12 @@
+ok: rustfmt zenterm-settings-view zenterm-window-shell zenterm-two-layer-tabbar
+ok: clippy -D warnings zenterm-settings-view zenterm-window-shell zenterm-two-layer-tabbar
+ok: cargo test zenterm-settings-view zenterm-window-shell zenterm-two-layer-tabbar
+ok: unsafe audit
+ok: golden example compiles (not run)
+ok: invalid author variables fail the build, naming the variable
+ok: entry points, indicator and footer note present
+ok: black-box acceptance: chr_settings
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_chr_settings
