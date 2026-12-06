@@ -109,6 +109,40 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - capability: [layered-env]
   - canon: [C-ZT-ENV-SPEC]
 
+- [x] [PLT-009] Bento-box sizing engine in `zenterm-layout` (`blueprints/V13_BENTO_REORDER_SPEC.md` §2.2): `LayoutAction::Balance { node: Option<NodeId> }` (equal cells per same-axis chain, idempotent, other chains untouched), `LayoutState::dividers(bounds, gap)` (one divider per split: node, axis, gutter rect, chain extent), `ratio_at(node, pointer, bounds, gap)` and `snap_lines(node, bounds, gap)` (`k / n` chain equalisers + own midpoint), proportional `Add { block, target, dir }` (new cell `1 / n` of its chain, others scaled) / `Close { block }` (freed extent shared proportionally, MRU then first-block focus) / `Place { block }` (WaveTerm grid fill: up to 5 columns, then split the column with fewest rows) per §2.2 item 3 of §1; `Insert` / `Remove` replay semantics unchanged so `learn#LRN-006` fixtures still produce identical trees; gap-aware split geometry (a split's ratio divides its chain's content, the extent without the gutters inside the chain, so equal shares are equal pixels at any depth and snap lines, balance and `ratio_at` agree; a two-pane split is unchanged)
+  - layer: L1
+  - depends_on: [PLT-008]
+  - owned_paths: platform/crates/zenterm-layout/, verify/gates/gate_plt_bento.sh
+  - oracle: verify/gates/gate_plt_bento.sh
+  - tier: T1
+  - budget: loc<1500
+  - est_loc: 800
+  - estimate_basis: zenterm-layout node.rs 225 + geometry.rs 230 + state.rs 324 LOC; balance / dividers / snap ~250 LOC, Add / Close / Place ~200 LOC, property tests ~350 LOC
+  - capability: [tiling-layout-engine]
+  - canon: [C-ZT-V13-SPEC]
+- [x] [PLT-010] Bash paste import for env layers (`blueprints/V131_ENV_PASTE_SPEC.md` §2.1): `zenterm_config::env::import` — `parse_bash(src) -> Import { vars, diagnostics }` (no process started): `export` / `declare -x` / `NAME=` / `NAME+=` / `unset` / `export -n`, quoting (single, double, `$'…'`, backslash, `\`-newline), `;`, trailing comments, `# @global|@tab|@page` layer markers; translation to the layer schema (`$X` → `${X}`, literal `$` → `$$`, `~`, self reference → prepend / append, repeats composed like bash, same-layer references substituted); `is_secret_like` auto-secret; line-level lint codes (Error drops only its statement, Warning skips non-env commands); `Import::for_layer`, `EnvLayer::to_bash` with `parse_bash(to_bash(l)) == l`
+  - layer: L1
+  - depends_on: [PLT-008]
+  - owned_paths: platform/crates/zenterm-config/src/env/, verify/gates/gate_plt_env_import.sh
+  - oracle: verify/gates/gate_plt_env_import.sh
+  - tier: T1
+  - budget: loc<2500
+  - est_loc: 1100
+  - estimate_basis: zenterm-config env/schema.rs 300 + resolve.rs 400 LOC; tokenizer + translator ~550 LOC, to_bash ~60 LOC, unit tests ~400 LOC; black-box gate with bash-oracle fixtures ~200 LOC
+  - capability: [layered-env]
+  - canon: [C-ZT-V131-SPEC, C-ZT-ENV-SPEC]
+- [x] [PLT-011] Theme preference in the platform (`blueprints/V131_ENV_PASTE_SPEC.md` §2.3): `zenterm_config::write_theme(dir, Option<ThemeMode>)` (rewrites only the top-level `theme` key of `settings.toml` with `toml_edit`, removes it for System, comments and other keys kept, temp file + rename, 0600) and `read_theme_pin(dir) -> Option<ThemeMode>` (None when the key is absent or the file unreadable); `HostRequest::SetTheme(Option<ThemeMode>)` in `zenterm-view-api` so block views (Settings) can ask the shell to switch
+  - layer: L1
+  - depends_on: [PLT-010, top#MST-008]
+  - owned_paths: platform/crates/zenterm-config/src/theme.rs, platform/crates/zenterm-config/src/lib.rs, platform/crates/zenterm-config/src/env/write.rs, platform/crates/zenterm-view-api/src/host.rs, verify/gates/gate_plt_theme.sh
+  - oracle: verify/gates/gate_plt_theme.sh
+  - tier: T1
+  - budget: loc<800
+  - est_loc: 250
+  - estimate_basis: zenterm-config env/write.rs 90 LOC (same toml_edit + atomic write pattern); view-api host.rs one enum variant; tests ~120 LOC
+  - capability: [layered-env]
+  - canon: [C-ZT-V131-SPEC]
+
 ## Decisions
 
 - DECIDE local_ipc_transport=uds_0600_plus_peercred_zero_tcp because WaveTerm's localhost HTTP/WS port introduces CSRF, DNS-rebinding, and cross-process sniffing risks, whereas a `0600` Unix Domain Socket validated by kernel `LOCAL_PEERCRED`/`SO_PEERCRED` eliminates network exposure with sub-millisecond latency; else add Windows Named Pipe DACL (owner-only SID) on Tier-2 Windows.
@@ -116,3 +150,9 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
 - DECIDE strict_known_hosts_mitm_fail_closed=true because security is a co-equal pillar (`DEC-02`), so `zenterm-conn` verifies SHA-256 SSH host keys against `~/.ssh/known_hosts` and fails closed on mismatch with SSH agent forwarding OFF by default; else silent host-key acceptance exposes remote credentials.
 - DECIDE layered_env_resolution=platform_pure_function because GLOBAL/TAB/PAGE precedence, expansion and protected names must be identical for terminals, `zt run` jobs, `env.explain` and the Settings preview; one pure, black-box-tested `resolve` in `zenterm-config` gives every caller the same answer; else each leaf re-implements precedence and they drift.
 - DECIDE env_secrets=keychain_only_masked_everywhere because developers put API keys in env; values live only in `zenterm-secrets`, and settings.toml, SQLite, logs, RPC, `zt env`, `BlockSpec` serialization and goldens only ever see `{ secret = true }` or `••••`; else a convenience feature becomes the largest plaintext-secret surface in the app.
+- DECIDE balance_is_explicit_action=true because changing `Insert` / `Remove` to rebalance would change the replay of every stored layout log and the `learn#LRN-006` fixtures; the shell issues `Balance { node }` after a structural change instead; else old layouts would reopen with different sizes.
+- DECIDE ratio_divides_chain_content=true because with `(extent − gap) · ratio` a balanced row of 4 came out 307 / 306 / 304 / 304 px and the pixel snap lines missed the balanced position by 1.3 px (found by `chrome#CHR-009` closure tests); stored trees and ratios are unchanged, only nested same-axis chains move by at most `(cells − 2) · gap` px; else "equal" is never pixel-equal.
+- DECIDE env_import_in_platform=true because the importer must reproduce the resolver's own expansion rules (`${NAME}` only, `$$`, `~` in path items, a layer never sees its own entries); keeping it next to `resolve` and `EnvLayer::validate` gives one source of truth that `zt` and the daemon can reuse; else the Settings leaf would fork the schema rules.
+- DECIDE env_import_never_executes=true because pasted text comes from READMEs and dotfiles and may hold `$(curl …)`; the importer tokenizes and translates only, and reports command substitution as an Error (bash runs only in the gate, on fixed fixtures, as the oracle); else a paste could run arbitrary code.
+- DECIDE env_import_auto_secret=is_secret_like because the v1.2 env capture already treats `*TOKEN*`, `*SECRET*`, `*PASSWORD*`, `*API_KEY*` … as secrets; pasted keys go to the keychain by default and the user can clear the flag per row; else API keys pasted from a README would land in `settings.toml` in plain text.
+- DECIDE theme_pin_in_settings_toml=true because `settings.toml` already holds `theme` (v1.0 `Settings.theme`) and the daemon reloads it on change; the switch writes that key instead of a second preference store; else a hand edit and the UI would disagree.

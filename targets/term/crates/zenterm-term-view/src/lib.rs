@@ -19,7 +19,9 @@
 //!   the UI is woken at most once per frame ([`io`]).
 #![forbid(unsafe_code)]
 
+pub mod agent_session;
 pub mod backend;
+pub mod durable;
 pub mod element;
 pub mod glyphs;
 pub mod grid;
@@ -30,6 +32,7 @@ pub mod local;
 pub mod mouse;
 mod overlay;
 pub mod palette;
+pub mod restore;
 pub mod search;
 pub mod session;
 pub mod shell;
@@ -38,10 +41,14 @@ pub mod ticks;
 pub mod view;
 
 pub use backend::{BackendFactory, FakeBackend, GridSize, PtyBackend};
+pub use durable::{DurableBackend, DurableJobs};
+pub use restore::{MetaSink, RestoreConfig};
 pub use session::{Effect, LinkAction, PasteOutcome, TermSession, link_action};
 pub use view::{TermBlockView, TermEvent, ViewOptions, ZtHandler, init};
 
+use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{AnyView, App, AppContext, Entity, FocusHandle, Window};
 use zenterm_view_api::host::{BlockView, BlockViewFactory, ShellHostApi};
@@ -61,6 +68,9 @@ const SPAWN_SIZE: GridSize = GridSize {
 pub struct TermViewFactory {
     backend: BackendFactory,
     opts: ViewOptions,
+    /// Crash restore for local panes (durable jobs and/or respawn); `None` = plain backend.
+    restore: Option<RestoreConfig>,
+    meta_sink: Option<MetaSink>,
 }
 
 impl Default for TermViewFactory {
@@ -69,11 +79,56 @@ impl Default for TermViewFactory {
         Self {
             backend: local::local_backend(),
             opts: ViewOptions::default(),
+            restore: None,
+            meta_sink: None,
         }
     }
 }
 
 impl TermViewFactory {
+    /// Run local panes as durable jobs of the holder at `socket`
+    /// (`zenterm_durable_job::default_socket_path()`), with agent resume on. Shorthand for
+    /// [`with_durable_jobs`](Self::with_durable_jobs)`(DurableJobs::new(socket))`.
+    pub fn durable(self, socket: impl Into<PathBuf>) -> Self {
+        self.with_durable_jobs(DurableJobs::new(socket))
+    }
+
+    /// Run local panes as durable jobs of `jobs` (share the handle with the code that closes
+    /// panes and quits), with agent resume on.
+    pub fn with_durable_jobs(mut self, jobs: Arc<DurableJobs>) -> Self {
+        let mut cfg = self.restore.take().unwrap_or_else(|| RestoreConfig {
+            resume_agents: true,
+            ..RestoreConfig::default()
+        });
+        cfg.durable = Some(jobs);
+        self.restore = Some(cfg);
+        self
+    }
+
+    /// Crash restore for local panes: reattach-or-respawn ([`restore::open`]) instead of the
+    /// plain backend. `durable: None` respawns in-process PTYs with the captured cwd, env and
+    /// agent resume (`term.durable = false`).
+    pub fn with_restore(mut self, cfg: RestoreConfig) -> Self {
+        self.restore = Some(cfg);
+        self
+    }
+
+    /// The durable job handle, if local panes are durable.
+    pub fn durable_jobs(&self) -> Option<Arc<DurableJobs>> {
+        self.restore.as_ref()?.durable.clone()
+    }
+
+    /// Persist pane meta changes (`term:job`, `term:env`, `term:agent`; `null` removes a key),
+    /// e.g. through `WindowShell::merge_block_meta`. Without a sink they go to the zt handler
+    /// as `{"verb":"meta.set","block":…,"meta":…}`.
+    pub fn with_meta_sink(
+        mut self,
+        sink: impl Fn(&BlockId, &serde_json::Map<String, serde_json::Value>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.meta_sink = Some(MetaSink(Rc::new(sink)));
+        self
+    }
+
     /// Use `backend` to start pane processes (remote channels, durable jobs, fakes).
     pub fn with_backend(mut self, backend: BackendFactory) -> Self {
         self.backend = backend;
@@ -115,12 +170,55 @@ impl TermViewFactory {
             spec.cwd = Some(host.hot_cwd(cx).cwd);
         }
         let size = self.opts.spawn_size.unwrap_or(SPAWN_SIZE);
-        let backend = (self.backend)(&spec, size)?;
-        let shell = backend.shell();
-        let terminal = Terminal::new(size.rows, size.cols, self.opts.scrollback, self.opts.policy);
-        let (io, bell) = io::PaneIo::start(backend, terminal)?;
+        let mut terminal = Terminal::new(size.rows, size.cols, self.opts.scrollback, self.opts.policy);
         let opts = self.opts.clone();
-        Ok(cx.new(|cx| TermBlockView::new(spec, host, io, bell, shell, opts, window, cx)))
+        let Some(cfg) = self.restore.as_ref().filter(|_| spec.connection.is_local()) else {
+            let backend = (self.backend)(&spec, size)?;
+            let shell = backend.shell();
+            let (io, bell) = io::PaneIo::start(backend, terminal)?;
+            return Ok(cx.new(|cx| TermBlockView::new(spec, host, io, bell, shell, opts, window, cx)));
+        };
+        // A restored cwd that no longer exists falls back to the hot CWD (never `~`).
+        let hot = host.hot_cwd(cx).cwd;
+        if !spec
+            .cwd
+            .as_deref()
+            .is_some_and(|c| std::path::Path::new(c).is_dir())
+        {
+            spec.cwd = Some(hot.clone());
+        }
+        let opened = restore::open(cfg, &spec, size, Some(&hot))?;
+        let installed = self.installed(&spec, cfg, &opened, &mut terminal);
+        let shell = opened.backend.shell();
+        let (io, bell) = io::PaneIo::start(opened.backend, terminal)?;
+        Ok(cx.new(|cx| {
+            let mut view = TermBlockView::new(spec, host, io, bell, shell, opts, window, cx);
+            view.install_restore(installed, window, cx);
+            view
+        }))
+    }
+
+    /// The restore state for a pane opened by [`restore::open`]; the ring replay of a
+    /// reattached job is parsed into `terminal` (its stale terminal replies are discarded).
+    fn installed(
+        &self,
+        spec: &BlockSpec,
+        cfg: &RestoreConfig,
+        opened: &restore::Opened,
+        terminal: &mut Terminal,
+    ) -> restore::Installed {
+        let replay_signals = opened.replay_into(terminal);
+        let pane = opened.pane_restore(spec);
+        let meta = opened.initial_meta(spec);
+        restore::Installed {
+            pane,
+            view: restore::ViewRestore {
+                durable: cfg.durable.clone().zip(opened.job.clone()),
+                meta_sink: self.meta_sink.clone(),
+            },
+            meta,
+            replay_signals,
+        }
     }
 }
 

@@ -24,6 +24,7 @@ zenterm-wps = { workspace = true }
 zenterm-view-api = { workspace = true, features = ["gpui"] }
 zenterm-window-shell = { path = "../../targets/chrome/crates/zenterm-window-shell" }
 zenterm-term-view = { path = "../../targets/term/crates/zenterm-term-view" }
+zenterm-durable-job = { path = "../../targets/term/crates/zenterm-durable-job" }
 zenterm-pty = { path = "../../targets/term/crates/zenterm-pty" }
 zenterm-files-view = { path = "../../targets/files/crates/zenterm-files-view" }
 zenterm-files-model = { path = "../../targets/files/crates/zenterm-files-model" }

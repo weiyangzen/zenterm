@@ -25,6 +25,9 @@ zenterm-view-api = { path = "../../../../platform/crates/zenterm-view-api", feat
 zenterm-workspace-model = { path = "../../crates/zenterm-workspace-model" }
 zenterm-two-layer-tabbar = { path = "../../crates/zenterm-two-layer-tabbar" }
 zenterm-window-shell = { path = "../../crates/zenterm-window-shell" }
+zenterm-settings-view = { path = "../../crates/zenterm-settings-view" }
+zenterm-srv = { path = "../../../../platform/crates/zenterm-srv" }
+zenterm-secrets = { path = "../../../../platform/crates/zenterm-secrets" }
 
 [lints.rust]
 unsafe_code = "forbid"

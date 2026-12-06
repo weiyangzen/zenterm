@@ -61,6 +61,7 @@ impl SettingsView {
         st.card()
             .child(self.env_header(st))
             .child(self.scope_control(st, cx))
+            .child(self.render_paste(st, cx))
             .child(body)
             .child(self.render_preview(st))
             .child(
@@ -84,7 +85,11 @@ impl SettingsView {
                 SaveStatus::Clean => None,
                 SaveStatus::Saving => Some((None, "Saving…".into(), st.muted)),
                 SaveStatus::Saved => Some((Some(Glyph::Check), "Saved".into(), st.success)),
-                SaveStatus::Invalid => Some((None, "Fix the highlighted rows to save".into(), st.warning)),
+                SaveStatus::Invalid => Some((
+                    None,
+                    "Fix the highlighted rows; the others are saved".into(),
+                    st.warning,
+                )),
                 SaveStatus::Failed(m) => Some((None, format!("Not saved: {m}"), st.error)),
             },
             _ => None,
@@ -130,6 +135,7 @@ impl SettingsView {
             let name = self.ctx.layer_ref(k).map(|r| r.name.clone());
             let seg = div()
                 .id(("scope", i))
+                .debug_selector(|| format!("settings-scope-{}", k.label()))
                 .flex()
                 .items_center()
                 .gap(px(s.xs + s.xxs))
@@ -213,6 +219,7 @@ impl SettingsView {
             .hover_bg(
                 div()
                     .id("add-variable")
+                    .debug_selector(|| "settings-add-variable".to_owned())
                     .flex()
                     .flex_none()
                     .items_center()
@@ -234,7 +241,13 @@ impl SettingsView {
             .gap(px(s.xs))
             .when(!ed.rows().is_empty(), |d| d.child(header))
             .child(list)
-            .child(div().flex().child(add))
+            .child(
+                div().flex().items_center().gap(px(s.sm)).child(add).child(
+                    st.button("copy-bash", "Copy as bash", !ed.rows().is_empty())
+                        .debug_selector(|| "settings-copy-bash".to_owned())
+                        .on_click(cx.listener(|this, _, _, cx| this.copy_layer_as_bash(cx))),
+                ),
+            )
             .into_any_element()
     }
 
@@ -259,8 +272,12 @@ impl SettingsView {
                 None => div().truncate().child(row.name.clone()).into_any_element(),
             };
             field(st, ("name", i), name_edit.is_some(), error.is_some())
+                .debug_selector(|| format!("settings-name-{i}"))
                 .w(px(NAME_W))
                 .child(content)
+                .when(name_edit.is_some(), |d| {
+                    d.on_mouse_down_out(commit_on_press_elsewhere(cx))
+                })
                 .on_click(cx.listener(move |this, _, window, cx| this.begin_edit(i, Field::Name, window, cx)))
         };
 
@@ -322,6 +339,7 @@ impl SettingsView {
                 (None, _) => div().truncate().child(row.value.clone()).into_any_element(),
             };
             let mut cell = field(st, ("value", i), value_edit.is_some(), error.is_some())
+                .debug_selector(|| format!("settings-value-{i}"))
                 .flex_1()
                 .justify_between()
                 .child(div().flex_1().min_w_0().overflow_hidden().child(content));
@@ -343,6 +361,9 @@ impl SettingsView {
             }
             if row.op == RowOp::Unset {
                 cell = cell.bg(st.card).cursor_default();
+            }
+            if value_edit.is_some() {
+                cell = cell.on_mouse_down_out(commit_on_press_elsewhere(cx));
             }
             cell.on_click(
                 cx.listener(move |this, _, window, cx| this.begin_edit(i, Field::Value, window, cx)),
@@ -546,6 +567,7 @@ impl SettingsView {
             );
         }
         div()
+            .debug_selector(|| "settings-preview".to_owned())
             .flex()
             .flex_col()
             .gap(px(s.xs))
@@ -581,6 +603,16 @@ impl SettingsView {
                     .child(w.to_string())
             }))
     }
+}
+
+/// Listener for the field being edited: a press anywhere outside it (elsewhere on the page,
+/// the tab bar, another pane, the overlay scrim, the pane's close button) commits and saves
+/// the field. It runs in the capture phase, before whatever the press then does, e.g.
+/// closing the page.
+fn commit_on_press_elsewhere(
+    cx: &mut Context<SettingsView>,
+) -> impl Fn(&gpui::MouseDownEvent, &mut gpui::Window, &mut gpui::App) + 'static {
+    cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.commit_edit(cx))
 }
 
 /// A muted one-line note.

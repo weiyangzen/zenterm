@@ -27,6 +27,7 @@ pub mod keys;
 pub mod motion;
 pub mod mount;
 pub mod state;
+pub mod ui_state;
 mod view;
 mod window;
 
@@ -35,9 +36,10 @@ pub use crate::host::MountedBlocks;
 pub use crate::state::{CloseBlock, ShellCore, TabPanes};
 pub use view::{WindowShell, mode_of_appearance};
 pub use window::{
-    ClosePane, EditCopy, EditFind, EditPaste, EditSelectAll, Hide, HideOthers, Minimize, NewTermTab,
-    NewWorktreeTab, OpenFolder, OpenSettings, Quit, ShowAll, SplitDown, SplitRight, ToggleFullScreen,
-    ToggleRail, ToggleZoom, ZoomWindow, launch_specs, open_main_window,
+    BalancePanes, ClosePane, EditCopy, EditFind, EditPaste, EditSelectAll, Hide, HideOthers, Minimize,
+    NewTermTab, NewWorktreeTab, OpenFolder, OpenSettings, Quit, ShowAll, SplitDown, SplitRight, ThemeDark,
+    ThemeLight, ThemeSystem, ToggleFullScreen, ToggleRail, ToggleTheme, ToggleZoom, ZoomWindow, launch_specs,
+    open_main_window,
 };
 
 use std::path::PathBuf;
@@ -106,6 +108,9 @@ pub struct ShellDeps {
     /// was closed, so the app can garbage-collect that layer's env secrets through the
     /// daemon's env RPC. `None`: nothing to do.
     pub on_layer_closed: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// `ui-state.json` (rail collapsed, window bounds): read at open, written at every change
+    /// so a crash keeps them ([`ui_state`]). `None`: nothing is remembered.
+    pub state_file: Option<PathBuf>,
 }
 
 impl ShellDeps {
@@ -129,6 +134,7 @@ impl ShellDeps {
             env_secrets: None,
             config_dir: None,
             on_layer_closed: None,
+            state_file: None,
         }
     }
 }
@@ -141,6 +147,7 @@ impl std::fmt::Debug for ShellDeps {
             .field("launch_dir", &self.launch_dir)
             .field("style", &self.style)
             .field("config_dir", &self.config_dir)
+            .field("state_file", &self.state_file)
             .field("env_secrets", &self.env_secrets.is_some())
             .finish_non_exhaustive()
     }

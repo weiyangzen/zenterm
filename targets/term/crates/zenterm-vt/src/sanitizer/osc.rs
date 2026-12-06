@@ -297,6 +297,29 @@ pub(crate) fn parse_osc16162(payload: &[u8]) -> Option<TermSignal> {
             }))
         }
         b"meta" => Some(TermSignal::ShellMeta(Value::Object(object(json)?))),
+        // `E;<token>;<base64 json>`: the shell's exported-env report. Carried to the pane as
+        // `ShellMeta {"env_report": {"token", "data"}}`; the pane checks the token and decodes.
+        b"E" => {
+            let rest = json?;
+            let (token, data) = match memchr(b';', rest) {
+                Some(p) => (&rest[..p], &rest[p + 1..]),
+                None => (&b""[..], rest),
+            };
+            let token_ok = token.len() <= 128 && token.iter().all(u8::is_ascii_alphanumeric);
+            let data_ok = data
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='));
+            if !token_ok || !data_ok {
+                return None;
+            }
+            let text = |b: &[u8]| Value::String(String::from_utf8_lossy(b).into_owned());
+            let mut report = serde_json::Map::new();
+            report.insert("token".into(), text(token));
+            report.insert("data".into(), text(data));
+            let mut meta = serde_json::Map::new();
+            meta.insert("env_report".into(), Value::Object(report));
+            Some(TermSignal::ShellMeta(Value::Object(meta)))
+        }
         b"zt" => {
             let map = object(json)?;
             let allowed = map
@@ -371,6 +394,26 @@ mod tests {
             parse_osc16162(br#"zt;{"verb":"getclipboard"}"#),
             Some(TermSignal::Blocked(BlockedKind::ZtVerbDenied))
         );
+    }
+
+    #[test]
+    fn osc16162_env_report() {
+        assert_eq!(
+            parse_osc16162(b"E;abc123;eyJ9"),
+            Some(TermSignal::ShellMeta(
+                serde_json::json!({"env_report": {"token": "abc123", "data": "eyJ9"}})
+            ))
+        );
+        assert_eq!(
+            parse_osc16162(b"E;eyJ9"),
+            Some(TermSignal::ShellMeta(
+                serde_json::json!({"env_report": {"token": "", "data": "eyJ9"}})
+            )),
+            "token-less reports reach the pane, which drops them"
+        );
+        assert_eq!(parse_osc16162(b"E;t;not base64!"), None);
+        assert_eq!(parse_osc16162(b"E;to-ken;eyJ9"), None);
+        assert_eq!(parse_osc16162(b"E"), None);
     }
 
     #[test]

@@ -20,16 +20,20 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 # 1. desktop binary (release, arm64)
 cargo build --release -p zenterm-desktop
 cargo build --profile zt-min -p zenterm-sh
+cargo build --release -p zenterm-durable-job --bin zenterm-jobd
 
 # 2. .app bundle
 APP="$OUT/Zenterm.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp target/release/zenterm-desktop "$APP/Contents/MacOS/zenterm-desktop"
 cp target/zt-min/zenterm-sh "$APP/Contents/MacOS/zenterm-sh"
+# Durable job holder (V12_FIXES_SPEC §4.1): local panes survive a GUI crash.
+cp target/release/zenterm-jobd "$APP/Contents/MacOS/zenterm-jobd"
 [ -f packaging/macos/Zenterm.icns ] && cp packaging/macos/Zenterm.icns "$APP/Contents/Resources/"
 sed "s/@VERSION@/$VERSION/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 codesign --force --options runtime --entitlements packaging/macos/entitlements.plist -s "$IDENT" "$APP/Contents/MacOS/zenterm-sh"
+codesign --force --options runtime --entitlements packaging/macos/entitlements.plist -s "$IDENT" "$APP/Contents/MacOS/zenterm-jobd"
 codesign --force --options runtime --entitlements packaging/macos/entitlements.plist -s "$IDENT" "$APP"
 codesign --verify --deep --strict "$APP"
 

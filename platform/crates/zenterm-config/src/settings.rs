@@ -45,6 +45,28 @@ pub struct Settings {
     /// is skipped with a warning and never blocks loading the rest of the settings.
     #[serde(skip_serializing_if = "EnvLayer::is_empty")]
     pub env: EnvLayer,
+    /// Terminal crash recovery (`[term]`, `blueprints/V12_FIXES_SPEC.md` §4).
+    pub term: TermSettings,
+}
+
+/// `[term]`: crash recovery of local terminals.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TermSettings {
+    /// Run local terminals under the durable job holder, so they survive a GUI crash.
+    pub durable: bool,
+    /// Resume the agent (`claude`, `codex`, `opencode`, `zenpi`) a pane was running when the
+    /// app stopped.
+    pub resume_agents: bool,
+}
+
+impl Default for TermSettings {
+    fn default() -> Self {
+        Self {
+            durable: true,
+            resume_agents: true,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -61,6 +83,7 @@ impl Default for Settings {
             reduce_motion: None,
             files_show_hidden: false,
             env: EnvLayer::default(),
+            term: TermSettings::default(),
         }
     }
 }
@@ -99,6 +122,16 @@ fn check_opt_str(field: &str, v: Option<&str>) -> Result<(), ConfigError> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn term_section_defaults_and_overrides() {
+        let d: Settings = toml::from_str("").unwrap();
+        assert!(d.term.durable && d.term.resume_agents);
+        let s: Settings = toml::from_str("[term]\ndurable = false\nresume_agents = false\n").unwrap();
+        assert!(!s.term.durable && !s.term.resume_agents);
+        assert!(toml::from_str::<Settings>("[term]\nbogus = 1\n").is_err());
+    }
+
     use super::*;
 
     #[test]

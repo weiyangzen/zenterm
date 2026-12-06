@@ -427,3 +427,41 @@ fn layered_env_reaches_the_job() {
         String::from_utf8_lossy(&seen)
     );
 }
+
+#[test]
+fn proc_info_and_stream_closer() {
+    let _w = Watchdog::new("proc_info_and_stream_closer", 30);
+    let f = Fixture::new(DEFAULT_RING_BYTES);
+    let job = f.sh("echo up; exec sleep 30");
+    let info = f.client.proc_info(&job.id).unwrap();
+    assert!(info.pid > 0);
+    assert!(info.cwd.is_some(), "cwd of the job: {info:?}");
+    let (_replay, mut stream) = f.client.attach(&job.id).unwrap();
+    let closer = stream.closer().unwrap();
+    let t = std::thread::spawn(move || {
+        loop {
+            match stream.next_event(Duration::from_secs(20)) {
+                Ok(Some(StreamEvent::Output(_))) => continue,
+                other => return other,
+            }
+        }
+    });
+    std::thread::sleep(Duration::from_millis(100));
+    let t0 = Instant::now();
+    closer.close();
+    let r = t.join().unwrap();
+    assert!(r.is_err(), "closed stream ends: {r:?}");
+    assert!(
+        t0.elapsed() < Duration::from_secs(5),
+        "closer ends a blocked reader at once"
+    );
+    assert!(
+        matches!(f.status(&job.id), JobStatus::Running | JobStatus::Detached),
+        "closing the stream only detaches"
+    );
+    f.client.kill(&job.id).unwrap();
+    assert!(matches!(
+        f.client.proc_info("job-nope"),
+        Err(JobError::NotFound(_))
+    ));
+}

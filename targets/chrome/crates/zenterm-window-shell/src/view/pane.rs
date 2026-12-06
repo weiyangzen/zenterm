@@ -106,7 +106,11 @@ impl WindowShell {
             .bg(c.canvas)
             .border_1()
             .border_color(c.hairline)
-            .when(p.overlay, |d| d.shadow(elevation(c, s.sm, s.xl + s.sm)))
+            // The overlay sits on the scrim, whose mouse-down dismisses it. GPUI delivers a
+            // press to every hitbox under the pointer unless one occludes, so the overlay
+            // must: otherwise any click inside it (Settings "+ Variable", a field, a scope
+            // segment) also closed it, dropping the edit (CHR-007).
+            .when(p.overlay, |d| d.shadow(elevation(c, s.sm, s.xl + s.sm)).occlude())
             .capture_any_mouse_down(cx.listener(move |this, _, window, cx| {
                 this.focus_block(&block, window, cx);
             }))

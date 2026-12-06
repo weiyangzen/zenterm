@@ -104,7 +104,15 @@ pub fn route_to_events(snap: &TabBarSnapshot, route: &ChromeRoute) -> Vec<TabBar
                 .and_then(|cur| select_tab(wrap_step(cur, n_tabs, matches!(a, L2Action::Next), 0))),
             L2Action::NewTermTab => Some(TabBarEvent::NewTermTab),
             L2Action::NewWorktreeTab => Some(TabBarEvent::NewWorktreeTab),
-            L2Action::CloseActive => snap
+            L2Action::MoveLeft | L2Action::MoveRight => {
+                snap.active_tab.filter(|&cur| cur > 0).and_then(|cur| {
+                    // Wraps among the PAGEs after `Main`.
+                    let to = wrap_step(cur, n_tabs, matches!(a, L2Action::MoveRight), 1);
+                    let ids: Vec<_> = snap.tabs.iter().map(|t| t.id.clone()).collect();
+                    (to != cur).then(|| TabBarEvent::ReorderTabs(moved(&ids, cur, to)))
+                })
+            }
+            L2Action::CloseActive | L2Action::ClosePage => snap
                 .active_item()
                 .filter(|t| t.closable())
                 .map(|t| TabBarEvent::CloseTab(t.id.clone())),

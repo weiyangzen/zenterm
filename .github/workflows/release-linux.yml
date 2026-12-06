@@ -41,7 +41,7 @@ jobs:
           packaging/load_author_env.sh packaging/author.env >> "$GITHUB_ENV"
           echo "ZENTERM_GIT_HASH=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
       - name: Build
-        run: cargo build --release --locked -p zenterm-desktop -p zenterm-sh
+        run: cargo build --release --locked -p zenterm-desktop -p zenterm-sh -p zenterm-durable-job
 
       - name: Package
         run: |
@@ -50,10 +50,11 @@ jobs:
           mkdir -p "$D/bin" "$D/share/applications" "$D/share/icons/hicolor/256x256/apps"
           install -m755 target/release/zenterm-desktop "$D/bin/zenterm-desktop"
           install -m755 target/release/zenterm-sh "$D/bin/zt"
+          install -m755 target/release/zenterm-jobd "$D/bin/zenterm-jobd"
           install -m644 packaging/linux/zenterm.desktop "$D/share/applications/zenterm.desktop"
           install -m644 packaging/linux/zenterm.png "$D/share/icons/hicolor/256x256/apps/zenterm.png"
           cp LICENSE NOTICE README.md docs/COMMUNITY_TESTING.md "$D/"
-          strip "$D/bin/zenterm-desktop" "$D/bin/zt"
+          strip "$D/bin/zenterm-desktop" "$D/bin/zt" "$D/bin/zenterm-jobd"
           tar -czf "$D.tar.gz" "$D"
           sha256sum "$D.tar.gz" > "$D.tar.gz.sha256"
           ldd "$D/bin/zenterm-desktop" | tee linux-ldd.txt

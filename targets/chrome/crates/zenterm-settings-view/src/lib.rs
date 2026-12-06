@@ -4,8 +4,10 @@
 //! * **Environment**: a GLOBAL / TAB / PAGE scope control, one row per variable (name,
 //!   op, value masked for secrets, secret toggle, delete), `+ Add variable`, inline
 //!   validation from `EnvLayer::validate`, an "Effective for this PAGE" preview and the
-//!   "applies to new terminals" note. Edits save on blur / Enter through `env.set`
-//!   ([`model::EnvBackend`]), off the UI thread.
+//!   "applies to new terminals" note. Every valid row saves through `env.set`
+//!   ([`model::EnvBackend`]), off the UI thread, on every exit from a field: Tab, Enter,
+//!   a press elsewhere, a scope switch, focus or window activation lost, the page closing.
+//!   Invalid rows keep what was typed and show their reason.
 //! * **About**: version and git hash, Apache-2.0, the repository and the build-time author
 //!   contacts ([`about`]); links open only as `https://` ([`links`]); WeChat and e-mail copy.
 //!
@@ -19,7 +21,7 @@ pub mod links;
 pub mod model;
 mod view;
 
-pub use view::SettingsView;
+pub use view::{EnvPageState, PasteState, SettingsView};
 
 use gpui::{AnyView, App, AppContext, Entity, FocusHandle, Focusable, Window};
 use std::path::PathBuf;

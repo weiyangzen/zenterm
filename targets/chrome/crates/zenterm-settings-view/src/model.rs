@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use zenterm_config::ConfigError;
 use zenterm_config::env::{
-    EnvLayer, EnvOp, LayerKind, MAX_ENTRIES, Resolution, SECRET_MASK, is_protected, is_valid_name, resolve,
+    EnvLayer, EnvOp, ImportedVar, LayerKind, MAX_ENTRIES, Resolution, SECRET_MASK, is_protected,
+    is_valid_name, resolve,
 };
 
 /// How long one env RPC may take before the UI reports an error.
@@ -394,6 +395,18 @@ impl EnvEditor {
     /// holds `(row index, message)` for every invalid row (the `EnvLayer::validate` rules,
     /// duplicates, the entry limit).
     pub fn to_entries(&self) -> Result<Value, Vec<(usize, String)>> {
+        let (entries, errors) = self.partial_entries();
+        if errors.is_empty() {
+            Ok(entries)
+        } else {
+            Err(errors)
+        }
+    }
+
+    /// What the page saves (`V12_FIXES_SPEC.md` §3: a row is saved as soon as it is valid):
+    /// the [`Self::to_entries`] form of the valid rows, plus `(row index, message)` for every
+    /// invalid row. Invalid rows stay in the editor, untouched, until they are fixed.
+    pub fn partial_entries(&self) -> (Value, Vec<(usize, String)>) {
         let mut map = serde_json::Map::new();
         let mut errors = Vec::new();
         let mut seen: HashMap<&str, usize> = HashMap::new();
@@ -419,11 +432,7 @@ impl EnvEditor {
             seen.insert(&row.name, i);
             map.insert(row.name.clone(), entry);
         }
-        if errors.is_empty() {
-            Ok(Value::Object(map))
-        } else {
-            Err(errors)
-        }
+        (Value::Object(map), errors)
     }
 
     /// The layer the valid rows describe (secrets as markers), for the effective preview.
@@ -441,6 +450,84 @@ impl EnvEditor {
             layer.0.entry(row.name.clone()).or_insert(op);
         }
         layer
+    }
+}
+
+/// How a pasted variable compares with the rows of its layer (the paste preview).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MergeStatus {
+    /// No row has that name yet.
+    New,
+    /// A row with that name is replaced.
+    Changed,
+    /// The row already says exactly this.
+    Same,
+}
+
+impl MergeStatus {
+    /// `new`, `changed` or `same`.
+    pub fn label(self) -> &'static str {
+        match self {
+            MergeStatus::New => "new",
+            MergeStatus::Changed => "changed",
+            MergeStatus::Same => "same",
+        }
+    }
+}
+
+/// The row a pasted variable becomes. Without a keychain a secret stays a plain value.
+fn row_of(v: &ImportedVar, secrets_available: bool) -> EnvRow {
+    let (op, value) = match &v.op {
+        EnvOp::Set(x) => (RowOp::Set, x.clone()),
+        EnvOp::Unset | EnvOp::Secret => (RowOp::Unset, String::new()),
+        EnvOp::Prepend(items) => (RowOp::Prepend, items.join(":")),
+        EnvOp::Append(items) => (RowOp::Append, items.join(":")),
+    };
+    EnvRow {
+        name: v.name.clone(),
+        op,
+        value,
+        secret: v.secret && secrets_available,
+        stored_secret: false,
+    }
+}
+
+impl EnvEditor {
+    /// How `v` compares with the row of the same name.
+    pub fn import_status(&self, v: &ImportedVar) -> MergeStatus {
+        let Some(r) = self.rows.iter().find(|r| r.name == v.name) else {
+            return MergeStatus::New;
+        };
+        let new = row_of(v, true);
+        if v.secret || r.secret || r.op != new.op || row_op(r) != row_op(&new) {
+            MergeStatus::Changed
+        } else {
+            MergeStatus::Same
+        }
+    }
+
+    /// Merge pasted variables (V131 §2.2, DECIDE `paste_merges`): a row with the same name is
+    /// replaced (op, value, secret), other rows stay, new names are appended. Returns how many
+    /// rows were added or changed.
+    pub fn merge(&mut self, vars: &[&ImportedVar], secrets_available: bool) -> usize {
+        let mut touched = 0;
+        for v in vars {
+            if self.import_status(v) == MergeStatus::Same {
+                continue;
+            }
+            let row = row_of(v, secrets_available);
+            match self.rows.iter_mut().find(|r| r.name == v.name) {
+                Some(r) => *r = row,
+                None => self.rows.push(row),
+            }
+            touched += 1;
+        }
+        touched
+    }
+
+    /// The layer as bash (`EnvLayer::to_bash` of the valid rows; secrets as comments).
+    pub fn to_bash(&self) -> String {
+        self.preview_layer().to_bash()
     }
 }
 
@@ -573,6 +660,26 @@ mod tests {
         e.set_op(0, RowOp::Unset);
         assert_eq!(e.to_entries(), Ok(json!({"A": {"unset": true}})));
         assert_eq!(e.rows()[0].value, "");
+    }
+
+    #[test]
+    fn valid_rows_save_while_invalid_ones_wait() {
+        let mut e = EnvEditor::default();
+        let i = e.add_row();
+        e.set_name(i, "NAME_ONLY");
+        assert_eq!(
+            e.to_entries(),
+            Ok(json!({"NAME_ONLY": ""})),
+            "a name-only row is NAME=\"\""
+        );
+        let bad = e.add_row();
+        e.set_name(bad, "1X");
+        e.set_value(bad, "typed");
+        let (entries, errors) = e.partial_entries();
+        assert_eq!(entries, json!({"NAME_ONLY": ""}));
+        assert_eq!(errors.iter().map(|(r, _)| *r).collect::<Vec<_>>(), [bad]);
+        assert_eq!(e.rows()[bad].value, "typed", "invalid input is kept");
+        assert!(e.to_entries().is_err());
     }
 
     #[test]

@@ -1,9 +1,9 @@
 # 02_Platform_RustCore — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: 5372f0ca4d2de824`).
+> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: 51d51e5063051601`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **8** | Accepted `[x]`: **8** | Submitted `[_]`: **0** | Open `[ ]`: **0**
+- Items: **11** | Accepted `[x]`: **11** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **2,150**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -15,6 +15,9 @@
 | `L1` | `[x]` | `PLT-006` | Build hardened `zenterm-conn` & `zenterm-fs`: multiplexed `russh` + `russh-sftp` SSH connection manager (`~/.ssh/config`, strict `known_hosts` SHA-256 verification failing closed on MITM mismatch, TOFU callback, agent-forwarding OFF by default, keepalive/reconnect, WSL2 bridge) and canonical-path-contained async `VfsProvider` (`stat`, `read_dir`, `read_file`, atomic temp+fsync+rename `write_file`, `rename`, trash-first `remove`, `mkdir`, `watch`, `realpath`, symlink-loop & `O_NOFOLLOW` escape guards) | `loc<4500` | `[PLT-003]` | `verify/gates/gate_plt_conn_fs.sh` |
 | `L1` | `[x]` | `PLT-007` | Build `zenterm-srv` headless daemon runtime and pass Platform Core Parity + Adversarial Security Gate against `learn#LRN-006` fixtures (proving ZERO listening TCP ports via `lsof`/socket audit, `0600` UDS + UID mismatch rejection, `cargo-deny`/`cargo-audit` zero findings, SSH MITM host-key rejection, `../../` & symlink VFS escape rejection, zero secret strings in logs, layout replay parity, and 5-level hot-CWD state machine) | `loc<3500` | `[PLT-002, PLT-003, PLT-004, PLT-005, PLT-006]` | `verify/gates/gate_plt_daemon_parity.sh` |
 | `L1` | `[x]` | `PLT-008` | Layered environment variables in the platform (`blueprints/ENV_SETTINGS_SPEC.md` §2–§6): `zenterm-config::env` (`EnvLayer`/`EnvOp` schema + validation + protected names, deterministic GLOBAL → TAB(L1) → PAGE(L2) `resolve` with `${VAR}`/`~` expansion, unset, prepend/append, secret lookup and `InvalidLayer`/`MissingSecret` warnings, comment-preserving atomic `0600` `write_global` via `toml_edit`, `Settings.env`), `zenterm-view-api` `EnvOverride` + never-serialized `BlockSpec.env`, TAB/PAGE layers in `workspace.meta["env"]`/`tab.meta["env"]`, env secrets in `zenterm-secrets` (`dev.zenkit.zenterm.env`, deleted with their workspace/tab), and daemon RPC `env.get`/`env.set`/`env.explain` in `zenterm-srv` with secrets masked everywhere | `loc<3000` | `[PLT-007]` | `verify/gates/gate_plt_env.sh` |
+| `L1` | `[x]` | `PLT-009` | Bento-box sizing engine in `zenterm-layout` (`blueprints/V13_BENTO_REORDER_SPEC.md` §2.2): `LayoutAction::Balance { node: Option<NodeId> }` (equal cells per same-axis chain, idempotent, other chains untouched), `LayoutState::dividers(bounds, gap)` (one divider per split: node, axis, gutter rect, chain extent), `ratio_at(node, pointer, bounds, gap)` and `snap_lines(node, bounds, gap)` (`k / n` chain equalisers + own midpoint), proportional `Add { block, target, dir }` (new cell `1 / n` of its chain, others scaled) / `Close { block }` (freed extent shared proportionally, MRU then first-block focus) / `Place { block }` (WaveTerm grid fill: up to 5 columns, then split the column with fewest rows) per §2.2 item 3 of §1; `Insert` / `Remove` replay semantics unchanged so `learn#LRN-006` fixtures still produce identical trees; gap-aware split geometry (a split's ratio divides its chain's content, the extent without the gutters inside the chain, so equal shares are equal pixels at any depth and snap lines, balance and `ratio_at` agree; a two-pane split is unchanged) | `800 / loc<1500` | `[PLT-008]` | `verify/gates/gate_plt_bento.sh` |
+| `L1` | `[x]` | `PLT-010` | Bash paste import for env layers (`blueprints/V131_ENV_PASTE_SPEC.md` §2.1): `zenterm_config::env::import` — `parse_bash(src) -> Import { vars, diagnostics }` (no process started): `export` / `declare -x` / `NAME=` / `NAME+=` / `unset` / `export -n`, quoting (single, double, `$'…'`, backslash, `\`-newline), `;`, trailing comments, `# @global|@tab|@page` layer markers; translation to the layer schema (`$X` → `${X}`, literal `$` → `$$`, `~`, self reference → prepend / append, repeats composed like bash, same-layer references substituted); `is_secret_like` auto-secret; line-level lint codes (Error drops only its statement, Warning skips non-env commands); `Import::for_layer`, `EnvLayer::to_bash` with `parse_bash(to_bash(l)) == l` | `1,100 / loc<2500` | `[PLT-008]` | `verify/gates/gate_plt_env_import.sh` |
+| `L1` | `[x]` | `PLT-011` | Theme preference in the platform (`blueprints/V131_ENV_PASTE_SPEC.md` §2.3): `zenterm_config::write_theme(dir, Option<ThemeMode>)` (rewrites only the top-level `theme` key of `settings.toml` with `toml_edit`, removes it for System, comments and other keys kept, temp file + rename, 0600) and `read_theme_pin(dir) -> Option<ThemeMode>` (None when the key is absent or the file unreadable); `HostRequest::SetTheme(Option<ThemeMode>)` in `zenterm-view-api` so block views (Settings) can ask the shell to switch | `250 / loc<800` | `[PLT-010, top#MST-008]` | `verify/gates/gate_plt_theme.sh` |
 
 ```mermaid
 flowchart LR
@@ -26,6 +29,9 @@ flowchart LR
     PLT_006["PLT-006 [x]"]
     PLT_007["PLT-007 [x]"]
     PLT_008["PLT-008 [x]"]
+    PLT_009["PLT-009 [x]"]
+    PLT_010["PLT-010 [x]"]
+    PLT_011["PLT-011 [x]"]
     PLT_001 --> PLT_002
     PLT_002 --> PLT_003
     PLT_002 --> PLT_004
@@ -38,4 +44,7 @@ flowchart LR
     PLT_005 --> PLT_007
     PLT_006 --> PLT_007
     PLT_007 --> PLT_008
+    PLT_008 --> PLT_009
+    PLT_008 --> PLT_010
+    PLT_010 --> PLT_011
 ```

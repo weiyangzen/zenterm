@@ -210,6 +210,17 @@ impl Terminal {
 
     /// Resize the grid (content reflows; everything becomes dirty).
     pub fn resize(&mut self, rows: u16, cols: u16) {
+        // Lines first, then columns. A line resize keeps every row's cell buffer, so prompt
+        // marks re-anchor by row identity; a column resize may reallocate rows, and the marks'
+        // line fallback is only valid when the line count did not change in the same step.
+        if usize::from(rows) != self.rows() && usize::from(cols) != self.cols() {
+            let cur_cols = u16::try_from(self.cols()).unwrap_or(cols);
+            self.resize_once(rows, cur_cols);
+        }
+        self.resize_once(rows, cols);
+    }
+
+    fn resize_once(&mut self, rows: u16, cols: u16) {
         let size = TermSize::new(rows, cols);
         self.term.resize(size);
         self.dirty.resize(size.rows);

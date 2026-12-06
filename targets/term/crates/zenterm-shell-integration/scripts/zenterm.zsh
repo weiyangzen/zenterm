@@ -4,6 +4,8 @@
 #   OSC 7      ESC ] 7 ; file://<host><percent-encoded cwd> BEL     every prompt and on chpwd
 #   OSC 16162  ESC ] 16162 ; <verb> [; <json>] BEL                   zenterm shell state
 #              verbs: ready | running;{"cmd":"..."} | exit;{"code":N} | meta;{...}
+#              E;<token>;<base64 json>  exported-env delta vs the spawn env, sent at
+#              a prompt only when it changed (needs ZENTERM_REPORT_TOKEN at spawn)
 #   OSC 133    ESC ] 133 ; A | B | C | D;<exit> BEL                  semantic prompt marks
 #
 # Disabled inside tmux/screen (TMUX, STY, TERM_PROGRAM) unless
@@ -43,11 +45,11 @@ _zenterm_urlencode() {
   done
 }
 
-# JSON-escape $1 (truncated to 4096 chars); control characters (C0, DEL, C1)
-# become \uXXXX so the OSC payload can never contain BEL/ESC; result in REPLY.
+# JSON-escape $1 (truncated to $2 chars, default 4096); control characters (C0,
+# DEL, C1) become \uXXXX so the OSC payload can never contain BEL/ESC; result in REPLY.
 _zenterm_json_escape() {
   emulate -L zsh
-  local s=${1[1,4096]} c
+  local s=${1[1,${2:-4096}]} c
   local -i i
   s=${s//\\/\\\\}
   s=${s//\"/\\\"}
@@ -80,6 +82,75 @@ _zenterm_report_cwd() {
   builtin printf '\e]7;file://%s%s\a' "$host" "$REPLY"
 }
 
+# Classify an exported name for the env report: 0 report, 1 never captured
+# (terminal identity, per-shell bookkeeping, loader paths, invalid names),
+# 2 secret-like (skipped and counted, never sent).
+_zenterm_env_class() {
+  case $1 in
+    (ZENTERM_*|TERM*|COLORTERM|PWD|OLDPWD|SHLVL|_|COLUMNS|LINES|DYLD_*|LD_*|ZDOTDIR) return 1 ;;
+  esac
+  [[ $1 == [A-Za-z_]* && $1 != *[^A-Za-z0-9_]* ]] || return 1
+  case $1 in
+    (*[Tt][Oo][Kk][Ee][Nn]*|*[Ss][Ee][Cc][Rr][Ee][Tt]*|*[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]*|*[Pp][Aa][Ss][Ss][Ww][Dd]*|*[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll]*|*[Aa][Pp][Ii]_[Kk][Ee][Yy]*|*[Pp][Rr][Ii][Vv][Aa][Tt][Ee]*)
+      return 2 ;;
+  esac
+  return 0
+}
+
+# Base64 of $1's bytes (no subprocess); result in REPLY.
+_zenterm_b64() {
+  emulate -L zsh
+  setopt no_multibyte
+  local s=$1 c out= tbl='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+  local -i i n=$#s a b d t x
+  for (( i = 1; i <= n; i += 3 )); do
+    c=$s[i]; (( a = #c & 255 ))
+    b=0; d=0
+    if (( i + 1 <= n )); then c=$s[i+1]; (( b = #c & 255 )); fi
+    if (( i + 2 <= n )); then c=$s[i+2]; (( d = #c & 255 )); fi
+    (( t = (a << 16) | (b << 8) | d ))
+    (( x = ((t >> 18) & 63) + 1 )); out+=$tbl[x]
+    (( x = ((t >> 12) & 63) + 1 )); out+=$tbl[x]
+    if (( i + 1 <= n )); then (( x = ((t >> 6) & 63) + 1 )); out+=$tbl[x]; else out+='='; fi
+    if (( i + 2 <= n )); then (( x = (t & 63) + 1 )); out+=$tbl[x]; else out+='='; fi
+  done
+  REPLY=$out
+}
+
+# At each prompt: the exported variables that differ from the spawn environment
+# (_zenterm_env0, snapshot taken by the ZDOTDIR .zshenv wrapper), reported as
+# OSC 16162;E;<token>;<base64 {"set":{..},"unset":[..],"skipped":N}> only when
+# the delta changed. Fork-free.
+typeset -g _zenterm_env_sig=
+_zenterm_env_report() {
+  emulate -L zsh
+  [[ -n ${_zenterm_report_token-} ]] && (( ${+parameters} )) || return 0
+  local k v sets= unsets= sep= usep=
+  local -i skipped=0 cls
+  for k in ${(ko)parameters[(R)*export*]}; do
+    v=${(P)k}
+    (( ${+_zenterm_env0[$k]} )) && [[ ${_zenterm_env0[$k]} == "$v" ]] && continue
+    _zenterm_env_class $k; cls=$?
+    (( cls == 1 )) && continue
+    if (( cls == 2 )); then (( skipped++ )); continue; fi
+    _zenterm_json_escape "$v" 65536
+    sets+="$sep\"$k\":\"$REPLY\""; sep=,
+  done
+  for k in ${(ko)_zenterm_env0}; do
+    [[ ${parameters[$k]-} == *export* ]] && continue
+    _zenterm_env_class $k; cls=$?
+    (( cls == 1 )) && continue
+    if (( cls == 2 )); then (( skipped++ )); continue; fi
+    unsets+="$usep\"$k\""; usep=,
+  done
+  local sig="$sets|$unsets|$skipped"
+  [[ $sig == "$_zenterm_env_sig" ]] && return 0
+  _zenterm_env_sig=$sig
+  _zenterm_b64 "{\"set\":{$sets},\"unset\":[$unsets],\"skipped\":$skipped}"
+  (( $#REPLY <= 60000 )) || return 0
+  builtin printf '\e]16162;E;%s;%s\a' "$_zenterm_report_token" "$REPLY"
+}
+
 _zenterm_precmd() {
   local -i ret=$?
   emulate -L zsh
@@ -87,6 +158,7 @@ _zenterm_precmd() {
     _zenterm_cmd_active=0
     builtin printf '\e]133;D;%d\a\e]16162;exit;{"code":%d}\a' $ret $ret
   fi
+  _zenterm_env_report
   _zenterm_report_cwd
   builtin printf '\e]16162;ready\a\e]133;A\a'
 }

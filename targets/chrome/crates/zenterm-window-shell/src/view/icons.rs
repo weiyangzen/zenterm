@@ -18,6 +18,10 @@ pub(crate) enum Icon {
     ChevronRight,
     Close,
     Pin,
+    /// Light theme (shown in dark mode: "switch to light").
+    Sun,
+    /// Dark theme (shown in light mode: "switch to dark").
+    Moon,
 }
 
 impl Icon {
@@ -174,6 +178,38 @@ pub(crate) fn paint_icon(window: &mut Window, icon: Icon, b: Bounds<Pixels>, col
             pb.move_to(p(a, 0.22));
             pb.line_to(p(b2, 0.5));
             pb.line_to(p(a, 0.78));
+            paint(window, pb.build(), color);
+        }
+        Icon::Sun => {
+            circle(window, p(0.5, 0.5), 0.18 * s, w, color);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                let (c, sn) = (a.cos(), a.sin());
+                let mut pb = stroke();
+                pb.move_to(p(0.5 + 0.31 * c, 0.5 + 0.31 * sn));
+                pb.line_to(p(0.5 + 0.44 * c, 0.5 + 0.44 * sn));
+                paint(window, pb.build(), color);
+            }
+        }
+        Icon::Moon => {
+            // A crescent: the outer arc round the left side, the inner arc back.
+            let mut pb = stroke();
+            pb.move_to(p(0.6, 0.16));
+            pb.arc_to(
+                point(px(0.36 * s), px(0.36 * s)),
+                px(0.0),
+                true,
+                false,
+                p(0.6, 0.84),
+            );
+            pb.arc_to(
+                point(px(0.4 * s), px(0.4 * s)),
+                px(0.0),
+                false,
+                true,
+                p(0.6, 0.16),
+            );
+            pb.close();
             paint(window, pb.build(), color);
         }
         Icon::Close => {

@@ -8,6 +8,21 @@
 # user's .zshrc. ZENTERM_USER_ZDOTDIR carries the original value ("" = unset).
 
 typeset -g _zenterm_wrapper_dir=$ZDOTDIR
+
+# Exported-env report (zenterm-integration.zsh): keep the per-spawn token out of the
+# environment and snapshot the spawn environment before any user startup file runs.
+if [[ -o interactive ]] && (( ${+ZENTERM_REPORT_TOKEN} )); then
+  typeset -g _zenterm_report_token=$ZENTERM_REPORT_TOKEN
+  builtin unset ZENTERM_REPORT_TOKEN
+  typeset -gA _zenterm_env0
+  () {
+    builtin zmodload zsh/parameter 2>/dev/null || return 0
+    local k
+    for k in ${(k)parameters[(R)*export*]}; do
+      _zenterm_env0[$k]=${(P)k}
+    done
+  }
+fi
 if [[ -n ${ZENTERM_USER_ZDOTDIR-} ]]; then
   typeset -g _zenterm_udir=$ZENTERM_USER_ZDOTDIR
   typeset -gi _zenterm_udir_set=1

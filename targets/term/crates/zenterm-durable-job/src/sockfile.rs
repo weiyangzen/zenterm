@@ -16,6 +16,24 @@ pub(crate) fn current_uid() -> u32 {
     nix::unistd::geteuid().as_raw()
 }
 
+/// Kernel buffer per direction on job connections. The macOS default for local stream
+/// sockets is 8 KiB, which splits every batched output write into dozens of kernel round
+/// trips and wake-ups; a flood then spends as much system time on the socket as on the PTY.
+pub(crate) const SOCKET_BUFFER_BYTES: usize = 1024 * 1024;
+
+/// Enlarges both kernel buffers of a job connection (best effort: the defaults still work).
+pub(crate) fn tune_buffers(stream: &UnixStream) {
+    use nix::sys::socket::{setsockopt, sockopt};
+    for r in [
+        setsockopt(stream, sockopt::SndBuf, &SOCKET_BUFFER_BYTES),
+        setsockopt(stream, sockopt::RcvBuf, &SOCKET_BUFFER_BYTES),
+    ] {
+        if let Err(e) = r {
+            tracing::debug!(error = %e, "could not enlarge job socket buffers");
+        }
+    }
+}
+
 /// `(dev, ino)` of the socket we bound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct FileIdent {

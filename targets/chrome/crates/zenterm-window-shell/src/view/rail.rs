@@ -7,6 +7,7 @@ use crate::geometry::rail_width;
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*, px,
 };
+use zenterm_view_api::ThemeMode;
 
 /// Side of a rail button (on the 4 px grid, centred in the 40 px rail).
 const BUTTON: f32 = 28.0;
@@ -52,6 +53,7 @@ impl WindowShell {
         }
         base.children(launchers)
             .child(div().flex_1())
+            .child(self.theme_button(cx))
             .children(settings)
             .child(
                 div()
@@ -111,6 +113,36 @@ impl WindowShell {
             .on_click(cx.listener(move |this, _, window: &mut Window, cx| {
                 this.activate_rail_item(ix, window, cx);
             }))
+            .into_any_element()
+    }
+
+    /// Moon in light mode, sun in dark mode: one click pins the other theme (V131 §2.3).
+    fn theme_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        let c = &self.colors;
+        let hover = !self.style.ignore_hover;
+        let t = &self.tokens;
+        let (glyph, tip) = match t.mode {
+            ThemeMode::Light => (Icon::Moon, "Dark theme"),
+            ThemeMode::Dark => (Icon::Sun, "Light theme"),
+        };
+        let (tip_colors, tip_tokens) = (self.colors.clone(), self.tokens.clone());
+        div()
+            .id("rail-theme")
+            .debug_selector(|| "rail-theme".into())
+            .size(px(BUTTON))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(t.geometry.tab_radius))
+            .cursor_pointer()
+            .when(hover, |d| d.hover(|d| d.bg(c.hover)))
+            .child(icon(glyph, t.spacing.lg, c.text_secondary))
+            .when(hover, |d| {
+                d.tooltip(move |_window, cx| {
+                    TooltipView::build(tip.into(), tip_colors.clone(), tip_tokens.clone(), cx).into()
+                })
+            })
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_theme(window, cx)))
             .into_any_element()
     }
 

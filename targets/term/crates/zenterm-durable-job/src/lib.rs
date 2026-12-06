@@ -32,12 +32,12 @@ mod server;
 mod sockfile;
 mod wire;
 
-pub use client::{DEFAULT_TIMEOUT, JobClient, JobStream, SpawnRequest, StreamEvent};
+pub use client::{DEFAULT_TIMEOUT, JobClient, JobStream, SpawnRequest, StreamCloser, StreamEvent};
 pub use error::{JobError, Result};
 pub use ring::{DEFAULT_RING_BYTES, OutputRing};
 pub use server::{
     JobServer, JobServerConfig, LOST_EXIT_CODE, RunningJobServer, ShutdownHandle, default_socket_path,
 };
-pub use wire::{ErrorCode, MAX_FRAME_BYTES};
+pub use wire::{ErrorCode, MAX_FRAME_BYTES, ProcInfo};
 pub use zenterm_core::{Job, JobStatus};
 pub use zenterm_pty::PtySize;

@@ -329,6 +329,7 @@ impl TwoLayerTabBar {
 
         let mut el = div()
             .id(("l2-tab", i))
+            .debug_selector(move || format!("l2-tab-{i}"))
             .absolute()
             .left(px(x))
             .top(px(sm.tab_top))

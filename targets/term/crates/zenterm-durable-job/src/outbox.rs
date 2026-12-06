@@ -78,6 +78,22 @@ impl Outbox {
     }
 
     /// Stops accepting frames; already queued frames are still delivered.
+    /// Like [`pop`](Self::pop), then also takes whatever else is queued, up to
+    /// about `max_bytes` of payload, so the writer can send it in one write.
+    pub fn pop_batch(&self, max_bytes: usize) -> Option<Vec<Frame>> {
+        let first = self.pop()?;
+        let mut bytes = first.payload.len();
+        let mut batch = vec![first];
+        let mut q = self.queue.lock();
+        while bytes < max_bytes {
+            let Some(f) = q.frames.pop_front() else { break };
+            q.bytes -= f.payload.len();
+            bytes += f.payload.len();
+            batch.push(f);
+        }
+        Some(batch)
+    }
+
     pub fn close(&self) {
         self.queue.lock().closed = true;
         self.ready.notify_all();

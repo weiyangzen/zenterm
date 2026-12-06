@@ -11,6 +11,20 @@
 # ZENTERM_SHELL_INTEGRATION=force; ZENTERM_SHELL_INTEGRATION=0/off disables it.
 # Compatible with bash 3.2 (macOS /bin/bash) through 5.x.
 
+# --- 0. Spawn-environment snapshot ----------------------------------------
+# For the exported-env report (OSC 16162;E, below): keep the per-spawn token out
+# of the environment and record the spawn environment before any user file runs.
+if [ -n "${ZENTERM_REPORT_TOKEN-}" ]; then
+  _zenterm_report_token=$ZENTERM_REPORT_TOKEN
+  unset ZENTERM_REPORT_TOKEN
+  _zenterm_env0_names=$(compgen -e)
+  for _zenterm_k in $_zenterm_env0_names; do
+    printf -v "_zenterm_e0s_$_zenterm_k" '%s' 1
+    printf -v "_zenterm_e0_$_zenterm_k" '%s' "${!_zenterm_k}"
+  done
+  unset _zenterm_k
+fi
+
 # --- 1. The user's startup files ------------------------------------------
 # Login emulation (ZENTERM_BASH_LOGIN=1): /etc/profile (which sources
 # /etc/bashrc on macOS), then the first of ~/.bash_profile, ~/.bash_login,
@@ -72,7 +86,7 @@ _zenterm_urlencode() {
 # become \uXXXX so the OSC payload can never contain BEL/ESC; result in
 # _zenterm_reply.
 _zenterm_json_escape() {
-  local s=${1:0:4096} c i n
+  local s=${1:0:${2:-4096}} c i n
   s=${s//\\/\\\\}
   s=${s//\"/\\\"}
   case $s in
@@ -129,7 +143,79 @@ _zenterm_emit_exit() {
   fi
 }
 
+# Classify an exported name for the env report: 0 report, 1 never captured
+# (terminal identity, per-shell bookkeeping, loader paths), 2 secret-like
+# (skipped and counted, never sent).
+_zenterm_env_class() {
+  case $1 in
+    ZENTERM_*|TERM*|COLORTERM|PWD|OLDPWD|SHLVL|_|COLUMNS|LINES|DYLD_*|LD_*|ZDOTDIR) return 1 ;;
+    *[Tt][Oo][Kk][Ee][Nn]*|*[Ss][Ee][Cc][Rr][Ee][Tt]*|*[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]*|*[Pp][Aa][Ss][Ss][Ww][Dd]*|*[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll]*|*[Aa][Pp][Ii]_[Kk][Ee][Yy]*|*[Pp][Rr][Ii][Vv][Aa][Tt][Ee]*)
+      return 2 ;;
+  esac
+  return 0
+}
+
+# Base64 of $1's bytes (no subprocess); result in _zenterm_reply.
+_zenterm_b64() {
+  local LC_ALL=C
+  local s=$1 out= i n a b c t
+  local tbl=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/
+  n=${#s}
+  for (( i = 0; i < n; i += 3 )); do
+    printf -v a '%d' "'${s:i:1}"; (( a < 0 )) && (( a += 256 ))
+    b=0; c=0
+    if (( i + 1 < n )); then printf -v b '%d' "'${s:i+1:1}"; (( b < 0 )) && (( b += 256 )); fi
+    if (( i + 2 < n )); then printf -v c '%d' "'${s:i+2:1}"; (( c < 0 )) && (( c += 256 )); fi
+    t=$(( (a << 16) | (b << 8) | c ))
+    out=$out${tbl:$(( (t >> 18) & 63 )):1}${tbl:$(( (t >> 12) & 63 )):1}
+    if (( i + 1 < n )); then out=$out${tbl:$(( (t >> 6) & 63 )):1}; else out=$out=; fi
+    if (( i + 2 < n )); then out=$out${tbl:$(( t & 63 )):1}; else out=$out=; fi
+  done
+  _zenterm_reply=$out
+}
+
+# At each prompt: the exported variables that differ from the spawn environment
+# (snapshot in section 0), reported as OSC 16162;E;<token>;<base64
+# {"set":{..},"unset":[..],"skipped":N}> only when the delta changed. One
+# subprocess per prompt (`compgen -e` output capture).
+_zenterm_env_sig=
+_zenterm_env_report() {
+  [ -n "${_zenterm_report_token-}" ] || return 0
+  local names k ref sets= unsets= sep= usep= skipped=0 cls
+  names=$(compgen -e)
+  for k in $names; do
+    ref=_zenterm_e0s_$k
+    if [ -n "${!ref-}" ]; then
+      ref=_zenterm_e0_$k
+      [ "${!ref}" = "${!k}" ] && continue
+    fi
+    _zenterm_env_class "$k"; cls=$?
+    [ "$cls" = 1 ] && continue
+    if [ "$cls" = 2 ]; then skipped=$(( skipped + 1 )); continue; fi
+    _zenterm_json_escape "${!k}" 65536
+    sets="$sets$sep\"$k\":\"$_zenterm_reply\""; sep=,
+  done
+  for k in $_zenterm_env0_names; do
+    case "
+$names
+" in *"
+$k
+"*) continue ;; esac
+    _zenterm_env_class "$k"; cls=$?
+    [ "$cls" = 1 ] && continue
+    if [ "$cls" = 2 ]; then skipped=$(( skipped + 1 )); continue; fi
+    unsets="$unsets$usep\"$k\""; usep=,
+  done
+  local sig="$sets|$unsets|$skipped"
+  [ "$sig" = "$_zenterm_env_sig" ] && return 0
+  _zenterm_env_sig=$sig
+  _zenterm_b64 "{\"set\":{$sets},\"unset\":[$unsets],\"skipped\":$skipped}"
+  [ "${#_zenterm_reply}" -le 60000 ] || return 0
+  builtin printf '\033]16162;E;%s;%s\007' "$_zenterm_report_token" "$_zenterm_reply"
+}
+
 _zenterm_emit_prompt() {
+  _zenterm_env_report
   _zenterm_report_cwd
   builtin printf '\033]16162;ready\007\033]133;A\007'
 }

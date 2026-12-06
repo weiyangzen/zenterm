@@ -6,15 +6,16 @@ use super::pane::{PaneProps, elevation, ring};
 use super::{DraggedPane, WindowShell};
 use crate::geometry::pane_area;
 use crate::window::{
-    ClosePane, EditCopy, EditFind, EditPaste, EditSelectAll, Minimize, NewTermTab, NewWorktreeTab,
-    OpenFolder, OpenSettings, SplitDown, SplitRight, ToggleFullScreen, ToggleRail, ToggleZoom, ZoomWindow,
+    BalancePanes, ClosePane, EditCopy, EditFind, EditPaste, EditSelectAll, Minimize, NewTermTab,
+    NewWorktreeTab, OpenFolder, OpenSettings, SplitDown, SplitRight, ThemeDark, ThemeLight, ThemeSystem,
+    ToggleFullScreen, ToggleRail, ToggleTheme, ToggleZoom, ZoomWindow,
 };
 use gpui::{
     AnyElement, Context, IntoElement, MouseButton, ParentElement, Render, Styled, Window, div, prelude::*, px,
 };
 use std::time::Instant;
 use zenterm_two_layer_tabbar::TabBarEvent;
-use zenterm_view_api::ToastKind;
+use zenterm_view_api::{ThemeMode, ToastKind};
 
 impl Render for WindowShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -51,7 +52,16 @@ impl Render for WindowShell {
             .on_action(cx.listener(|this, _: &SplitDown, window, cx| this.split(true, window, cx)))
             .on_action(cx.listener(|this, _: &ClosePane, window, cx| this.close_focused_pane(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleZoom, window, cx| this.toggle_zoom(window, cx)))
+            .on_action(cx.listener(|this, _: &BalancePanes, window, cx| this.balance_panes(None, window, cx)))
             .on_action(cx.listener(|this, _: &ToggleRail, _window, cx| this.toggle_rail(cx)))
+            .on_action(cx.listener(|this, _: &ToggleTheme, window, cx| this.toggle_theme(window, cx)))
+            .on_action(cx.listener(|this, _: &ThemeSystem, window, cx| this.set_theme(None, window, cx)))
+            .on_action(cx.listener(|this, _: &ThemeLight, window, cx| {
+                this.set_theme(Some(ThemeMode::Light), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ThemeDark, window, cx| {
+                this.set_theme(Some(ThemeMode::Dark), window, cx)
+            }))
             .on_action(cx.listener(|_, _: &ToggleFullScreen, window, _cx| window.toggle_fullscreen()))
             .on_action(cx.listener(|_, _: &Minimize, window, _cx| window.minimize_window()))
             .on_action(cx.listener(|_, _: &ZoomWindow, window, _cx| window.zoom_window()))
@@ -122,6 +132,7 @@ impl WindowShell {
         let toasts = self.render_toasts(cx);
         div()
             .id("tiling-canvas")
+            .debug_selector(|| "tiling-canvas".into())
             .relative()
             .flex_1()
             .h_full()
@@ -131,6 +142,8 @@ impl WindowShell {
             .on_drag_move::<DraggedPane>(cx.listener(Self::on_drag_move))
             .on_drop::<DraggedPane>(cx.listener(Self::on_drop))
             .children(panes)
+            .children(self.render_dividers(w, h, cx))
+            .children(self.divider_listener(cx))
             .when_some(overlay, |d, el| {
                 let block = ephemeral.clone();
                 d.child(

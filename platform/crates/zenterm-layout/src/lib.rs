@@ -11,12 +11,17 @@
 //! * an optional ephemeral block, an overlay that is not part of the tree until
 //!   it is promoted with [`LayoutAction::PromoteEphemeral`].
 //!
+//! Bento-box sizing ([`LayoutAction::Balance`], [`LayoutState::dividers`],
+//! [`LayoutState::ratio_at`], [`LayoutState::snap_lines`]) keeps every size a ratio, so a
+//! window resize rescales all panes proportionally.
+//!
 //! Geometry ([`LayoutState::compute_rects`], [`LayoutState::drop_target`]) is
 //! pure arithmetic over a caller-supplied [`Rect`]; the crate has no UI
 //! dependency.
 #![forbid(unsafe_code)]
 
 mod action;
+mod bento;
 mod error;
 mod geometry;
 mod node;
@@ -27,6 +32,7 @@ mod types;
 mod tests;
 
 pub use action::LayoutAction;
+pub use bento::{Divider, PLACE_MAX_COLUMNS, snap};
 pub use error::LayoutError;
 pub use node::LayoutNode;
 pub use state::{LayoutState, replay};

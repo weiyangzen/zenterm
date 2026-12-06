@@ -135,11 +135,11 @@ impl LayoutState {
         Ok(())
     }
 
-    fn contains(&self, block: &BlockId) -> bool {
+    pub(crate) fn contains(&self, block: &BlockId) -> bool {
         self.root.as_ref().is_some_and(|r| r.contains(block))
     }
 
-    fn require(&self, block: &BlockId) -> Result<(), LayoutError> {
+    pub(crate) fn require(&self, block: &BlockId) -> Result<(), LayoutError> {
         if self.contains(block) {
             Ok(())
         } else {
@@ -147,14 +147,14 @@ impl LayoutState {
         }
     }
 
-    fn alloc_id(&mut self) -> NodeId {
+    pub(crate) fn alloc_id(&mut self) -> NodeId {
         let id = self.next_node_id;
         self.next_node_id += 1;
         id
     }
 
     /// Move `block` (already in the tree) to the front of the MRU stack.
-    fn focus_front(&mut self, block: &BlockId) {
+    pub(crate) fn focus_front(&mut self, block: &BlockId) {
         self.focus_stack.retain(|b| b != block);
         self.focus_stack.insert(0, block.clone());
     }
@@ -194,6 +194,22 @@ impl LayoutState {
                     LayoutNode::Leaf { .. } => return Err(LayoutError::NotASplit(*node)),
                 }
             }
+            LayoutAction::Balance { node } => self.balance(*node)?,
+            LayoutAction::Add { block, target, dir } => {
+                if self.ephemeral.as_ref() == Some(block) {
+                    return Err(LayoutError::DuplicateBlock(block.clone()));
+                }
+                self.add(block.clone(), target.as_ref(), *dir)?;
+                self.focus_front(block);
+            }
+            LayoutAction::Close { block } => self.close(block)?,
+            LayoutAction::Place { block } => {
+                if self.ephemeral.as_ref() == Some(block) {
+                    return Err(LayoutError::DuplicateBlock(block.clone()));
+                }
+                self.place(block.clone())?;
+                self.focus_front(block);
+            }
             LayoutAction::Swap { a, b } => self.swap(a, b)?,
             LayoutAction::ToggleMagnify { block } => {
                 self.require(block)?;
@@ -221,7 +237,7 @@ impl LayoutState {
     }
 
     /// Split `target` (default: focused, else the last block) with `block`.
-    fn insert(
+    pub(crate) fn insert(
         &mut self,
         block: BlockId,
         target: Option<&BlockId>,
@@ -256,7 +272,7 @@ impl LayoutState {
     /// Remove `block` from the tree (or clear it as the ephemeral overlay).
     /// The sole remaining tree block cannot be removed: a layout that has
     /// panes always tiles its bounds; closing the last pane closes the tab.
-    fn remove(&mut self, block: &BlockId) -> Result<(), LayoutError> {
+    pub(crate) fn remove(&mut self, block: &BlockId) -> Result<(), LayoutError> {
         if self.ephemeral.as_ref() == Some(block) {
             self.ephemeral = None;
             return Ok(());
