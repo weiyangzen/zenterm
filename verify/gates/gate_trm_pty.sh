@@ -36,7 +36,7 @@ fn size() -> PtySize { PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_heigh
 fn spawn_read_resize_cwd() {
     let d = tempfile::tempdir().unwrap();
     let cwd = d.path().canonicalize().unwrap();
-    let mut p = Pty::spawn(&SpawnSpec { program: "/bin/sh".into(), args: vec!["-c".into(), "stty size; pwd; echo ZT_DONE; sleep 2".into()], cwd: cwd.clone(), env: vec![], size: size() }).unwrap();
+    let mut p = Pty::spawn(&SpawnSpec { program: "/bin/sh".into(), args: vec!["-c".into(), "stty size; pwd; echo ZT_DONE; sleep 2".into()], cwd: cwd.clone(), env: vec![], env_remove: vec![], size: size() }).unwrap();
     let mut r = p.take_reader().unwrap();
     let out = read_until(&mut r, "ZT_DONE", 5);
     assert!(out.contains("24 80"), "pty size: {out}");
@@ -50,7 +50,7 @@ fn spawn_read_resize_cwd() {
 #[test]
 fn foreground_process_tracking() {
     let d = tempfile::tempdir().unwrap();
-    let mut p = Pty::spawn(&SpawnSpec { program: "/bin/sh".into(), args: vec![], cwd: d.path().into(), env: vec![("PS1".into(), "$ ".into())], size: size() }).unwrap();
+    let mut p = Pty::spawn(&SpawnSpec { program: "/bin/sh".into(), args: vec![], cwd: d.path().into(), env: vec![("PS1".into(), "$ ".into())], env_remove: vec![], size: size() }).unwrap();
     let mut w = p.take_writer().unwrap();
     w.write_all(b"exec sleep 3\n").unwrap();
     std::thread::sleep(Duration::from_millis(500));
@@ -66,7 +66,7 @@ fn integrated(shell: ShellKind, prog: &str) -> String {
     let target = d.path().canonicalize().unwrap().join("with space");
     std::fs::create_dir_all(&target).unwrap();
     let mut env = l.env.clone(); env.push(("HOME".into(), home.path().to_string_lossy().into()));
-    let mut p = Pty::spawn(&SpawnSpec { program: prog.into(), args: l.args.clone(), cwd: d.path().into(), env, size: size() }).unwrap();
+    let mut p = Pty::spawn(&SpawnSpec { program: prog.into(), args: l.args.clone(), cwd: d.path().into(), env, env_remove: vec![], size: size() }).unwrap();
     let mut w = p.take_writer().unwrap();
     let mut r = p.take_reader().unwrap();
     std::thread::sleep(Duration::from_millis(600));
