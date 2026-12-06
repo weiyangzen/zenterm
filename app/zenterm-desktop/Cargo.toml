@@ -39,5 +39,9 @@ dirs = { workspace = true }
 tokio = { workspace = true }
 futures = "0.3"
 
+# gpui is built with default-features = false; Linux needs its Wayland and X11 window backends.
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui = { workspace = true, features = ["wayland", "x11"] }
+
 [lints]
 workspace = true

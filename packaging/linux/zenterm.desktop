@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Zenterm
+Comment=Terminal workspace with a hot-CWD files explorer
+Exec=zenterm-desktop
+Icon=zenterm
+Terminal=false
+Categories=System;TerminalEmulator;Development;
+StartupWMClass=zenterm

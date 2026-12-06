@@ -1,0 +1,73 @@
+# Builds the Linux (Ubuntu 24.04, x86_64) desktop bundle and attaches it to a GitHub release.
+# The macOS assets are built and uploaded locally by packaging/build_release.sh.
+name: release-linux
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and upload to (e.g. v1.0.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  linux-x86_64:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-xcb-dev libxcb1-dev libvulkan-dev libfontconfig1-dev libfreetype6-dev \
+            xvfb mesa-vulkan-drivers zsh
+
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --locked -p zenterm-desktop -p zenterm-sh
+
+      - name: Package
+        run: |
+          V="${TAG#v}"
+          D="zenterm-${V}-x86_64-linux"
+          mkdir -p "$D/bin" "$D/share/applications" "$D/share/icons/hicolor/256x256/apps"
+          install -m755 target/release/zenterm-desktop "$D/bin/zenterm-desktop"
+          install -m755 target/release/zenterm-sh "$D/bin/zt"
+          install -m644 packaging/linux/zenterm.desktop "$D/share/applications/zenterm.desktop"
+          install -m644 packaging/linux/zenterm.png "$D/share/icons/hicolor/256x256/apps/zenterm.png"
+          cp LICENSE NOTICE README.md docs/COMMUNITY_TESTING.md "$D/"
+          strip "$D/bin/zenterm-desktop" "$D/bin/zt"
+          tar -czf "$D.tar.gz" "$D"
+          sha256sum "$D.tar.gz" > "$D.tar.gz.sha256"
+          ldd "$D/bin/zenterm-desktop" | tee linux-ldd.txt
+          ls -l "$D/bin" "$D.tar.gz"
+          echo "ASSET=$D.tar.gz" >> "$GITHUB_ENV"
+
+      # Non-blocking smoke test: start the app under Xvfb with the lavapipe software Vulkan driver
+      # and wait for its first painted frame. The result is logged for community testing.
+      - name: Smoke test (Xvfb + lavapipe, first frame)
+        continue-on-error: true
+        run: |
+          export ZENTERM_HOME="$(mktemp -d)" SHELL=/bin/bash
+          timeout 60 xvfb-run -a -s "-screen 0 1280x800x24" target/release/zenterm-desktop > smoke.log 2>&1 &
+          for i in $(seq 1 55); do grep -q ZT_FIRST_FRAME smoke.log && break; sleep 1; done
+          cat smoke.log | head -50
+          grep -q ZT_FIRST_FRAME smoke.log
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber

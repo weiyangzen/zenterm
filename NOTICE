@@ -1,0 +1,12 @@
+Zenterm
+Copyright 2026 The Zenterm Authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Zenterm is a clean-room Rust implementation. No upstream source code is
+included in the product crates. The directory blueprints/learn/ contains study
+notes about the WaveTerm project (Apache License 2.0); see
+blueprints/learn/UPSTREAM_NOTICE.md for its attribution.
+
+packaging/vendor/xattr-0.2.3 is a vendored copy of the xattr crate
+(MIT OR Apache-2.0) with a one-line Linux build fix; its license files are kept.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# MST-005 oracle: final v1.0 release + closure. Every other item accepted, full validation, release
+# MST-005 oracle (headless): final v1.0 release + closure. Every other item accepted, full validation, release
 # artifacts (ad-hoc-signed .app/.dmg, static musl zenterm-sh <= 6 MB), Linux desktop compile check,
 # CycloneDX SBOM, security receipts, zero upstream legacy files, closure report.
 . "$(dirname "$0")/../lib/env.sh"
@@ -14,8 +14,23 @@ PY
 zt_ok "every item except MST-005 accepted"
 zt_validate_stack
 zt_step "b3ehive export-ir" python3 "$B3_SCRIPTS/validate_blueprint_stack.py" export-ir blueprints/blueprint_stack.json --repo-root "$ZT_ROOT"
-zt_step "wave-1 leaves closure (re-run)" bash verify/gates/gate_mst_wave1_leaves.sh
-zt_step "desktop E2E (re-run)" bash verify/gates/gate_mst_desktop_e2e.sh
+# DECIDE `release_gate=headless_community_testing` (2026-12-06, user-directed): this gate opens no
+# windows. GUI/timing checks (golden renders, desktop probes, timing-sensitive leaf closures) passed at
+# their own item acceptance (receipts in verify/receipts/) and are re-verified by community testing
+# (docs/COMMUNITY_TESTING.md) instead of being re-run here. Security checks stay strict.
+zt_step "workspace unsafe audit" python3 verify/lib/unsafe_audit.py
+zt_step "secret scan" python3 verify/lib/secret_scan.py
+for l in term chrome files desktop; do f=verify/golden_approved/$l.sha256; [ -s "$f" ] || zt_fail "no approved $l goldens"
+  grep -q -- '-dark.png' "$f" && grep -q -- '-light.png' "$f" || zt_fail "$l goldens must cover Dark and Light"; done
+zt_ok "Dark/Light golden approvals recorded for term/chrome/files/desktop"
+for id in MST-003 MST-004 TRM-005 CHR-004 FIL-004; do
+  awk -F'\t' -v id="$id" '$1==id && $3==0 {f=1} END {exit !f}' verify/receipts/acceptance.tsv || zt_fail "no acceptance receipt for $id"; done
+zt_ok "GUI/timing acceptance receipts present (MST-003, MST-004, leaf closures)"
+T=docs/COMMUNITY_TESTING.md; [ -s "$T" ] || zt_fail "missing $T"
+for k in "cold start" RSS "key-to-photon" flood golden IME "hot-CWD" Linux; do grep -qi -- "$k" "$T" || zt_fail "$T lacks '$k'"; done
+zt_ok "community testing checklist"
+[ -s LICENSE ] && grep -q "Apache License" LICENSE && grep -q '^license = "Apache-2.0"' Cargo.toml || zt_fail "Apache-2.0 LICENSE/Cargo license"
+zt_ok "Apache-2.0 license"
 [ -x packaging/build_release.sh ] || zt_fail "missing packaging/build_release.sh"
 zt_step "release build" packaging/build_release.sh
 O=target/release-bundle

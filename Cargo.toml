@@ -13,9 +13,9 @@ exclude = ["packaging/vendor"]
 version = "1.0.0"
 edition = "2024"
 rust-version = "1.97"
-license = "LicenseRef-Proprietary"
+license = "Apache-2.0"
 publish = false
-repository = "https://github.com/zenkit-labs/zenterm"
+repository = "https://github.com/weiyangzen/zenterm"
 
 # Security baseline (DEC-02): unsafe is forbidden workspace-wide. The only crates
 # allowed to opt out are listed in verify/lib/unsafe_allowlist.txt and must
