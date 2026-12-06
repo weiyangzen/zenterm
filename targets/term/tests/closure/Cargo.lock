@@ -8769,7 +8769,7 @@ checksum = "6df3dc4292935e51816d896edcd52aa30bc297907c26167fec31e2b0c6a32524"
 
 [[package]]
 name = "zenterm-config"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "crossbeam-channel",
  "dirs 6.0.0",
@@ -8783,7 +8783,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-conn"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "dirs 6.0.0",
@@ -8801,7 +8801,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -8811,7 +8811,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-cwd"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "crossbeam-channel",
  "parking_lot",
@@ -8822,7 +8822,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-durable-job"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "nix 0.31.4",
  "parking_lot",
@@ -8838,7 +8838,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-pty"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -8852,7 +8852,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-rpc"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "crossbeam-channel",
  "nix 0.31.4",
@@ -8866,7 +8866,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-shell-integration"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "rustix 1.1.6",
  "tracing",
@@ -8874,7 +8874,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-store"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "parking_lot",
  "rusqlite",
@@ -8906,7 +8906,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-term-view"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -8928,7 +8928,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-view-api"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "gpui",
@@ -8939,7 +8939,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-vt"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "alacritty_terminal",
  "base64",
@@ -8957,7 +8957,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-wps"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "parking_lot",
  "serde",

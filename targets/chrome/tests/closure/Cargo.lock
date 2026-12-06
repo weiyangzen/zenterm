@@ -7343,7 +7343,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-config"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "crossbeam-channel",
  "dirs 6.0.0",
@@ -7357,7 +7357,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7367,7 +7367,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-cwd"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "crossbeam-channel",
  "parking_lot",
@@ -7378,7 +7378,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-layout"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7388,7 +7388,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-store"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "parking_lot",
  "rusqlite",
@@ -7401,7 +7401,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-two-layer-tabbar"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "gpui",
@@ -7413,7 +7413,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-view-api"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "gpui",
@@ -7424,7 +7424,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-window-shell"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "gpui",
@@ -7442,7 +7442,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-workspace-model"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "sha2 0.10.9",
