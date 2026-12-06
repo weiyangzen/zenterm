@@ -71,17 +71,19 @@ fn profile_url(value: &str, prefixes: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
-/// WeChat ID: `^[A-Za-z][-_A-Za-z0-9]{5,19}$`.
+/// WeChat contact: a WeChat ID `^[A-Za-z][-_A-Za-z0-9]{5,19}$`, or the QQ / phone number the
+/// account can be found by, `^[0-9]{5,15}$`.
 fn wechat_id(value: &str) -> Result<(), String> {
     let b = value.as_bytes();
-    let ok = (6..=20).contains(&b.len())
+    let id = (6..=20).contains(&b.len())
         && b[0].is_ascii_alphabetic()
         && b.iter()
             .all(|c| c.is_ascii_alphanumeric() || *c == b'-' || *c == b'_');
-    if ok {
+    let number = (5..=15).contains(&b.len()) && b.iter().all(u8::is_ascii_digit);
+    if id || number {
         Ok(())
     } else {
-        Err("WeChat ID must match ^[A-Za-z][-_A-Za-z0-9]{5,19}$".into())
+        Err("WeChat must be an ID matching ^[A-Za-z][-_A-Za-z0-9]{5,19}$ or a number of 5-15 digits".into())
     }
 }
 
