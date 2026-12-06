@@ -105,7 +105,9 @@ fn main() -> ExitCode {
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("zt: {e}");
+            if !matches!(e, CliError::Exit(_)) {
+                eprintln!("zt: {e}");
+            }
             ExitCode::from(e.exit_code())
         }
     }

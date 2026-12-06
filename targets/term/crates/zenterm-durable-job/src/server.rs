@@ -510,6 +510,7 @@ fn spawn_job(inner: &Inner, w: SpawnWire) -> Response {
         program: program.clone(),
         args: args.to_vec(),
         cwd: PathBuf::from(&w.cwd),
+        env_remove: w.env_remove,
         env: w.env,
         size: w.size.into(),
     };

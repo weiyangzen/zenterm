@@ -54,7 +54,12 @@ pub struct SpawnSpec {
     pub args: Vec<String>,
     /// Working directory; must exist and be a directory.
     pub cwd: PathBuf,
-    /// Extra environment, applied last (overrides inherited and terminal vars).
+    /// Variables removed from the child environment after the terminal
+    /// identification vars are added and before [`env`](Self::env) is applied
+    /// (layered `unset` entries).
+    pub env_remove: Vec<String>,
+    /// Extra environment, applied last and in order, so a later entry wins
+    /// (overrides inherited and terminal vars).
     pub env: Vec<(String, String)>,
     /// Initial terminal size.
     pub size: PtySize,
@@ -67,6 +72,7 @@ impl SpawnSpec {
             program: program.into(),
             args,
             cwd: cwd.into(),
+            env_remove: Vec::new(),
             env: Vec::new(),
             size: PtySize::default(),
         }
@@ -93,7 +99,8 @@ impl SpawnSpec {
     }
 
     /// Rejects specs that could never be spawned safely: a missing working
-    /// directory, an empty or NUL-containing program, or malformed env pairs.
+    /// directory, an empty or NUL-containing program, malformed env pairs or
+    /// malformed `env_remove` names.
     pub(crate) fn validate(&self) -> io::Result<()> {
         if !self.cwd.is_dir() {
             return Err(io::Error::new(
@@ -113,8 +120,14 @@ impl SpawnSpec {
                 "argument contains NUL",
             ));
         }
+        if let Some(k) = self.env_remove.iter().find(|k| !valid_env_name(k)) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("invalid environment name to remove {k:?}"),
+            ));
+        }
         for (k, v) in &self.env {
-            if k.is_empty() || k.contains(['=', '\0']) || v.contains('\0') {
+            if !valid_env_name(k) || v.contains('\0') {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     format!("invalid environment entry {k:?}"),
@@ -123,6 +136,11 @@ impl SpawnSpec {
         }
         Ok(())
     }
+}
+
+/// An environment variable name the OS can carry: non-empty, no `=` and no NUL.
+fn valid_env_name(k: &str) -> bool {
+    !k.is_empty() && !k.contains(['=', '\0'])
 }
 
 #[cfg(test)]
@@ -143,9 +161,21 @@ mod tests {
         let mut s = ok.clone();
         s.args.push("a\0b".into());
         assert_eq!(s.validate().unwrap_err().kind(), io::ErrorKind::InvalidInput);
-        let mut s = ok;
+        let mut s = ok.clone();
         s.env.push(("A=B".into(), "x".into()));
         assert_eq!(s.validate().unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        for bad in ["", "A=B", "A\0B"] {
+            let mut s = ok.clone();
+            s.env_remove.push(bad.into());
+            assert_eq!(
+                s.validate().unwrap_err().kind(),
+                io::ErrorKind::InvalidInput,
+                "{bad:?}"
+            );
+        }
+        let mut s = ok;
+        s.env_remove.push("HOME".into());
+        s.validate().unwrap();
     }
 
     #[cfg(all(feature = "ssh", not(windows)))]
