@@ -1,0 +1,9 @@
+ok: rustfmt zenterm-config zenterm-view-api zenterm-srv
+ok: clippy -D warnings zenterm-config zenterm-view-api zenterm-srv
+ok: cargo test zenterm-config zenterm-view-api zenterm-srv
+ok: unsafe audit
+ok: black-box acceptance: plt_env
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_plt_env
