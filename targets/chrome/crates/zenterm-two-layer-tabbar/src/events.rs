@@ -53,7 +53,7 @@ pub enum TabBarEvent {
     },
     /// New Layer-2 order after a drag (`Main` stays first).
     ReorderTabs(Vec<TabId>),
-    /// Right-click: the host shows Rename / Change Colour / Close / Reveal in Finder.
+    /// Right-click: the host shows its context menu (Rename…, Environment…, Close).
     ContextMenu {
         /// Target.
         target: TabHit,
@@ -203,6 +203,7 @@ mod tests {
             attention: 0,
             connection: ConnectionRef::Local,
             missing: false,
+            env: None,
         };
         let tab = |i: usize, kind: L2Kind| L2Item {
             id: TabId::new(format!("tab-{i}")),
@@ -210,6 +211,7 @@ mod tests {
             title: format!("t{i}"),
             status: TabStatus::Idle,
             cwd: None,
+            env: None,
         };
         TabBarSnapshot {
             workspaces: (0..3).map(card).collect(),

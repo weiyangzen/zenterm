@@ -1,6 +1,7 @@
 //! Layer 2: the 30 px connected strip of the active workspace (`└` connector, kind icons,
 //! status dots, `⎇ branch` pills, live CWD chip, `[+]` / `[▾ +wt]`).
 
+use super::env_tag::env_tag_width;
 use super::l1::{L1Info, separators};
 use super::paint::{self, Icon};
 use super::text::{TextCache, TextRole};
@@ -29,6 +30,9 @@ fn natural_width(
     let gap = m.inner_gap_tight + 2.0;
     let mut w =
         m.l2.pad_x + m.status_dot + gap + m.icon + gap + text.width(window, t, TextRole::Label, &it.title);
+    if it.env.is_some() {
+        w += m.inner_gap_tight + env_tag_width(text, window, t, m);
+    }
     w += if it.closable() {
         m.inner_gap_tight + m.close_hit + (m.l2.pad_x - m.inner_gap_tight)
     } else {
@@ -438,6 +442,9 @@ impl TwoLayerTabBar {
             .child(status)
             .child(icon_el)
             .child(label)
+            .when_some(it.env.as_deref(), |d, names| {
+                d.child(self.env_tag(("l2-env", i), names))
+            })
             .children(pill)
             .when(it.closable(), |d| {
                 d.child(self.close_button(

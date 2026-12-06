@@ -3,6 +3,7 @@
 
 mod colors;
 mod icons;
+mod menu;
 mod pane;
 mod rail;
 mod render;
@@ -21,13 +22,17 @@ use gpui::{
 };
 use icons::Icon;
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use zenterm_core::new_id;
 use zenterm_layout::{DropZone, Rect};
+use zenterm_secrets::SecretStore;
+use zenterm_settings_view::model::{LayerRef, ScopeKind, SettingsContext, indicator_tooltip};
 use zenterm_two_layer_tabbar::{
-    Applied, ChromeRoute, LiveState, TabBarEvent, TabBarSnapshot, TabStatus, TwoLayerTabBar, apply_event,
-    chord_from_keystroke,
+    Applied, ChromeRoute, LiveState, TabBarEvent, TabBarSnapshot, TabHit, TabStatus, TwoLayerTabBar,
+    apply_event, chord_from_keystroke,
 };
 use zenterm_view_api::host::{BlockViewRegistry, HostRequest, ShellHostApi};
 use zenterm_view_api::{
@@ -57,6 +62,21 @@ pub(crate) struct RailItem {
 pub(crate) struct ToastEntry {
     pub id: u64,
     pub toast: Toast,
+}
+
+/// What layered env needs at mount time (both [`ShellDeps`] env fields set).
+pub(crate) struct EnvWiring {
+    secrets: Arc<dyn SecretStore>,
+    config_dir: PathBuf,
+    home: PathBuf,
+}
+
+/// An open TAB / PAGE context menu.
+#[derive(Clone, Debug)]
+pub(crate) struct ContextMenu {
+    pub target: TabHit,
+    pub x: f32,
+    pub y: f32,
 }
 
 /// A pane being dragged by its header.
@@ -97,6 +117,12 @@ pub struct WindowShell {
     follow_appearance: bool,
     /// Set while an Edit-menu command is forwarded as a keystroke (no re-entry).
     forwarding_edit: bool,
+    /// Layered env for new terminals (`None`: not configured).
+    env: Option<EnvWiring>,
+    /// App hook run after a TAB or PAGE closed (env secret GC).
+    on_layer_closed: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// The TAB / PAGE context menu, if open.
+    pub(crate) context_menu: Option<ContextMenu>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -106,6 +132,13 @@ pub fn mode_of_appearance(a: WindowAppearance) -> ThemeMode {
         WindowAppearance::Light | WindowAppearance::VibrantLight => ThemeMode::Light,
         WindowAppearance::Dark | WindowAppearance::VibrantDark => ThemeMode::Dark,
     }
+}
+
+/// The ENV indicator tooltip of a workspace / tab meta (names only).
+fn env_tooltip(meta: &std::collections::BTreeMap<String, serde_json::Value>) -> Option<String> {
+    crate::env::layer_from_meta(meta)
+        .ok()
+        .and_then(|l| indicator_tooltip(&l))
 }
 
 /// Rail launchers: configured widgets (sorted by `order`), then settings.
@@ -160,6 +193,19 @@ impl WindowShell {
             this.on_bar_event(ev, window, cx);
         });
         let appearance = cx.observe_window_appearance(window, |this, window, cx| this.sync_theme(window, cx));
+        let env = match (deps.env_secrets, deps.config_dir) {
+            (Some(secrets), Some(config_dir)) => Some(EnvWiring {
+                secrets,
+                config_dir,
+                home: deps
+                    .home
+                    .clone()
+                    .or_else(|| std::env::var("HOME").ok())
+                    .map(PathBuf::from)
+                    .unwrap_or_default(),
+            }),
+            _ => None,
+        };
         let mut this = Self {
             core,
             shared,
@@ -180,6 +226,9 @@ impl WindowShell {
             theme_override: None,
             follow_appearance: deps.follow_appearance,
             forwarding_edit: false,
+            env,
+            on_layer_closed: deps.on_layer_closed,
+            context_menu: None,
             _subscriptions: vec![sub, appearance],
         };
         this.after_change(window, cx);
@@ -349,14 +398,39 @@ impl WindowShell {
         for b in stale {
             self.unmount(&b, window, cx);
         }
-        for spec in wanted {
+        for mut spec in wanted {
             if self.shared.views.borrow().contains_key(&spec.block_id) {
                 continue;
             }
+            self.fill_env(&mut spec);
             let id = spec.block_id.clone();
             let view = mount(&self.registry, spec, self.host.clone(), &self.tokens, window, cx);
             self.shared.views.borrow_mut().insert(id, Rc::from(view));
         }
+    }
+
+    /// Layered env for a newly mounted local terminal (§3, §4: remote terminals get none).
+    /// Only the mounted copy carries it; persisted specs never do.
+    fn fill_env(&self, spec: &mut BlockSpec) {
+        let Some(env) = &self.env else { return };
+        if spec.view != view_kind::TERM || !spec.connection.is_local() {
+            return;
+        }
+        let Some(tab) = self.core.tab_of(&spec.block_id) else {
+            return;
+        };
+        let r = crate::env::resolve_block_env(
+            self.core.model().store(),
+            &env.config_dir,
+            env.secrets.as_ref(),
+            &tab,
+            &|k| std::env::var(k).ok(),
+            &env.home,
+        );
+        for w in &r.warnings {
+            tracing::warn!(block = %spec.block_id, warning = %w, "layered env");
+        }
+        spec.env = crate::env::overrides(&r);
     }
 
     fn unmount(&mut self, block: &BlockId, _window: &mut Window, _cx: &mut Context<Self>) {
@@ -406,10 +480,18 @@ impl WindowShell {
             home: self.home.clone(),
             ..Default::default()
         };
+        for w in self.core.model().workspaces() {
+            if let Some(tip) = env_tooltip(&w.meta) {
+                live.env_ws.insert(w.id.clone(), tip);
+            }
+        }
         let Some(ws) = self.core.model().active_id().cloned() else {
             return live;
         };
         for tab in self.core.model().tabs(&ws) {
+            if let Some(tip) = env_tooltip(&tab.meta) {
+                live.env_tab.insert(tab.id.clone(), tip);
+            }
             let Some(p) = self.core.panes(&tab.id) else {
                 continue;
             };
@@ -494,9 +576,13 @@ impl WindowShell {
                 );
                 return self.run_plan(plan, window, cx);
             }
-            TabBarEvent::ContextMenu { target, .. } => {
-                let target = target.clone();
-                self.tabbar.update(cx, |b, cx| b.begin_rename(target, window, cx));
+            TabBarEvent::ContextMenu { target, x, y } => {
+                self.context_menu = Some(ContextMenu {
+                    target: target.clone(),
+                    x: *x,
+                    y: *y,
+                });
+                cx.notify();
                 return;
             }
             _ => {}
@@ -508,6 +594,9 @@ impl WindowShell {
                 }
             }
             Ok(Applied::Workspace(CloseOutcome::QuitRequested)) => cx.quit(),
+            Ok(Applied::Workspace(CloseOutcome::Closed { .. }) | Applied::Tab(TabCloseOutcome::Closed)) => {
+                self.layer_closed(cx)
+            }
             Ok(Applied::Tab(TabCloseOutcome::RefusedDirty { changed_files })) => {
                 if let TabBarEvent::CloseTab(id) = ev {
                     self.confirm_dirty_close(id.clone(), changed_files, window, cx);
@@ -606,8 +695,10 @@ impl WindowShell {
                 return;
             }
             let _ = this.update_in(cx, |s, window, cx| {
-                if let Err(e) = s.core.model_mut().close_tab(&tab, true) {
-                    s.toast(ToastKind::Error, format!("{e:#}"), cx);
+                match s.core.model_mut().close_tab(&tab, true) {
+                    Ok(TabCloseOutcome::Closed) => s.layer_closed(cx),
+                    Ok(_) => {}
+                    Err(e) => s.toast(ToastKind::Error, format!("{e:#}"), cx),
                 }
                 s.after_change(window, cx);
             });
@@ -632,6 +723,12 @@ impl WindowShell {
     /// Capture-phase key routing: chrome chords are handled here, everything else (all plain
     /// `Ctrl+*`) continues to the focused block.
     fn on_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.context_menu.is_some() && ev.keystroke.key == "escape" {
+            self.context_menu = None;
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         let chord = chord_from_keystroke(&ev.keystroke);
         let plan = plan_chord(&chord, self.pane_count(), self.has_overlay());
         if plan == KeyPlan::PassThrough {
@@ -760,6 +857,10 @@ impl WindowShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if spec.view == SETTINGS_KIND && !spec.meta.contains_key(SettingsContext::META_KEY) {
+            let ctx = self.settings_context(None);
+            spec.meta.insert(SettingsContext::META_KEY.into(), ctx.to_json());
+        }
         if spec.cwd.is_none() {
             let hot = self.core.bus().resolve();
             if spec.connection.is_local() {
@@ -802,12 +903,10 @@ impl WindowShell {
         let Some(item) = self.rail_items.get(ix).cloned() else {
             return;
         };
-        let placement = if item.view == SETTINGS_KIND {
-            Placement::Ephemeral
-        } else {
-            Placement::SplitRight
-        };
-        self.open_kind(&item.view, item.file, placement, window, cx);
+        if item.view == SETTINGS_KIND {
+            return self.open_settings(None, window, cx);
+        }
+        self.open_kind(&item.view, item.file, Placement::SplitRight, window, cx);
     }
 
     /// Promote the overlay into the tree.
@@ -832,7 +931,12 @@ impl WindowShell {
                     self.toast(ToastKind::Warning, e.to_string(), cx);
                 }
             }
-            HostRequest::HeaderChanged { .. } => {
+            HostRequest::HeaderChanged { block_id } => {
+                // The settings page saved a layer: the daemon wrote workspace / tab meta, so
+                // re-read the model (ENV indicators, and no stale versions on later writes).
+                if self.mounted_kind(&block_id) == Some(SETTINGS_KIND) {
+                    self.reload_model(window, cx);
+                }
                 self.sync_bar(cx);
                 cx.notify();
             }
@@ -862,6 +966,104 @@ impl WindowShell {
         }
         self.sync_bar(cx);
         cx.notify();
+    }
+
+    // ----- settings / layered env -------------------------------------------------------
+
+    /// The TAB / PAGE a settings page edits: the context-menu `target`, else the focused
+    /// workspace and tab. A TAB target starts on TAB (with its active tab as PAGE), a PAGE
+    /// target on PAGE; without a target the page starts on the focused PAGE.
+    fn settings_context(&self, target: Option<&TabHit>) -> SettingsContext {
+        let model = self.core.model();
+        let (ws, tab, initial) = match target {
+            Some(TabHit::Workspace(id)) => {
+                let ws = model.workspaces().into_iter().find(|w| &w.id == id);
+                let tab = ws.as_ref().and_then(|w| model.active_tab(&w.id));
+                (ws, tab, ScopeKind::Tab)
+            }
+            Some(TabHit::Tab(id)) => {
+                let ws = self
+                    .core
+                    .workspace_of(id)
+                    .and_then(|w| model.workspaces().into_iter().find(|x| x.id == w));
+                let tab = ws
+                    .as_ref()
+                    .and_then(|w| model.tabs(&w.id).into_iter().find(|t| &t.id == id));
+                (ws, tab, ScopeKind::Page)
+            }
+            None => {
+                let ws = model.active();
+                let tab = ws.as_ref().and_then(|w| model.active_tab(&w.id));
+                (ws, tab, ScopeKind::Page)
+            }
+        };
+        let initial = match (initial, &ws, &tab) {
+            (ScopeKind::Page, _, Some(_)) | (ScopeKind::Tab, Some(_), _) => initial,
+            _ => ScopeKind::Global,
+        };
+        SettingsContext {
+            tab: ws.as_ref().map(|w| LayerRef {
+                id: w.id.to_string(),
+                name: w.display_name().to_string(),
+            }),
+            page: tab.as_ref().map(|t| LayerRef {
+                id: t.id.to_string(),
+                name: t.title.clone(),
+            }),
+            initial,
+        }
+    }
+
+    /// Open Settings (rail gear, `Cmd+,`, "Environment…") scoped to `target`. An open
+    /// settings pane in the active tab is re-scoped and focused instead of duplicated.
+    pub(crate) fn open_settings(
+        &mut self,
+        target: Option<TabHit>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.context_menu = None;
+        let ctx = self.settings_context(target.as_ref()).to_json();
+        let existing = self.core.active_panes().and_then(|(_, p)| {
+            p.mounted_blocks()
+                .into_iter()
+                .find(|b| p.specs.get(b).is_some_and(|s| s.view == SETTINGS_KIND))
+        });
+        if let Some(block) = existing {
+            let mut updates = serde_json::Map::new();
+            updates.insert(SettingsContext::META_KEY.into(), ctx);
+            if let Err(e) = self.core.merge_meta(&block, &updates) {
+                tracing::warn!(error = %e, "re-scoping settings");
+            }
+            // Remount so the page reads its new scope.
+            self.unmount(&block, window, cx);
+            self.sync_mounts(window, cx);
+            self.focused_view = None;
+            return self.focus_block(&block, window, cx);
+        }
+        let mut spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), SETTINGS_KIND);
+        spec.meta.insert(SettingsContext::META_KEY.into(), ctx);
+        self.open_spec(spec, Placement::Ephemeral, window, cx);
+    }
+
+    /// Re-read workspaces and tabs from the store (another writer, e.g. the daemon's
+    /// `env.set`, changed their meta).
+    fn reload_model(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let store = self.core.model().store().clone();
+        match zenterm_workspace_model::WorkspaceModel::load(store) {
+            Ok(m) => {
+                *self.core.model_mut() = m;
+                self.after_change(window, cx);
+            }
+            Err(e) => tracing::warn!(error = %e, "reloading workspaces after an env change"),
+        }
+    }
+
+    /// A TAB or PAGE closed: run the app's env-secret GC hook off the UI thread.
+    fn layer_closed(&self, cx: &mut Context<Self>) {
+        if let Some(hook) = self.on_layer_closed.clone() {
+            cx.background_executor().spawn(async move { hook() }).detach();
+        }
     }
 
     // ----- drag to split / swap ----------------------------------------------------------
