@@ -30,3 +30,4 @@ TRM-005	verify/gates/gate_trm_closure.sh	0	f6c30853b7e607ee5f70d83e4c153f31d9ef8
 MST-003	verify/gates/gate_mst_wave1_leaves.sh	0	27cf32147ef58fa6c8587e1c600fa2ec2fea15c2acfad057c60d6e1b912d40f9	8788273219d6260f730686f7846dec5b71b281ab	2026-12-06T00:02:29	655	zenterm-exec-spec/v1
 MST-004	verify/gates/gate_mst_desktop_e2e.sh	0	eac595cd00634b39cac4f267c68f45622ea5968bec823c1792796916c6304ff9	1a1e6f39ca67711db1c843573d0f6ceed8ab1cf1	2026-12-06T04:31:30	60	zenterm-exec-spec/v1
 MST-005	verify/gates/gate_stack_all.sh	0	bd34c3d352c8277a7d554ddd7862d1d3b1e5b895789ed7d90831fcda35b9473c	c3b1fde9d5757d12c93e923f79c777f229306418	2026-12-06T08:54:24	28	zenterm-exec-spec/v1
+PLT-008	verify/gates/gate_plt_env.sh	0	953b2c0ef18043932a981d61ddd3cc74d6021fa1951111592c3f3a201cb5b0bf	c1167018d68a72208dae3faa7214e1ab21e30c9b	2026-12-06T09:45:21	30	zenterm-exec-spec/v1
