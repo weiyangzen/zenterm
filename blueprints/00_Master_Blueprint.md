@@ -118,7 +118,7 @@ flowchart TD
   - budget: loc<2500
   - canon: [C-B3EHIVE-V3]
 
-- [ ] [MST-006] Assemble Zenterm v1.1 (`blueprints/ENV_SETTINGS_SPEC.md`): register the `settings` factory in `app/zenterm-desktop`, give the window shell its env sources (live config dir + `zenterm-secrets`), wire the daemon event pumps on the first frame **or** 500 ms after the window opens (§9, idempotent), add `packaging/author.env` and export it from `packaging/build_release.sh` and both CI workflows, bump the workspace to `1.1.0`, extend the Linux smoke workflow to require `ZT_FIRST_FRAME` on at least one display setup, and pass a headless assembly gate (fmt/clippy/tests, env end-to-end through the in-process daemon, deny/audit/unsafe/secret scan, release build)
+- [x] [MST-006] Assemble Zenterm v1.1 (`blueprints/ENV_SETTINGS_SPEC.md`): register the `settings` factory in `app/zenterm-desktop`, give the window shell its env sources (live config dir + `zenterm-secrets`), wire the daemon event pumps on the first frame **or** 500 ms after the window opens (§9, idempotent), add `packaging/author.env` and export it from `packaging/build_release.sh` and both CI workflows, bump the workspace to `1.1.0`, extend the Linux smoke workflow to require `ZT_FIRST_FRAME` on at least one display setup, and pass a headless assembly gate (fmt/clippy/tests, env end-to-end through the in-process daemon, deny/audit/unsafe/secret scan, release build)
   - layer: L4
   - depends_on: [MST-005, plt#PLT-008, term#TRM-006, chrome#CHR-005]
   - owned_paths: app/zenterm-desktop/, packaging/, .github/workflows/, Cargo.toml, verify/gates/gate_mst_v11_assembly.sh
