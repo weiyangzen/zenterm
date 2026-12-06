@@ -20,7 +20,7 @@ Build and ship **Zenterm (`zenkit-labs/zenterm`)** as a **100% private, clean-ro
 2. **`zenpi`-Style High-Craft Two-Layer Chrome Tab Bar (`chrome` Leaf, `DEC-04` Locked)**: Compact `~64 px` macOS frosted-glass vibrancy dual-row Chrome bar — **Layer 1 (`34 px`)** for Workspaces/Folders and **Layer 2 (`30 px`)** for both free Terminal Tabs (`Cmd+T`) and first-class `git worktree` Tabs (`Cmd+Shift+T`) — verified by Dark & Light automated golden screenshots.
 3. **Terminal-First Pure Rust Performance & Security (`term` Leaf + `plt` Platform, `DEC-01..03` Locked)**: `<= 100 ms` cold start, `<= 45 MB` idle RSS, `<= 4 ms` key-to-photon @ 120 Hz, `< 1.0 s` 100 MB flood, `#![forbid(unsafe_code)]` default, zero localhost TCP (`0600` UDS + `PEERCRED`), strict SSH `known_hosts` + OS Keychain, OSC 52/8/CSI-21t/bracketed-paste hardening, zero-JS Markdown/tree-sitter preview, and `cargo-deny`/`cargo-audit` CI gates.
 
-## Anti-Cartesian Stack Architecture (`6 Blueprints / 36 Items`; v1.1 revision adds PLT-008, TRM-006, CHR-005, MST-006, MST-007)
+## Anti-Cartesian Stack Architecture (`6 Blueprints / 50 Items`; v1.1 revision adds PLT-008, TRM-006, CHR-005, MST-006, MST-007; v1.2 revision adds TRM-007, TRM-008, CHR-006, CHR-007, MST-008; v1.3 revision adds PLT-009, CHR-008, CHR-009, MST-009; v1.3.1 revision adds PLT-010, PLT-011, CHR-010, CHR-011, MST-010)
 
 ```mermaid
 flowchart TD
@@ -61,6 +61,9 @@ flowchart TD
 | C-ZENPI-TUI | `/Users/mac/_from_50.14/Github/zenpi/src/tui.rs` | 833c508 | V | LRN-004, CHR-001, CHR-002, CHR-004 |
 | C-HOST-M1ULTRA | `local://host-probe/2026-12-05` | macOS-26.5.2-rustc-1.97.1 | V | MST-001, PLT-001, MST-004 |
 | C-ZT-ENV-SPEC | `blueprints/ENV_SETTINGS_SPEC.md` | 2026-12-06 | V | PLT-008, TRM-006, CHR-005, MST-006, MST-007 |
+| C-ZT-V12-SPEC | `blueprints/V12_FIXES_SPEC.md` | 2026-12-06 | V | TRM-007, TRM-008, CHR-006, CHR-007, MST-008 |
+| C-ZT-V13-SPEC | `blueprints/V13_BENTO_REORDER_SPEC.md` | 2026-12-06 | V | PLT-009, CHR-008, CHR-009, MST-009 |
+| C-ZT-V131-SPEC | `blueprints/V131_ENV_PASTE_SPEC.md` | 2026-12-06 | V | PLT-010, PLT-011, CHR-010, CHR-011, MST-010 |
 
 ## Hard Engineering, Security & Craft Red Lines
 
@@ -136,6 +139,38 @@ flowchart TD
   - budget: loc<800
   - canon: [C-ZT-ENV-SPEC]
 
+- [x] [MST-008] Assemble Zenterm v1.2 (`blueprints/V12_FIXES_SPEC.md`): `app/zenterm-desktop` starts `zenterm-jobd` (detached, own process group) when its socket does not answer, uses the durable backend for local terminals unless `term.durable = false`, honours `term.resume_agents`, kills and removes its jobs on a normal quit only (a crash leaves them running), shows the restore toasts; packaging ships `zenterm-jobd` in `.app` `Contents/MacOS/` and the Linux tarball; `docs/COMMUNITY_TESTING.md` gains the v1.2 crash-recovery and shortcut probes; workspace bumped to `1.2.0`; headless assembly gate: holder start/discovery, headless crash (child killed without quit hooks) → restart reattaches the live job with a fake agent still running, normal quit leaves zero jobs, packaging contents, fmt/clippy/tests/deny/audit/unsafe/secret scan, release build
+  - layer: L4
+  - depends_on: [MST-006, term#TRM-007, term#TRM-008, chrome#CHR-006, chrome#CHR-007]
+  - owned_paths: app/zenterm-desktop/, packaging/, .github/workflows/, Cargo.toml, platform/crates/zenterm-config/src/settings.rs, platform/crates/zenterm-config/src/lib.rs, docs/COMMUNITY_TESTING.md, verify/gates/gate_mst_v12_assembly.sh
+  - oracle: verify/gates/gate_mst_v12_assembly.sh
+  - tier: T2
+  - budget: loc<1500
+  - est_loc: 700
+  - estimate_basis: app/zenterm-desktop app.rs daemon start/quit hooks (on_app_quit at app.rs:253) + factory wiring; packaging/build_release.sh adds one binary; gate ~150 LOC
+  - canon: [C-ZT-V12-SPEC, C-B3EHIVE-V3]
+
+- [x] [MST-009] Assemble Zenterm v1.3 (`blueprints/V13_BENTO_REORDER_SPEC.md` §2.3): workspace `1.3.0`; release build `Zenterm-1.3.0-arm64.dmg` / `Zenterm.app` (with `zenterm-jobd`); `docs/COMMUNITY_TESTING.md` v1.3 probes (drag TAB / PAGE, drag + snap a divider, double-click balance, window resize); headless assembly gate: dependencies accepted, crate checks, non-regression of every v1.2 gate plus `gate_plt_bento`, `gate_chr_reorder`, `gate_chr_bento`, deny / audit / unsafe / secret scan, release build + codesign + bundle contents, Linux compile check
+  - layer: L4
+  - depends_on: [MST-008, plt#PLT-009, chrome#CHR-008, chrome#CHR-009]
+  - owned_paths: app/zenterm-desktop/, packaging/, Cargo.toml, docs/COMMUNITY_TESTING.md, verify/gates/gate_mst_v13_assembly.sh
+  - oracle: verify/gates/gate_mst_v13_assembly.sh
+  - tier: T2
+  - budget: loc<800
+  - est_loc: 250
+  - estimate_basis: version bump + community probes + gate modelled on gate_mst_v12_assembly.sh (~120 LOC); no new app wiring expected (bento and reorder live in the chrome leaf)
+  - canon: [C-ZT-V13-SPEC, C-B3EHIVE-V3]
+- [x] [MST-010] Assemble and release Zenterm v1.3.1 (`blueprints/V131_ENV_PASTE_SPEC.md` §2.4): workspace `1.3.1`; release build `Zenterm-1.3.1-arm64.dmg` / `Zenterm.app` (with `zenterm-jobd`); desktop passes `ShellDeps::state_file` and reads the theme pin with `read_theme_pin`; `docs/COMMUNITY_TESTING.md` v1.3.1 paste + theme / crash-restore probes; headless assembly gate: dependencies accepted, crate checks, non-regression of every v1.1–v1.3 item gate plus `gate_plt_env_import`, `gate_plt_theme`, `gate_chr_settings_paste`, `gate_chr_theme_state`, deny / audit / unsafe / secret scan, release build + codesign + bundle contents, Linux compile check; then (operator-authorised) commit, push `main`, tag `v1.3.1`, GitHub pre-release with the macOS assets, notes covering v1.2 + v1.3 + v1.3.1
+  - layer: L4
+  - depends_on: [MST-009, plt#PLT-010, plt#PLT-011, chrome#CHR-010, chrome#CHR-011]
+  - owned_paths: app/zenterm-desktop/, packaging/, Cargo.toml, docs/COMMUNITY_TESTING.md, verify/gates/gate_mst_v131_assembly.sh
+  - oracle: verify/gates/gate_mst_v131_assembly.sh
+  - tier: T2
+  - budget: loc<800
+  - est_loc: 200
+  - estimate_basis: version bump + one community probe + gate modelled on gate_mst_v13_assembly.sh (~70 LOC); release notes; no app wiring (the paste box lives in the settings leaf)
+  - canon: [C-ZT-V131-SPEC, C-B3EHIVE-V3]
+
 ## Decisions
 
 - DECIDE repo_model=clean_room_private_pure_rust because operator ruled `DEC-01` all-private with zero upstream WaveTerm code retained while performing 1:1 `learn` against an external read-only WaveTerm reference (`~/.cache/zenterm-ref/waveterm`); else carrying 165k LOC of Go/Electron inside `zenterm` adds cutover churn and repo bloat.
@@ -143,3 +178,7 @@ flowchart TD
 - DECIDE shared_design_tokens_in_platform=zenterm_view_api_tokens because `term`, `chrome`, and `files` all require coherent frosted-glass surfaces, hairlines, semantic colors, and typography to satisfy "做漂亮点" (`DEC-04`) without breaking `leaf ↛ leaf` isolation; else each leaf drifts into mismatched styles.
 - DECIDE formal_verifier=off_initially because host probe verified `elan`/`lean`/`lake` are absent on this M1 Ultra while `validate_blueprint_stack.py` enforces all six stack/boundary/Rule-of-Two/strict-disjoint invariants; else install Lean `v4.34.0` per `DEC-08` and enable `b3elean --cert`.
 - DECIDE v1_1_revision=minor_append (operator, 2026-12-06) because layered env + Settings + Linux first-frame fix extend v1.0 without changing any accepted item; new ids only, accepted items stay `[x]` and are protected by non-regression in the MST-006 gate; else re-opening accepted items invalidates their receipts.
+- DECIDE v1_2_revision=minor_append (operator, 2026-12-06) because shortcut gaps, the Settings variable save bug and crash recovery (`V12_FIXES_SPEC.md`) extend v1.1 without changing accepted items; new ids only, protected by non-regression in the MST-008 gate.
+- DECIDE agent_resume_scope=crash_and_quit (2026-12-06, `V12_FIXES_SPEC.md` §4.2) because an agentic terminal must bring back the agent that was running when the app stopped, crash or quit; `term.resume_agents = false` opts out and closing a pane forgets it.
+- DECIDE v1_3_revision=minor_append (operator, 2026-12-06) because TAB/PAGE drag reorder and bento-box sizing (`V13_BENTO_REORDER_SPEC.md`) extend v1.2 without changing accepted contracts; new ids PLT-009, CHR-008, CHR-009, MST-009, protected by non-regression in the MST-009 gate.
+- DECIDE v1_3_1_revision=minor_append (operator, 2026-12-06: "可以改第三段版本号（fix） 1.3.1，然后release") because the bash paste import extends Settings without changing accepted contracts; the theme switch and crash-safe UI state extend the chrome the same way; new ids PLT-010, PLT-011, CHR-010, CHR-011, MST-010, protected by non-regression in the MST-010 gate; v1.2.0 and v1.3.0 were never published, so 1.3.1 is the first public build carrying them.

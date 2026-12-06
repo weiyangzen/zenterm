@@ -26,6 +26,8 @@ use zenterm_pty::PtySize;
 pub const MAX_FRAME_BYTES: usize = 8 * 1024 * 1024;
 /// Output and replay are sent in frames of at most this many bytes.
 pub(crate) const CHUNK_BYTES: usize = 64 * 1024;
+/// Most bytes the connection writer coalesces into one socket write.
+pub(crate) const WRITE_BATCH_BYTES: usize = 512 * 1024;
 const HEADER: usize = 5;
 
 /// Frame discriminator.
@@ -126,6 +128,13 @@ impl Frame {
 
     /// Serializes the frame (header + payload) into one buffer.
     pub fn encode(&self) -> io::Result<Vec<u8>> {
+        let mut buf = Vec::new();
+        self.encode_into(&mut buf)?;
+        Ok(buf)
+    }
+
+    /// Appends the encoded frame (header + payload) to `out`.
+    pub fn encode_into(&self, out: &mut Vec<u8>) -> io::Result<()> {
         if self.payload.len() > MAX_FRAME_BYTES {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -134,11 +143,11 @@ impl Frame {
         }
         let len =
             u32::try_from(self.payload.len()).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
-        let mut buf = Vec::with_capacity(HEADER + self.payload.len());
-        buf.push(self.kind as u8);
-        buf.extend_from_slice(&len.to_be_bytes());
-        buf.extend_from_slice(&self.payload);
-        Ok(buf)
+        out.reserve(HEADER + self.payload.len());
+        out.push(self.kind as u8);
+        out.extend_from_slice(&len.to_be_bytes());
+        out.extend_from_slice(&self.payload);
+        Ok(())
     }
 
     /// Writes the frame with a single `write_all`.
@@ -170,16 +179,31 @@ fn checked_len(hdr: &[u8]) -> io::Result<usize> {
 
 /// Incremental frame decoder for reads with deadlines: a timeout in the middle
 /// of a frame keeps the partial bytes instead of desynchronizing the stream.
+///
+/// Reads go through a large reusable chunk, consumed frames advance an offset
+/// (compacted only now and then), and `SO_RCVTIMEO` is re-armed only when the
+/// remaining time drops below the armed value, so a flood costs about one
+/// `read` per chunk.
 #[derive(Debug, Default)]
 pub(crate) struct FrameReader {
     buf: Vec<u8>,
+    start: usize,
+    chunk: Vec<u8>,
+    armed: Option<Duration>,
 }
+
+/// Size of one socket read.
+const READ_CHUNK: usize = 256 * 1024;
+/// Consumed prefix kept before compacting the buffer.
+const COMPACT_AT: usize = 1024 * 1024;
 
 impl FrameReader {
     /// Returns the next frame, or `Ok(None)` if `deadline` passes first.
     /// `UnexpectedEof` once the peer has closed the connection.
     pub fn next(&mut self, stream: &mut UnixStream, deadline: Instant) -> io::Result<Option<Frame>> {
-        let mut chunk = [0u8; 16 * 1024];
+        if self.chunk.is_empty() {
+            self.chunk = vec![0u8; READ_CHUNK];
+        }
         loop {
             if let Some(f) = self.parse()? {
                 return Ok(Some(f));
@@ -188,19 +212,22 @@ impl FrameReader {
             if left.is_zero() {
                 return Ok(None);
             }
-            // macOS rejects SO_RCVTIMEO with EINVAL once the peer has closed
-            // the socket; that is a hang-up, not a caller error.
-            match stream.set_read_timeout(Some(left.max(Duration::from_millis(1)))) {
-                Ok(()) => {}
-                Err(e) if e.kind() == io::ErrorKind::InvalidInput => return Err(closed()),
-                Err(e) => return Err(e),
-            }
-            match stream.read(&mut chunk) {
-                Ok(0) => return Err(closed()),
-                Ok(n) => self.buf.extend_from_slice(&chunk[..n]),
-                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {
-                    return Ok(None);
+            // Re-arm only when the armed timeout would outlast the deadline: an
+            // early timeout just loops back to the deadline check above.
+            if self.armed.is_none_or(|t| t > left) {
+                let t = (left - left / 8).max(Duration::from_millis(1));
+                // macOS rejects SO_RCVTIMEO with EINVAL once the peer has closed
+                // the socket; that is a hang-up, not a caller error.
+                match stream.set_read_timeout(Some(t)) {
+                    Ok(()) => self.armed = Some(t),
+                    Err(e) if e.kind() == io::ErrorKind::InvalidInput => return Err(closed()),
+                    Err(e) => return Err(e),
                 }
+            }
+            match stream.read(&mut self.chunk) {
+                Ok(0) => return Err(closed()),
+                Ok(n) => self.buf.extend_from_slice(&self.chunk[..n]),
+                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(e),
             }
@@ -208,16 +235,24 @@ impl FrameReader {
     }
 
     fn parse(&mut self) -> io::Result<Option<Frame>> {
-        if self.buf.len() < HEADER {
+        let data = &self.buf[self.start..];
+        if data.len() < HEADER {
             return Ok(None);
         }
-        let kind = Kind::from_u8(self.buf[0])?;
-        let len = checked_len(&self.buf[..HEADER])?;
-        if self.buf.len() < HEADER + len {
+        let kind = Kind::from_u8(data[0])?;
+        let len = checked_len(&data[..HEADER])?;
+        if data.len() < HEADER + len {
             return Ok(None);
         }
-        let payload = self.buf[HEADER..HEADER + len].to_vec();
-        self.buf.drain(..HEADER + len);
+        let payload = data[HEADER..HEADER + len].to_vec();
+        self.start += HEADER + len;
+        if self.start == self.buf.len() {
+            self.buf.clear();
+            self.start = 0;
+        } else if self.start >= COMPACT_AT {
+            self.buf.drain(..self.start);
+            self.start = 0;
+        }
         Ok(Some(Frame { kind, payload }))
     }
 }
@@ -287,11 +322,26 @@ pub(crate) enum Request {
     Ping,
     Spawn(SpawnWire),
     List,
-    Get { job_id: String },
-    Attach { job_id: String },
-    Resize { job_id: String, size: WireSize },
-    Kill { job_id: String },
-    Remove { job_id: String },
+    Get {
+        job_id: String,
+    },
+    Attach {
+        job_id: String,
+    },
+    Resize {
+        job_id: String,
+        size: WireSize,
+    },
+    Kill {
+        job_id: String,
+    },
+    Remove {
+        job_id: String,
+    },
+    /// Process facts of a live job (foreground process, cwd).
+    Proc {
+        job_id: String,
+    },
 }
 
 /// Machine-readable failure class of a server-side error.
@@ -323,7 +373,25 @@ pub(crate) enum Response {
     Job { job: Box<Job> },
     Jobs { jobs: Vec<Job> },
     Attached { job: Box<Job>, replay_len: u64 },
+    Proc { info: ProcInfo },
     Error { code: ErrorCode, message: String },
+}
+
+/// What the holder knows about a live job's processes (see
+/// [`JobClient::proc_info`](crate::JobClient::proc_info)).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProcInfo {
+    /// Process id of the job's session leader (the shell).
+    pub pid: u32,
+    /// Process-group id of the terminal's foreground job.
+    #[serde(default)]
+    pub foreground_pid: Option<u32>,
+    /// Command name of the foreground job (`"vim"`, `"claude"`, `"zsh"`).
+    #[serde(default)]
+    pub foreground: Option<String>,
+    /// Working directory of the foreground job, else of the session leader.
+    #[serde(default)]
+    pub cwd: Option<String>,
 }
 
 impl Response {

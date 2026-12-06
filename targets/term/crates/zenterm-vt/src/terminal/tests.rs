@@ -249,3 +249,37 @@ fn clipboard_focus_policy_through_terminal() {
         vec![TermSignal::ClipboardWrite("hi".into())]
     );
 }
+
+/// A pane spawns at 24×80 and is then laid out larger in both dimensions: marks recorded
+/// before the resize must stay on their rows (`⌘↑/⌘↓`, gutter ticks).
+#[test]
+fn prompt_marks_survive_growing_rows_and_cols_together() {
+    for (rows, cols) in [(45, 120), (30, 100), (12, 60), (45, 60)] {
+        for history in [0usize, 10, 40] {
+            let mut t = term(24, 80);
+            for i in 0..history {
+                t.advance(format!("filler {i}\r\n").as_bytes());
+            }
+            t.advance(b"\x1b]133;A\x07$ one\r\nout\r\n\x1b]133;A\x07$ two\r\n");
+            let before: Vec<String> = t
+                .prompt_marks()
+                .iter()
+                .map(|(l, _)| t.line_text(*l as usize))
+                .collect();
+            assert_eq!(before, vec!["$ one", "$ two"]);
+            t.resize(rows, cols);
+            let after: Vec<String> = t
+                .prompt_marks()
+                .iter()
+                .map(|(l, _)| {
+                    if *l >= 0 {
+                        t.line_text(*l as usize)
+                    } else {
+                        format!("history {l}")
+                    }
+                })
+                .collect();
+            assert_eq!(after, before, "history {history}: resize 24x80 -> {rows}x{cols}");
+        }
+    }
+}

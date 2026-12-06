@@ -2,7 +2,7 @@
 
 use crate::error::{JobError, Result};
 use crate::sockfile::current_uid;
-use crate::wire::{Frame, FrameReader, Kind, Request, Response, SpawnWire};
+use crate::wire::{Frame, FrameReader, Kind, ProcInfo, Request, Response, SpawnWire};
 use parking_lot::Mutex;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -79,6 +79,7 @@ struct Conn {
 impl Conn {
     fn open(path: &Path) -> Result<Conn> {
         let stream = UnixStream::connect(path)?;
+        crate::sockfile::tune_buffers(&stream);
         let peer = zenterm_rpc::peer_cred(&stream)?;
         let me = current_uid();
         if peer.uid != me {
@@ -276,6 +277,20 @@ impl JobClient {
         )?)
     }
 
+    /// The live job's session leader pid, foreground process and working directory
+    /// (`NotFound` for unknown jobs, a server `Io` error once it exited).
+    pub fn proc_info(&self, job_id: &str) -> Result<ProcInfo> {
+        match self.call(Frame::json(
+            Kind::Request,
+            &Request::Proc {
+                job_id: job_id.into(),
+            },
+        )?)? {
+            Response::Proc { info } => Ok(info),
+            other => Err(unexpected(&other)),
+        }
+    }
+
     fn expect_ok(&self, f: Frame) -> Result<()> {
         match self.call(f)? {
             Response::Ok => Ok(()),
@@ -412,8 +427,26 @@ impl JobStream {
         Ok(acc)
     }
 
+    /// A handle that ends this stream from another thread: a reader blocked in
+    /// [`next_event`](Self::next_event) then sees `Err(Disconnected)` at once and the
+    /// server detaches the connection (the job keeps running).
+    pub fn closer(&self) -> Result<StreamCloser> {
+        Ok(StreamCloser(self.conn.stream.try_clone()?))
+    }
+
     /// Detaches explicitly (same as dropping).
     pub fn detach(self) {}
+}
+
+/// Ends a [`JobStream`] from another thread (see [`JobStream::closer`]).
+#[derive(Debug)]
+pub struct StreamCloser(UnixStream);
+
+impl StreamCloser {
+    /// Shuts the stream's connection down (idempotent). The job keeps running.
+    pub fn close(&self) {
+        let _ = self.0.shutdown(std::net::Shutdown::Both);
+    }
 }
 
 fn contains(hay: &[u8], needle: &[u8]) -> bool {

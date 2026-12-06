@@ -4,39 +4,40 @@
       "blueprint_id": "chrome",
       "path": "blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md",
       "role": "leaf",
-      "sha256": "ba5b63edd3a43a0d7cc096f216881b1784f067673cae20a8c68db32c273d2007"
+      "sha256": "5d11a55a5ac4bfcea0aaf02b5ec54959c0c8534961f0066d3a6ac7bb7e303e35"
     },
     {
       "blueprint_id": "files",
       "path": "blueprints/05_Leaf_HotCwdFiles_Widgets_Blueprint.md",
       "role": "leaf",
-      "sha256": "ee023dd89f42bc797fca84343588ca94c83abe49dd61ae2be359d902333a8ed6"
+      "sha256": "0e5cd48a716e721fdedaab638ed672706fe87cf9d5796c5538ab34f2edffa1d1"
     },
     {
       "blueprint_id": "learn",
       "path": "blueprints/01_Learn_WaveTerm_1to1_Blueprint.md",
       "role": "platform",
-      "sha256": "e944a3c3af5544ac379db0a1140c0fef9191f36d8f3aa257c883071e8f7f86ff"
+      "sha256": "78454f38b6cff1baea20ff7bc3d1c4c8ac432ecb1532a7a32eedce3bcbf09bb0"
     },
     {
       "blueprint_id": "plt",
       "path": "blueprints/02_Platform_RustCore_Blueprint.md",
       "role": "platform",
-      "sha256": "e0e3b1761feccccccc8ec4675fdb1a846667cbc3139ad18c71d941e7f55f5968"
+      "sha256": "51d51e506305160114fdaf36b895ff55e49c9f95c3e19dccce4f1ee3c60c9338"
     },
     {
       "blueprint_id": "term",
       "path": "blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md",
       "role": "leaf",
-      "sha256": "ff011de8f255b6dc9be3a98b5a243a5d3644843fdad1c986a9610e3a3fce9aff"
+      "sha256": "762fa6261021ea1473df60a07a5ac7e4e7e56224eed367cb066b77337e5ca507"
     },
     {
       "blueprint_id": "top",
       "path": "blueprints/00_Master_Blueprint.md",
       "role": "master",
-      "sha256": "0096c19e55db90f8bb56af0694bd9774d2c7dc71367d33a60046bc82ca075e0d"
+      "sha256": "9cf550ef661b807da43d24ac40856c0e0c92921cd30efe9d97fdf61128a34bf5"
     }
   ],
+  "budget_enforcement": "cap_only",
   "default_budget_loc_cap": 5000,
   "edges": [
     {
@@ -56,8 +57,88 @@
     },
     {
       "from": "chrome#CHR-004",
+      "kind": "local",
+      "to": "chrome#CHR-005"
+    },
+    {
+      "from": "chrome#CHR-004",
       "kind": "cross",
       "to": "top#MST-003"
+    },
+    {
+      "from": "chrome#CHR-005",
+      "kind": "local",
+      "to": "chrome#CHR-006"
+    },
+    {
+      "from": "chrome#CHR-005",
+      "kind": "cross",
+      "to": "top#MST-006"
+    },
+    {
+      "from": "chrome#CHR-006",
+      "kind": "local",
+      "to": "chrome#CHR-007"
+    },
+    {
+      "from": "chrome#CHR-006",
+      "kind": "cross",
+      "to": "top#MST-008"
+    },
+    {
+      "from": "chrome#CHR-007",
+      "kind": "local",
+      "to": "chrome#CHR-008"
+    },
+    {
+      "from": "chrome#CHR-007",
+      "kind": "local",
+      "to": "chrome#CHR-010"
+    },
+    {
+      "from": "chrome#CHR-007",
+      "kind": "cross",
+      "to": "top#MST-008"
+    },
+    {
+      "from": "chrome#CHR-008",
+      "kind": "local",
+      "to": "chrome#CHR-009"
+    },
+    {
+      "from": "chrome#CHR-008",
+      "kind": "cross",
+      "to": "top#MST-009"
+    },
+    {
+      "from": "chrome#CHR-009",
+      "kind": "local",
+      "to": "chrome#CHR-010"
+    },
+    {
+      "from": "chrome#CHR-009",
+      "kind": "local",
+      "to": "chrome#CHR-011"
+    },
+    {
+      "from": "chrome#CHR-009",
+      "kind": "cross",
+      "to": "top#MST-009"
+    },
+    {
+      "from": "chrome#CHR-010",
+      "kind": "local",
+      "to": "chrome#CHR-011"
+    },
+    {
+      "from": "chrome#CHR-010",
+      "kind": "cross",
+      "to": "top#MST-010"
+    },
+    {
+      "from": "chrome#CHR-011",
+      "kind": "cross",
+      "to": "top#MST-010"
     },
     {
       "from": "files#FIL-001",
@@ -206,8 +287,73 @@
     },
     {
       "from": "plt#PLT-007",
+      "kind": "local",
+      "to": "plt#PLT-008"
+    },
+    {
+      "from": "plt#PLT-007",
       "kind": "cross",
       "to": "term#TRM-001"
+    },
+    {
+      "from": "plt#PLT-008",
+      "kind": "cross",
+      "to": "chrome#CHR-005"
+    },
+    {
+      "from": "plt#PLT-008",
+      "kind": "local",
+      "to": "plt#PLT-009"
+    },
+    {
+      "from": "plt#PLT-008",
+      "kind": "local",
+      "to": "plt#PLT-010"
+    },
+    {
+      "from": "plt#PLT-008",
+      "kind": "cross",
+      "to": "term#TRM-006"
+    },
+    {
+      "from": "plt#PLT-008",
+      "kind": "cross",
+      "to": "top#MST-006"
+    },
+    {
+      "from": "plt#PLT-009",
+      "kind": "cross",
+      "to": "chrome#CHR-009"
+    },
+    {
+      "from": "plt#PLT-009",
+      "kind": "cross",
+      "to": "top#MST-009"
+    },
+    {
+      "from": "plt#PLT-010",
+      "kind": "cross",
+      "to": "chrome#CHR-010"
+    },
+    {
+      "from": "plt#PLT-010",
+      "kind": "local",
+      "to": "plt#PLT-011"
+    },
+    {
+      "from": "plt#PLT-010",
+      "kind": "cross",
+      "to": "top#MST-010"
+    },
+    {
+      "from": "plt#PLT-011",
+      "kind": "cross",
+      "to": "chrome#CHR-011"
+    },
+    {
+      "from": "plt#PLT-011",
+      "kind": "cross",
+      "to": "top#MST-010"
     },
     {
       "from": "term#TRM-001",
@@ -236,8 +382,38 @@
     },
     {
       "from": "term#TRM-005",
+      "kind": "local",
+      "to": "term#TRM-006"
+    },
+    {
+      "from": "term#TRM-005",
       "kind": "cross",
       "to": "top#MST-003"
+    },
+    {
+      "from": "term#TRM-006",
+      "kind": "local",
+      "to": "term#TRM-007"
+    },
+    {
+      "from": "term#TRM-006",
+      "kind": "cross",
+      "to": "top#MST-006"
+    },
+    {
+      "from": "term#TRM-007",
+      "kind": "local",
+      "to": "term#TRM-008"
+    },
+    {
+      "from": "term#TRM-007",
+      "kind": "cross",
+      "to": "top#MST-008"
+    },
+    {
+      "from": "term#TRM-008",
+      "kind": "cross",
+      "to": "top#MST-008"
     },
     {
       "from": "top#MST-001",
@@ -303,6 +479,36 @@
       "from": "top#MST-004",
       "kind": "local",
       "to": "top#MST-005"
+    },
+    {
+      "from": "top#MST-005",
+      "kind": "local",
+      "to": "top#MST-006"
+    },
+    {
+      "from": "top#MST-006",
+      "kind": "local",
+      "to": "top#MST-007"
+    },
+    {
+      "from": "top#MST-006",
+      "kind": "local",
+      "to": "top#MST-008"
+    },
+    {
+      "from": "top#MST-008",
+      "kind": "cross",
+      "to": "plt#PLT-011"
+    },
+    {
+      "from": "top#MST-008",
+      "kind": "local",
+      "to": "top#MST-009"
+    },
+    {
+      "from": "top#MST-009",
+      "kind": "local",
+      "to": "top#MST-010"
     }
   ],
   "layers": [
@@ -318,6 +524,7 @@
     "plt#PLT-001",
     "plt#PLT-007"
   ],
+  "min_loc_per_learn_file": 60,
   "nodes": [
     {
       "blueprint_id": "chrome",
@@ -327,7 +534,9 @@
         "secure-uds-rpc-config",
         "two-layer-workspace-model"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "CHR-001",
       "layer": "L2",
@@ -345,7 +554,8 @@
         ]
       ],
       "role": "leaf",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "chrome",
@@ -355,7 +565,9 @@
         "hot-cwd-bus",
         "two-layer-chrome-tabbar"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "CHR-002",
       "layer": "L2",
@@ -373,7 +585,8 @@
         ]
       ],
       "role": "leaf",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "chrome",
@@ -383,7 +596,9 @@
         "tiling-layout-engine",
         "native-window-shell"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "CHR-003",
       "layer": "L3",
@@ -401,7 +616,8 @@
         ]
       ],
       "role": "leaf",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "chrome",
@@ -410,7 +626,9 @@
         "b3-gate-lib",
         "chrome-leaf-closure"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "CHR-004",
       "layer": "L3",
@@ -427,7 +645,467 @@
         ]
       ],
       "role": "leaf",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 4000,
+      "capabilities": [
+        "layered-env",
+        "settings-view"
+      ],
+      "est_loc": null,
+      "harvest": false,
+      "has_estimate_basis": false,
+      "has_oracle": true,
+      "item_id": "CHR-005",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-settings-view"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_settings.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 1500,
+      "capabilities": [
+        "chrome-shortcuts"
+      ],
+      "est_loc": 600,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "CHR-006",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar",
+          "src",
+          "keys.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar",
+          "src",
+          "events.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "keys.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "mod.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "shortcuts.rs"
+        ],
+        [
+          "docs",
+          "SHORTCUTS.md"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_keys.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 1500,
+      "capabilities": [
+        "layered-env"
+      ],
+      "est_loc": 600,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "CHR-007",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-settings-view",
+          "src"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "env.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "mod.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "pane.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "settings_env.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "main.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "Cargo.toml"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "Cargo.lock"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_settings_env.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 1500,
+      "capabilities": [
+        "two-layer-chrome"
+      ],
+      "est_loc": 500,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "CHR-008",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar",
+          "src"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "mod.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "keys.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "reorder.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "main.rs"
+        ],
+        [
+          "docs",
+          "SHORTCUTS.md"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_reorder.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 2500,
+      "capabilities": [
+        "two-layer-chrome",
+        "tiling-layout-engine"
+      ],
+      "est_loc": 900,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "CHR-009",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar",
+          "src",
+          "keys.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar",
+          "src",
+          "events.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "bento.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "main.rs"
+        ],
+        [
+          "docs",
+          "SHORTCUTS.md"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_bento.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 2500,
+      "capabilities": [
+        "two-layer-chrome",
+        "layered-env"
+      ],
+      "est_loc": 1000,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "CHR-010",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-settings-view",
+          "src"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "settings_paste.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "settings_env.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "main.rs"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_settings_paste.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 2000,
+      "capabilities": [
+        "two-layer-chrome"
+      ],
+      "est_loc": 700,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "CHR-011",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-settings-view",
+          "src"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "theme_state.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "settings_env.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "main.rs"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_theme_state.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "files",
@@ -438,7 +1116,9 @@
         "secure-uds-rpc-config",
         "hot-cwd-files-model"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "FIL-001",
       "layer": "L2",
@@ -456,7 +1136,8 @@
         ]
       ],
       "role": "leaf",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "files",
@@ -465,7 +1146,9 @@
         "hardened-ssh-vfs",
         "native-file-preview"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "FIL-002",
       "layer": "L2",
@@ -483,7 +1166,8 @@
         ]
       ],
       "role": "leaf",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "files",
@@ -493,7 +1177,9 @@
         "tiling-layout-engine",
         "virtualized-files-view"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "FIL-003",
       "layer": "L3",
@@ -517,7 +1203,8 @@
         ]
       ],
       "role": "leaf",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "files",
@@ -527,7 +1214,9 @@
         "b3-gate-lib",
         "files-leaf-closure"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "FIL-004",
       "layer": "L3",
@@ -544,7 +1233,8 @@
         ]
       ],
       "role": "leaf",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "learn",
@@ -552,7 +1242,9 @@
       "capabilities": [
         "waveterm-1to1-manifest"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "LRN-001",
       "layer": "L0",
@@ -584,7 +1276,8 @@
         ]
       ],
       "role": "platform",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "learn",
@@ -592,7 +1285,9 @@
       "capabilities": [
         "waveterm-backend-learn"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "LRN-002",
       "layer": "L1",
@@ -637,7 +1332,8 @@
         ]
       ],
       "role": "platform",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "learn",
@@ -645,7 +1341,9 @@
       "capabilities": [
         "waveterm-frontend-learn"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "LRN-003",
       "layer": "L1",
@@ -679,7 +1377,8 @@
         ]
       ],
       "role": "platform",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "learn",
@@ -687,7 +1386,9 @@
       "capabilities": [
         "zenpi-ux-security-canon"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "LRN-004",
       "layer": "L1",
@@ -717,7 +1418,8 @@
         ]
       ],
       "role": "platform",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "learn",
@@ -725,7 +1427,9 @@
       "capabilities": [
         "rust-transform-contract"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "LRN-005",
       "layer": "L1",
@@ -772,7 +1476,8 @@
         ]
       ],
       "role": "platform",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "learn",
@@ -780,7 +1485,9 @@
       "capabilities": [
         "waveterm-security-fixtures"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "LRN-006",
       "layer": "L1",
@@ -796,7 +1503,8 @@
         ]
       ],
       "role": "platform",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "plt",
@@ -806,7 +1514,9 @@
         "view-api-design-tokens",
         "security-supply-chain-policy"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "PLT-001",
       "layer": "L0",
@@ -836,7 +1546,8 @@
         ]
       ],
       "role": "platform",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "plt",
@@ -844,7 +1555,9 @@
       "capabilities": [
         "clean-object-store"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "PLT-002",
       "layer": "L1",
@@ -866,7 +1579,8 @@
         ]
       ],
       "role": "platform",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "plt",
@@ -874,7 +1588,9 @@
       "capabilities": [
         "secure-uds-rpc-config"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "PLT-003",
       "layer": "L1",
@@ -906,7 +1622,8 @@
         ]
       ],
       "role": "platform",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "plt",
@@ -914,7 +1631,9 @@
       "capabilities": [
         "tiling-layout-engine"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "PLT-004",
       "layer": "L1",
@@ -931,7 +1650,8 @@
         ]
       ],
       "role": "platform",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "plt",
@@ -939,7 +1659,9 @@
       "capabilities": [
         "hot-cwd-bus"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "PLT-005",
       "layer": "L1",
@@ -956,7 +1678,8 @@
         ]
       ],
       "role": "platform",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "plt",
@@ -964,7 +1687,9 @@
       "capabilities": [
         "hardened-ssh-vfs"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "PLT-006",
       "layer": "L1",
@@ -986,7 +1711,8 @@
         ]
       ],
       "role": "platform",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "plt",
@@ -994,7 +1720,9 @@
       "capabilities": [
         "headless-daemon-runtime"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "PLT-007",
       "layer": "L1",
@@ -1011,7 +1739,158 @@
         ]
       ],
       "role": "platform",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "plt",
+      "budget_loc": 3000,
+      "capabilities": [
+        "layered-env"
+      ],
+      "est_loc": null,
+      "harvest": false,
+      "has_estimate_basis": false,
+      "has_oracle": true,
+      "item_id": "PLT-008",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "platform",
+          "crates",
+          "zenterm-config"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-view-api",
+          "src",
+          "block.rs"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-srv"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_plt_env.sh"
+        ]
+      ],
+      "role": "platform",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "plt",
+      "budget_loc": 1500,
+      "capabilities": [
+        "tiling-layout-engine"
+      ],
+      "est_loc": 800,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "PLT-009",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "platform",
+          "crates",
+          "zenterm-layout"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_plt_bento.sh"
+        ]
+      ],
+      "role": "platform",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "plt",
+      "budget_loc": 2500,
+      "capabilities": [
+        "layered-env"
+      ],
+      "est_loc": 1100,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "PLT-010",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "platform",
+          "crates",
+          "zenterm-config",
+          "src",
+          "env"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_plt_env_import.sh"
+        ]
+      ],
+      "role": "platform",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "plt",
+      "budget_loc": 800,
+      "capabilities": [
+        "layered-env"
+      ],
+      "est_loc": 250,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "PLT-011",
+      "layer": "L1",
+      "owned_paths": [
+        [
+          "platform",
+          "crates",
+          "zenterm-config",
+          "src",
+          "theme.rs"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-config",
+          "src",
+          "lib.rs"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-config",
+          "src",
+          "env",
+          "write.rs"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-view-api",
+          "src",
+          "host.rs"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_plt_theme.sh"
+        ]
+      ],
+      "role": "platform",
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "term",
@@ -1022,7 +1901,9 @@
         "hot-cwd-bus",
         "term-pty-durable"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "TRM-001",
       "layer": "L2",
@@ -1052,7 +1933,8 @@
         ]
       ],
       "role": "leaf",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "term",
@@ -1062,7 +1944,9 @@
         "secure-uds-rpc-config",
         "term-vt-osc"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "TRM-002",
       "layer": "L2",
@@ -1080,7 +1964,8 @@
         ]
       ],
       "role": "leaf",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "term",
@@ -1090,7 +1975,9 @@
         "hardened-ssh-vfs",
         "term-sh-cli"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "TRM-003",
       "layer": "L2",
@@ -1108,7 +1995,8 @@
         ]
       ],
       "role": "leaf",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "term",
@@ -1118,7 +2006,9 @@
         "tiling-layout-engine",
         "term-gpu-view"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "TRM-004",
       "layer": "L3",
@@ -1136,7 +2026,8 @@
         ]
       ],
       "role": "leaf",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "term",
@@ -1146,7 +2037,9 @@
         "b3-gate-lib",
         "term-leaf-closure"
       ],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "TRM-005",
       "layer": "L3",
@@ -1163,13 +2056,237 @@
         ]
       ],
       "role": "leaf",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "term",
+      "budget_loc": 1500,
+      "capabilities": [
+        "layered-env"
+      ],
+      "est_loc": null,
+      "harvest": false,
+      "has_estimate_basis": false,
+      "has_oracle": true,
+      "item_id": "TRM-006",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-pty"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view",
+          "src",
+          "local.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-durable-job"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-sh"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_trm_env.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "term",
+      "budget_loc": 1500,
+      "capabilities": [
+        "term-shortcuts"
+      ],
+      "est_loc": 700,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "TRM-007",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view",
+          "src",
+          "keys.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view",
+          "src",
+          "view.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view",
+          "src",
+          "element.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view",
+          "src",
+          "theme.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-vt",
+          "src",
+          "keys.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-vt",
+          "src",
+          "terminal",
+          "mod.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-vt",
+          "src",
+          "terminal",
+          "tests.rs"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_trm_keys.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "term",
+      "budget_loc": 4500,
+      "capabilities": [
+        "crash-recovery"
+      ],
+      "est_loc": 2600,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "TRM-008",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view",
+          "src",
+          "lib.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view",
+          "src",
+          "local.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view",
+          "src",
+          "session.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view",
+          "src",
+          "view.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view",
+          "src",
+          "durable.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view",
+          "src",
+          "restore.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view",
+          "src",
+          "agent_session.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-shell-integration"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-durable-job"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_trm_durable.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "top",
       "budget_loc": 1200,
       "capabilities": [],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "MST-001",
       "layer": "L0",
@@ -1199,13 +2316,16 @@
         ]
       ],
       "role": "master",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "top",
       "budget_loc": 1000,
       "capabilities": [],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "MST-002",
       "layer": "L1",
@@ -1222,13 +2342,16 @@
         ]
       ],
       "role": "master",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "top",
       "budget_loc": 1000,
       "capabilities": [],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "MST-003",
       "layer": "L3",
@@ -1245,13 +2368,16 @@
         ]
       ],
       "role": "master",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "top",
       "budget_loc": 3500,
       "capabilities": [],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "MST-004",
       "layer": "L4",
@@ -1267,13 +2393,16 @@
         ]
       ],
       "role": "master",
-      "state": "open"
+      "source_files": null,
+      "state": "accepted"
     },
     {
       "blueprint_id": "top",
       "budget_loc": 2500,
       "capabilities": [],
+      "est_loc": null,
       "harvest": false,
+      "has_estimate_basis": false,
       "has_oracle": true,
       "item_id": "MST-005",
       "layer": "L4",
@@ -1293,7 +2422,205 @@
         ]
       ],
       "role": "master",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "top",
+      "budget_loc": 1500,
+      "capabilities": [],
+      "est_loc": null,
+      "harvest": false,
+      "has_estimate_basis": false,
+      "has_oracle": true,
+      "item_id": "MST-006",
+      "layer": "L4",
+      "owned_paths": [
+        [
+          "app",
+          "zenterm-desktop"
+        ],
+        [
+          "packaging"
+        ],
+        [
+          ".github",
+          "workflows"
+        ],
+        [
+          "Cargo.toml"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_mst_v11_assembly.sh"
+        ]
+      ],
+      "role": "master",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "top",
+      "budget_loc": 800,
+      "capabilities": [],
+      "est_loc": null,
+      "harvest": false,
+      "has_estimate_basis": false,
+      "has_oracle": true,
+      "item_id": "MST-007",
+      "layer": "L4",
+      "owned_paths": [
+        [
+          "blueprints",
+          "reports",
+          "zenterm_v11_closure.md"
+        ],
+        [
+          "verify",
+          "golden_approved",
+          "settings.sha256"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-settings-view",
+          "tests",
+          "golden"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_mst_v11_release.sh"
+        ]
+      ],
+      "role": "master",
+      "source_files": null,
       "state": "open"
+    },
+    {
+      "blueprint_id": "top",
+      "budget_loc": 1500,
+      "capabilities": [],
+      "est_loc": 700,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "MST-008",
+      "layer": "L4",
+      "owned_paths": [
+        [
+          "app",
+          "zenterm-desktop"
+        ],
+        [
+          "packaging"
+        ],
+        [
+          ".github",
+          "workflows"
+        ],
+        [
+          "Cargo.toml"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-config",
+          "src",
+          "settings.rs"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-config",
+          "src",
+          "lib.rs"
+        ],
+        [
+          "docs",
+          "COMMUNITY_TESTING.md"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_mst_v12_assembly.sh"
+        ]
+      ],
+      "role": "master",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "top",
+      "budget_loc": 800,
+      "capabilities": [],
+      "est_loc": 250,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "MST-009",
+      "layer": "L4",
+      "owned_paths": [
+        [
+          "app",
+          "zenterm-desktop"
+        ],
+        [
+          "packaging"
+        ],
+        [
+          "Cargo.toml"
+        ],
+        [
+          "docs",
+          "COMMUNITY_TESTING.md"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_mst_v13_assembly.sh"
+        ]
+      ],
+      "role": "master",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "top",
+      "budget_loc": 800,
+      "capabilities": [],
+      "est_loc": 200,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "MST-010",
+      "layer": "L4",
+      "owned_paths": [
+        [
+          "app",
+          "zenterm-desktop"
+        ],
+        [
+          "packaging"
+        ],
+        [
+          "Cargo.toml"
+        ],
+        [
+          "docs",
+          "COMMUNITY_TESTING.md"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_mst_v131_assembly.sh"
+        ]
+      ],
+      "role": "master",
+      "source_files": null,
+      "state": "accepted"
     }
   ],
   "owned_paths_policy": "dag_ordered",
@@ -1314,6 +2641,7 @@
     "waveterm-security-fixtures",
     "zenpi-ux-security-canon"
   ],
+  "require_empirical_budget": false,
   "schema_version": "b3ehive-stack-ir/v1",
   "stack_id": "zenkit-labs-zenterm-v1",
   "topo_witness": [
@@ -1334,9 +2662,12 @@
     "plt#PLT-007",
     "chrome#CHR-001",
     "files#FIL-001",
+    "plt#PLT-008",
     "term#TRM-001",
     "chrome#CHR-002",
     "files#FIL-002",
+    "plt#PLT-009",
+    "plt#PLT-010",
     "term#TRM-002",
     "term#TRM-003",
     "chrome#CHR-003",
@@ -1345,8 +2676,24 @@
     "chrome#CHR-004",
     "files#FIL-004",
     "term#TRM-005",
+    "chrome#CHR-005",
+    "term#TRM-006",
     "top#MST-003",
+    "chrome#CHR-006",
+    "term#TRM-007",
     "top#MST-004",
-    "top#MST-005"
+    "chrome#CHR-007",
+    "term#TRM-008",
+    "top#MST-005",
+    "chrome#CHR-008",
+    "top#MST-006",
+    "chrome#CHR-009",
+    "top#MST-007",
+    "top#MST-008",
+    "chrome#CHR-010",
+    "plt#PLT-011",
+    "top#MST-009",
+    "chrome#CHR-011",
+    "top#MST-010"
   ]
 }

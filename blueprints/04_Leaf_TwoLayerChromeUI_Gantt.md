@@ -1,9 +1,9 @@
 # 04_Leaf_TwoLayerChromeUI — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: a2dbb31fc8a3a4c4`).
+> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: 5d11a55a5ac4bfce`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **5** | Accepted `[x]`: **5** | Submitted `[_]`: **0** | Open `[ ]`: **0**
+- Items: **11** | Accepted `[x]`: **11** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **4,300**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -12,6 +12,12 @@
 | `L3` | `[x]` | `CHR-003` | Build `zenterm-window-shell` (`#![forbid(unsafe_code)]`): native GPUI desktop window shell (macOS vibrancy, OS menus, Retina DPI/fullscreen, Reduce Motion compliance), Wave binary tiling split-pane canvas driven by `zenterm-layout` (crisp `1.5 px` active-pane focus ring, `60%` dimmed inactive headers, smooth drag-to-split/swap drop overlay, `Cmd+M` zoom, ephemeral overlay, arbitrary `BlockViewFactory` slot mounting), and slim collapsible right term-first widget rail (`terminal`, `files`, optional `sysinfo`/`processes`, settings) | `loc<4500` | `[CHR-002]` | `verify/gates/gate_chr_window_shell.sh` |
 | `L3` | `[x]` | `CHR-004` | Two-Layer Chrome UI, Security & Visual Craft Closure Gate: deterministic suite using mock `BlockViewFactory` stubs verifying Layer-1 CRUD + duplicate-select + last-workspace guard, Layer-2 terminal & `git worktree` lifecycle + malicious worktree-name injection rejection + dirty-refuse-close, zero shortcut collision (`L1` vs `L2` vs terminal `Ctrl+*`), split/magnify/focus-stack invariance, `#![forbid(unsafe_code)]` check, AND automated **Dark + Light GPUI golden screenshot renders** across 1/4/12 workspaces, overflow, worktree pills, and macOS traffic-light insets | `loc<2500` | `[CHR-003]` | `verify/gates/gate_chr_closure.sh` |
 | `L3` | `[x]` | `CHR-005` | Build `zenterm-settings-view` (`#![forbid(unsafe_code)]`, `BlockViewFactory` for `view = "settings"`, `blueprints/ENV_SETTINGS_SPEC.md` §7–§8) and wire env into the window shell: Environment section (GLOBAL / TAB / PAGE scope control, per-variable rows with op + masked secret + validation, effective preview, "applies to new terminals" note, saves via `env.set`), About section (version + git hash, Apache-2.0, repository link, build-time author contacts validated in `build.rs`, WeChat ID copy, `Open settings.toml`), `Cmd+,`/`Ctrl+,` and TAB/PAGE context-menu "Environment…" entry points, `ENV` indicator on TAB/PAGE with names-only tooltip, and `zenterm-window-shell` filling `BlockSpec.env` at mount from the GLOBAL (current config) + workspace + tab layers through `zenterm_config::env::resolve` | `loc<4000` | `[CHR-004, plt#PLT-008]` | `verify/gates/gate_chr_settings.sh` |
+| `L3` | `[x]` | `CHR-006` | Chrome and pane shortcut gaps (`blueprints/V12_FIXES_SPEC.md` §2, chrome table): `zenterm-two-layer-tabbar` grammar adds `⌃⇥`/`⌃⇧⇥` next/previous PAGE (the single Ctrl exception, DECIDE `ctrl_tab_exception=chrome`), `⌘]`/`⌘[` next/previous pane, `⌘⌥←→↑↓` directional pane focus, `⌘⇧W` close PAGE, `⌘⇧↩` magnify alias; `zenterm-window-shell` implements pane focus cycling and directional focus over `zenterm-layout` rects; `docs/SHORTCUTS.md` lists every pane/chrome/menu binding with its WaveTerm/iTerm2 reference and the gate checks it against `bindings()`; the CHR-004 collision proof is extended (every other Ctrl chord still reaches the PTY) | `600 / loc<1500` | `[CHR-005]` | `verify/gates/gate_chr_keys.sh` |
+| `L3` | `[x]` | `CHR-007` | Fix Settings "+ Variable" so new variables save (`blueprints/V12_FIXES_SPEC.md` §3): reproduce with a headless GPUI interaction test that mounts the real `SettingsView` through the real `zenterm-window-shell` (click `+ Variable`, type, `Tab`, type, `Enter`; click elsewhere; switch scope; reopen), fix the root cause wherever it is (settings view, shell focus/key routing or the env backend), commit-and-save on every exit path, name-only rows saved as `NAME=""`, per-row error text that never discards typed input; regression tests for GLOBAL (`settings.toml` `[env]` through the real daemon), TAB and PAGE persistence and for a new terminal resolving the variable | `600 / loc<1500` | `[CHR-006]` | `verify/gates/gate_chr_settings_env.sh` |
+| `L3` | `[x]` | `CHR-008` | TAB / PAGE drag reorder that works in the app (`blueprints/V13_BENTO_REORDER_SPEC.md` §2.1): reproduce with a headless GPUI pointer test (press, move, release through `simulate_event`) over the real `TwoLayerTabBar` inside the real `WindowShell`, fix the root cause and record it in the spec §3; TAB and PAGE follow the pointer, neighbours glide, release commits and persists (`window.workspace_order` / `workspace.tab_order`), `Main` pinned, click / double-click never reorder, `Esc` cancels, tracking continues outside the strip; PAGE keyboard move `⌘⇧←/→`; `docs/SHORTCUTS.md` updated | `500 / loc<1500` | `[CHR-007]` | `verify/gates/gate_chr_reorder.sh` |
+| `L3` | `[x]` | `CHR-009` | Bento-box panes in the window shell (`blueprints/V13_BENTO_REORDER_SPEC.md` §2.2): dividers over every gutter (8 px hit band, resize cursor, drawn above panes), live drag resize from `plt#PLT-009` `ratio_at`, snap to chain equalisers / midpoint within 8 px (`⌥` disables), one layout persist per drag, minimum pane 120 × 64 px, double-click divider balances its chain, `⇧⌘E` and View ▸ "Balance Panes" balance the tree; WaveTerm-style add / remove (§1 item 3): every split, close and drop goes through `plt#PLT-009` `Add` / `Close` (proportional; balanced rows stay balanced), rail launchers use `Place` (grid fill), new panes take focus, close falls back to MRU then first pane, the last pane of `Main` routes to the TAB close flow; proportional rescale on window / rail resize (ratios only, no cached pixels) | `900 / loc<2500` | `[CHR-008, plt#PLT-009]` | `verify/gates/gate_chr_bento.sh` |
+| `L3` | `[x]` | `CHR-010` | Settings → Environment paste box (`blueprints/V131_ENV_PASTE_SPEC.md` §2.2): multi-line **Paste bash** box above the rows (`⌘V`, typing, newline, arrows, `⌫`/`⌦`/`⌘⌫`, `⌘↩` imports, `Esc` leaves), live lint lines and a parsed preview (name, op, masked value, target layer chip, new / changed / same) from `plt#PLT-010`, **Import N variables** merges per layer (same name replaced, other rows kept) with one `env.set` per touched layer, `# @tab` / `# @page` markers fill the other layers (Error when that layer is missing), secrets to the keychain (plain with a warning where unavailable), **Copy as bash** for the selected layer; `+ Variable` stays as the secondary path | `1,000 / loc<2500` | `[CHR-007, CHR-009, plt#PLT-010]` | `verify/gates/gate_chr_settings_paste.sh` |
+| `L3` | `[x]` | `CHR-011` | Theme switch and crash-safe UI state (`blueprints/V131_ENV_PASTE_SPEC.md` §2.3): rail theme button (moon / sun, one click pins the other theme), View ▸ Theme ▸ System / Light / Dark, Settings **Appearance** `[System | Light | Dark]` through `plt#PLT-011` `HostRequest::SetTheme`; applied live; persisted at once with `write_theme`; `ShellDeps::state_file` (`ui-state.json`: rail collapsed on toggle, window bounds / maximized / full-screen 300 ms after the last change; temp file + rename, 0600) restored at open (bounds only when on a display, else defaults; corrupt file → defaults); after a crash the next start shows the same theme, rail and window | `700 / loc<2000` | `[CHR-009, CHR-010, plt#PLT-011]` | `verify/gates/gate_chr_theme_state.sh` |
 
 ```mermaid
 flowchart LR
@@ -20,8 +26,22 @@ flowchart LR
     CHR_003["CHR-003 [x]"]
     CHR_004["CHR-004 [x]"]
     CHR_005["CHR-005 [x]"]
+    CHR_006["CHR-006 [x]"]
+    CHR_007["CHR-007 [x]"]
+    CHR_008["CHR-008 [x]"]
+    CHR_009["CHR-009 [x]"]
+    CHR_010["CHR-010 [x]"]
+    CHR_011["CHR-011 [x]"]
     CHR_001 --> CHR_002
     CHR_002 --> CHR_003
     CHR_003 --> CHR_004
     CHR_004 --> CHR_005
+    CHR_005 --> CHR_006
+    CHR_006 --> CHR_007
+    CHR_007 --> CHR_008
+    CHR_008 --> CHR_009
+    CHR_007 --> CHR_010
+    CHR_009 --> CHR_010
+    CHR_009 --> CHR_011
+    CHR_010 --> CHR_011
 ```

@@ -3,6 +3,7 @@
 
 use crate::motion::{os_reduce_motion, resolve_reduce_motion, with_reduce_motion};
 use crate::state::ShellCore;
+use crate::ui_state::{SavedBounds, UiState, display_bounds};
 use crate::view::WindowShell;
 use crate::{ShellDeps, WindowStyle};
 use anyhow::Context as _;
@@ -61,6 +62,16 @@ actions!(
         EditFind,
         /// Open the Settings page (`Cmd+,`; `Ctrl+,` off macOS).
         OpenSettings,
+        /// View ▸ Balance Panes: equal panes in every row / column (`Shift+Cmd+E`).
+        BalancePanes,
+        /// View ▸ Theme ▸ System: follow the OS appearance.
+        ThemeSystem,
+        /// View ▸ Theme ▸ Light.
+        ThemeLight,
+        /// View ▸ Theme ▸ Dark.
+        ThemeDark,
+        /// Rail theme button: pin the other theme.
+        ToggleTheme,
     ]
 );
 
@@ -147,7 +158,16 @@ fn install_menus(cx: &mut App) {
             name: "View".into(),
             items: vec![
                 MenuItem::action("Zoom Pane", ToggleZoom),
+                MenuItem::action("Balance Panes", BalancePanes),
                 MenuItem::action("Toggle Widget Rail", ToggleRail),
+                MenuItem::submenu(Menu {
+                    name: "Theme".into(),
+                    items: vec![
+                        MenuItem::action("System", ThemeSystem),
+                        MenuItem::action("Light", ThemeLight),
+                        MenuItem::action("Dark", ThemeDark),
+                    ],
+                }),
                 MenuItem::separator(),
                 MenuItem::action("Enter Full Screen", ToggleFullScreen),
             ],
@@ -176,10 +196,23 @@ fn settings_bindings() -> Vec<KeyBinding> {
 }
 
 /// Window options for `style` (vibrancy unless opaque, canon traffic lights).
-pub(crate) fn window_options(style: &WindowStyle, tokens: &DesignTokens, cx: &App) -> WindowOptions {
-    let bounds = Bounds::centered(None, size(px(style.size.0), px(style.size.1)), cx);
+pub(crate) fn window_options(
+    style: &WindowStyle,
+    tokens: &DesignTokens,
+    saved: Option<SavedBounds>,
+    cx: &App,
+) -> WindowOptions {
+    let saved = saved.filter(|b| b.on_a_display(&display_bounds(cx)));
+    let bounds = match saved {
+        Some(b) => b.window_bounds(),
+        None => WindowBounds::Windowed(Bounds::centered(
+            None,
+            size(px(style.size.0), px(style.size.1)),
+            cx,
+        )),
+    };
     WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        window_bounds: Some(bounds),
         titlebar: Some(TitlebarOptions {
             title: Some(style.title.clone().unwrap_or_else(|| "zenterm".into()).into()),
             appears_transparent: true,
@@ -248,11 +281,12 @@ pub fn open_main_window(cx: &mut App, deps: ShellDeps) -> anyhow::Result<WindowH
         deps.launch_dir.as_deref(),
     )?;
 
-    let options = window_options(&deps.style, &tokens, cx);
+    let ui = deps.state_file.as_deref().map(UiState::load).unwrap_or_default();
+    let options = window_options(&deps.style, &tokens, ui.bounds, cx);
     let handle = cx.open_window(options, move |window, cx| {
         // Menus are not needed to show the first frame: install them once it is presented.
         window.on_next_frame(|window, _| window.on_next_frame(|_, cx| install_menus(cx)));
-        cx.new(|cx| WindowShell::new(core, deps, tokens, window, cx))
+        cx.new(|cx| WindowShell::new(core, deps, tokens, ui, window, cx))
     })?;
     cx.activate(true);
     Ok(handle)

@@ -25,6 +25,75 @@ use zenterm_store::Store;
 /// may keep the terminal open indefinitely).
 const OUTPUT_DRAIN_WAIT: Duration = Duration::from_secs(1);
 
+/// A read at least this large counts as part of a burst: macOS hands out PTY output
+/// at most 1 KiB per read, so a full read means more is queued.
+const BURST_READ: usize = 1024;
+/// How long the pump lets a burst accumulate before delivering it.
+const BURST_GATHER: Duration = Duration::from_millis(1);
+
+#[derive(Default)]
+struct IntakeState {
+    data: Vec<u8>,
+    burst: bool,
+    eof: bool,
+}
+
+/// Hand-off between the PTY reader thread and the pump: the reader only appends (one
+/// uncontended lock per read), and the pump batches a flood into large deliveries instead
+/// of paying ring, frame and wake-up costs for every 1 KiB read. Interactive output (a
+/// short read) is delivered at once.
+#[derive(Default)]
+struct Intake {
+    state: Mutex<IntakeState>,
+    ready: Condvar,
+}
+
+impl Intake {
+    /// Reader thread: PTY output into the intake until end of output.
+    fn fill(&self, mut reader: Box<dyn Read + Send>) {
+        let mut buf = vec![0u8; CHUNK_BYTES];
+        loop {
+            let n = match reader.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                // EIO is how a PTY master reports hang-up on Linux.
+                Err(_) => break,
+            };
+            let wake = {
+                let mut st = self.state.lock();
+                let was_empty = st.data.is_empty();
+                st.data.extend_from_slice(&buf[..n]);
+                st.burst = n >= BURST_READ;
+                was_empty || !st.burst || st.data.len() >= CHUNK_BYTES
+            };
+            if wake {
+                self.ready.notify_one();
+            }
+        }
+        self.state.lock().eof = true;
+        self.ready.notify_one();
+    }
+
+    /// Pump: the next batch, or `None` once the output ended and everything was taken.
+    fn take(&self) -> Option<Vec<u8>> {
+        let mut st = self.state.lock();
+        while st.data.is_empty() && !st.eof {
+            self.ready.wait(&mut st);
+        }
+        if st.data.is_empty() {
+            return None;
+        }
+        let deadline = Instant::now() + BURST_GATHER;
+        while st.burst && !st.eof && st.data.len() < CHUNK_BYTES {
+            if self.ready.wait_until(&mut st, deadline).timed_out() {
+                break;
+            }
+        }
+        Some(std::mem::take(&mut st.data))
+    }
+}
+
 /// An attached connection.
 struct Subscriber {
     conn_id: u64,
@@ -82,10 +151,15 @@ impl LiveJob {
         });
         job.persist();
         let id = job.id();
+        let intake = Arc::new(Intake::default());
+        let feed = Arc::clone(&intake);
+        std::thread::Builder::new()
+            .name(format!("zt-job-read-{id}"))
+            .spawn(move || feed.fill(reader))?;
         let pump = Arc::clone(&job);
         std::thread::Builder::new()
             .name(format!("zt-job-pump-{id}"))
-            .spawn(move || pump.pump(reader))?;
+            .spawn(move || pump.pump(&intake))?;
         let reaper = Arc::clone(&job);
         std::thread::Builder::new()
             .name(format!("zt-job-reap-{id}"))
@@ -169,6 +243,25 @@ impl LiveJob {
         self.pty.lock().resize(size)
     }
 
+    /// The session leader, the terminal's foreground job and its working directory.
+    pub fn proc_info(&self) -> crate::wire::ProcInfo {
+        let pty = self.pty.lock();
+        let pid = pty.pid();
+        let foreground_pid = pty.foreground_pid();
+        let foreground = pty.foreground_name();
+        drop(pty);
+        let cwd = foreground_pid
+            .and_then(zenterm_pty::process_cwd)
+            .or_else(|| zenterm_pty::process_cwd(pid))
+            .map(|p| p.to_string_lossy().into_owned());
+        crate::wire::ProcInfo {
+            pid,
+            foreground_pid,
+            foreground,
+            cwd,
+        }
+    }
+
     /// Terminates the process (`SIGHUP`, then `SIGKILL`). The exit is recorded
     /// by the reaper thread.
     pub fn kill(&self) -> io::Result<()> {
@@ -189,40 +282,40 @@ impl LiveJob {
         }
     }
 
-    fn pump(&self, mut reader: Box<dyn Read + Send>) {
-        let mut buf = vec![0u8; 16 * 1024];
-        loop {
-            let n = match reader.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => n,
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                // EIO is how a PTY master reports hang-up on Linux.
-                Err(_) => break,
-            };
-            let chunk = &buf[..n];
-            let mut st = self.state.lock();
-            st.ring.push(chunk);
-            let mut lagging = Vec::new();
-            for s in &st.subscribers {
-                if !s.outbox.push_live(output_frame(chunk)) {
-                    lagging.push(s.conn_id);
-                }
-            }
-            if !lagging.is_empty() {
-                st.subscribers.retain(|s| {
-                    let keep = !lagging.contains(&s.conn_id);
-                    if !keep {
-                        tracing::warn!(conn = s.conn_id, "dropping lagging job client");
-                        s.outbox.abort();
-                    }
-                    keep
-                });
-                // The connection's reader loop notices the abort and detaches,
-                // which also updates the persisted status.
-            }
+    /// Fan-out loop: takes what the reader gathered (up to 64 KiB per batch during a
+    /// flood), appends it to the ring and queues it to every attached connection.
+    fn pump(&self, intake: &Intake) {
+        while let Some(chunk) = intake.take() {
+            self.deliver(&chunk);
         }
         self.state.lock().output_done = true;
         self.output_done.notify_all();
+    }
+
+    fn deliver(&self, chunk: &[u8]) {
+        let mut st = self.state.lock();
+        st.ring.push(chunk);
+        let mut lagging = Vec::new();
+        for s in &st.subscribers {
+            if !chunk
+                .chunks(CHUNK_BYTES)
+                .all(|c| s.outbox.push_live(output_frame(c)))
+            {
+                lagging.push(s.conn_id);
+            }
+        }
+        if !lagging.is_empty() {
+            st.subscribers.retain(|s| {
+                let keep = !lagging.contains(&s.conn_id);
+                if !keep {
+                    tracing::warn!(conn = s.conn_id, "dropping lagging job client");
+                    s.outbox.abort();
+                }
+                keep
+            });
+            // The connection's reader loop notices the abort and detaches,
+            // which also updates the persisted status.
+        }
     }
 
     fn reap(&self, watcher: ExitWatcher) {
@@ -262,6 +355,15 @@ impl Drop for LiveJob {
         for s in self.state.get_mut().subscribers.drain(..) {
             s.outbox.close();
         }
+    }
+}
+
+/// Run the calling thread at the highest normal priority. Only the connection threads (the
+/// keystroke -> echo path) use it: raising the PTY reader and the pump as well starves the
+/// job's own process of CPU under load and slowed a 100 MB flood by about a quarter.
+pub(crate) fn raise_thread_priority() {
+    if let Err(e) = thread_priority::set_current_thread_priority(thread_priority::ThreadPriority::Max) {
+        tracing::debug!(error = ?e, "could not raise job thread priority");
     }
 }
 

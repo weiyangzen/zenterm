@@ -23,12 +23,12 @@ use zenterm_vt::SanitizerPolicy;
 use crate::element::RenderState;
 use crate::ime::Preedit;
 use crate::io::{PaneIo, PtyEvent};
-use crate::keys::encode_keystroke;
+use crate::keys::{KeyModes, PaneKey, PromptDir, ScrollTo, Zoom, pane_key, prompt_jump};
 use crate::mouse::{MouseAction, MouseButtonCode, MouseMods, alternate_scroll, encode_mouse};
 use crate::search::SearchState;
 use crate::session::{Effect, LinkAction, PasteOutcome, TermSession, link_action};
 use crate::shell::ShellKind;
-use crate::theme::Theme;
+use crate::theme::{Theme, font_size_from_meta, set_font_size_meta, zoom_font_size};
 
 actions!(
     zenterm_term,
@@ -211,6 +211,8 @@ pub struct TermBlockView {
     flood_task: Option<Task<()>>,
     blink_task: Option<Task<()>>,
     toast_task: Option<Task<()>>,
+    /// Crash restore: durable job + meta sink ([`crate::restore`]).
+    restore: crate::restore::ViewRestore,
 }
 
 impl TermBlockView {
@@ -227,7 +229,8 @@ impl TermBlockView {
         cx: &mut Context<Self>,
     ) -> Self {
         let tokens_seen = host.tokens(cx);
-        let theme = Theme::new(tokens_seen.clone(), opts.reduce_motion);
+        let theme = Theme::new(tokens_seen.clone(), opts.reduce_motion)
+            .with_font_size(font_size_from_meta(&spec.meta));
         let session = TermSession::new(
             spec.block_id.clone(),
             spec.connection.clone(),
@@ -287,6 +290,7 @@ impl TermBlockView {
             flood_task: None,
             blink_task: None,
             toast_task: None,
+            restore: crate::restore::ViewRestore::default(),
         };
         if let Some(bytes) = view.opts.settle_bytes {
             if !view.io.wait_parsed(bytes, Duration::from_secs(5)) {
@@ -337,7 +341,8 @@ impl TermBlockView {
     /// Re-read theme tokens from the host (appearance change).
     pub fn refresh_theme(&mut self, cx: &mut Context<Self>) {
         self.tokens_seen = self.host.tokens(cx);
-        self.theme = Theme::new(self.tokens_seen.clone(), self.opts.reduce_motion);
+        self.theme = Theme::new(self.tokens_seen.clone(), self.opts.reduce_motion)
+            .with_font_size(font_size_from_meta(&self.spec.meta));
         self.render.metrics = None;
         self.render.cache.clear();
         cx.notify();
@@ -417,6 +422,8 @@ impl TermBlockView {
                         .request(HostRequest::Attention { block_id: id.clone() }, window, cx);
                 }
                 Effect::Toast(t) => self.show_toast(t, cx),
+                Effect::Write(bytes) => self.io.write(bytes),
+                Effect::Meta(updates) => self.persist_meta(updates, window, cx),
                 Effect::ZtRequest(req) => {
                     cx.emit(TermEvent::ZtRequest(req.clone()));
                     match self.opts.zt_handler.clone() {
@@ -442,6 +449,7 @@ impl TermBlockView {
             (b.foreground_name(), cwd, b.try_wait())
         };
         let mut fx = self.session.on_foreground(fg.as_deref());
+        fx.extend(self.session.tick(Instant::now()));
         if let Some(cwd) = cwd {
             fx.extend(self.session.on_process_cwd(&cwd.to_string_lossy()));
         }
@@ -450,6 +458,65 @@ impl TermBlockView {
             cx.notify();
         }
         self.apply(fx, window, cx);
+    }
+
+    // ── Crash restore (`crate::restore`) ─────────────────────────────────────────────────
+
+    /// Install the restore state chosen by the factory (job id, replayed state, tokens).
+    pub(crate) fn install_restore(
+        &mut self,
+        r: crate::restore::Installed,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.session.set_restore(r.pane);
+        self.restore = r.view;
+        crate::restore::merge_meta(&mut self.spec, &r.meta);
+        let mut fx = Vec::new();
+        if !r.meta.is_empty() {
+            fx.push(Effect::Meta(r.meta));
+        }
+        fx.extend(self.session.on_signals(r.replay_signals));
+        // The host learns about the block once mounting finishes.
+        cx.defer_in(window, move |v, w, cx| v.apply(fx, w, cx));
+    }
+
+    /// Merge into the spec meta and hand the change to the host (meta sink, else the zt
+    /// handler's `meta.set` route).
+    fn persist_meta(
+        &mut self,
+        updates: serde_json::Map<String, serde_json::Value>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        crate::restore::merge_meta(&mut self.spec, &updates);
+        let id = self.spec.block_id.clone();
+        if let Some(crate::restore::MetaSink(sink)) = self.restore.meta_sink.clone() {
+            sink(&id, &updates, window, cx);
+        } else if let Some(ZtHandler(h)) = self.opts.zt_handler.clone() {
+            let req = serde_json::json!({"verb": "meta.set", "block": id.as_str(), "meta": updates});
+            h(&id, req, window, cx);
+        }
+    }
+
+    /// The pane is being closed by the user: kill its durable job and remove the record
+    /// (dropping the view only detaches, so a crash-like teardown keeps the job).
+    pub fn close_pane(&mut self) {
+        if let Some((jobs, job)) = self.restore.durable.take()
+            && !jobs.close_block(&self.spec.block_id)
+        {
+            jobs.close_job(job);
+        }
+    }
+
+    /// The durable job behind this pane, if any.
+    pub fn durable_job(&self) -> Option<&str> {
+        self.restore.durable.as_ref().map(|(_, j)| j.as_str())
+    }
+
+    /// The restore notice shown at the first prompt (`Resumed claude session 0b7c2a3e`).
+    pub fn restore_notice(&self) -> Option<&str> {
+        self.session.restore().notice()
     }
 
     /// Show a transient toast (auto-hides; stays put in deterministic mode).
@@ -647,7 +714,7 @@ impl TermBlockView {
 
     // ── Keyboard ──────────────────────────────────────────────────────────────────────────
 
-    pub(crate) fn key_down(&mut self, ev: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &ev.keystroke;
         let plain = !k.modifiers.platform && !k.modifiers.control && !k.modifiers.alt;
         if self.session.pending_paste().is_some() {
@@ -696,11 +763,72 @@ impl TermBlockView {
             }
             return;
         }
-        let app_cursor = self.io.terminal().lock().mode_app_cursor();
-        if let Some(bytes) = encode_keystroke(k, app_cursor, self.opts.option_as_meta) {
-            self.write_input(bytes, cx);
-            cx.stop_propagation();
+        let modes = {
+            let t = self.io.terminal().lock();
+            KeyModes {
+                app_cursor: t.mode_app_cursor(),
+                option_as_meta: self.opts.option_as_meta,
+                kitty_disambiguate: t.term().mode().contains(TermMode::DISAMBIGUATE_ESC_CODES),
+            }
+        };
+        match pane_key(k, modes) {
+            // With the search pill open, editing chords must not reach the shell.
+            Some(PaneKey::Bytes(_)) if self.search.is_open() => return,
+            Some(PaneKey::Bytes(bytes)) => self.write_input(bytes, cx),
+            Some(PaneKey::Scroll(to)) => self.scroll_to(to, cx),
+            Some(PaneKey::Prompt(dir)) => self.jump_prompt(dir, cx),
+            Some(PaneKey::Zoom(z)) => self.zoom_font(z, cx),
+            Some(PaneKey::Copy) => self.copy(&Copy, window, cx),
+            Some(PaneKey::Paste) => self.paste(&Paste, window, cx),
+            None => return,
         }
+        cx.stop_propagation();
+    }
+
+    /// `⇧Home`/`⇧End`/`⌘Home`/`⌘End`: scrollback top / live screen (no bytes).
+    pub fn scroll_to(&mut self, to: ScrollTo, cx: &mut Context<Self>) {
+        let mut t = self.io.terminal().lock();
+        match to {
+            ScrollTo::Top => {
+                let up = t.history_size().saturating_sub(t.display_offset()) as i32;
+                t.scroll_display(up);
+            }
+            ScrollTo::Bottom => t.scroll_to_bottom(),
+        }
+        drop(t);
+        cx.notify();
+    }
+
+    /// `⌘↑`/`⌘↓`: scroll the previous / next prompt mark to the top of the viewport.
+    pub fn jump_prompt(&mut self, dir: PromptDir, cx: &mut Context<Self>) {
+        let mut t = self.io.terminal().lock();
+        let offset = t.display_offset();
+        if let Some(target) = prompt_jump(&t.prompt_marks(), offset, t.history_size(), dir) {
+            t.scroll_display(target as i32 - offset as i32);
+            drop(t);
+            cx.notify();
+        }
+    }
+
+    /// The pane's VT core (viewport and scrollback inspection in tests and probes).
+    pub fn terminal(&self) -> &zenterm_vt::SharedTerminal {
+        self.io.terminal()
+    }
+
+    /// The pane font size in points (zoomed or the theme size).
+    pub fn font_size(&self) -> f32 {
+        f32::from(self.theme.mono_size())
+    }
+
+    /// `⌘=`/`⌘-`/`⌘0`: zoom the pane font in 1 pt steps (8–32 pt), persist it in
+    /// `spec.meta["term:fontsize"]` and re-measure cells (the next layout resizes the PTY).
+    pub fn zoom_font(&mut self, z: Zoom, cx: &mut Context<Self>) {
+        let next = zoom_font_size(self.font_size(), z);
+        set_font_size_meta(&mut self.spec.meta, next);
+        self.theme = self.theme.clone().with_font_size(next);
+        self.render.metrics = None;
+        self.render.cache.clear();
+        cx.notify();
     }
 
     /// Scroll so a search match is visible (centred when off-screen).

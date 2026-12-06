@@ -8,7 +8,7 @@ use std::{cell::Cell, path::PathBuf, rc::Rc, sync::Arc, time::Duration, time::In
 use zenterm_config::{Config, paths};
 use zenterm_files_view::FilesViewFactory;
 use zenterm_srv::{Server, ServerConfig};
-use zenterm_term_view::{BackendFactory, TermViewFactory, ViewOptions, local};
+use zenterm_term_view::{BackendFactory, DurableJobs, RestoreConfig, TermViewFactory, ViewOptions, local};
 use zenterm_view_api::host::{BlockViewFactory, BlockViewRegistry};
 use zenterm_view_api::{BlockSpec, DesignTokens, ThemeMode};
 use zenterm_window_shell::{ShellDeps, WindowShell, WindowStyle, mode_of_appearance, open_main_window};
@@ -44,12 +44,32 @@ pub fn files_factory(hub: &Rc<Hub>, server: &Server) -> FilesViewFactory {
         .with_term_labels(Rc::new(move |block, cx| hub.upgrade()?.title(block, cx)))
 }
 
-/// The production factory set (term over `backend`, files, preview, sysinfo, processes).
+/// Crash restore for local terminals (`V12_FIXES_SPEC.md` §4): durable jobs of `jobs` unless
+/// `term.durable = false`, the captured cwd / env delta / agent resume either way. Pane meta
+/// (`term:job`, `term:env`, `term:agent`) persists through the zt `meta.set` route.
+pub fn restore_config(config: &Config, jobs: Option<Arc<DurableJobs>>) -> RestoreConfig {
+    let term = &config.settings.term;
+    RestoreConfig {
+        durable: jobs.filter(|_| term.durable),
+        shell: config.settings.default_shell.clone(),
+        argv_of: Some(Arc::new(spec_argv)),
+        resume_agents: term.resume_agents,
+    }
+}
+
+/// The production factory set (term over `backend`, files, preview, sysinfo, processes). With
+/// `restore`, local terminals reattach-or-respawn instead of using `backend`.
 pub fn factories(
     hub: &Rc<Hub>, server: &Server, opts: ViewOptions, backend: BackendFactory,
+    restore: Option<RestoreConfig>,
 ) -> Vec<Rc<dyn BlockViewFactory>> {
+    let term = term_factory(hub, backend, opts);
+    let term = match restore {
+        Some(cfg) => term.with_restore(cfg),
+        None => term,
+    };
     vec![
-        Rc::new(term_factory(hub, backend, opts)),
+        Rc::new(term),
         Rc::new(files_factory(hub, server)),
         Rc::new(zenterm_files_view::PreviewViewFactory::default()),
         Rc::new(zenterm_side_widgets::SysinfoFactory),
@@ -135,19 +155,18 @@ fn pump_daemon(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>
         }
     });
     pump(forward(server, zenterm_srv::TOPIC_CONFIG_CHANGED), handle, cx, move |_, w, cx| {
-        let Some(pin) = cx.try_global::<Daemon>().and_then(|d| Some(pinned_theme(&d.0.as_ref()?.config())))
-        else {
+        if cx.try_global::<Daemon>().and_then(|d| d.0.as_ref()).is_none() {
             return;
-        };
+        }
+        let pin = pinned_theme();
         let _ = handle.update(cx, |s, _, cx| s.set_theme_override(pin, w, cx));
     });
 }
 
-/// The theme `settings.toml` pins, if it sets one (else the OS appearance is followed).
-fn pinned_theme(config: &Config) -> Option<ThemeMode> {
-    let settings = std::fs::read_to_string(paths::config_dir().join(zenterm_config::SETTINGS_FILE));
-    let pinned = settings.is_ok_and(|s| s.lines().any(|l| l.trim_start().starts_with("theme")));
-    pinned.then_some(config.settings.theme)
+/// The theme `settings.toml` pins (`theme = "dark"` / `"light"`), if any; else the OS
+/// appearance is followed (V131 §2.3: the parsed key, not a line scan).
+fn pinned_theme() -> Option<ThemeMode> {
+    zenterm_config::read_theme_pin(&paths::config_dir())
 }
 
 /// The running daemon, owned by the app (shut down on quit).
@@ -161,7 +180,7 @@ pub fn open_shell(
 ) -> anyhow::Result<WindowHandle<WindowShell>> {
     let mut registry = BlockViewRegistry::new();
     factories.into_iter().for_each(|f| registry.register(f));
-    let pin = pinned_theme(&config);
+    let pin = pinned_theme();
     let mut deps = ShellDeps::new(server.store.clone(), server.cwd.clone(), registry, config);
     deps.launch_dir = launch_dir();
     deps.home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
@@ -170,6 +189,8 @@ pub fn open_shell(
     // Layered env (GLOBAL / TAB / PAGE) for newly mounted terminals; secrets via the keychain.
     deps.env_secrets = Some(Arc::new(zenterm_secrets::KeychainStore::new()));
     deps.config_dir = Some(paths::config_dir());
+    // Rail and window bounds, written as they change so a crash keeps them (V131 §2.3).
+    deps.state_file = Some(paths::data_dir().join("ui-state.json"));
     let socket = server.socket_path().to_path_buf();
     deps.on_layer_closed = Some(Arc::new(move || env_gc(&socket)));
     let handle = open_main_window(cx, deps)?;
@@ -220,12 +241,26 @@ pub fn run_normal() {
     let ms = move || t0.elapsed().as_secs_f64() * 1e3;
     zenterm_window_shell::motion::prefetch_os_reduce_motion();
     let (backend, spawn_early) = crate::prespawn::adopting(local::command_backend(spec_argv));
-    let server = start_server_then(move |s| spawn_early(s, launch_dir()));
+    let jobs = DurableJobs::new(zenterm_durable_job_socket());
+    let early_jobs = jobs.clone();
+    // Overlaps GPUI start-up: with durable terminals, make sure the job holder answers (it may
+    // still hold the panes of a crashed session); otherwise pre-spawn the first shells.
+    let server = start_server_then(move |s| {
+        if s.config().settings.term.durable && crate::jobs::ensure_holder(&early_jobs) {
+            return;
+        }
+        spawn_early(s, launch_dir())
+    });
     Application::new().run(move |cx: &mut App| {
         let (t_run, server) = (ms(), server());
         let (t_srv, hub, config) = (ms(), Rc::new(Hub::default()), server.config());
         let opts = ViewOptions { scrollback: config.settings.scrollback_lines, ..ViewOptions::default() };
-        let facs = factories(&hub, &server, opts, backend);
+        let durable = config.settings.term.durable && crate::jobs::holder_alive(&jobs);
+        let restore = restore_config(&config, durable.then(|| jobs.clone()));
+        if durable {
+            crate::jobs::start_reaper(jobs.clone(), server.store.clone());
+        }
+        let facs = factories(&hub, &server, opts, backend, Some(restore));
         let handle = open_shell(cx, &server, &hub, facs, config, WindowStyle::default())
             .unwrap_or_else(|e| fatal(&format!("cannot open the main window: {e:#}")));
         let t_open = ms();
@@ -250,7 +285,13 @@ pub fn run_normal() {
         })
         .detach();
         cx.set_global(Daemon(Some(server)));
-        cx.on_app_quit(|cx| {
+        let quit_jobs = jobs.clone();
+        cx.on_app_quit(move |cx| {
+            // A normal quit ends every terminal; a crash never reaches this, so the holder keeps
+            // the panes for the next launch.
+            if durable {
+                crate::jobs::on_quit(&quit_jobs);
+            }
             if let Some(s) = cx.global_mut::<Daemon>().0.take() {
                 s.shutdown();
             }
@@ -264,4 +305,9 @@ pub fn run_normal() {
         })
         .detach();
     });
+}
+
+/// The job holder socket (`$ZENTERM_JOBS_SOCK`, else `<tmp>/zenterm-<uid>/jobs.sock`).
+pub fn zenterm_durable_job_socket() -> PathBuf {
+    zenterm_durable_job::default_socket_path()
 }

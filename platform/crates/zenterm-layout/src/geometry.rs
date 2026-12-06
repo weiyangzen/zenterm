@@ -1,5 +1,5 @@
 //! Pure geometry over a [`LayoutState`]: pane rects, drop zones, neighbours.
-use crate::{BlockId, Direction, DropZone, LayoutNode, LayoutState, Rect};
+use crate::{Axis, BlockId, Direction, DropZone, LayoutNode, LayoutState, Rect};
 
 /// Share of the bounds the ephemeral overlay occupies (centered).
 pub const EPHEMERAL_SCALE: f32 = 0.7;
@@ -10,18 +10,67 @@ const FOCUS_BOUNDS: Rect = Rect::new(0.0, 0.0, 1000.0, 1000.0);
 /// Tolerance when testing whether a pane lies beyond an edge.
 const EPS: f32 = 1e-3;
 
+/// Cells of `node` along `axis`: a split on `axis` adds up its children, anything else is one.
+pub(crate) fn cells(node: &LayoutNode, axis: Axis) -> usize {
+    match node {
+        LayoutNode::Split {
+            axis: a,
+            first,
+            second,
+            ..
+        } if *a == axis => cells(first, axis) + cells(second, axis),
+        _ => 1,
+    }
+}
+
+/// Split `rect` for a split node on `axis` whose children hold `a` and `b` cells of its
+/// chain. The ratio divides the chain's **content** (its extent without the gutters inside
+/// it), so equal shares are equal pixels at every nesting depth (V13 §2.2) and a plain
+/// two-pane split is unchanged ([`Rect::split`]).
+pub(crate) fn split_cells(rect: Rect, axis: Axis, ratio: f32, gap: f32, a: usize, b: usize) -> (Rect, Rect) {
+    let gap = gap.max(0.0);
+    let extent = match axis {
+        Axis::Horizontal => rect.w,
+        Axis::Vertical => rect.h,
+    };
+    let avail = extent - gap.min(extent);
+    let inner = (a + b).saturating_sub(2) as f32 * gap;
+    if avail <= inner || avail <= 0.0 {
+        return rect.split(axis, ratio, gap);
+    }
+    let content = avail - inner;
+    let first = content * ratio + a.saturating_sub(1) as f32 * gap;
+    rect.split(axis, (first / avail).clamp(0.0, 1.0), gap)
+}
+
+/// [`split_cells`] for a split node; `None` for a leaf.
+pub(crate) fn split_node(node: &LayoutNode, rect: Rect, gap: f32) -> Option<(Rect, Rect)> {
+    let LayoutNode::Split {
+        axis,
+        ratio,
+        first,
+        second,
+        ..
+    } = node
+    else {
+        return None;
+    };
+    Some(split_cells(
+        rect,
+        *axis,
+        *ratio,
+        gap,
+        cells(first, *axis),
+        cells(second, *axis),
+    ))
+}
+
 /// Call `f` for every leaf of `node` with its rect inside `rect`, in order.
 fn visit<'a>(node: &'a LayoutNode, rect: Rect, gap: f32, f: &mut impl FnMut(&'a BlockId, Rect)) {
     match node {
         LayoutNode::Leaf { block, .. } => f(block, rect),
-        LayoutNode::Split {
-            axis,
-            ratio,
-            first,
-            second,
-            ..
-        } => {
-            let (a, b) = rect.split(*axis, *ratio, gap);
+        LayoutNode::Split { first, second, .. } => {
+            let (a, b) = split_node(node, rect, gap).expect("split");
             visit(first, a, gap, f);
             visit(second, b, gap, f);
         }

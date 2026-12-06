@@ -37,6 +37,16 @@ pub struct LocalPty {
     shell: ShellKind,
 }
 
+impl LocalPty {
+    /// Spawn `spec` (built by [`spawn_spec`]) running a `shell`.
+    pub fn spawn(spec: &SpawnSpec, shell: ShellKind) -> io::Result<Self> {
+        Ok(Self {
+            pty: Pty::spawn(spec)?,
+            shell,
+        })
+    }
+}
+
 impl PtyBackend for LocalPty {
     fn take_reader(&mut self) -> Option<Box<dyn Read + Send>> {
         self.pty.take_reader()

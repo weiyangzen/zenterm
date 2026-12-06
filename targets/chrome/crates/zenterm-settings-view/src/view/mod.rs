@@ -2,24 +2,33 @@
 //! thread, inline editing and the page layout. Sections render in [`env`] and [`about`].
 
 mod about;
+mod appearance;
 mod env;
 pub(crate) mod icons;
 pub(crate) mod input;
+mod paste;
 pub(crate) mod style;
+mod text;
 
 use crate::SettingsOptions;
 use crate::about::ContactKind;
 use crate::model::{EnvBackend, EnvEditor, RowOp, ScopeKind, SettingsContext};
 use gpui::{
-    AnyWindowHandle, ClipboardItem, Context, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Render, ScrollHandle, StatefulInteractiveElement, Styled, Window, div, px,
+    AnyWindowHandle, App, ClipboardItem, Context, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, Render, ScrollHandle, StatefulInteractiveElement, Styled, Task, Window, div,
+    px,
 };
 use input::{KeyOutcome, LineBuffer};
+pub use paste::PasteState;
 use serde_json::Value;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use style::Style;
+use text::TextBuffer;
 use zenterm_view_api::host::{HostRequest, ShellHostApi};
 use zenterm_view_api::{BlockHeader, BlockId, BlockSpec, BlockStatus, Placement, view_kind};
 
@@ -28,7 +37,7 @@ const COPIED_TTL: Duration = Duration::from_millis(1600);
 /// Widest the page content grows.
 const PAGE_MAX_W: f32 = 760.0;
 /// Index of the About card among the scroll container's children.
-const ABOUT_ITEM: usize = 2;
+const ABOUT_ITEM: usize = 3;
 
 /// Save state of one layer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,11 +110,65 @@ fn strip_secret_values(mut entries: Value) -> Value {
     entries
 }
 
+/// Ordered `env.set` calls. Every save takes a ticket; a write older than the last one done
+/// for its scope is skipped, so the newest edit wins even when a save made while the page
+/// closes races one still in flight.
+#[derive(Clone)]
+struct Writer {
+    backend: Arc<dyn EnvBackend>,
+    tickets: Arc<AtomicU64>,
+    done: Arc<Mutex<HashMap<String, u64>>>,
+}
+
+impl Writer {
+    fn new(backend: Arc<dyn EnvBackend>) -> Self {
+        Self {
+            backend,
+            tickets: Arc::default(),
+            done: Arc::default(),
+        }
+    }
+
+    fn ticket(&self) -> u64 {
+        self.tickets.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    /// Blocking: run it off the UI thread.
+    fn write(&self, scope: &str, entries: Value, ticket: u64) -> anyhow::Result<()> {
+        let mut done = self.done.lock().unwrap_or_else(PoisonError::into_inner);
+        if done.get(scope).is_some_and(|&d| d > ticket) {
+            return Ok(());
+        }
+        self.backend.set(scope, entries)?;
+        done.insert(scope.to_owned(), ticket);
+        Ok(())
+    }
+}
+
+/// A read-only snapshot of the Environment section ([`SettingsView::page_state`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnvPageState {
+    /// The selected scope.
+    pub scope: ScopeKind,
+    /// `(name, value)` of every row as edited (committed fields only).
+    pub rows: Vec<(String, String)>,
+    /// The field being edited: `(row, "name" | "value", text typed so far)`.
+    pub editing: Option<(usize, &'static str, String)>,
+    /// `(row, reason)` of every invalid row.
+    pub errors: Vec<(usize, String)>,
+    /// The save status (`Clean`, `Saving`, `Saved`, `Invalid`, `Failed(..)`), or the load
+    /// state.
+    pub status: String,
+    /// The Paste bash box.
+    pub paste: PasteState,
+}
+
 /// The Settings page entity.
 pub struct SettingsView {
     host: Rc<dyn ShellHostApi>,
     spec: BlockSpec,
     backend: Arc<dyn EnvBackend>,
+    writer: Writer,
     pub(crate) opts: SettingsOptions,
     pub(crate) ctx: SettingsContext,
     pub(crate) scope: ScopeKind,
@@ -121,6 +184,13 @@ pub struct SettingsView {
     style: Style,
     window: AnyWindowHandle,
     scroll: ScrollHandle,
+    /// The Paste bash box (V131_ENV_PASTE_SPEC §2.2).
+    pub(crate) paste: TextBuffer,
+    pub(crate) paste_focused: bool,
+    pub(crate) paste_status: Option<String>,
+    paste_cache: RefCell<Option<(String, zenterm_config::env::Import)>>,
+    /// The Appearance choice (`None`: System) and the theme last rendered.
+    theme_pin: Option<zenterm_view_api::ThemeMode>,
 }
 
 impl Focusable for SettingsView {
@@ -140,8 +210,35 @@ impl SettingsView {
     ) -> Self {
         let ctx = SettingsContext::from_meta(&spec.meta);
         let focus = cx.focus_handle();
-        cx.on_blur(&focus, window, |this, _window, cx| this.commit_edit(cx))
-            .detach();
+        // Every exit path commits and saves (V12_FIXES_SPEC §3): focus leaving the page
+        // (clicks elsewhere are handled by the edited field's mouse-down-out), the window
+        // losing activation, the page being closed or remounted, and quitting.
+        cx.on_blur(&focus, window, |this, _window, cx| {
+            this.paste_focused = false;
+            this.commit_edit(cx);
+        })
+        .detach();
+        cx.observe_window_activation(window, |this, window, cx| {
+            if !window.is_window_active() {
+                this.flush_edit(cx);
+            }
+        })
+        .detach();
+        cx.on_release(|this, cx| {
+            for t in this.flush_all(cx) {
+                t.detach();
+            }
+        })
+        .detach();
+        cx.on_app_quit(|this, cx| {
+            let tasks = this.flush_all(cx);
+            async move {
+                for t in tasks {
+                    t.await;
+                }
+            }
+        })
+        .detach();
         let style = Style::new(host.tokens(cx), opts.pointer_effects);
         let slot = |k: ScopeKind| {
             if ctx.scope(k).is_some() {
@@ -160,6 +257,7 @@ impl SettingsView {
             secrets_available: backend.secrets_available(),
             host,
             spec,
+            writer: Writer::new(backend.clone()),
             backend,
             opts,
             ctx,
@@ -171,7 +269,13 @@ impl SettingsView {
             style,
             window: window.window_handle(),
             scroll: ScrollHandle::new(),
+            paste: TextBuffer::default(),
+            paste_focused: false,
+            paste_status: None,
+            paste_cache: RefCell::default(),
+            theme_pin: None,
         };
+        this.refresh_theme_pin();
         if this.opts.initial_section == crate::Section::About {
             this.scroll.scroll_to_item(ABOUT_ITEM);
         }
@@ -194,6 +298,38 @@ impl SettingsView {
     /// The persistable spec.
     pub fn spec(&self) -> BlockSpec {
         self.spec.clone()
+    }
+
+    /// What the Environment section shows for the selected scope (tests, diagnostics).
+    pub fn page_state(&self) -> EnvPageState {
+        let (rows, errors, status) = match self.slot(self.scope) {
+            Slot::Ready(l) => (
+                l.editor
+                    .rows()
+                    .iter()
+                    .map(|r| (r.name.clone(), r.value.clone()))
+                    .collect(),
+                l.editor.to_entries().err().unwrap_or_default(),
+                format!("{:?}", l.status),
+            ),
+            Slot::Missing => (Vec::new(), Vec::new(), "Missing".to_owned()),
+            Slot::Loading => (Vec::new(), Vec::new(), "Loading".to_owned()),
+            Slot::Failed(m) => (Vec::new(), Vec::new(), format!("Failed({m})")),
+        };
+        EnvPageState {
+            scope: self.scope,
+            rows,
+            editing: self.edit.as_ref().map(|e| {
+                let field = match e.field {
+                    Field::Name => "name",
+                    Field::Value => "value",
+                };
+                (e.row, field, e.buf.text().to_owned())
+            }),
+            errors,
+            status,
+            paste: self.paste_state(),
+        }
     }
 
     /// `GLOBAL`, `TAB: <name>` or `PAGE: <name>`.
@@ -260,22 +396,19 @@ impl SettingsView {
         };
     }
 
-    /// Persist the selected layer if it is valid and changed (`env.set`, off the UI thread;
-    /// saves are serialised per layer so the last edit always wins).
+    /// Persist the valid rows of layer `k` if they changed (`env.set`, off the UI thread;
+    /// saves are serialised per layer and ordered by [`Writer`], so the last edit always
+    /// wins). Invalid rows stay in the editor with their reason and are not sent.
     fn save(&mut self, k: ScopeKind, cx: &mut Context<Self>) {
         let Some(scope) = self.ctx.scope(k) else { return };
-        let backend = self.backend.clone();
+        let writer = self.writer.clone();
         let Some(st) = self.ready_mut(k) else { return };
-        let entries = match st.editor.to_entries() {
-            Ok(e) => e,
-            Err(_) => {
-                st.status = SaveStatus::Invalid;
-                cx.notify();
-                return;
-            }
-        };
+        let (entries, errors) = st.editor.partial_entries();
+        let invalid = !errors.is_empty();
         if entries == st.saved {
-            if st.status == SaveStatus::Invalid {
+            if invalid {
+                st.status = SaveStatus::Invalid;
+            } else if st.status == SaveStatus::Invalid {
                 st.status = SaveStatus::Clean;
             }
             cx.notify();
@@ -289,9 +422,10 @@ impl SettingsView {
         st.status = SaveStatus::Saving;
         cx.notify();
         let persisted = strip_secret_values(entries.clone());
+        let ticket = writer.ticket();
         let task = cx
             .background_executor()
-            .spawn(async move { backend.set(&scope, entries) });
+            .spawn(async move { writer.write(&scope, entries, ticket) });
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |s, cx| s.saved(k, persisted, r, cx));
@@ -307,7 +441,11 @@ impl SettingsView {
             Ok(()) => {
                 st.saved = persisted;
                 st.editor.mark_saved();
-                st.status = SaveStatus::Saved;
+                st.status = if st.editor.partial_entries().1.is_empty() {
+                    SaveStatus::Saved
+                } else {
+                    SaveStatus::Invalid
+                };
             }
             Err(e) => {
                 tracing::warn!(scope = k.label(), error = %format!("{e:#}"), "env.set failed");
@@ -352,6 +490,7 @@ impl SettingsView {
     ) {
         self.commit_edit(cx);
         self.op_menu = None;
+        self.paste_focused = false;
         let Some(ed) = self.editor() else { return };
         let Some(r) = ed.rows().get(row) else { return };
         if field == Field::Value && r.op == RowOp::Unset {
@@ -370,9 +509,8 @@ impl SettingsView {
         cx.notify();
     }
 
-    /// Apply the field being edited and save.
-    pub(crate) fn commit_edit(&mut self, cx: &mut Context<Self>) {
-        let Some(e) = self.edit.take() else { return };
+    /// Copy the text of edit `e` into its row (the field stays as typed, valid or not).
+    fn apply_edit(&mut self, e: &Edit) {
         let k = self.scope;
         if let Some(st) = self.ready_mut(k) {
             match e.field {
@@ -380,8 +518,48 @@ impl SettingsView {
                 Field::Value => st.editor.set_value(e.row, e.buf.text()),
             }
         }
-        self.save(k, cx);
+    }
+
+    /// Apply the field being edited and save.
+    pub(crate) fn commit_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(e) = self.edit.take() else { return };
+        self.apply_edit(&e);
+        self.save(self.scope, cx);
         cx.notify();
+    }
+
+    /// Save what has been typed so far but keep editing (the window lost activation).
+    fn flush_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(e) = self.edit.clone() else { return };
+        self.apply_edit(&e);
+        self.save(self.scope, cx);
+    }
+
+    /// The page is going away (closed, remounted, app quitting): apply the open edit and
+    /// write every layer whose valid rows differ from what was last saved. Returns the
+    /// background writes.
+    fn flush_all(&mut self, cx: &App) -> Vec<Task<()>> {
+        if let Some(e) = self.edit.take() {
+            self.apply_edit(&e);
+        }
+        let mut tasks = Vec::new();
+        for k in ScopeKind::ALL {
+            let (Some(scope), Slot::Ready(st)) = (self.ctx.scope(k), &self.slots[idx(k)]) else {
+                continue;
+            };
+            let (entries, _) = st.editor.partial_entries();
+            if entries == st.saved {
+                continue;
+            }
+            let writer = self.writer.clone();
+            let ticket = writer.ticket();
+            tasks.push(cx.background_executor().spawn(async move {
+                if let Err(e) = writer.write(&scope, entries, ticket) {
+                    tracing::warn!(scope = %scope, error = %format!("{e:#}"), "env.set on close failed");
+                }
+            }));
+        }
+        tasks
     }
 
     pub(crate) fn add_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -406,6 +584,9 @@ impl SettingsView {
     fn on_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let ks = &ev.keystroke;
         let m = &ks.modifiers;
+        if self.paste_focused && self.edit.is_none() {
+            return self.paste_key(ev, cx);
+        }
         if self.edit.is_none() {
             if ks.key == "escape" && self.op_menu.take().is_some() {
                 cx.notify();
@@ -503,13 +684,16 @@ impl Render for SettingsView {
         let tokens = self.host.tokens(cx);
         if tokens.mode != self.style.tokens.mode {
             self.style = Style::new(tokens, self.opts.pointer_effects);
+            self.refresh_theme_pin();
         }
         let st = self.style.clone();
         let s = st.sp();
         let env = self.render_env(&st, cx);
+        let appearance = self.render_appearance(&st, cx);
         let about = self.render_about(&st, cx);
         div()
             .id("settings-view")
+            .debug_selector(|| "settings-view".to_owned())
             .track_focus(&self.focus)
             .key_context("SettingsView")
             .on_key_down(cx.listener(Self::on_key_down))
@@ -544,10 +728,11 @@ impl Render for SettingsView {
                                     .child("Settings"),
                             )
                             .child(div().text_size(px(st.small())).text_color(st.muted).child(
-                                "Environment variables for new terminals, and about zenterm. Everything else lives in settings.toml.",
+                                "Environment variables for new terminals, the theme, and about zenterm. Everything else lives in settings.toml.",
                             )),
                     )
                     .child(div().w_full().max_w(px(PAGE_MAX_W)).flex_none().child(env))
+                    .child(div().w_full().max_w(px(PAGE_MAX_W)).flex_none().child(appearance))
                     .child(div().w_full().max_w(px(PAGE_MAX_W)).flex_none().child(about)),
             )
     }

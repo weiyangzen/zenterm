@@ -253,13 +253,14 @@ impl ShellCore {
             _ => None,
         };
         let action = match placement {
-            Placement::SplitDown => LayoutAction::Insert {
+            // Interactive splits are proportional (V13 §2.2): the new pane gets 1 / n of its row.
+            Placement::SplitDown => LayoutAction::Add {
                 block: id.clone(),
                 target: None,
                 dir: Direction::Down,
             },
             Placement::Ephemeral => LayoutAction::SetEphemeral { block: id.clone() },
-            Placement::SplitRight | Placement::NewTab | Placement::ReplaceFocused => LayoutAction::Insert {
+            Placement::SplitRight | Placement::NewTab | Placement::ReplaceFocused => LayoutAction::Add {
                 block: id.clone(),
                 target: None,
                 dir: Direction::Right,
@@ -296,7 +297,8 @@ impl ShellCore {
     /// Close `block`. The last pane of a tab is never removed here.
     pub fn close_block(&mut self, block: &BlockId) -> anyhow::Result<CloseBlock> {
         let tab = self.tab_of(block).context("unknown block")?;
-        match self.apply(&tab, &LayoutAction::Remove { block: block.clone() }) {
+        // The freed space is shared proportionally among the row (V13 §2.2).
+        match self.apply(&tab, &LayoutAction::Close { block: block.clone() }) {
             Ok(()) => {}
             Err(e) if matches!(e.downcast_ref::<LayoutError>(), Some(LayoutError::LastBlock(_))) => {
                 return Ok(CloseBlock::LastBlock { tab });
@@ -332,28 +334,103 @@ impl ShellCore {
         Ok(self.tabs.get(&tab).is_some_and(|p| p.layout.magnified.is_some()))
     }
 
-    /// Drag-and-drop: move `block` next to `target` (side zones) or swap (centre).
+    /// Drag-and-drop: move `block` next to `target` (side zones: a proportional close and
+    /// add, V13 §2.2) or swap (centre).
     pub fn move_block(&mut self, block: &BlockId, target: &BlockId, zone: DropZone) -> anyhow::Result<()> {
         let tab = self.tab_of(block).context("unknown block")?;
-        self.apply(
+        match zone.direction() {
+            Some(dir) if block != target => self.apply_all(
+                &tab,
+                &[
+                    LayoutAction::Close { block: block.clone() },
+                    LayoutAction::Add {
+                        block: block.clone(),
+                        target: Some(target.clone()),
+                        dir,
+                    },
+                ],
+            ),
+            _ => self.apply(
+                &tab,
+                &LayoutAction::Move {
+                    block: block.clone(),
+                    target: target.clone(),
+                    zone,
+                },
+            ),
+        }
+    }
+
+    /// Promote the ephemeral overlay of the active tab into the tree (proportional add).
+    pub fn promote_ephemeral(&mut self) -> anyhow::Result<()> {
+        let (tab, panes) = self.active_panes().context("no active tab")?;
+        let block = panes.layout.ephemeral.clone().context("no overlay")?;
+        self.apply_all(
             &tab,
-            &LayoutAction::Move {
-                block: block.clone(),
-                target: target.clone(),
-                zone,
-            },
+            &[
+                LayoutAction::Remove { block: block.clone() },
+                LayoutAction::Add {
+                    block,
+                    target: None,
+                    dir: Direction::Right,
+                },
+            ],
         )
     }
 
-    /// Promote the ephemeral overlay of the active tab into the tree.
-    pub fn promote_ephemeral(&mut self) -> anyhow::Result<()> {
+    /// Apply `actions` to `tab` as one step (all or nothing) and persist once.
+    pub fn apply_all(&mut self, tab: &TabId, actions: &[LayoutAction]) -> anyhow::Result<()> {
+        let panes = self.tabs.get_mut(tab).context("unknown tab")?;
+        let mut next = panes.layout.clone();
+        for a in actions {
+            next.apply(a)?;
+        }
+        panes.layout = next.clone();
+        self.persist_layout(tab, &next)?;
+        if self.active_tab_id().as_ref() == Some(tab) {
+            self.bus.set_focus(next.focused().cloned());
+        }
+        Ok(())
+    }
+
+    /// Add a block with no explicit target (rail launchers, `Cmd+E`): WaveTerm grid fill —
+    /// a new column while the row has fewer than five, then rows (V13 §2.2).
+    pub fn place_block(&mut self, tab: &TabId, spec: BlockSpec) -> anyhow::Result<()> {
+        let id = spec.block_id.clone();
+        self.persist_block(tab, &spec)?;
+        if let Err(e) = self.apply(tab, &LayoutAction::Place { block: id.clone() }) {
+            self.model.store().delete_block(&id)?;
+            return Err(e);
+        }
+        if let Some(panes) = self.tabs.get_mut(tab) {
+            panes.specs.insert(id, spec);
+        }
+        Ok(())
+    }
+
+    /// Divider drag: set split `node`'s ratio in memory only (one store write per drag, on
+    /// [`commit_layout`](Self::commit_layout)).
+    pub fn resize_live(
+        &mut self,
+        tab: &TabId,
+        node: zenterm_layout::NodeId,
+        ratio: f32,
+    ) -> anyhow::Result<()> {
+        let panes = self.tabs.get_mut(tab).context("unknown tab")?;
+        panes.layout.apply(&LayoutAction::Resize { node, ratio })?;
+        Ok(())
+    }
+
+    /// Persist `tab`'s current layout (end of a divider drag).
+    pub fn commit_layout(&mut self, tab: &TabId) -> anyhow::Result<()> {
+        let layout = self.tabs.get(tab).context("unknown tab")?.layout.clone();
+        self.persist_layout(tab, &layout)
+    }
+
+    /// Balance the chain of split `node` (`None`: every chain) in the active tab.
+    pub fn balance(&mut self, node: Option<zenterm_layout::NodeId>) -> anyhow::Result<()> {
         let tab = self.active_tab_id().context("no active tab")?;
-        self.apply(
-            &tab,
-            &LayoutAction::PromoteEphemeral {
-                dir: Direction::Right,
-            },
-        )
+        self.apply(&tab, &LayoutAction::Balance { node })
     }
 
     /// Pane rects of the active tab inside `bounds`.

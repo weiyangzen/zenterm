@@ -48,7 +48,72 @@ if __zenterm_si_should_load
         __zenterm_report_cwd
     end
 
+    # Exported-env report (best effort): fish runs this file after config.fish,
+    # so the snapshot is the environment at integration load, not the raw spawn
+    # environment. Base64 uses the `base64` utility.
+    if set -q ZENTERM_REPORT_TOKEN
+        set -g __zenterm_report_token $ZENTERM_REPORT_TOKEN
+        set -e ZENTERM_REPORT_TOKEN
+        set -g __zenterm_env0_names (set --names --export)
+        for k in $__zenterm_env0_names
+            set -g __zenterm_e0_$k (string join ' ' -- $$k)
+        end
+    end
+    set -g __zenterm_env_sig ''
+
+    # 0 report, 1 never captured, 2 secret-like (skipped and counted).
+    function __zenterm_env_class
+        string match -qr '^(ZENTERM_.*|TERM.*|COLORTERM|PWD|OLDPWD|SHLVL|_|COLUMNS|LINES|DYLD_.*|LD_.*|ZDOTDIR)$' -- $argv[1]; and return 1
+        string match -qr '^[A-Za-z_][A-Za-z0-9_]*$' -- $argv[1]; or return 1
+        string match -qir '(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_KEY|PRIVATE)' -- $argv[1]; and return 2
+        return 0
+    end
+
+    function __zenterm_env_report
+        set -q __zenterm_report_token; or return
+        set -l names (set --names --export)
+        set -l sets
+        set -l unsets
+        set -l skipped 0
+        for k in $names
+            set -l v (string join ' ' -- $$k)
+            if set -q __zenterm_e0_$k
+                set -l old __zenterm_e0_$k
+                test "$$old" = "$v"; and continue
+            end
+            __zenterm_env_class $k
+            switch $status
+                case 1
+                    continue
+                case 2
+                    set skipped (math $skipped + 1)
+                    continue
+            end
+            set -a sets (printf '"%s":"%s"' $k (__zenterm_json_escape "$v"))
+        end
+        for k in $__zenterm_env0_names
+            contains -- $k $names; and continue
+            __zenterm_env_class $k
+            switch $status
+                case 1
+                    continue
+                case 2
+                    set skipped (math $skipped + 1)
+                    continue
+            end
+            set -a unsets (printf '"%s"' $k)
+        end
+        set -l json (printf '{"set":{%s},"unset":[%s],"skipped":%s}' (string join , -- $sets) (string join , -- $unsets) $skipped)
+        test "$json" = "$__zenterm_env_sig"; and return
+        set -g __zenterm_env_sig $json
+        set -l b64 (printf '%s' $json | command base64 2>/dev/null | string join '')
+        test -n "$b64"; or return
+        test (string length -- $b64) -le 60000; or return
+        printf '\e]16162;E;%s;%s\a' $__zenterm_report_token $b64
+    end
+
     function __zenterm_on_prompt --on-event fish_prompt
+        __zenterm_env_report
         __zenterm_report_cwd
         printf '\e]16162;ready\a\e]133;A\a'
         # OSC 133;B after the prompt: wrap fish_prompt (again, if a theme

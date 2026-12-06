@@ -18,6 +18,11 @@ pub const VERB_RUNNING: &str = "running";
 pub const VERB_EXIT: &str = "exit";
 /// Verb: one-time shell metadata (`{"shell":"zsh","hascurcwd":true}`).
 pub const VERB_META: &str = "meta";
+/// Verb: exported-env report `E;<token>;<base64 json>` (see [`env_report`]).
+pub const VERB_ENV: &str = "E";
+/// Environment variable carrying the per-spawn env report token (removed from the
+/// environment by the scripts at startup).
+pub const ENV_REPORT_TOKEN: &str = "ZENTERM_REPORT_TOKEN";
 /// Longest command (in characters) the scripts put into a `running` payload.
 pub const MAX_COMMAND_CHARS: usize = 4096;
 
@@ -96,6 +101,14 @@ pub fn running(cmd: &str) -> String {
 /// The `exit` message for status `code`.
 pub fn exit(code: i32) -> String {
     osc16162(VERB_EXIT, Some(&format!("{{\"code\":{code}}}")))
+}
+
+/// The exported-env report: `ESC ] 16162 ; E ; <token> ; <b64> BEL`, where `b64` is the
+/// standard base64 of `{"set":{NAME:value,..},"unset":[NAME,..],"skipped":N}` (the
+/// exported variables that differ from the spawn environment; never-captured names left
+/// out, secret-like names counted in `skipped`). Sent at a prompt when the delta changed.
+pub fn env_report(token: &str, b64: &str) -> String {
+    format!("\x1b]{OSC_SHELL};{VERB_ENV};{token};{b64}\x07")
 }
 
 /// The one-time `meta` message for `shell`.

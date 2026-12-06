@@ -2,6 +2,7 @@
 //! views and the transient UI state (drop overlay, toasts, rail collapse).
 
 mod colors;
+mod divider;
 mod icons;
 mod menu;
 mod pane;
@@ -10,7 +11,7 @@ mod render;
 
 use crate::geometry::{chrome_height, drop_preview, pane_area, rail_width};
 use crate::host::{MountedBlocks, Shared, ShellHost};
-use crate::keys::{KeyPlan, plan_chord, plan_route};
+use crate::keys::{KeyPlan, cycle_target, neighbor, plan_chord, plan_route};
 use crate::motion::{RectTween, SLOW_MS};
 use crate::mount::mount;
 use crate::state::{CloseBlock, ShellCore};
@@ -79,6 +80,15 @@ pub(crate) struct ContextMenu {
     pub y: f32,
 }
 
+/// A pane focus move.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum PaneNav {
+    /// Next / previous pane in layout order.
+    Cycle { forward: bool },
+    /// The neighbour in a direction.
+    Dir(zenterm_two_layer_tabbar::keys::PaneDir),
+}
+
 /// A pane being dragged by its header.
 #[derive(Clone, Debug)]
 pub(crate) struct DraggedPane {
@@ -109,12 +119,20 @@ pub struct WindowShell {
     home: Option<String>,
     rail_collapsed: bool,
     drop: Option<DropState>,
+    /// Divider drag in progress (V13 §2.2).
+    divider_drag: Option<divider::DividerDrag>,
     toasts: Vec<ToastEntry>,
     next_toast: u64,
     focused_view: Option<BlockId>,
     /// `None`: the theme follows the OS appearance; `Some`: pinned.
     theme_override: Option<ThemeMode>,
     follow_appearance: bool,
+    /// `ui-state.json` and the generation of the pending bounds write (debounce).
+    state_file: Option<PathBuf>,
+    bounds_gen: u64,
+    last_bounds: Option<crate::ui_state::SavedBounds>,
+    /// Folder of `settings.toml` (theme pin); `None`: the theme is not persisted.
+    config_dir: Option<PathBuf>,
     /// Set while an Edit-menu command is forwarded as a keystroke (no re-entry).
     forwarding_edit: bool,
     /// Layered env for new terminals (`None`: not configured).
@@ -172,6 +190,7 @@ impl WindowShell {
         core: ShellCore,
         deps: ShellDeps,
         tokens: DesignTokens,
+        ui: crate::ui_state::UiState,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -193,6 +212,8 @@ impl WindowShell {
             this.on_bar_event(ev, window, cx);
         });
         let appearance = cx.observe_window_appearance(window, |this, window, cx| this.sync_theme(window, cx));
+        let bounds = cx.observe_window_bounds(window, |this, window, cx| this.bounds_changed(window, cx));
+        let config_dir = deps.config_dir.clone();
         let env = match (deps.env_secrets, deps.config_dir) {
             (Some(secrets), Some(config_dir)) => Some(EnvWiring {
                 secrets,
@@ -218,18 +239,23 @@ impl WindowShell {
             focus: cx.focus_handle(),
             style: deps.style,
             home: deps.home,
-            rail_collapsed: false,
+            rail_collapsed: ui.rail_collapsed,
             drop: None,
+            divider_drag: None,
             toasts: Vec::new(),
             next_toast: 0,
             focused_view: None,
             theme_override: None,
             follow_appearance: deps.follow_appearance,
+            state_file: deps.state_file,
+            bounds_gen: 0,
+            last_bounds: Some(crate::ui_state::SavedBounds::of(window.window_bounds())),
+            config_dir,
             forwarding_edit: false,
             env,
             on_layer_closed: deps.on_layer_closed,
             context_menu: None,
-            _subscriptions: vec![sub, appearance],
+            _subscriptions: vec![sub, appearance, bounds],
         };
         this.after_change(window, cx);
         this.sync_theme(window, cx);
@@ -282,6 +308,32 @@ impl WindowShell {
     ) {
         self.theme_override = mode;
         self.sync_theme(window, cx);
+    }
+
+    /// The user switched the theme (rail button, View ▸ Theme, Settings ▸ Appearance): apply it
+    /// to every view and persist it at once in `settings.toml` (`None` = follow the OS), so a
+    /// crash right after still restarts in the chosen theme (V131 §2.3).
+    pub fn set_theme(&mut self, mode: Option<ThemeMode>, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_theme_override(mode, window, cx);
+        if let Some(dir) = &self.config_dir
+            && let Err(e) = zenterm_config::write_theme(dir, mode)
+        {
+            self.toast(ToastKind::Error, format!("Could not save the theme: {e}"), cx);
+        }
+    }
+
+    /// Rail button / `ToggleTheme`: pin the theme opposite to the one shown.
+    pub fn toggle_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let next = match self.tokens.mode {
+            ThemeMode::Dark => ThemeMode::Light,
+            ThemeMode::Light => ThemeMode::Dark,
+        };
+        self.set_theme(Some(next), window, cx);
+    }
+
+    /// The theme the user pinned (`None`: following the OS appearance).
+    pub fn theme_pin(&self) -> Option<ThemeMode> {
+        self.theme_override
     }
 
     /// Apply the pinned theme, or the OS appearance's when following it.
@@ -356,7 +408,47 @@ impl WindowShell {
     /// Collapse / expand the widget rail.
     pub fn toggle_rail(&mut self, cx: &mut Context<Self>) {
         self.rail_collapsed = !self.rail_collapsed;
+        self.save_ui_state();
         cx.notify();
+    }
+
+    /// Whether the widget rail is collapsed.
+    pub fn rail_collapsed(&self) -> bool {
+        self.rail_collapsed
+    }
+
+    /// Write `ui-state.json` now (rail + current window bounds).
+    fn save_ui_state(&self) {
+        let Some(path) = &self.state_file else { return };
+        let st = crate::ui_state::UiState {
+            rail_collapsed: self.rail_collapsed,
+            bounds: self.last_bounds,
+        };
+        if let Err(e) = st.save(path) {
+            tracing::warn!(path = %path.display(), error = %e, "cannot save ui state");
+        }
+    }
+
+    /// The window moved or resized: write the bounds once they have been still for
+    /// [`crate::ui_state::BOUNDS_DEBOUNCE_MS`].
+    fn bounds_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.last_bounds = Some(crate::ui_state::SavedBounds::of(window.window_bounds()));
+        if self.state_file.is_none() {
+            return;
+        }
+        self.bounds_gen += 1;
+        let gen_now = self.bounds_gen;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(crate::ui_state::BOUNDS_DEBOUNCE_MS))
+                .await;
+            let _ = this.update(cx, |s, _| {
+                if s.bounds_gen == gen_now {
+                    s.save_ui_state();
+                }
+            });
+        })
+        .detach();
     }
 
     // ----- synchronisation ------------------------------------------------------------
@@ -729,6 +821,11 @@ impl WindowShell {
             cx.notify();
             return;
         }
+        // `Esc` during a TAB / PAGE drag puts the tab back (V13 §2.1).
+        if ev.keystroke.key == "escape" && self.tabbar.update(cx, |bar, cx| bar.cancel_drag(cx)) {
+            cx.stop_propagation();
+            return;
+        }
         let chord = chord_from_keystroke(&ev.keystroke);
         let plan = plan_chord(&chord, self.pane_count(), self.has_overlay());
         if plan == KeyPlan::PassThrough {
@@ -748,10 +845,58 @@ impl WindowShell {
                 }
             }
             KeyPlan::ClosePane => self.close_focused_pane(window, cx),
+            KeyPlan::ClosePage => {
+                // Through the model, so the main tab answers with its "stays open" toast and
+                // a dirty worktree with its confirmation sheet.
+                if let Some(tab) = self.core.active_tab_id() {
+                    self.bar_event(TabBarEvent::CloseTab(tab), window, cx);
+                }
+            }
             KeyPlan::Split { down } => self.split(down, window, cx),
             KeyPlan::Magnify => self.toggle_zoom(window, cx),
-            KeyPlan::OpenFiles => self.open_kind(view_kind::FILES, None, Placement::SplitRight, window, cx),
+            KeyPlan::OpenFiles => self.open_kind(view_kind::FILES, None, window, cx),
+            KeyPlan::FocusCycle { forward } => self.focus_pane(PaneNav::Cycle { forward }, window, cx),
+            KeyPlan::FocusDir(d) => self.focus_pane(PaneNav::Dir(d), window, cx),
+            KeyPlan::Balance => self.balance_panes(None, window, cx),
         }
+    }
+
+    /// `Cmd+]` / `Cmd+[` / `Cmd+Opt+Arrows`: move focus between the tree panes of the active
+    /// tab. Directions use the `zenterm-layout` pane rects of the unmagnified tree; a
+    /// magnified pane is restored first so the newly focused pane is visible. While an
+    /// overlay is open it keeps the keyboard (a no-op).
+    pub(crate) fn focus_pane(&mut self, nav: PaneNav, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((tab, p)) = self.core.active_panes() else {
+            return;
+        };
+        if p.layout.ephemeral.is_some() {
+            return;
+        }
+        let from = p.layout.focused().cloned();
+        let target = match nav {
+            PaneNav::Cycle { forward } => cycle_target(&p.layout.blocks(), from.as_ref(), forward),
+            PaneNav::Dir(d) => {
+                let mut tree = p.layout.clone();
+                tree.magnified = None;
+                let (w, h) = self.canvas_size(window);
+                let area = pane_area(w, h, &self.tokens);
+                let rects: Vec<_> = tree
+                    .compute_rects(area, self.tokens.geometry.pane_gap)
+                    .into_iter()
+                    .filter(|(b, _)| tree.ephemeral.as_ref() != Some(b))
+                    .collect();
+                from.as_ref().and_then(|f| neighbor(&rects, f, d))
+            }
+        };
+        let Some(target) = target else { return };
+        if let Some(m) = p.layout.magnified.clone()
+            && let Err(e) = self
+                .core
+                .apply(&tab, &zenterm_layout::LayoutAction::ToggleMagnify { block: m })
+        {
+            tracing::debug!(error = %e, "restoring the magnified pane");
+        }
+        self.focus_block(&target, window, cx);
     }
 
     // ----- pane commands -----------------------------------------------------------------
@@ -785,9 +930,25 @@ impl WindowShell {
     fn close_block(&mut self, block: &BlockId, window: &mut Window, cx: &mut Context<Self>) {
         match self.core.close_block(block) {
             Ok(CloseBlock::Closed { .. }) => self.after_change(window, cx),
-            Ok(CloseBlock::LastBlock { tab }) => self.bar_event(TabBarEvent::CloseTab(tab), window, cx),
+            Ok(CloseBlock::LastBlock { tab }) => {
+                // The last pane closes its PAGE; `Main` cannot close, so its last pane closes
+                // the TAB through the normal flow (WaveTerm closes the tab, V13 §2.2).
+                let ev = match self.core.workspace_of(&tab) {
+                    Some(ws) if self.is_main_tab(&ws, &tab) => TabBarEvent::CloseWorkspace(ws),
+                    _ => TabBarEvent::CloseTab(tab),
+                };
+                self.bar_event(ev, window, cx)
+            }
             Err(e) => self.toast(ToastKind::Error, format!("{e:#}"), cx),
         }
+    }
+
+    fn is_main_tab(&self, ws: &zenterm_view_api::WorkspaceId, tab: &zenterm_view_api::TabId) -> bool {
+        self.core
+            .model()
+            .tabs(ws)
+            .iter()
+            .any(|t| &t.id == tab && t.is_main())
     }
 
     /// Focus `block`, activating its tab first if needed.
@@ -827,7 +988,6 @@ impl WindowShell {
         &mut self,
         kind: &str,
         file: Option<String>,
-        placement: Placement,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -844,7 +1004,47 @@ impl WindowShell {
         if let Some(f) = file.filter(|f| f != zenterm_config::HOT_CWD) {
             spec.cwd = Some(f);
         }
-        self.open_spec(spec, placement, window, cx);
+        self.place_spec(spec, window, cx);
+    }
+
+    /// Open `spec` with no explicit target (WaveTerm grid fill, V13 §2.2): a new column while
+    /// the row has fewer than five, then rows. The new pane takes focus.
+    fn place_spec(&mut self, mut spec: BlockSpec, window: &mut Window, cx: &mut Context<Self>) {
+        self.resolve_spec_cwd(&mut spec);
+        let Some(tab) = self.core.active_tab_id() else {
+            return;
+        };
+        if let Err(e) = self.core.place_block(&tab, spec) {
+            self.toast(ToastKind::Error, format!("{e:#}"), cx);
+        }
+        self.after_change(window, cx);
+    }
+
+    /// A missing cwd resolves through the hot-CWD chain (DEC-05).
+    fn resolve_spec_cwd(&self, spec: &mut BlockSpec) {
+        if spec.cwd.is_none() {
+            let hot = self.core.bus().resolve();
+            if spec.connection.is_local() {
+                spec.connection = hot.connection;
+                spec.cwd = Some(hot.cwd);
+            } else if spec.connection == hot.connection {
+                spec.cwd = Some(hot.cwd);
+            }
+        }
+    }
+
+    /// `Shift+Cmd+E`, View ▸ Balance Panes, double-click on a divider: equal panes in the chain
+    /// of split `node` (`None`: every row and column of the active PAGE).
+    pub(crate) fn balance_panes(
+        &mut self,
+        node: Option<zenterm_layout::NodeId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(e) = self.core.balance(node) {
+            tracing::debug!(error = %e, "nothing to balance");
+        }
+        self.after_change(window, cx);
     }
 
     /// Open `spec` at `placement`. A missing cwd resolves through the hot-CWD chain (DEC-05):
@@ -861,15 +1061,7 @@ impl WindowShell {
             let ctx = self.settings_context(None);
             spec.meta.insert(SettingsContext::META_KEY.into(), ctx.to_json());
         }
-        if spec.cwd.is_none() {
-            let hot = self.core.bus().resolve();
-            if spec.connection.is_local() {
-                spec.connection = hot.connection;
-                spec.cwd = Some(hot.cwd);
-            } else if spec.connection == hot.connection {
-                spec.cwd = Some(hot.cwd);
-            }
-        }
+        self.resolve_spec_cwd(&mut spec);
         let tab = if placement == Placement::NewTab {
             let Some(ws) = self.core.model().active_id().cloned() else {
                 return;
@@ -906,7 +1098,7 @@ impl WindowShell {
         if item.view == SETTINGS_KIND {
             return self.open_settings(None, window, cx);
         }
-        self.open_kind(&item.view, item.file, Placement::SplitRight, window, cx);
+        self.open_kind(&item.view, item.file, window, cx);
     }
 
     /// Promote the overlay into the tree.
@@ -954,6 +1146,7 @@ impl WindowShell {
                 }
             }
             HostRequest::Notify(t) => self.toast(t.kind, t.message, cx),
+            HostRequest::SetTheme(mode) => self.set_theme(mode, window, cx),
         }
     }
 

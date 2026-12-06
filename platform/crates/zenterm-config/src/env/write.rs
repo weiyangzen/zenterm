@@ -14,6 +14,9 @@ use crate::error::ConfigError;
 
 /// Key of the GLOBAL layer table in `settings.toml`.
 const ENV_KEY: &str = "env";
+/// Serialises every read-modify-write of `settings.toml` in this process (the daemon's
+/// `env.set` and the theme switch run on different threads).
+pub(crate) static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Largest `settings.toml` this function will rewrite.
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
@@ -25,6 +28,9 @@ const MAX_FILE_BYTES: u64 = 1024 * 1024;
 /// that is not valid TOML is left untouched and reported as [`ConfigError::Parse`].
 pub fn write_global(dir: &Path, layer: &EnvLayer) -> Result<(), ConfigError> {
     layer.validate()?;
+    let _guard = SETTINGS_WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let path = dir.join(SETTINGS_FILE);
     let text = read_existing(&path)?;
     let mut doc: DocumentMut = text
@@ -71,7 +77,7 @@ pub fn read_global(dir: &Path) -> Result<EnvLayer, ConfigError> {
     }
 }
 
-fn read_existing(path: &Path) -> Result<String, ConfigError> {
+pub(crate) fn read_existing(path: &Path) -> Result<String, ConfigError> {
     let io_err = |source| ConfigError::Io {
         path: path.to_path_buf(),
         source,
@@ -117,7 +123,7 @@ fn op_item(op: &EnvOp) -> Item {
 }
 
 /// Writes `bytes` to a fresh `0600` temp file in `dir`, syncs it and renames it over `path`.
-fn atomic_write(dir: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn atomic_write(dir: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
     let tmp: PathBuf = dir.join(format!(

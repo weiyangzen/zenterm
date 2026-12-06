@@ -87,6 +87,30 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - capability: [layered-env]
   - canon: [C-ZT-ENV-SPEC]
 
+- [x] [TRM-007] Classic macOS terminal shortcuts in the pane (`blueprints/V12_FIXES_SPEC.md` §2, pane table): `zenterm-term-view` encodes `⌘←/→` → `0x01`/`0x05`, `⌥←/→` → `ESC b`/`ESC f`, `⌘⌫` → `0x15`, `⌥⌫` → `0x17`, `⌘⌦` → `0x0b`, `⌥⌦` → `ESC d` (both screens, independent of option-as-meta), `⇧↩` → `0x0a` (kitty `CSI 13;2u` when kitty disambiguation is on); implements the already-routed `⌘↑/⌘↓` prompt jumps over the OSC 133/16162 prompt marks, `⇧Home/⇧End` + `⌘Home/⌘End` scrollback top/bottom, per-pane `⌘=`/`⌘-`/`⌘0` font zoom (8–32 pt, persisted in `spec.meta["term:fontsize"]`), and Linux `Ctrl+Shift+C/V`; unbound `Cmd+letter` still never reaches the PTY; one unit test per table row
+  - layer: L3
+  - depends_on: [TRM-006]
+  - owned_paths: targets/term/crates/zenterm-term-view/src/keys.rs, targets/term/crates/zenterm-term-view/src/view.rs, targets/term/crates/zenterm-term-view/src/element.rs, targets/term/crates/zenterm-term-view/src/theme.rs, targets/term/crates/zenterm-vt/src/keys.rs, targets/term/crates/zenterm-vt/src/terminal/mod.rs, targets/term/crates/zenterm-vt/src/terminal/tests.rs, verify/gates/gate_trm_keys.sh
+  - oracle: verify/gates/gate_trm_keys.sh
+  - tier: T1
+  - budget: loc<1500
+  - est_loc: 700
+  - estimate_basis: keys.rs 104 LOC + view.rs key_down/actions (view.rs 1159 LOC, ~150 touched) + zenterm-vt keys.rs encoder; ~14 table rows × test
+  - capability: [term-shortcuts]
+  - canon: [C-ZT-V12-SPEC, C-WAVE-OSC]
+
+- [x] [TRM-008] Durable local panes and agent-session restore (`blueprints/V12_FIXES_SPEC.md` §4): `zenterm-term-view` durable backend over `zenterm-durable-job::JobClient` (spawn with the same argv/cwd/env/shell-integration as `local.rs`, attach with ring replay + resize redraw, write, resize, kill+remove on pane close), job id persisted in `spec.meta["term:job"]`, reattach-or-respawn on build (respawn at `spec.cwd` with layered env + the captured env delta in `spec.meta["term:env"]`); shell integration (`zsh`, `bash`, best-effort `fish`) reports changed exported variables as token-authenticated `OSC 16162;E;<token>;<b64 json>` (`ZENTERM_REPORT_TOKEN`, protected), with protected/`DYLD_*`/`LD_*`/secret-like names never captured; agent session tracking in `spec.meta["term:agent"]` (`claude` via flags or `~/.claude/projects/<slug>/<uuid>.jsonl`, `codex` via `~/.codex/sessions/**/rollout-*.jsonl` `session_meta`, `opencode --continue`, `zenpi -c`; ids and allowlisted flags validated) and a one-shot resume command at the first ready prompt after respawn; foreground-process/cwd fallback for durable jobs; headless gate incl. token-less report rejection, fixture session stores, fake `claude` argv capture, flood `< 1.0 s` and key overhead `< 0.5 ms` p95
+  - layer: L3
+  - depends_on: [TRM-007]
+  - owned_paths: targets/term/crates/zenterm-term-view/src/lib.rs, targets/term/crates/zenterm-term-view/src/local.rs, targets/term/crates/zenterm-term-view/src/session.rs, targets/term/crates/zenterm-term-view/src/view.rs, targets/term/crates/zenterm-term-view/src/durable.rs, targets/term/crates/zenterm-term-view/src/restore.rs, targets/term/crates/zenterm-term-view/src/agent_session.rs, targets/term/crates/zenterm-shell-integration/, targets/term/crates/zenterm-durable-job/, verify/gates/gate_trm_durable.sh
+  - oracle: verify/gates/gate_trm_durable.sh
+  - tier: T2
+  - budget: loc<4500
+  - est_loc: 2600
+  - estimate_basis: zenterm-durable-job client.rs 463 + server.rs 697 LOC already exist (adapter only); local.rs 451 LOC spawn spec reused; new durable.rs ~500, restore.rs ~400, agent_session.rs ~500, shell-integration env report ~200 across 3 shells, tests ~900
+  - capability: [crash-recovery]
+  - canon: [C-ZT-V12-SPEC]
+
 ## Decisions
 
 - DECIDE lockfree_pty_to_vt_ringbuffer=spsc_dirty_bitset because decoupling PTY I/O + VTE parsing onto a dedicated worker thread with dirty-row bitset snapshots guarantees `< 1.0 s` `100 MB` flood drain at `>= 60 fps` and `<= 4 ms` input-to-frame p95; else synchronous UI-thread parsing stutters under build logs.
@@ -94,3 +118,6 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
 - DECIDE geometric_box_drawing_shaders=builtin_exact_pixels because font-metric gaps break TUI borders (`vim`, `htop`, `zenpi`), and rendering box-drawing/Powerline/block glyphs geometrically at exact cell pixel bounds delivers crisp visual craft ("做漂亮点") across every font size and DPI; else borders flicker or detach.
 - DECIDE env_applies_to_new_shells_only=true (operator, 2026-12-06) because a running process's environment cannot be changed from outside, and injecting `export` lines into a live shell would surprise users and miss child processes; layered env reaches only terminals, `zt run` blocks and durable jobs created after the change; else half-synced shells give inconsistent, hard-to-debug environments.
 - DECIDE env_remote=not_applied_in_1_1 because forwarding local layered values (often tokens) to SSH hosts leaks them to remote machines; else a per-variable remote opt-in is a later revision.
+- DECIDE v1_2_revision=minor_append (operator, 2026-12-06) because the shortcut gaps and crash recovery extend accepted items without changing their contracts; TRM-007/TRM-008 are new ids and TRM-001..006 stay `[x]` under non-regression; else re-opening accepted items invalidates their receipts.
+- DECIDE durable_local_default=on (2026-12-06, `V12_FIXES_SPEC.md` §4.1) because surviving a GUI crash with every shell and agent alive is the agentic-terminal requirement and `zenterm-durable-job` already exists; else only respawn-and-resume is possible and running agent turns are lost.
+- DECIDE env_capture_secret_policy=skip_secret_like (2026-12-06, §4.2) because exported secrets already survive a GUI crash in the live job and must never reach disk; else a token exported in one shell is written to the store.

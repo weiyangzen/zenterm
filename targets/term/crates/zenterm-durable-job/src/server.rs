@@ -6,7 +6,7 @@ use crate::job::LiveJob;
 use crate::outbox::Outbox;
 use crate::ring::DEFAULT_RING_BYTES;
 use crate::sockfile::{self, FileIdent, current_uid};
-use crate::wire::{ErrorCode, Frame, Kind, Request, Response, SpawnWire};
+use crate::wire::{ErrorCode, Frame, Kind, Request, Response, SpawnWire, WRITE_BATCH_BYTES};
 use nix::errno::Errno;
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use parking_lot::Mutex;
@@ -251,6 +251,7 @@ impl JobServer {
                         tracing::warn!(error = %e, "could not configure job connection");
                         continue;
                     }
+                    crate::sockfile::tune_buffers(&stream);
                     self.admit(stream);
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return,
@@ -387,6 +388,7 @@ fn idle_monitor(handle: ShutdownHandle, idle: Duration) {
 
 /// Serves one authenticated connection until it closes.
 fn serve_connection(inner: &Arc<Inner>, stream: UnixStream, conn_id: u64) {
+    crate::job::raise_thread_priority();
     let (outbox, mut write_half) = match (stream.try_clone(), stream.try_clone()) {
         (Ok(a), Ok(b)) => (Arc::new(Outbox::new(a)), b),
         _ => return,
@@ -396,8 +398,12 @@ fn serve_connection(inner: &Arc<Inner>, stream: UnixStream, conn_id: u64) {
     let writer = std::thread::Builder::new()
         .name(format!("zt-jobs-write-{conn_id}"))
         .spawn(move || {
-            while let Some(f) = writer_outbox.pop() {
-                if f.write_to(&mut write_half).is_err() {
+            crate::job::raise_thread_priority();
+            let mut out = Vec::new();
+            while let Some(batch) = writer_outbox.pop_batch(WRITE_BATCH_BYTES) {
+                out.clear();
+                let encoded = batch.iter().try_for_each(|f| f.encode_into(&mut out));
+                if encoded.is_err() || write_half.write_all(&out).is_err() {
                     writer_outbox.abort();
                     break;
                 }
@@ -485,6 +491,11 @@ fn handle_request(
             },
         },
         Request::Remove { job_id } => remove_job(inner, &job_id),
+        Request::Proc { job_id } => match live(&job_id) {
+            Some(j) if j.exit_code().is_none() => Response::Proc { info: j.proc_info() },
+            Some(_) => Response::error(ErrorCode::Io, format!("job {job_id} has exited")),
+            None => not_found(&job_id),
+        },
     })
 }
 

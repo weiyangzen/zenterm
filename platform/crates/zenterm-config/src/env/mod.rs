@@ -15,13 +15,17 @@
 //!
 //! * [`resolve`] is the single, pure precedence function shared by terminals, `zt run` jobs,
 //!   `env.explain` and the Settings preview.
+//! * [`parse_bash`] turns pasted bash / `.env` text into layer entries with line-level lint (nothing
+//!   is executed); [`EnvLayer::to_bash`] is its inverse ("Copy as bash").
 //! * [`write_global`] rewrites only the `[env]` table of `settings.toml`, preserving comments
 //!   and every other key, atomically and owner-only (`0600`).
 
+mod import;
 mod resolve;
 mod schema;
-mod write;
+pub(crate) mod write;
 
+pub use import::{Diagnostic, Import, ImportedVar, MAX_PASTE_BYTES, Severity, is_secret_like, parse_bash};
 pub use resolve::{EnvWarning, LayerKind, Resolution, ResolvedVar, resolve};
 pub use schema::{
     EnvLayer, EnvOp, MAX_ENTRIES, MAX_ITEMS, MAX_NAME_LEN, MAX_VALUE_BYTES, is_protected, is_valid_name,

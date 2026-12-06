@@ -10,12 +10,17 @@
 //! `BlockViewFactory` stubs (headless plan + a GPUI test window).
 #![forbid(unsafe_code)]
 
+mod bento;
 mod layer1;
 mod layer2;
 mod layout;
 mod mounting;
+mod reorder;
 mod security;
+mod settings_env;
+mod settings_paste;
 mod shortcuts;
+mod theme_state;
 
 use zenterm_core::{ConnectionRef, WorkspaceId};
 use zenterm_workspace_model::{ModelError, OpenOutcome, WorkspaceModel};

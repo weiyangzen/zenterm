@@ -12,6 +12,7 @@ use zenterm_vt::{
     sanitize_paste,
 };
 
+use crate::restore::PaneRestore;
 use crate::shell::{ShellKind, cd_command};
 
 /// Something the view must do in response to session input.
@@ -31,6 +32,11 @@ pub enum Effect {
     /// `"block"` filled in. The view hands it to the host's zt handler, else
     /// [`TermSession::zt_fallback`] handles it locally.
     ZtRequest(serde_json::Value),
+    /// Type these bytes into the PTY (the one-shot agent resume command after a respawn).
+    Write(Vec<u8>),
+    /// Merge into the pane's spec meta and persist (`null` removes a key): `term:env`,
+    /// `term:agent`, `term:job` (see [`crate::restore`]).
+    Meta(serde_json::Map<String, serde_json::Value>),
 }
 
 /// What a paste request turned into.
@@ -106,6 +112,7 @@ pub struct TermSession {
     pending_paste: Option<(PasteVerdict, bool)>,
     blocked_seen: HashSet<BlockedKind>,
     focused: bool,
+    restore: PaneRestore,
 }
 
 impl TermSession {
@@ -131,7 +138,29 @@ impl TermSession {
             pending_paste: None,
             blocked_seen: HashSet::new(),
             focused: false,
+            restore: PaneRestore::default(),
         }
+    }
+
+    /// Crash-restore state (env reports, agent tracking, queued resume).
+    pub fn restore(&self) -> &PaneRestore {
+        &self.restore
+    }
+
+    /// Replace the crash-restore state (set when the pane is built).
+    pub fn set_restore(&mut self, restore: PaneRestore) {
+        self.restore = restore;
+    }
+
+    /// Mutable crash-restore state.
+    pub fn restore_mut(&mut self) -> &mut PaneRestore {
+        &mut self.restore
+    }
+
+    /// Periodic work (called from the view's process poll): re-resolve a running agent's
+    /// session id every [`crate::agent_session::RECHECK`].
+    pub fn tick(&mut self, now: std::time::Instant) -> Vec<Effect> {
+        self.restore.tick(now)
     }
 
     pub fn shell_state(&self) -> &ShellState {
@@ -172,8 +201,15 @@ impl TermSession {
             _ => {}
         }
         self.state = state.clone();
-        out.push(Effect::Publish(self.update(None, source, Some(state))));
+        out.push(Effect::Publish(self.update(None, source, Some(state.clone()))));
         out.push(Effect::HeaderChanged);
+        match &state {
+            ShellState::Running { command: Some(cmd) } => {
+                out.extend(self.restore.on_running(cmd, self.cwd.as_deref()));
+            }
+            ShellState::Ready => out.extend(self.restore.on_ready()),
+            _ => {}
+        }
     }
 
     /// Apply VT signals (stream order).
@@ -207,6 +243,9 @@ impl TermSession {
                 TermSignal::ShellMeta(meta) => {
                     if meta.get("hascurcwd").and_then(serde_json::Value::as_bool) == Some(true) {
                         self.has_cur_cwd = true;
+                    }
+                    if let Some(report) = meta.get("env_report") {
+                        out.extend(self.restore.on_env_report(report));
                     }
                 }
                 TermSignal::ClipboardWrite(text) => out.push(Effect::Clipboard(text)),

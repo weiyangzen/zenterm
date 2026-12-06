@@ -25,6 +25,25 @@ pub enum LayoutAction {
     FocusDirection { dir: Direction },
     /// Set a split's first-child share; clamped to `MIN_RATIO..=MAX_RATIO`.
     Resize { node: NodeId, ratio: f32 },
+    /// Give every cell of the same-axis chain containing split `node` an equal share
+    /// (`None`: every chain of the tree). Ratios stay size-independent, so window resizes
+    /// keep the balance.
+    Balance { node: Option<NodeId> },
+    /// Interactive split (`V13_BENTO_REORDER_SPEC.md` §2.2): like `Insert`, then the new pane
+    /// gets `1 / n` of its same-axis chain and every other cell keeps its proportion.
+    Add {
+        block: BlockId,
+        target: Option<BlockId>,
+        dir: Direction,
+    },
+    /// Interactive close: like `Remove`, then the freed extent is shared among the remaining
+    /// cells of the chain in proportion to their sizes. Focus falls back to the first block.
+    Close { block: BlockId },
+    /// Place a block with no explicit target (WaveTerm grid fill): a new column at the right
+    /// while the top-level row has fewer than [`crate::PLACE_MAX_COLUMNS`] columns, else a new
+    /// row at the bottom of the column with the fewest rows (rightmost on ties). Proportional
+    /// like `Add`; the new block is focused.
+    Place { block: BlockId },
     /// Exchange the positions of two blocks.
     Swap { a: BlockId, b: BlockId },
     /// Magnify `block`, or un-magnify it if it already is magnified.

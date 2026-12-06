@@ -1,10 +1,13 @@
 //! Token → GPUI bridge for the pane. Every colour, size and radius comes from
 //! [`DesignTokens`] (canon `zenterm_visual_craft_tokens.md`); the only literals are the canon's
 //! optical radii and the pane's 4 px-grid insets.
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use gpui::{Font, FontFeatures, FontStyle, FontWeight, Hsla, Pixels, SharedString, px};
 use zenterm_view_api::{DesignTokens, Rgba, ThemeMode};
+
+use crate::keys::Zoom;
 
 /// Canon §9 `radius.sm` (pills, chips).
 pub const RADIUS_SM: f32 = 4.0;
@@ -22,6 +25,44 @@ pub const TEXT_LEFT: f32 = 16.0;
 pub const TEXT_TOP: f32 = 8.0;
 pub const TEXT_RIGHT: f32 = 12.0;
 pub const TEXT_BOTTOM: f32 = 8.0;
+
+/// Block spec meta key holding the pane's zoomed font size in points (`⌘=`/`⌘-`/`⌘0`).
+pub const META_FONT_SIZE: &str = "term:fontsize";
+/// Smallest pane font size (pt).
+pub const FONT_SIZE_MIN: f32 = 8.0;
+/// Largest pane font size (pt).
+pub const FONT_SIZE_MAX: f32 = 32.0;
+
+/// The pane font size persisted in `meta` ([`META_FONT_SIZE`]), clamped to
+/// [`FONT_SIZE_MIN`]..=[`FONT_SIZE_MAX`]; `None` when absent or not a finite number.
+pub fn font_size_from_meta(meta: &BTreeMap<String, serde_json::Value>) -> Option<f32> {
+    let v = meta.get(META_FONT_SIZE)?;
+    let n = v.as_f64().or_else(|| v.as_str()?.trim().parse().ok())? as f32;
+    n.is_finite().then(|| n.clamp(FONT_SIZE_MIN, FONT_SIZE_MAX))
+}
+
+/// Write (`Some`) or clear (`None`: the theme size) the pane font size in `meta`.
+pub fn set_font_size_meta(meta: &mut BTreeMap<String, serde_json::Value>, size: Option<f32>) {
+    match size {
+        Some(s) => {
+            meta.insert(META_FONT_SIZE.to_owned(), serde_json::json!(s));
+        }
+        None => {
+            meta.remove(META_FONT_SIZE);
+        }
+    }
+}
+
+/// The font size after a zoom step from `current`: 1 pt steps clamped to
+/// [`FONT_SIZE_MIN`]..=[`FONT_SIZE_MAX`]; `Reset` returns `None` (the theme size).
+pub fn zoom_font_size(current: f32, z: Zoom) -> Option<f32> {
+    let step = match z {
+        Zoom::In => 1.0,
+        Zoom::Out => -1.0,
+        Zoom::Reset => return None,
+    };
+    Some((current + step).clamp(FONT_SIZE_MIN, FONT_SIZE_MAX))
+}
 
 /// GPUI colour from a token.
 pub fn c(rgba: Rgba) -> Hsla {
@@ -65,6 +106,8 @@ pub struct Theme {
     pub reduce_motion: bool,
     pub mono: SharedString,
     pub ui: SharedString,
+    /// Per-pane font size override (pt); `None` follows `font.mono.size`.
+    pub font_size: Option<f32>,
 }
 
 impl Theme {
@@ -101,6 +144,7 @@ impl Theme {
             reduce_motion: reduce_motion.unwrap_or(t.motion.reduce_motion),
             mono: t.typography.mono_family.clone().into(),
             ui: t.typography.ui_family.clone().into(),
+            font_size: None,
             tokens: Arc::new(tokens),
         }
     }
@@ -143,15 +187,21 @@ impl Theme {
         }
     }
 
-    /// `font.mono.size`.
+    /// The same theme with the pane font size `size` (`None`: the token size).
+    pub fn with_font_size(mut self, size: Option<f32>) -> Self {
+        self.font_size = size.map(|s| s.clamp(FONT_SIZE_MIN, FONT_SIZE_MAX));
+        self
+    }
+
+    /// Terminal font size: the pane override, else `font.mono.size`.
     pub fn mono_size(&self) -> Pixels {
-        px(self.tokens.typography.mono_size)
+        px(self.font_size.unwrap_or(self.tokens.typography.mono_size))
     }
 
     /// Cell height: `mono_size × 1.2`, rounded to whole pixels (canon: ≈ 16 px).
     pub fn line_height(&self) -> Pixels {
-        let t = &self.tokens.typography;
-        px((t.mono_size * t.mono_line_height).round())
+        let ratio = self.tokens.typography.mono_line_height;
+        px((f32::from(self.mono_size()) * ratio).round())
     }
 
     /// `font.ui.size.small` (12 px).
@@ -195,5 +245,52 @@ mod tests {
         let l = Theme::new(DesignTokens::light(), None);
         assert!(!l.dark && !l.reduce_motion);
         assert_eq!(l.on_warning, c(DesignTokens::light().text.primary));
+    }
+
+    #[test]
+    fn font_zoom_steps_clamps_and_resets() {
+        assert_eq!(zoom_font_size(13.0, Zoom::In), Some(14.0));
+        assert_eq!(zoom_font_size(13.0, Zoom::Out), Some(12.0));
+        assert_eq!(zoom_font_size(13.0, Zoom::Reset), None);
+        assert_eq!(zoom_font_size(FONT_SIZE_MAX, Zoom::In), Some(FONT_SIZE_MAX));
+        assert_eq!(zoom_font_size(FONT_SIZE_MIN, Zoom::Out), Some(FONT_SIZE_MIN));
+        let mut size = 13.0;
+        for _ in 0..40 {
+            size = zoom_font_size(size, Zoom::In).expect("step");
+        }
+        assert_eq!(size, 32.0);
+        for _ in 0..40 {
+            size = zoom_font_size(size, Zoom::Out).expect("step");
+        }
+        assert_eq!(size, 8.0);
+    }
+
+    #[test]
+    fn font_size_persists_in_spec_meta() {
+        let mut meta = BTreeMap::new();
+        assert_eq!(font_size_from_meta(&meta), None);
+        set_font_size_meta(&mut meta, Some(15.0));
+        assert_eq!(meta.get(META_FONT_SIZE), Some(&serde_json::json!(15.0)));
+        assert_eq!(font_size_from_meta(&meta), Some(15.0));
+        set_font_size_meta(&mut meta, None);
+        assert!(!meta.contains_key(META_FONT_SIZE), "reset clears the key");
+        meta.insert(META_FONT_SIZE.into(), serde_json::json!(99));
+        assert_eq!(font_size_from_meta(&meta), Some(FONT_SIZE_MAX), "clamped on read");
+        meta.insert(META_FONT_SIZE.into(), serde_json::json!("10"));
+        assert_eq!(font_size_from_meta(&meta), Some(10.0));
+        meta.insert(META_FONT_SIZE.into(), serde_json::json!("big"));
+        assert_eq!(font_size_from_meta(&meta), None);
+    }
+
+    #[test]
+    fn font_override_drives_cell_metrics() {
+        let t = Theme::new(DesignTokens::dark(), Some(true));
+        let ty = t.tokens.typography.clone();
+        assert_eq!(t.mono_size(), px(ty.mono_size));
+        let z = t.clone().with_font_size(Some(20.0));
+        assert_eq!(z.mono_size(), px(20.0));
+        assert_eq!(z.line_height(), px((20.0 * ty.mono_line_height).round()));
+        assert!(z.line_height() > t.line_height());
+        assert_eq!(t.with_font_size(Some(2.0)).mono_size(), px(FONT_SIZE_MIN));
     }
 }

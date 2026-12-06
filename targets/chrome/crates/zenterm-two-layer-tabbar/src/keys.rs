@@ -2,12 +2,19 @@
 //!
 //! * Layer 1 (workspaces) lives on `Cmd+Opt+*` (plus `Cmd+Shift+O`).
 //! * Layer 2 (tabs / worktrees) lives on `Cmd+*` / `Cmd+Shift+*`.
-//! * Panes live on `Cmd+*` letters and `Cmd+Up/Down`.
+//! * Panes live on `Cmd+*` letters, `Cmd+[` / `Cmd+]`, `Cmd+Up/Down` and `Cmd+Opt+Arrows`
+//!   (directional focus; Layer 1 only uses `Cmd+Opt+Shift+Left/Right`).
 //! * **Terminal supremacy**: every chord without `Cmd`, and every chord that also holds
-//!   `Ctrl`, is routed to the PTY untouched. Bare `Opt+*` composes characters / Meta.
+//!   `Ctrl`, is routed to the PTY untouched by [`route_keystroke`]. Bare `Opt+*` composes
+//!   characters / Meta.
+//! * **The single Ctrl exception** (`V12_FIXES_SPEC.md` §2, DECIDE
+//!   `ctrl_tab_exception=chrome`): `Ctrl+Tab` / `Ctrl+Shift+Tab` switch PAGEs. They live in
+//!   [`ctrl_exceptions`] and only [`route_chrome`] (what the window shell uses) honours them;
+//!   the legacy terminal encoding cannot tell `Ctrl+Tab` from `Tab`, so no program loses a key.
 //!
-//! [`bindings`] is the single source of truth; [`route_keystroke`] is an exact-match
-//! lookup over it (plus shifted-punctuation aliases), so the two can never disagree.
+//! [`bindings`] (plus [`ctrl_exceptions`]) is the single source of truth; [`route_keystroke`]
+//! and [`route_chrome`] are exact-match lookups over it (plus shifted-punctuation aliases),
+//! so they can never disagree. [`all_bindings`] is the full table `docs/SHORTCUTS.md` lists.
 
 /// A normalized key chord. `key` is lowercase: `"1"`, `"t"`, `"["`, `"left"`, …
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -54,6 +61,8 @@ impl KeyChord {
             "right" => s.push('→'),
             "up" => s.push('↑'),
             "down" => s.push('↓'),
+            "enter" => s.push('↩'),
+            "tab" => s.push('⇥'),
             k => s.push_str(&k.to_ascii_uppercase()),
         }
         s
@@ -94,6 +103,25 @@ pub enum L2Action {
     NewWorktreeTab,
     /// Close the active pane, then the tab.
     CloseActive,
+    /// Close the active tab (PAGE) with all its panes (`Cmd+Shift+W`).
+    ClosePage,
+    /// Move the active PAGE one slot left (`Cmd+Shift+Left`; `Main` stays first, wraps).
+    MoveLeft,
+    /// Move the active PAGE one slot right (`Cmd+Shift+Right`; `Main` stays first, wraps).
+    MoveRight,
+}
+
+/// A direction for pane focus moves (`Cmd+Opt+Arrows`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PaneDir {
+    /// Towards the left edge.
+    Left,
+    /// Towards the right edge.
+    Right,
+    /// Towards the top edge.
+    Up,
+    /// Towards the bottom edge.
+    Down,
 }
 
 /// Pane / canvas actions.
@@ -109,10 +137,18 @@ pub enum PaneAction {
     OpenFiles,
     /// Scrollback search.
     Search,
+    /// Give every pane of each row / column an equal share (`Shift+Cmd+E`, V13 §2.2).
+    Balance,
     /// Jump to the previous OSC 16162 prompt.
     PromptPrev,
     /// Jump to the next OSC 16162 prompt.
     PromptNext,
+    /// Focus the next pane in layout order (wraps).
+    FocusNext,
+    /// Focus the previous pane in layout order (wraps).
+    FocusPrev,
+    /// Focus the neighbouring pane in a direction.
+    FocusDir(PaneDir),
 }
 
 /// Where a key chord goes.
@@ -149,10 +185,12 @@ fn chord(m: Mods, key: &str) -> KeyChord {
 
 const DIGITS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
-/// Every chrome binding. Each chord holds `Cmd`, none holds `Ctrl`, and no chord repeats.
+/// Every `Cmd` chrome binding. Each chord holds `Cmd`, none holds `Ctrl`, and no chord
+/// repeats. An action bound twice (`Cmd+Shift+Enter` aliases `Cmd+M`) lists its primary
+/// chord first; [`chord_for`] returns that one.
 pub fn bindings() -> Vec<(KeyChord, ChromeRoute)> {
     use ChromeRoute::{L1, L2, Pane};
-    let mut b = Vec::with_capacity(40);
+    let mut b = Vec::with_capacity(52);
     for (i, d) in DIGITS.iter().enumerate() {
         b.push((chord(Mods::CmdOpt, d), L1(L1Action::Jump(i))));
     }
@@ -180,8 +218,66 @@ pub fn bindings() -> Vec<(KeyChord, ChromeRoute)> {
         (chord(Mods::Cmd, "f"), Pane(PaneAction::Search)),
         (chord(Mods::Cmd, "up"), Pane(PaneAction::PromptPrev)),
         (chord(Mods::Cmd, "down"), Pane(PaneAction::PromptNext)),
+        // V12_FIXES_SPEC §2 (CHR-006).
+        (chord(Mods::CmdShift, "w"), L2(L2Action::ClosePage)),
+        (chord(Mods::Cmd, "]"), Pane(PaneAction::FocusNext)),
+        (chord(Mods::Cmd, "["), Pane(PaneAction::FocusPrev)),
+        (
+            chord(Mods::CmdOpt, "left"),
+            Pane(PaneAction::FocusDir(PaneDir::Left)),
+        ),
+        (
+            chord(Mods::CmdOpt, "right"),
+            Pane(PaneAction::FocusDir(PaneDir::Right)),
+        ),
+        (chord(Mods::CmdOpt, "up"), Pane(PaneAction::FocusDir(PaneDir::Up))),
+        (
+            chord(Mods::CmdOpt, "down"),
+            Pane(PaneAction::FocusDir(PaneDir::Down)),
+        ),
+        (chord(Mods::CmdShift, "enter"), Pane(PaneAction::Magnify)),
+        // V13_BENTO_REORDER_SPEC §2 (CHR-008).
+        (chord(Mods::CmdShift, "left"), L2(L2Action::MoveLeft)),
+        (chord(Mods::CmdShift, "right"), L2(L2Action::MoveRight)),
+        (chord(Mods::CmdShift, "e"), Pane(PaneAction::Balance)),
     ]);
     b
+}
+
+/// The Ctrl chords the chrome takes: `Ctrl+Tab` / `Ctrl+Shift+Tab` (next / previous PAGE).
+/// Nothing else holding `Ctrl` ever leaves the terminal.
+pub fn ctrl_exceptions() -> Vec<(KeyChord, ChromeRoute)> {
+    vec![
+        (
+            KeyChord::new(false, false, true, false, "tab"),
+            ChromeRoute::L2(L2Action::Next),
+        ),
+        (
+            KeyChord::new(false, false, true, true, "tab"),
+            ChromeRoute::L2(L2Action::Prev),
+        ),
+    ]
+}
+
+/// [`bindings`] followed by [`ctrl_exceptions`]: every chord the chrome takes.
+pub fn all_bindings() -> Vec<(KeyChord, ChromeRoute)> {
+    let mut b = bindings();
+    b.extend(ctrl_exceptions());
+    b
+}
+
+/// Route a key chord as the window shell does: [`route_keystroke`] plus the
+/// [`ctrl_exceptions`] (exact match: `Ctrl+Tab` with `Cmd` or `Opt` stays with the PTY).
+pub fn route_chrome(k: &KeyChord) -> ChromeRoute {
+    if k.ctrl && !k.cmd && !k.opt {
+        let key = canonical_key(&k.key, k.shift);
+        return exceptions()
+            .iter()
+            .find(|(c, _)| c.shift == k.shift && c.key == key)
+            .map(|(_, r)| r.clone())
+            .unwrap_or(ChromeRoute::Terminal);
+    }
+    route_keystroke(k)
 }
 
 /// Normalize platform key spellings to the grammar's names.
@@ -192,6 +288,7 @@ fn canonical_key(key: &str, shift: bool) -> String {
         "arrowright" => "right".into(),
         "arrowup" => "up".into(),
         "arrowdown" => "down".into(),
+        "return" => "enter".into(),
         // Some layouts report the shifted glyph for Cmd+Shift+[ / ].
         "{" if shift => "[".into(),
         "}" if shift => "]".into(),
@@ -221,6 +318,12 @@ pub fn chord_for(route: &ChromeRoute) -> Option<KeyChord> {
 fn table() -> &'static [(KeyChord, ChromeRoute)] {
     static TABLE: std::sync::OnceLock<Vec<(KeyChord, ChromeRoute)>> = std::sync::OnceLock::new();
     TABLE.get_or_init(bindings)
+}
+
+/// Process-wide [`ctrl_exceptions`] table.
+fn exceptions() -> &'static [(KeyChord, ChromeRoute)] {
+    static TABLE: std::sync::OnceLock<Vec<(KeyChord, ChromeRoute)>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(ctrl_exceptions)
 }
 
 #[cfg(test)]
@@ -320,13 +423,93 @@ mod tests {
     fn bindings_are_unique_cmd_only_and_round_trip() {
         let b = bindings();
         let mut seen = std::collections::HashSet::new();
-        for (c, r) in &b {
+        for (i, (c, r)) in b.iter().enumerate() {
             assert!(c.cmd && !c.ctrl, "{c:?}");
             assert!(seen.insert(c.clone()), "duplicate {c:?}");
             assert_eq!(&route_keystroke(c), r);
-            assert_eq!(chord_for(r).as_ref(), Some(c));
+            assert_eq!(&route_chrome(c), r);
+            // The first chord of an action is its primary one.
+            let primary = b.iter().position(|(_, x)| x == r).expect("listed");
+            assert_eq!(chord_for(r).as_ref(), Some(&b[primary].0));
+            if primary != i {
+                assert_eq!(
+                    r,
+                    &ChromeRoute::Pane(PaneAction::Magnify),
+                    "only Magnify has an alias"
+                );
+            }
         }
         assert!(b.len() >= 30);
+    }
+
+    #[test]
+    fn v12_chrome_rows() {
+        assert_eq!(
+            route_keystroke(&k(true, false, false, true, "w")),
+            ChromeRoute::L2(L2Action::ClosePage)
+        );
+        assert_eq!(
+            route_keystroke(&k(true, false, false, false, "]")),
+            ChromeRoute::Pane(PaneAction::FocusNext)
+        );
+        assert_eq!(
+            route_keystroke(&k(true, false, false, false, "[")),
+            ChromeRoute::Pane(PaneAction::FocusPrev)
+        );
+        for (key, d) in [
+            ("left", PaneDir::Left),
+            ("ArrowRight", PaneDir::Right),
+            ("up", PaneDir::Up),
+            ("down", PaneDir::Down),
+        ] {
+            assert_eq!(
+                route_keystroke(&k(true, true, false, false, key)),
+                ChromeRoute::Pane(PaneAction::FocusDir(d))
+            );
+        }
+        assert_eq!(
+            route_keystroke(&k(true, false, false, true, "enter")),
+            ChromeRoute::Pane(PaneAction::Magnify)
+        );
+        assert_eq!(
+            chord_for(&ChromeRoute::Pane(PaneAction::Magnify)).map(|c| c.label()),
+            Some("⌘M".to_owned())
+        );
+        assert_eq!(k(true, false, false, true, "enter").label(), "⇧⌘↩");
+        assert_eq!(k(false, false, true, true, "tab").label(), "⌃⇧⇥");
+    }
+
+    #[test]
+    fn ctrl_tab_is_the_only_ctrl_exception() {
+        assert_eq!(
+            route_chrome(&k(false, false, true, false, "tab")),
+            ChromeRoute::L2(L2Action::Next)
+        );
+        assert_eq!(
+            route_chrome(&k(false, false, true, true, "tab")),
+            ChromeRoute::L2(L2Action::Prev)
+        );
+        // `route_keystroke` stays the terminal-pure grammar.
+        assert_eq!(
+            route_keystroke(&k(false, false, true, false, "tab")),
+            ChromeRoute::Terminal
+        );
+        // Exact match only: extra modifiers, or any other Ctrl chord, reach the PTY.
+        for (cmd, opt) in [(true, false), (false, true), (true, true)] {
+            assert_eq!(
+                route_chrome(&k(cmd, opt, true, false, "tab")),
+                ChromeRoute::Terminal
+            );
+        }
+        for key in ["c", "d", "w", "[", "]", "left", "enter", "space"] {
+            for shift in [false, true] {
+                assert_eq!(
+                    route_chrome(&k(false, false, true, shift, key)),
+                    ChromeRoute::Terminal
+                );
+            }
+        }
+        assert_eq!(all_bindings().len(), bindings().len() + ctrl_exceptions().len());
     }
 
     #[test]

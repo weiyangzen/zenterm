@@ -74,6 +74,76 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
   - capability: [layered-env, settings-view]
   - canon: [C-ZT-ENV-SPEC, C-ZENPI-TUI]
 
+- [x] [CHR-006] Chrome and pane shortcut gaps (`blueprints/V12_FIXES_SPEC.md` §2, chrome table): `zenterm-two-layer-tabbar` grammar adds `⌃⇥`/`⌃⇧⇥` next/previous PAGE (the single Ctrl exception, DECIDE `ctrl_tab_exception=chrome`), `⌘]`/`⌘[` next/previous pane, `⌘⌥←→↑↓` directional pane focus, `⌘⇧W` close PAGE, `⌘⇧↩` magnify alias; `zenterm-window-shell` implements pane focus cycling and directional focus over `zenterm-layout` rects; `docs/SHORTCUTS.md` lists every pane/chrome/menu binding with its WaveTerm/iTerm2 reference and the gate checks it against `bindings()`; the CHR-004 collision proof is extended (every other Ctrl chord still reaches the PTY)
+  - layer: L3
+  - depends_on: [CHR-005]
+  - owned_paths: targets/chrome/crates/zenterm-two-layer-tabbar/src/keys.rs, targets/chrome/crates/zenterm-two-layer-tabbar/src/events.rs, targets/chrome/crates/zenterm-window-shell/src/keys.rs, targets/chrome/crates/zenterm-window-shell/src/view/mod.rs, targets/chrome/tests/closure/tests/closure/shortcuts.rs, docs/SHORTCUTS.md, verify/gates/gate_chr_keys.sh
+  - oracle: verify/gates/gate_chr_keys.sh
+  - tier: T1
+  - budget: loc<1500
+  - est_loc: 600
+  - estimate_basis: tabbar keys.rs bindings() table (~40 rows) + window-shell keys.rs plan_route + view/mod.rs run_plan (1155 LOC, ~120 touched) + closure shortcuts.rs proof
+  - capability: [chrome-shortcuts]
+  - canon: [C-ZT-V12-SPEC, C-ZENPI-TUI]
+
+- [x] [CHR-007] Fix Settings "+ Variable" so new variables save (`blueprints/V12_FIXES_SPEC.md` §3): reproduce with a headless GPUI interaction test that mounts the real `SettingsView` through the real `zenterm-window-shell` (click `+ Variable`, type, `Tab`, type, `Enter`; click elsewhere; switch scope; reopen), fix the root cause wherever it is (settings view, shell focus/key routing or the env backend), commit-and-save on every exit path, name-only rows saved as `NAME=""`, per-row error text that never discards typed input; regression tests for GLOBAL (`settings.toml` `[env]` through the real daemon), TAB and PAGE persistence and for a new terminal resolving the variable
+  - layer: L3
+  - depends_on: [CHR-006]
+  - owned_paths: targets/chrome/crates/zenterm-settings-view/src/, targets/chrome/crates/zenterm-window-shell/src/env.rs, targets/chrome/crates/zenterm-window-shell/src/view/mod.rs, targets/chrome/crates/zenterm-window-shell/src/view/pane.rs, targets/chrome/tests/closure/tests/closure/settings_env.rs, targets/chrome/tests/closure/tests/closure/main.rs, targets/chrome/tests/closure/Cargo.toml, targets/chrome/tests/closure/Cargo.lock, verify/gates/gate_chr_settings_env.sh
+  - oracle: verify/gates/gate_chr_settings_env.sh
+  - tier: T1
+  - budget: loc<1500
+  - est_loc: 600
+  - estimate_basis: settings-view view/mod.rs 554 + view/env.rs 648 + model.rs 629 LOC (fix is local); new headless interaction test ~400 LOC on the existing TestAppContext harness (closure/mounting.rs)
+  - capability: [layered-env]
+  - canon: [C-ZT-V12-SPEC, C-ZT-ENV-SPEC]
+
+- [x] [CHR-008] TAB / PAGE drag reorder that works in the app (`blueprints/V13_BENTO_REORDER_SPEC.md` §2.1): reproduce with a headless GPUI pointer test (press, move, release through `simulate_event`) over the real `TwoLayerTabBar` inside the real `WindowShell`, fix the root cause and record it in the spec §3; TAB and PAGE follow the pointer, neighbours glide, release commits and persists (`window.workspace_order` / `workspace.tab_order`), `Main` pinned, click / double-click never reorder, `Esc` cancels, tracking continues outside the strip; PAGE keyboard move `⌘⇧←/→`; `docs/SHORTCUTS.md` updated
+  - layer: L3
+  - depends_on: [CHR-007]
+  - owned_paths: targets/chrome/crates/zenterm-two-layer-tabbar/src/, targets/chrome/crates/zenterm-window-shell/src/view/mod.rs, targets/chrome/crates/zenterm-window-shell/src/keys.rs, targets/chrome/tests/closure/tests/closure/reorder.rs, targets/chrome/tests/closure/tests/closure/main.rs, docs/SHORTCUTS.md, verify/gates/gate_chr_reorder.sh
+  - oracle: verify/gates/gate_chr_reorder.sh
+  - tier: T1
+  - budget: loc<1500
+  - est_loc: 500
+  - estimate_basis: tabbar view/mod.rs 391 + view/strip.rs 433 LOC (drag state exists; fix is local) + keys.rs PAGE move rows; headless pointer test ~350 LOC on the CHR-007 harness
+  - capability: [two-layer-chrome]
+  - canon: [C-ZT-V13-SPEC, C-ZENPI-TUI]
+
+- [x] [CHR-009] Bento-box panes in the window shell (`blueprints/V13_BENTO_REORDER_SPEC.md` §2.2): dividers over every gutter (8 px hit band, resize cursor, drawn above panes), live drag resize from `plt#PLT-009` `ratio_at`, snap to chain equalisers / midpoint within 8 px (`⌥` disables), one layout persist per drag, minimum pane 120 × 64 px, double-click divider balances its chain, `⇧⌘E` and View ▸ "Balance Panes" balance the tree; WaveTerm-style add / remove (§1 item 3): every split, close and drop goes through `plt#PLT-009` `Add` / `Close` (proportional; balanced rows stay balanced), rail launchers use `Place` (grid fill), new panes take focus, close falls back to MRU then first pane, the last pane of `Main` routes to the TAB close flow; proportional rescale on window / rail resize (ratios only, no cached pixels)
+  - layer: L3
+  - depends_on: [CHR-008, plt#PLT-009]
+  - owned_paths: targets/chrome/crates/zenterm-window-shell/src/, targets/chrome/crates/zenterm-two-layer-tabbar/src/keys.rs, targets/chrome/crates/zenterm-two-layer-tabbar/src/events.rs, targets/chrome/tests/closure/tests/closure/bento.rs, targets/chrome/tests/closure/tests/closure/main.rs, docs/SHORTCUTS.md, verify/gates/gate_chr_bento.sh
+  - oracle: verify/gates/gate_chr_bento.sh
+  - tier: T1
+  - budget: loc<2500
+  - est_loc: 900
+  - estimate_basis: window-shell view/mod.rs 1211 + view/pane.rs 408 + state.rs 755 LOC; new view/divider.rs ~250 LOC, state auto-balance ~80 LOC, headless bento test ~400 LOC
+  - capability: [two-layer-chrome, tiling-layout-engine]
+  - canon: [C-ZT-V13-SPEC]
+- [x] [CHR-010] Settings → Environment paste box (`blueprints/V131_ENV_PASTE_SPEC.md` §2.2): multi-line **Paste bash** box above the rows (`⌘V`, typing, newline, arrows, `⌫`/`⌦`/`⌘⌫`, `⌘↩` imports, `Esc` leaves), live lint lines and a parsed preview (name, op, masked value, target layer chip, new / changed / same) from `plt#PLT-010`, **Import N variables** merges per layer (same name replaced, other rows kept) with one `env.set` per touched layer, `# @tab` / `# @page` markers fill the other layers (Error when that layer is missing), secrets to the keychain (plain with a warning where unavailable), **Copy as bash** for the selected layer; `+ Variable` stays as the secondary path
+  - layer: L3
+  - depends_on: [CHR-007, CHR-009, plt#PLT-010]
+  - owned_paths: targets/chrome/crates/zenterm-settings-view/src/, targets/chrome/tests/closure/tests/closure/settings_paste.rs, targets/chrome/tests/closure/tests/closure/settings_env.rs, targets/chrome/tests/closure/tests/closure/main.rs, verify/gates/gate_chr_settings_paste.sh
+  - oracle: verify/gates/gate_chr_settings_paste.sh
+  - tier: T1
+  - budget: loc<2500
+  - est_loc: 1000
+  - estimate_basis: settings-view view/env.rs 673 + view/mod.rs 706 + model.rs 657 + view/input.rs 129 LOC; multi-line buffer ~180 LOC, paste card + preview ~350 LOC, model merge ~120 LOC, headless interaction test ~350 LOC
+  - capability: [two-layer-chrome, layered-env]
+  - canon: [C-ZT-V131-SPEC]
+- [x] [CHR-011] Theme switch and crash-safe UI state (`blueprints/V131_ENV_PASTE_SPEC.md` §2.3): rail theme button (moon / sun, one click pins the other theme), View ▸ Theme ▸ System / Light / Dark, Settings **Appearance** `[System | Light | Dark]` through `plt#PLT-011` `HostRequest::SetTheme`; applied live; persisted at once with `write_theme`; `ShellDeps::state_file` (`ui-state.json`: rail collapsed on toggle, window bounds / maximized / full-screen 300 ms after the last change; temp file + rename, 0600) restored at open (bounds only when on a display, else defaults; corrupt file → defaults); after a crash the next start shows the same theme, rail and window
+  - layer: L3
+  - depends_on: [CHR-009, CHR-010, plt#PLT-011]
+  - owned_paths: targets/chrome/crates/zenterm-window-shell/src/, targets/chrome/crates/zenterm-settings-view/src/, targets/chrome/tests/closure/tests/closure/theme_state.rs, targets/chrome/tests/closure/tests/closure/settings_env.rs, targets/chrome/tests/closure/tests/closure/main.rs, verify/gates/gate_chr_theme_state.sh
+  - oracle: verify/gates/gate_chr_theme_state.sh
+  - tier: T1
+  - budget: loc<2000
+  - est_loc: 700
+  - estimate_basis: window-shell window.rs 200 + view/rail.rs + view/mod.rs set_theme_override; new view/ui_state.rs ~150 LOC, rail button + menu ~120 LOC, settings Appearance section ~120 LOC, headless crash/restore test ~300 LOC
+  - capability: [two-layer-chrome]
+  - canon: [C-ZT-V131-SPEC]
+
 ## Decisions
 
 - DECIDE dual_chrome_craft_geometry=34px_vibrancy_L1_plus_30px_connected_L2 because `34 px` aligns centered with macOS traffic lights while `30 px` keeps Layer-2 sub-tabs crisp and scannable (`64 px` total), delivering native macOS craft ("做漂亮点") without cramping terminal rows (`主体还是term`); else taller headers waste viewport and flat unstyled strips look cluttered.
@@ -83,3 +153,17 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
 - DECIDE env_layer_naming=TAB_is_L1_PAGE_is_L2 (operator, 2026-12-06) because the operator's vocabulary is TAB = first row (code: Workspace) and PAGE = second row (code: Tab); the Settings UI uses GLOBAL / TAB / PAGE while code keeps Workspace/Tab types; else the UI contradicts the operator's mental model.
 - DECIDE author_contacts=build_time_env because the operator fills `packaging/author.env` once and the values are compiled in (`option_env!`, validated in `build.rs`), with no runtime config to tamper with; else contacts drift between builds.
 - DECIDE settings_goldens=operator_session_only because golden renders open real windows and take focus on the operator's desktop; CHR-005's oracle is headless (view-model + GPUI test-platform tests), and its goldens are rendered and approved in the operator-scheduled MST-007 session; else gates fight the operator for the desktop.
+- DECIDE v1_2_revision=minor_append (operator, 2026-12-06) because CHR-006/CHR-007 fix gaps without changing accepted contracts; CHR-001..005 stay `[x]` under non-regression.
+- DECIDE ctrl_tab_exception=chrome (2026-12-06, `V12_FIXES_SPEC.md` §2) because the legacy encoding cannot distinguish `⌃⇥` from `⇥`, so the PTY loses nothing; every other Ctrl chord still reaches the terminal.
+- DECIDE pane_nav=cmd_opt_arrows (2026-12-06, §2) because WaveTerm's `Ctrl+Shift+Arrows` breaks terminal supremacy and `⌘⌥Arrows` (iTerm2) is free next to Layer 1's `⌘⌥⇧←/→`.
+- DECIDE pane_add_close=proportional_waveterm because the operator asked for automatic balancing ("自动配平"), hand-dragged sizes and WaveTerm-like add / remove; giving a new pane `1 / n` of its chain and sharing a closed pane's extent proportionally (WaveTerm's equal default weight and weight-proportional redistribution) keeps balanced rows balanced and hand-sized rows proportional; else halving on split / sibling-takes-all on close produce 50 / 25 / 12.5 % rows, and re-balancing on every change would undo manual resizes.
+- DECIDE main_last_pane_close=close_tab because WaveTerm closes the tab when its last block closes and `Main` itself cannot close; routing `⌘W` on Main's last pane to the TAB close flow (with its confirmations) replaces a dead-end toast; else the shortcut silently does nothing.
+- DECIDE divider_snap=chain_equalisers_plus_midpoint_8px_alt_off because "吸附到等分长宽" means the divider should land on the equal division of its row/column; `k / n` lines of the chain plus the split's own midpoint cover every equal layout, 8 px is two gutters, and `⌥` is the macOS convention for suspending snapping; else free dragging makes exact equal panes unreachable by hand.
+- DECIDE page_main_pinned=true because the model invariant `reorder_tabs` keeps `Main` first (it is the workspace root tab); PAGE drag reorders the other PAGEs only; else dropping before `Main` breaks the L2 contract and restore order.
+- DECIDE balance_shortcut=cmd_shift_e because `⌘=` / `⌘-` / `⌘0` are pane font zoom (TRM-007), `⌘⌥=` is the macOS accessibility zoom, the chrome grammar holds no `Ctrl` chord besides `⌃⇥` (CHR-004 collision proof) and pane chords may use `⌥` only for bare `⌘⌥`+arrow focus (CHR-006 layer grammar; `⌘⌥0` failed `zero_shortcut_collision`); `⇧⌘E` is free, sits next to `⌘E` (Files) and reads as "even out"; else the binding collides.
+- DECIDE page_move_shortcut=cmd_shift_arrows because iTerm2 moves tabs with `⌘⇧←/→`, the terminal never receives `cmd-shift-left/right` (TRM-007 key table) and TAB already uses `⌘⌥⇧←/→`; else PAGE order has no keyboard path.
+- DECIDE paste_merges=true because a paste usually adds a few variables to a layer that already has some; replacing the whole layer would silently delete the others; rows are still deleted one by one; else a paste of one line would wipe a layer.
+- DECIDE paste_errors_skip_statement=true because a paste from `.zshrc` mixes exports with aliases and functions; blocking the whole import on one `$(…)` line would make the box useless for the common case; every skipped statement stays listed with its reason; else users would hand-edit pastes to get anything in.
+- DECIDE paste_box_primary_rows_secondary=true (operator, 2026-12-06: "应该是粘贴一段bash…而不是现在一个个加") because text is how variables arrive; `+ Variable` stays for single edits and keeps CHR-007's accepted behaviour; else the accepted row editor would regress.
+- DECIDE ui_state_file=data_dir_ui_state_json because rail and window bounds are machine-local state, not configuration: they must not land in `settings.toml` (which users edit and sync, and whose writes trigger config reloads) nor need a store schema migration (v1 schema, downgrade-safe); a small atomic JSON file written on change survives a crash; else a crash restarts with the rail open and the window centred.
+- DECIDE theme_toggle_in_rail=true (operator, 2026-12-06: "黑白 style开关我没找到") because the rail is always visible next to the gear; one click pins the opposite of what is shown; System stays reachable from View ▸ Theme and Settings; else the switch stays hidden in a menu.

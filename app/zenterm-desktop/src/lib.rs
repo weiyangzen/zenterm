@@ -14,6 +14,7 @@
 pub mod app;
 pub mod golden;
 pub mod hub;
+pub mod jobs;
 pub mod prespawn;
 pub mod probe;
 pub mod zt;

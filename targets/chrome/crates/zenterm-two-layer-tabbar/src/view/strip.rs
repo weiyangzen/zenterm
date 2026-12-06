@@ -105,9 +105,9 @@ impl StripState {
             && keys.get(p.index) == Some(&p.key.as_str())
         {
             let g = slots[p.index];
-            let drag_x = (g.x + p.cur_x - p.start_x)
-                .clamp(slots[pin_lo.min(slots.len() - 1)].x, (content - g.w).max(0.0));
-            let to = drop_index(&slots, p.index, drag_x, pin_lo);
+            let free_x = g.x + p.cur_x - p.start_x;
+            let drag_x = free_x.clamp(slots[pin_lo.min(slots.len() - 1)].x, (content - g.w).max(0.0));
+            let to = drop_index(&slots, p.index, free_x, pin_lo);
             let order: Vec<usize> = moved(&(0..slots.len()).collect::<Vec<_>>(), p.index, to);
             let widths: Vec<f32> = order.iter().map(|&i| slots[i].w).collect();
             let (virt, _) = layout_tabs(&widths, viewport, min_w, max_w, gap);
@@ -220,6 +220,15 @@ impl StripState {
         p.dragging
     }
 
+    /// Drop a press or drag without reordering; a dragged tab glides back to its slot.
+    pub fn cancel(&mut self) {
+        if let Some(p) = self.press.take()
+            && p.dragging
+        {
+            self.settling = Some(p.key);
+        }
+    }
+
     /// Pointer released. Returns `Some(new_order)` (indices into the committed order) when
     /// a drag moved the tab to a different slot.
     pub fn release(&mut self, slots: &[TabGeom], pin_lo: usize) -> Option<Vec<usize>> {
@@ -230,11 +239,12 @@ impl StripState {
         let g = slots[p.index];
         let content = content_width(slots);
         let lo = slots[pin_lo.min(slots.len() - 1)].x;
-        let drag_x = (g.x + p.cur_x - p.start_x).clamp(lo, (content - g.w).max(lo));
+        let free_x = g.x + p.cur_x - p.start_x;
+        let drag_x = free_x.clamp(lo, (content - g.w).max(lo));
         // The dropped tab glides from where it was released into its slot.
         self.last_shown.insert(p.key.clone(), drag_x);
         self.settling = Some(p.key);
-        let to = drop_index(slots, p.index, drag_x, pin_lo);
+        let to = drop_index(slots, p.index, free_x, pin_lo);
         (to != p.index).then(|| moved(&(0..slots.len()).collect::<Vec<_>>(), p.index, to))
     }
 
@@ -371,7 +381,9 @@ mod tests {
         assert_eq!(g.dragging, Some(0));
         assert_eq!(g.shown_x[0], 190.0);
         assert_eq!(g.shown_x[1], 0.0, "neighbour slid into the gap");
-        assert_eq!(s.release(&f.slots, 0), Some(vec![1, 0, 2]));
+        // Right edge 310 is past c's centre (304): leading-edge rule, a lands last.
+        assert_eq!(g.shown_x[2], 122.0);
+        assert_eq!(s.release(&f.slots, 0), Some(vec![1, 2, 0]));
         assert!(s.press.is_none());
     }
 

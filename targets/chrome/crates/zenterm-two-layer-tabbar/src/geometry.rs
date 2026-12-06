@@ -87,22 +87,35 @@ pub fn overflow_edges(scroll: f32, content: f32, viewport: f32) -> (bool, bool) 
     (scroll > 0.5, scroll + viewport < content - 0.5)
 }
 
-/// Target slot for a dragged tab whose leading edge is now at `drag_x`.
+/// Target slot for a dragged tab whose left edge is now at `drag_x` (unclamped pointer
+/// position, so the ends of the strip stay reachable).
 ///
-/// Uses the dragged tab's centre against the centres of the other tabs (Chrome rule:
-/// swap once the dragged centre crosses a neighbour's centre). `lo` clamps the result
-/// (Layer 2 pins `Main` at index 0, so it passes `1`).
+/// Chrome rule: moving right, the tab passes each neighbour whose centre its right edge has
+/// crossed; moving left, each neighbour whose centre its left edge has crossed. `lo` clamps
+/// the result (Layer 2 pins `Main` at index 0, so it passes `1`).
+///
+/// v1.2 compared the dragged tab's *centre* against the neighbours' centres on a position
+/// clamped to the strip: at either end the centres were equal, so the last slot was
+/// unreachable and two equal tabs could never swap (`V13_BENTO_REORDER_SPEC.md` §3).
 pub fn drop_index(geoms: &[TabGeom], dragged: usize, drag_x: f32, lo: usize) -> usize {
     let Some(d) = geoms.get(dragged) else {
         return dragged;
     };
-    let center = drag_x + d.w / 2.0;
-    let mut target = 0;
-    for (i, g) in geoms.iter().enumerate() {
-        if i != dragged && center > g.center() {
-            target += 1;
-        }
-    }
+    let target = if drag_x > d.x {
+        dragged
+            + geoms
+                .iter()
+                .skip(dragged + 1)
+                .take_while(|g| drag_x + d.w > g.center())
+                .count()
+    } else {
+        dragged
+            - geoms[..dragged]
+                .iter()
+                .rev()
+                .take_while(|g| drag_x < g.center())
+                .count()
+    };
     target.clamp(
         lo.min(geoms.len().saturating_sub(1)),
         geoms.len().saturating_sub(1),
@@ -237,6 +250,30 @@ mod tests {
         assert_eq!(drop_index(&g, 3, -50.0, 0), 0);
         assert_eq!(drop_index(&g, 3, -50.0, 1), 1, "Main stays pinned");
         assert_eq!(drop_index(&g, 9, 0.0, 0), 9, "unknown index is a no-op");
+        // Leading edge rule: half a neighbour is enough.
+        assert_eq!(
+            drop_index(&g, 0, 60.0, 0),
+            1,
+            "right edge passed the neighbour's centre"
+        );
+        assert_eq!(
+            drop_index(&g, 2, 150.0, 0),
+            1,
+            "left edge passed the neighbour's centre"
+        );
+    }
+
+    #[test]
+    fn strip_ends_are_reachable_and_two_equal_tabs_swap() {
+        let (g, _) = layout_tabs(&[120.0; 2], 1000.0, 96.0, 220.0, 2.0);
+        let content = content_width(&g);
+        // The farthest a clamped tab can go: v1.2 returned the original index here.
+        assert_eq!(drop_index(&g, 0, content - g[0].w, 0), 1);
+        assert_eq!(drop_index(&g, 1, 0.0, 0), 0);
+        let (g3, _) = layout_tabs(&[113.0; 3], 1000.0, 96.0, 220.0, 2.0);
+        let c3 = content_width(&g3);
+        assert_eq!(drop_index(&g3, 1, c3 - g3[1].w, 1), 2, "PAGE to the last slot");
+        assert_eq!(drop_index(&g3, 2, g3[1].x, 1), 1, "PAGE left, Main pinned");
     }
 
     #[test]

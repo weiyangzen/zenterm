@@ -36,6 +36,9 @@ pub enum HostRequest {
         block_id: BlockId,
     },
     Notify(Toast),
+    /// Switch the theme: `Some` pins Light / Dark, `None` follows the OS appearance. The host
+    /// applies it to every view and persists it at once (V131 §2.3).
+    SetTheme(Option<crate::ThemeMode>),
 }
 
 /// Services the host offers to every block view.

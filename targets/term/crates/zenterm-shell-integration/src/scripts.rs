@@ -70,6 +70,20 @@ mod tests {
     }
 
     #[test]
+    fn posix_shells_and_fish_report_env() {
+        for k in [ShellKind::Zsh, ShellKind::Bash, ShellKind::Fish] {
+            let t = rc_file_text(k);
+            assert!(t.contains("]16162;E;"), "{k:?} lacks the env report");
+            assert!(t.contains("_report_token"), "{k:?} must keep the token");
+        }
+        // The spawn snapshot happens before any user startup file.
+        assert!(ZSH_WRAPPER_FILES[0].1.contains("ZENTERM_REPORT_TOKEN"));
+        let bash = rc_file_text(ShellKind::Bash);
+        let snap = bash.find("unset ZENTERM_REPORT_TOKEN").expect("bash snapshot");
+        assert!(snap < bash.find("~/.bashrc").expect("user rc"), "snapshot first");
+    }
+
+    #[test]
     fn zsh_wrapper_sources_user_files_in_order() {
         for (name, text) in ZSH_WRAPPER_FILES {
             assert!(

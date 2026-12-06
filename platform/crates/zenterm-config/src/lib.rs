@@ -9,6 +9,7 @@
 //!   parse *and* validate; a broken edit keeps the last good config.
 //! * [`env`]: layered environment variables (GLOBAL → TAB → PAGE): schema, validation,
 //!   the shared `resolve` precedence function and the comment-preserving `write_global`.
+//! * [`write_theme`] / [`read_theme_pin`]: the theme switch's pin in `settings.toml`.
 #![forbid(unsafe_code)]
 
 mod config;
@@ -16,12 +17,14 @@ pub mod env;
 mod error;
 pub mod paths;
 mod settings;
+mod theme;
 mod watcher;
 mod widgets;
 
 pub use config::{Config, SETTINGS_FILE, WIDGETS_FILE};
 pub use error::ConfigError;
-pub use settings::{Osc52Policy, Settings};
+pub use settings::{Osc52Policy, Settings, TermSettings};
+pub use theme::{read_theme_pin, write_theme};
 pub use watcher::{ConfigWatcher, DEBOUNCE};
 pub use widgets::{HOT_CWD, WidgetDef, default_widgets};
 pub use zenterm_view_api::ThemeMode;

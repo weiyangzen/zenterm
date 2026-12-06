@@ -298,6 +298,29 @@ impl TwoLayerTabBar {
         }
     }
 
+    /// Cancel a TAB / PAGE drag in progress (`Esc`): the tab glides back to its slot and
+    /// nothing is reordered. Returns `false` when no drag is in progress.
+    pub fn cancel_drag(&mut self, cx: &mut Context<Self>) -> bool {
+        let mut cancelled = false;
+        for strip in [&mut self.l1, &mut self.l2] {
+            if strip.press.as_ref().is_some_and(|p| p.dragging) {
+                strip.cancel();
+                cancelled = true;
+            }
+        }
+        if cancelled {
+            cx.notify();
+        }
+        cancelled
+    }
+
+    /// `true` while a TAB or PAGE is being dragged.
+    pub fn is_dragging(&self) -> bool {
+        [&self.l1, &self.l2]
+            .iter()
+            .any(|s| s.press.as_ref().is_some_and(|p| p.dragging))
+    }
+
     fn on_drag_move(&mut self, layer: Layer, x: f32, cx: &mut Context<Self>) {
         let threshold = self.metrics.drag_threshold;
         if self.strip_mut(layer).drag_to(x, threshold) {
