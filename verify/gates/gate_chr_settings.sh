@@ -114,6 +114,7 @@ fn author_rules() {
     assert!(v("ZENTERM_AUTHOR_X", "javascript:alert(1)").is_err());
     assert!(v("ZENTERM_AUTHOR_WECHAT", "zen_dev01").is_ok());
     assert!(v("ZENTERM_AUTHOR_WECHAT", "1abcdef").is_err());
+    assert!(v("ZENTERM_AUTHOR_WECHAT", "16722544").is_ok(), "QQ / phone number");
     assert!(v("ZENTERM_AUTHOR_WECHAT", "abc").is_err());
     assert!(v("ZENTERM_AUTHOR_EMAIL", "a@b.dev").is_ok());
     assert!(v("ZENTERM_AUTHOR_EMAIL", "nope").is_err());

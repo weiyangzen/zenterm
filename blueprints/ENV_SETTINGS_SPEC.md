@@ -255,7 +255,7 @@ pub fn resolve_block_env(
 | `ZENTERM_AUTHOR_GITHUB` | `https://github.com/…` |
 | `ZENTERM_AUTHOR_LINKEDIN` | `https://(www.)linkedin.com/…` |
 | `ZENTERM_AUTHOR_X` | `https://x.com/…` or `https://twitter.com/…` |
-| `ZENTERM_AUTHOR_WECHAT` | WeChat ID `^[A-Za-z][-_A-Za-z0-9]{5,19}$` |
+| `ZENTERM_AUTHOR_WECHAT` | WeChat ID `^[A-Za-z][-_A-Za-z0-9]{5,19}$`, or a QQ/phone number `^[0-9]{5,15}$` |
 | `ZENTERM_AUTHOR_EMAIL` | `local@domain.tld` shape |
 | `ZENTERM_AUTHOR_WEBSITE` | any `https://` URL |
 

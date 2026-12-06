@@ -187,6 +187,16 @@ mod tests {
         }
         assert!(v("ZENTERM_AUTHOR_GITHUB", "https://github.com/a b").is_err());
         assert!(v("ZENTERM_AUTHOR_WECHAT", &format!("a{}", "b".repeat(20))).is_err());
+        assert!(
+            v("ZENTERM_AUTHOR_WECHAT", "16722544").is_ok(),
+            "QQ / phone number"
+        );
+        assert!(v("ZENTERM_AUTHOR_WECHAT", "1234").is_err());
+        assert!(v("ZENTERM_AUTHOR_WECHAT", &"1".repeat(16)).is_err());
+        assert!(
+            v("ZENTERM_AUTHOR_WECHAT", "1abcdef").is_err(),
+            "mixed must start with a letter"
+        );
         assert!(v("ZENTERM_AUTHOR_BOGUS", "x").is_err());
         assert!(v("ZENTERM_AUTHOR_EMAIL", "").is_ok(), "blank values are allowed");
     }
