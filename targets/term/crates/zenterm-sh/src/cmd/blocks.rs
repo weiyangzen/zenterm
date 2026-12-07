@@ -1,13 +1,13 @@
 //! `zt blocks`: list blocks known to the daemon (data-reading; daemon only).
 
-use serde_json::{Value, json};
-use zenterm_rpc::RpcClient;
+use serde_json::{Map, Value, json};
+use zenterm_rpc::{ClientError, RpcClient, RpcError};
 
 use super::Command;
 use crate::cli::{Flag, Matches, Spec};
 use crate::error::{CliError, Result};
 use crate::output::{self, sanitize};
-use crate::transport::{CALL_TIMEOUT, Ctx};
+use crate::transport::{CALL_TIMEOUT, Ctx, ERR_HOST_NOT_ATTACHED};
 
 pub const BLOCKS: Command = Command {
     name: "blocks",
@@ -127,6 +127,65 @@ fn text_row(f: &Found) -> String {
     format!("{}\n", row.trim_end())
 }
 
+fn live_text_row(b: &Value) -> String {
+    let s = |k: &str| b.get(k).and_then(Value::as_str).map(sanitize).unwrap_or_default();
+    let focused = if b.get("focused").and_then(Value::as_bool) == Some(true) {
+        "*"
+    } else {
+        " "
+    };
+    let dims = b
+        .get("grid_size")
+        .and_then(|g| {
+            Some(format!(
+                "{}x{}",
+                g.get("cols")?.as_u64()?,
+                g.get("rows")?.as_u64()?
+            ))
+        })
+        .unwrap_or_else(|| "-".to_owned());
+    let row = format!(
+        "{focused} {:<24} {:<10} {:<20} {:<9} {}",
+        s("id"),
+        s("view"),
+        s("tab"),
+        dims,
+        s("cwd")
+    );
+    format!("{}\n", row.trim_end())
+}
+
+fn try_live_blocks(c: &mut RpcClient, filter: &Filter<'_>) -> Result<Option<Vec<Value>>> {
+    let mut req = Map::new();
+    req.insert("verb".into(), json!("blocks"));
+    if let Some(w) = filter.workspace {
+        req.insert("workspace".into(), json!(w));
+    }
+    if let Some(t) = filter.tab {
+        req.insert("tab".into(), json!(t));
+    }
+    if let Some(v) = filter.view {
+        req.insert("view".into(), json!(v));
+    }
+    match c.call_timeout("zt.exec", Value::Object(req), CALL_TIMEOUT) {
+        Ok(val) => {
+            if let Some(arr) = val.get("blocks").and_then(Value::as_array) {
+                Ok(Some(arr.clone()))
+            } else if let Some(arr) = val.as_array() {
+                Ok(Some(arr.clone()))
+            } else {
+                Ok(None)
+            }
+        }
+        Err(ClientError::Rpc(e))
+            if e.code == RpcError::METHOD_NOT_FOUND || e.code == ERR_HOST_NOT_ATTACHED =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
 fn blocks(ctx: &Ctx, m: &Matches) -> Result<()> {
     match m.positionals.as_slice() {
         [] => {}
@@ -144,6 +203,13 @@ fn blocks(ctx: &Ctx, m: &Matches) -> Result<()> {
         view: m.value("view"),
     };
     let mut client = ctx.client("blocks")?;
+    if let Some(live) = try_live_blocks(&mut client, &filter)? {
+        if ctx.json {
+            return output::json(&Value::Array(live));
+        }
+        let text: String = live.iter().map(live_text_row).collect();
+        return output::out(&text);
+    }
     let found = collect(&mut client, &filter)?;
     if ctx.json {
         return output::json(&Value::Array(found.iter().map(public).collect()));

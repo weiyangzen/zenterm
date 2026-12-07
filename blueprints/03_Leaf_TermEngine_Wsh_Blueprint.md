@@ -111,6 +111,29 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - capability: [crash-recovery]
   - canon: [C-ZT-V12-SPEC]
 
+- [x] [TRM-009] Agentic layout CRUD & optimal grid verbs in `zt` (`zenterm-sh`, `blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.2): add `--placement right|down|root-right|root-down|new-tab|replace` (with `-d/--down`, `--root-down`, `-T/--new-tab`, `--replace`), `--target <block-id>`, `--tab <id>`, `--tab-title <t>` to `zt run|term|view|edit|ssh` and print returned `block_id`+`tab_id` in `--json`; upgrade `zt blocks --json` with `rect`, `grid_size` (`cols,rows`), `focused`, `title`, `job_id`, `alive`; add `zt close <block-id>...`, `zt move <block-id> --target <id> --zone left|right|top|bottom|center`, `zt tab list|new|switch|close`, `zt layout tree|resize|balance|optimize`, and atomic `zt grid <R>x<C>|auto [--new-tab] [--tab-title <t>] [--cwd <dir>] [--specs-json <path> | --cmd <cmd>...]`; fail closed over UDS-only (never in-band OSC)
+  - layer: L3
+  - depends_on: [TRM-008, plt#PLT-012]
+  - owned_paths: targets/term/crates/zenterm-sh/, verify/gates/gate_trm_zt_layout.sh
+  - oracle: verify/gates/gate_trm_zt_layout.sh
+  - tier: T1
+  - budget: loc<2200
+  - est_loc: 900
+  - estimate_basis: zenterm-sh cmd/push.rs 626 LOC + new cmd/layout.rs (~350 LOC) + cmd/tab.rs (~180 LOC) + cmd/blocks.rs geometry fields (~80 LOC) + CLI parser/mock-UDS tests (~300 LOC)
+  - capability: [tiling-layout-engine]
+  - canon: [C-ZT-V14-SPEC]
+- [x] [TRM-010] macOS Nerd Font BMP-PUA fallback, clean TUI probe handling & `zt send` / `InjectInput` (`blueprints/V141_FIXES_AND_INJECT_SPEC.md` §2.2): `zenterm-term-view` adds `fonts.rs` auto-discovering installed Nerd Font / `Symbols Nerd Font` families into `Theme::mono_font()` `FontFallbacks` (plus honoring configured `mono_family`/`mono_size`/`mono_fallbacks` and cache invalidation) so OMP idle/`Working…`/stats BMP-PUA icons never fall back to `LastResort`; `session.rs` silences routine TUI capability/theme probes (`ColorQuery`, `Decrqss`, `StringSequence`, `CsiWindowReport`, `Osc7Invalid`) at `tracing::debug!` while keeping clear exhaustive warning toasts for genuine security blocks (`Osc52Read`/`Osc52Oversize`/`Osc8Scheme`/`TitleReport`/`ZtVerbDenied`/`ControlCharsInOsc`/`OscOverflow`, zero warning toast on bare `codex`, T-04 sanitizer unchanged); `TermBlockView::handle_command` executes `BlockCommand::InjectInput { text, enter }` with T-05 bracketed-paste spoof stripping, NUL/256 KiB checks, and separated Enter delivery; `zenterm-sh` adds UDS-only `zt send <block-id> [--enter] [--stdin | <text>...]`
+  - layer: L3
+  - depends_on: [TRM-009, plt#PLT-013]
+  - owned_paths: targets/term/crates/zenterm-term-view/src/, targets/term/crates/zenterm-sh/src/, verify/gates/gate_trm_v141.sh
+  - oracle: verify/gates/gate_trm_v141.sh
+  - tier: T1
+  - budget: loc<1800
+  - est_loc: 680
+  - estimate_basis: term-view fonts.rs (~180 LOC + macOS CoreText test ~120 LOC), session.rs probe taxonomy (~90 LOC), view.rs InjectInput + typography reload (~110 LOC), zenterm-sh cmd/send.rs (~180 LOC)
+  - capability: [term-pty-durable]
+  - canon: [C-ZT-V141-SPEC]
+
 ## Decisions
 
 - DECIDE lockfree_pty_to_vt_ringbuffer=spsc_dirty_bitset because decoupling PTY I/O + VTE parsing onto a dedicated worker thread with dirty-row bitset snapshots guarantees `< 1.0 s` `100 MB` flood drain at `>= 60 fps` and `<= 4 ms` input-to-frame p95; else synchronous UI-thread parsing stutters under build logs.
@@ -121,3 +144,6 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
 - DECIDE v1_2_revision=minor_append (operator, 2026-12-06) because the shortcut gaps and crash recovery extend accepted items without changing their contracts; TRM-007/TRM-008 are new ids and TRM-001..006 stay `[x]` under non-regression; else re-opening accepted items invalidates their receipts.
 - DECIDE durable_local_default=on (2026-12-06, `V12_FIXES_SPEC.md` §4.1) because surviving a GUI crash with every shell and agent alive is the agentic-terminal requirement and `zenterm-durable-job` already exists; else only respawn-and-resume is possible and running agent turns are lost.
 - DECIDE env_capture_secret_policy=skip_secret_like (2026-12-06, §4.2) because exported secrets already survive a GUI crash in the live job and must never reach disk; else a token exported in one shell is written to the store.
+- DECIDE zt_layout_uds_only=true (2026-12-07, `V14_ZT_AGENTIC_LAYOUT_SPEC.md` §1) because closing, moving, resizing, creating grids, and opt-in `zt send` require authenticated synchronous UDS replies and must never fire over in-band OSC from untrusted SSH output; else remote stdout could mutate local layouts or inject keystrokes.
+- DECIDE nerd_font_explicit_cascade=true (2026-12-07, `V141_FIXES_AND_INJECT_SPEC.md` §2.2) because macOS CoreText does not globally scan installed fonts for BMP PUA (`U+E000..=U+F8FF`) without an explicit `kCTFontCascadeListAttribute` entry (only piggybacking on Plane-15 scans like `U+F0D57`); attaching discovered Nerd Font families via GPUI `FontFallbacks` fixes OMP `Working…` and per-turn stats icons without unsafe code or bundling copyrighted fonts.
+- DECIDE silent_benign_tui_probes=true (2026-12-07, `V141_FIXES_AND_INJECT_SPEC.md` §2.2) because bare `codex`/`claude`/`omp`/`vim` routinely emit `OSC 10/11 ?`, `DECRQSS`, `DCS`/`APC`, and `CSI 14t/18t` on startup; keeping T-04 stripping in `zenterm-vt` while silencing routine probes in `TermSession` stops false-alarm toasts without weakening security.

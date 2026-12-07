@@ -60,4 +60,16 @@ pub enum LayoutAction {
         target: BlockId,
         zone: DropZone,
     },
+    /// Wrap the entire current root tree in a new outer split along `dir.axis()`,
+    /// placing `block` on side `dir` (proportional `1 / n` if the root is already a
+    /// same-axis chain, `0.5 / 0.5` otherwise) and focusing it (`V14` §2.1).
+    AddRoot { block: BlockId, dir: Direction },
+    /// Replace the tiling tree atomically with a balanced two-level `rows × cols` bento
+    /// grid over `blocks` (`V14` §2.1). Preserves focus if the focused block remains in
+    /// `blocks`, else focuses `blocks[0]`.
+    TileGrid {
+        blocks: Vec<BlockId>,
+        rows: u8,
+        cols: u8,
+    },
 }

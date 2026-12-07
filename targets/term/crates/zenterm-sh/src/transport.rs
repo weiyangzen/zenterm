@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
-use zenterm_rpc::RpcClient;
+use zenterm_rpc::{ClientError, RpcClient, RpcError};
 
 use crate::error::{CliError, Result};
 use crate::inband;
@@ -26,10 +26,14 @@ use crate::inband;
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 /// Environment variable naming the block `zt` runs in (set by the terminal).
 pub const ENV_BLOCK: &str = "ZENTERM_BLOCK";
+/// Server error code meaning `zenterm-srv` is running headless without a desktop host attached.
+pub const ERR_HOST_NOT_ATTACHED: i32 = -32002;
 
 /// How a push request was delivered.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Delivery {
+    /// Executed synchronously by the attached desktop host via UDS `zt.exec`.
+    Sync(Value),
     /// Published on the daemon broker with this sequence number.
     Uds {
         /// Broker sequence number.
@@ -85,8 +89,30 @@ impl Ctx {
         self.connect()?.ok_or_else(|| self.no_daemon(verb))
     }
 
+    /// Executes a synchronous `zt.exec` request over the local UDS daemon.
+    ///
+    /// Strictly UDS-only: never falls back to `event.publish` or the in-band OSC channel.
+    pub fn exec_zt(&self, mut payload: Map<String, Value>) -> Result<Value> {
+        let verb = payload
+            .get("verb")
+            .and_then(Value::as_str)
+            .ok_or_else(|| CliError::Invalid("zt request without a verb".into()))?
+            .to_owned();
+        if let Some(b) = &self.block {
+            payload.entry("block").or_insert_with(|| Value::String(b.clone()));
+        }
+        let mut client = self.connect()?.ok_or_else(|| self.no_daemon(&verb))?;
+        Ok(client.call_timeout("zt.exec", Value::Object(payload), CALL_TIMEOUT)?)
+    }
+
     /// Delivers a push request. `payload["verb"]` names the verb; the target
     /// block is added when known.
+    ///
+    /// Over UDS, tries synchronous `zt.exec` first so desktop replies (`block_id`,
+    /// `tab_id`, `layout`) come back directly, falling back to `event.publish` only
+    /// when the daemon does not implement `zt.exec` or has no desktop host attached.
+    /// Layout-specific flags (`placement`, `target_block`, `tab`, `tab_title`) never
+    /// fall back to the in-band channel.
     pub fn push(&self, mut payload: Map<String, Value>) -> Result<Delivery> {
         let verb = payload
             .get("verb")
@@ -96,20 +122,32 @@ impl Ctx {
         if let Some(b) = &self.block {
             payload.entry("block").or_insert_with(|| Value::String(b.clone()));
         }
-        let client = if self.push_skips_socket {
+        let has_layout_flags = ["placement", "target_block", "tab", "tab_title"]
+            .iter()
+            .any(|k| payload.contains_key(*k));
+        let client = if self.push_skips_socket && !has_layout_flags {
             None
         } else {
             self.connect()?
         };
         match client {
-            Some(mut c) => {
-                let params = json!({ "topic": format!("zt:{verb}"), "data": Value::Object(payload) });
-                let r = c.call_timeout("event.publish", params, CALL_TIMEOUT)?;
-                Ok(Delivery::Uds {
-                    seq: r.get("seq").and_then(Value::as_u64).unwrap_or(0),
-                })
-            }
-            None if inband::allows(&verb) => {
+            Some(mut c) => match c.call_timeout("zt.exec", Value::Object(payload.clone()), CALL_TIMEOUT) {
+                Ok(reply) => Ok(Delivery::Sync(reply)),
+                Err(ClientError::Rpc(e))
+                    if e.code == RpcError::METHOD_NOT_FOUND || e.code == ERR_HOST_NOT_ATTACHED =>
+                {
+                    let params = json!({
+                        "topic": format!("zt:{verb}"),
+                        "data": Value::Object(payload),
+                    });
+                    let r = c.call_timeout("event.publish", params, CALL_TIMEOUT)?;
+                    Ok(Delivery::Uds {
+                        seq: r.get("seq").and_then(Value::as_u64).unwrap_or(0),
+                    })
+                }
+                Err(e) => Err(e.into()),
+            },
+            None if !has_layout_flags && inband::allows(&verb) => {
                 inband::emit(&payload)?;
                 Ok(Delivery::InBand)
             }

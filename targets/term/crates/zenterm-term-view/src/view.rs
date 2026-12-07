@@ -167,6 +167,9 @@ const FLOOD_BYTES: u64 = 512 * 1024;
 /// Frame interval while flooded (~40 fps): nobody reads megabytes of scrolling text per
 /// frame, and every frame not drawn leaves CPU to the process producing the output.
 const FLOOD_FRAME: Duration = Duration::from_millis(25);
+/// Settle pause between bracketed paste end (`\x1b[201~`) and trailing `\r` for `InjectInput`
+/// so TUIs (`codex`, `claude`, `omp`) reliably finish reading the pasted prompt before submit.
+const INJECT_ENTER_DELAY: Duration = Duration::from_millis(30);
 
 /// How long to hold back the repaint for new output: zero normally; while a flood streams
 /// in (at least [`FLOOD_BYTES`] parsed since the last paint at `last_paint`), until
@@ -304,6 +307,16 @@ impl TermBlockView {
     /// The pane's block id.
     pub fn block_id(&self) -> &BlockId {
         &self.spec.block_id
+    }
+
+    /// Current terminal grid dimensions `(cols, rows)`.
+    pub fn grid_size(&self) -> (u16, u16) {
+        let (rows, cols) = self.render.size;
+        if rows > 0 && cols > 0 {
+            return (cols, rows);
+        }
+        let t = self.io.terminal().lock();
+        (t.cols() as u16, t.rows() as u16)
     }
 
     /// Total bytes of process output parsed so far (diagnostics, throughput probes).
@@ -576,6 +589,25 @@ impl TermBlockView {
             }
             BlockCommand::Paste { text } => {
                 self.paste_text(&text, cx);
+                Ok(())
+            }
+            BlockCommand::InjectInput { text, enter } => {
+                let bracketed = self.io.terminal().lock().mode_bracketed_paste();
+                let (bytes, deferred_enter) = crate::session::prepare_inject_input(&text, enter, bracketed)?;
+                if !bytes.is_empty() {
+                    self.write_input(bytes, cx);
+                }
+                if deferred_enter {
+                    if bracketed && self.opts.settle_bytes.is_none() {
+                        cx.spawn(async move |this, cx| {
+                            cx.background_executor().timer(INJECT_ENTER_DELAY).await;
+                            let _ = this.update(cx, |v, cx| v.write_input(b"\r".to_vec(), cx));
+                        })
+                        .detach();
+                    } else {
+                        self.write_input(b"\r".to_vec(), cx);
+                    }
+                }
                 Ok(())
             }
             BlockCommand::Focus => {

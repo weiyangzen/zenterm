@@ -78,10 +78,15 @@ pub fn factories(
     ]
 }
 
-/// The Settings page (layered environment variables + About), talking to `server` over its socket.
+/// The Settings page (layered environment variables + Appearance + Security + About),
+/// talking to `server` over its socket.
 pub fn settings_factory(server: &Server) -> zenterm_settings_view::SettingsFactory {
     let backend = zenterm_settings_view::model::RpcEnvBackend::new(server.socket_path().to_path_buf());
-    zenterm_settings_view::SettingsFactory::new(Arc::new(backend))
+    let opts = zenterm_settings_view::SettingsOptions {
+        config_dir: server.config_dir().to_path_buf(),
+        ..zenterm_settings_view::SettingsOptions::default()
+    };
+    zenterm_settings_view::SettingsFactory::new(Arc::new(backend)).with_options(opts)
 }
 
 /// Ask the daemon to drop env secrets whose TAB/PAGE no longer exists (`env.gc`).
@@ -145,21 +150,81 @@ fn wire_daemon_once(hub: Rc<Hub>, handle: WindowHandle<WindowShell>) -> Rc<dyn F
     })
 }
 
-/// Route daemon `zt:**` events through the shell, and keep the theme on the configured
-/// one (or the OS appearance, which the shell follows) as the configuration changes.
+/// Map a [`zenterm_view_api::HostError`] from synchronous UDS `zt.exec` onto a JSON-RPC error.
+fn host_err_to_rpc(e: zenterm_view_api::HostError) -> zenterm_rpc::RpcError {
+    match e {
+        zenterm_view_api::HostError::Refused(msg) => {
+            zenterm_rpc::RpcError::new(zenterm_srv::ERR_POLICY_REFUSED, msg)
+        }
+        zenterm_view_api::HostError::NoSuchBlock(id) => {
+            zenterm_rpc::RpcError::invalid_params(format!("no such block: {id}"))
+        }
+        other => zenterm_rpc::RpcError::invalid_params(other.to_string()),
+    }
+}
+
+/// Wire the synchronous UDS `zt.exec` bridge between `server` and the GPUI window (`V14` §2.4,
+/// `V141` §2.4). The RPC worker blocks briefly on a oneshot channel while the GPUI main thread
+/// executes [`zt::exec_sync`] and returns structured JSON (`block_id`, `tab_id`, `layout`, ...).
+pub fn wire_zt_exec(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>, cx: &mut App) {
+    type SyncReply = Result<serde_json::Value, zenterm_rpc::RpcError>;
+    let (tx, mut rx) = unbounded::<(serde_json::Value, std::sync::mpsc::SyncSender<SyncReply>)>();
+    let config_dir = server.config_dir().to_path_buf();
+    let hub = hub.clone();
+
+    server.set_zt_handler(Arc::new(move |_verb, params| {
+        let (reply_tx, reply_rx) = std::sync::mpsc::sync_channel(1);
+        tx.unbounded_send((params, reply_tx))
+            .map_err(|_| zenterm_rpc::RpcError::new(zenterm_srv::ERR_HOST_NOT_ATTACHED, "shell closed"))?;
+        reply_rx
+            .recv_timeout(Duration::from_secs(10))
+            .map_err(|_| zenterm_rpc::RpcError::internal("timed out waiting for desktop shell reply"))?
+    }));
+
+    cx.spawn(async move |cx| {
+        while let Some((req, reply_tx)) = rx.next().await {
+            let res = cx.update_window(handle.into(), |_, w, cx| {
+                zt::exec_sync(&hub, &req, &config_dir, w, cx).map_err(host_err_to_rpc)
+            });
+            let reply = match res {
+                Ok(r) => r,
+                Err(_) => Err(zenterm_rpc::RpcError::new(
+                    zenterm_srv::ERR_HOST_NOT_ATTACHED,
+                    "desktop window closed",
+                )),
+            };
+            let _ = reply_tx.send(reply);
+        }
+    })
+    .detach();
+}
+
+/// Route daemon `zt:**` events and synchronous UDS `zt.exec` requests through the shell,
+/// and keep theme + terminal typography in sync as configuration reloads.
 fn pump_daemon(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>, cx: &mut App) {
+    wire_zt_exec(server, hub, handle, cx);
     let h = hub.clone();
     pump(forward(server, "zt:**"), handle, cx, move |ev, w, cx| {
         if let Err(e) = zt::route(&h, &ev.data, w, cx) {
             tracing::debug!(topic = %ev.topic, error = %e, "zt event refused");
         }
     });
+    let config_dir = server.config_dir().to_path_buf();
     pump(forward(server, zenterm_srv::TOPIC_CONFIG_CHANGED), handle, cx, move |_, w, cx| {
-        if cx.try_global::<Daemon>().and_then(|d| d.0.as_ref()).is_none() {
+        let cfg = cx.try_global::<Daemon>().and_then(|d| d.0.as_ref().map(Server::config));
+        let Some(cfg) = cfg else {
             return;
-        }
-        let pin = pinned_theme();
-        let _ = handle.update(cx, |s, _, cx| s.set_theme_override(pin, w, cx));
+        };
+        let pin = zenterm_config::read_theme_pin(&config_dir);
+        let _ = handle.update(cx, |s, _, cx| {
+            s.set_typography(
+                cfg.settings.font_family.clone(),
+                cfg.settings.font_size,
+                cfg.settings.font_fallbacks.clone(),
+                cx,
+            );
+            s.set_theme_override(pin, w, cx);
+        });
     });
 }
 
@@ -167,6 +232,18 @@ fn pump_daemon(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>
 /// appearance is followed (V131 §2.3: the parsed key, not a line scan).
 fn pinned_theme() -> Option<ThemeMode> {
     zenterm_config::read_theme_pin(&paths::config_dir())
+}
+
+/// Apply configured monospace font settings (`font_family`, `font_size`, `font_fallbacks`)
+/// onto `tokens.typography`.
+pub fn apply_font_settings(tokens: &mut DesignTokens, settings: &zenterm_config::Settings) {
+    if let Some(fam) = settings.font_family.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        tokens.typography.mono_family = fam.to_owned();
+    }
+    if settings.font_size.is_finite() && (8.0..=32.0).contains(&settings.font_size) {
+        tokens.typography.mono_size = settings.font_size;
+    }
+    tokens.typography.mono_fallbacks = settings.font_fallbacks.clone();
 }
 
 /// The running daemon, owned by the app (shut down on quit).
@@ -180,15 +257,19 @@ pub fn open_shell(
 ) -> anyhow::Result<WindowHandle<WindowShell>> {
     let mut registry = BlockViewRegistry::new();
     factories.into_iter().for_each(|f| registry.register(f));
-    let pin = pinned_theme();
+    let config_dir = server.config_dir().to_path_buf();
+    let pin = zenterm_config::read_theme_pin(&config_dir).or_else(pinned_theme);
+    let mut tokens =
+        DesignTokens::for_mode(pin.unwrap_or_else(|| mode_of_appearance(cx.window_appearance())));
+    apply_font_settings(&mut tokens, &config.settings);
     let mut deps = ShellDeps::new(server.store.clone(), server.cwd.clone(), registry, config);
     deps.launch_dir = launch_dir();
     deps.home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
-    deps.tokens = DesignTokens::for_mode(pin.unwrap_or_else(|| mode_of_appearance(cx.window_appearance())));
+    deps.tokens = tokens;
     (deps.style, deps.follow_appearance) = (style, true);
     // Layered env (GLOBAL / TAB / PAGE) for newly mounted terminals; secrets via the keychain.
     deps.env_secrets = Some(Arc::new(zenterm_secrets::KeychainStore::new()));
-    deps.config_dir = Some(paths::config_dir());
+    deps.config_dir = Some(config_dir);
     // Rail and window bounds, written as they change so a crash keeps them (V131 §2.3).
     deps.state_file = Some(paths::data_dir().join("ui-state.json"));
     let socket = server.socket_path().to_path_buf();

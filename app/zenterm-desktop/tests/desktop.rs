@@ -3,12 +3,13 @@
 #![forbid(unsafe_code)]
 
 use serde_json::json;
-use zenterm_desktop::app::spec_argv;
+use zenterm_desktop::app::{apply_font_settings, spec_argv};
 use zenterm_desktop::zt::{META_ARGV, plan};
 use zenterm_desktop::{Mode, golden, parse_mode};
 use zenterm_view_api::host::HostRequest;
 use zenterm_view_api::{
-    BlockId, BlockSpec, Placement, TabId, TabKind, Toast, ToastKind, WorkspaceId, view_kind,
+    BlockId, BlockSpec, DesignTokens, HostError, LayoutControl, LayoutZone, Placement, ResizeTarget,
+    TabControl, TabId, TabKind, Toast, ToastKind, WorkspaceId, view_kind,
 };
 
 fn args(a: &[&str]) -> Vec<String> {
@@ -129,4 +130,107 @@ fn golden_store_has_two_workspaces_and_a_worktree_tab() {
     let tabs = store.list_tabs(&WorkspaceId::new("ws-zenterm")).expect("tabs");
     assert!(tabs.iter().any(|t| matches!(t.kind, TabKind::GitWorktree { .. })));
     assert_eq!(store.list_blocks(&TabId::new("tab-main")).expect("blocks").len(), 2);
+}
+
+#[test]
+fn v14_placement_grid_layout_tab_and_close_plans() {
+    // Explicit root-down placement without target/tab maps to OpenBlock with SplitRootDown.
+    let r = plan(&json!({"verb": "run", "argv": ["echo", "bottom"], "placement": "root-down"})).unwrap();
+    match r {
+        HostRequest::OpenBlock { placement, .. } => assert_eq!(placement, Placement::SplitRootDown),
+        other => panic!("expected OpenBlock(SplitRootDown), got {other:?}"),
+    }
+
+    // Targeted open with tab_title maps to OpenBlockTargeted.
+    let r = plan(&json!({
+        "verb": "term",
+        "placement": "new-tab",
+        "tab_title": "W03",
+        "target_block": "blk-1",
+    }))
+    .unwrap();
+    match r {
+        HostRequest::OpenBlockTargeted { placement, target_block, tab_title, .. } => {
+            assert_eq!(placement, Placement::NewTab);
+            assert_eq!(target_block, Some(BlockId::new("blk-1")));
+            assert_eq!(tab_title.as_deref(), Some("W03"));
+        }
+        other => panic!("expected OpenBlockTargeted, got {other:?}"),
+    }
+
+    // Atomic grid plan + ZENTERM_* env rejection.
+    let r = plan(&json!({
+        "verb": "grid",
+        "rows": 2,
+        "cols": 6,
+        "new_tab": true,
+        "tab_title": "W03",
+        "specs": [{"argv": ["echo", "1"]}, {"shell_cmd": "echo 2"}]
+    }))
+    .unwrap();
+    match r {
+        HostRequest::OpenGrid { rows, cols, specs, new_tab, tab_title } => {
+            assert_eq!((rows, cols, specs.len(), new_tab), (2, 6, 2, true));
+            assert_eq!(tab_title.as_deref(), Some("W03"));
+        }
+        other => panic!("expected OpenGrid, got {other:?}"),
+    }
+    assert!(
+        plan(&json!({
+            "verb": "grid",
+            "rows": 1,
+            "cols": 1,
+            "specs": [{"argv": ["sh"], "env": {"ZENTERM_BLOCK": "evil"}}]
+        }))
+        .is_err()
+    );
+
+    // Move, layout resize/optimize, close, tab.
+    assert_eq!(
+        plan(&json!({"verb": "move", "block": "b1", "target": "b2", "zone": "center"})).unwrap(),
+        HostRequest::LayoutOp {
+            tab_id: None,
+            op: LayoutControl::Move {
+                block: BlockId::new("b1"),
+                target: BlockId::new("b2"),
+                zone: LayoutZone::Center,
+            }
+        }
+    );
+    assert_eq!(
+        plan(&json!({"verb": "layout", "action": "resize", "target_block": "b1", "ratio": 0.35})).unwrap(),
+        HostRequest::LayoutOp {
+            tab_id: None,
+            op: LayoutControl::Resize { target: ResizeTarget::Block(BlockId::new("b1")), ratio: 0.35 }
+        }
+    );
+    assert_eq!(
+        plan(&json!({"verb": "close", "blocks": ["b1"]})).unwrap(),
+        HostRequest::CloseBlock { block_id: BlockId::new("b1") }
+    );
+    assert_eq!(
+        plan(&json!({"verb": "tab", "action": "switch", "target": "W03"})).unwrap(),
+        HostRequest::TabOp { op: TabControl::Focus { tab_id: TabId::new("W03") } }
+    );
+}
+
+#[test]
+fn v141_send_refused_by_inband_plan_and_font_settings_wired() {
+    // In-band / async `plan` must NEVER allow `send`, even with valid args.
+    let err = plan(&json!({"verb": "send", "block": "blk-1", "text": "echo hi", "enter": true}))
+        .expect_err("send must be refused outside authenticated UDS");
+    assert!(matches!(err, HostError::Refused(_)));
+
+    // Typography settings wire cleanly into DesignTokens.
+    let mut tokens = DesignTokens::dark();
+    let settings = zenterm_config::Settings {
+        font_family: Some("JetBrainsMono Nerd Font".into()),
+        font_size: 14.5,
+        font_fallbacks: vec!["Symbols Nerd Font Mono".into()],
+        ..zenterm_config::Settings::default()
+    };
+    apply_font_settings(&mut tokens, &settings);
+    assert_eq!(tokens.typography.mono_family, "JetBrainsMono Nerd Font");
+    assert_eq!(tokens.typography.mono_size, 14.5);
+    assert_eq!(tokens.typography.mono_fallbacks, vec!["Symbols Nerd Font Mono"]);
 }

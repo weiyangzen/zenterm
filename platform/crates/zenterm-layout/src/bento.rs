@@ -528,6 +528,25 @@ impl LayoutState {
         Some((top, *g_axis, m))
     }
 
+    /// [`crate::LayoutAction::AddRoot`].
+    pub(crate) fn add_root(&mut self, block: BlockId, dir: Direction) -> Result<(), LayoutError> {
+        if self.contains(&block) || self.ephemeral.as_ref() == Some(&block) {
+            return Err(LayoutError::DuplicateBlock(block));
+        }
+        let Some(root_id) = self.root.as_ref().map(LayoutNode::id) else {
+            let id = self.alloc_id();
+            self.root = Some(LayoutNode::Leaf { id, block });
+            return Ok(());
+        };
+        let before = self.shares_before_wrap(root_id, dir.axis());
+        let (split_id, leaf_id) = (self.alloc_id(), self.alloc_id());
+        if let Some(root) = self.root.as_mut() {
+            root.split_with(block.clone(), dir, split_id, leaf_id);
+        }
+        self.proportion_new_cell(&block, dir.axis(), &before);
+        Ok(())
+    }
+
     /// [`crate::LayoutAction::Place`].
     pub(crate) fn place(&mut self, block: BlockId) -> Result<(), LayoutError> {
         if self.contains(&block) {

@@ -13,8 +13,17 @@ VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 # Author contacts compiled into Settings → About (blueprints/ENV_SETTINGS_SPEC.md §8).
 while IFS= read -r kv; do export "$kv"; done < <(packaging/load_author_env.sh packaging/author.env)
 export ZENTERM_GIT_HASH="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
-OUT=target/release-bundle
+OUT="${ZT_RELEASE_OUT:-target/release-bundle}"
 IDENT="${ZT_SIGN_IDENTITY:--}"
+# Refuse to clobber a bundle directory that currently hosts a running zenterm-desktop or zenterm-jobd.
+if [ -d "$OUT/Zenterm.app/Contents/MacOS" ]; then
+  ABS_OUT="$(cd "$OUT" && pwd)"
+  if pgrep -f "$ABS_OUT/Zenterm.app/Contents/MacOS/" >/dev/null 2>&1; then
+    echo "ERROR: a live Zenterm instance is currently running from $ABS_OUT/Zenterm.app." >&2
+    echo "Refusing to overwrite a running app bundle. Pass ZT_RELEASE_OUT=target/release-bundle-$VERSION instead." >&2
+    exit 1
+  fi
+fi
 rm -rf "$OUT"; mkdir -p "$OUT"
 
 # 1. desktop binary (release, arm64)

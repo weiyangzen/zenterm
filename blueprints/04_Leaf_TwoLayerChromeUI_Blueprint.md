@@ -143,6 +143,28 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
   - estimate_basis: window-shell window.rs 200 + view/rail.rs + view/mod.rs set_theme_override; new view/ui_state.rs ~150 LOC, rail button + menu ~120 LOC, settings Appearance section ~120 LOC, headless crash/restore test ~300 LOC
   - capability: [two-layer-chrome]
   - canon: [C-ZT-V131-SPEC]
+- [x] [CHR-012] WindowShell execution of agentic layout CRUD, zero-restart optimal reflow & live geometry inspection (`blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.3): handle `Placement::{SplitRootDown, SplitRootRight}`, explicit `target_block`/`tab_id`/`tab_title`, `HostRequest::OpenGrid` (single-frame atomic `R×C` creation), `HostRequest::LayoutOp` (`Move`, `Swap`, `Resize`, `Balance`, `Optimize` reflowing live panes without restarting any running `BlockView`/`zenterm-jobd` job), `HostRequest::TabOp` (`New`, `Focus`, `Close` preserving pinned `Main`), and `HostRequest::CloseBlock` (clean layout + store + durable-job teardown); expose live pane pixel `rect` and `cols×rows` grid metrics for `zt blocks` and `zt layout tree`
+  - layer: L3
+  - depends_on: [CHR-011, plt#PLT-012]
+  - owned_paths: targets/chrome/crates/zenterm-window-shell/src/, targets/chrome/tests/closure/tests/closure/agentic_layout.rs, targets/chrome/tests/closure/tests/closure/main.rs, verify/gates/gate_chr_agentic_layout.sh
+  - oracle: verify/gates/gate_chr_agentic_layout.sh
+  - tier: T1
+  - budget: loc<2200
+  - est_loc: 950
+  - estimate_basis: window-shell state.rs + host.rs + view/mod.rs handlers for OpenGrid/LayoutOp/TabOp/CloseBlock (~450 LOC) + live rect/cols×rows query (~150 LOC) + headless closure tests (~350 LOC)
+  - capability: [two-layer-chrome, tiling-layout-engine]
+  - canon: [C-ZT-V14-SPEC]
+- [x] [CHR-013] Settings Security safety switch (double confirmation for `zt send`) & live typography propagation (`blueprints/V141_FIXES_AND_INJECT_SPEC.md` §2.3): `zenterm-settings-view` adds a **Security** card (`view/security.rs`, updating `ABOUT_ITEM`) with the **"Allow external PTY input (`zt send`)"** switch defaulting to `OFF`, where clicking while `OFF` opens an explicit inline warning confirmation (`Confirm enable` / `Cancel` / `Esc`) before emitting `HostRequest::SetPtyInject(true)` and clicking while `ON` disables immediately in 1 click; `zenterm-window-shell` persists `HostRequest::SetPtyInject` via `zenterm_config::write_pty_inject` and adds `set_typography` to propagate `font_family`/`font_size`/`font_fallbacks` changes across all mounted views
+  - layer: L3
+  - depends_on: [CHR-012, plt#PLT-013]
+  - owned_paths: targets/chrome/crates/zenterm-settings-view/src/, targets/chrome/crates/zenterm-window-shell/src/, targets/chrome/tests/closure/tests/closure/v141_security_switch.rs, targets/chrome/tests/closure/tests/closure/main.rs, verify/gates/gate_chr_v141_security.sh
+  - oracle: verify/gates/gate_chr_v141_security.sh
+  - tier: T1
+  - budget: loc<1400
+  - est_loc: 460
+  - estimate_basis: settings-view security.rs (~180 LOC) + window-shell SetPtyInject & set_typography (~100 LOC) + headless GPUI closure tests (~180 LOC)
+  - capability: [two-layer-chrome]
+  - canon: [C-ZT-V141-SPEC]
 
 ## Decisions
 
@@ -167,3 +189,5 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
 - DECIDE paste_box_primary_rows_secondary=true (operator, 2026-12-06: "应该是粘贴一段bash…而不是现在一个个加") because text is how variables arrive; `+ Variable` stays for single edits and keeps CHR-007's accepted behaviour; else the accepted row editor would regress.
 - DECIDE ui_state_file=data_dir_ui_state_json because rail and window bounds are machine-local state, not configuration: they must not land in `settings.toml` (which users edit and sync, and whose writes trigger config reloads) nor need a store schema migration (v1 schema, downgrade-safe); a small atomic JSON file written on change survives a crash; else a crash restarts with the rail open and the window centred.
 - DECIDE theme_toggle_in_rail=true (operator, 2026-12-06: "黑白 style开关我没找到") because the rail is always visible next to the gear; one click pins the opposite of what is shown; System stays reachable from View ▸ Theme and Settings; else the switch stays hidden in a menu.
+- DECIDE atomic_grid_single_frame=true (2026-12-07, `V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.3) because `HostRequest::OpenGrid` and `LayoutControl::Optimize` build the final bento tree in one state mutation and re-attach existing `BlockView` entities without respawning PTYs; else sequential splits flash 12 intermediate layouts and risk killing live agent turns.
+- DECIDE security_switch_inline_double_confirm=true (2026-12-07, `V141_FIXES_AND_INJECT_SPEC.md` §2.3) because an inline warning confirmation inside Settings → Security requires an explicit second user click (`Confirm enable`, with `Cancel` and `Esc` aborting cleanly) before writing `term.allow_pty_inject = true`, while disabling takes 1 click; else an accidental click could enable local PTY input injection without informed consent.

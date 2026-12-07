@@ -142,6 +142,28 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - estimate_basis: zenterm-config env/write.rs 90 LOC (same toml_edit + atomic write pattern); view-api host.rs one enum variant; tests ~120 LOC
   - capability: [layered-env]
   - canon: [C-ZT-V131-SPEC]
+- [x] [PLT-012] Agentic layout CRUD, root-split, atomic grid, optimal geometry solver & sync UDS ack (`blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.1): `zenterm-view-api` adds `Placement::{SplitRootDown, SplitRootRight}`, optional `target_block`/`tab_id`/`tab_title` on block open, `HostRequest::{OpenGrid, LayoutOp(Move|Swap|Resize|Balance|Optimize), TabOp(New|Focus|Close)}`; `zenterm-layout` adds `LayoutAction::AddRoot { block, dir }`, `LayoutAction::TileGrid { blocks, rows, cols }` (strictly equal `1/r` and `1/c` bento shares), pure deterministic `optimize_grid_dims(n, viewport_px, cell_px, opts) -> GridPlan` (maximizing readable area + aspect fit while penalizing `cols < min_cols` / `rows < min_rows`), and serializable `LayoutSnapshot` (nodes, axes, shares, pixel rects); `zenterm-srv` extends UDS `zt` responses to return structured `block_id(s)` / `tab_id` / `layout` payloads
+  - layer: L1
+  - depends_on: [PLT-009, PLT-011]
+  - owned_paths: platform/crates/zenterm-layout/, platform/crates/zenterm-view-api/, platform/crates/zenterm-srv/, verify/gates/gate_plt_agentic_layout.sh
+  - oracle: verify/gates/gate_plt_agentic_layout.sh
+  - tier: T1
+  - budget: loc<2200
+  - est_loc: 950
+  - estimate_basis: zenterm-layout AddRoot + TileGrid + optimize_grid_dims + LayoutSnapshot (~450 LOC + property tests ~250 LOC); view-api enum extensions (~100 LOC); zenterm-srv sync reply framing (~150 LOC)
+  - capability: [tiling-layout-engine]
+  - canon: [C-ZT-V14-SPEC]
+- [x] [PLT-013] Font fallback config & fail-closed PTY injection security switch contract (`blueprints/V141_FIXES_AND_INJECT_SPEC.md` §2.1): `zenterm-config` adds `Settings.font_fallbacks: Vec<String>` (validated) and `TermSettings.allow_pty_inject: bool` (default `false`) plus atomic `0600` TOML-preserving `write_pty_inject` / `read_pty_inject`; `zenterm-view-api` adds `Typography.mono_fallbacks`, `BlockCommand::InjectInput { text, enter }`, and `HostRequest::SetPtyInject(bool)`; `zenterm-srv` enforces fail-closed gating on synchronous UDS `zt.send` (refusing when `read_pty_inject(&config_dir) == false`)
+  - layer: L1
+  - depends_on: [PLT-012]
+  - owned_paths: platform/crates/zenterm-config/, platform/crates/zenterm-view-api/, platform/crates/zenterm-srv/, verify/gates/gate_plt_v141.sh
+  - oracle: verify/gates/gate_plt_v141.sh
+  - tier: T1
+  - budget: loc<1200
+  - est_loc: 380
+  - estimate_basis: zenterm-config security.rs (~100 LOC, mirrors theme.rs) + settings.rs fields (~40 LOC); view-api additions (~40 LOC); zenterm-srv zt.send gate (~80 LOC); unit + gate tests (~120 LOC)
+  - capability: [secure-uds-rpc-config, view-api-design-tokens]
+  - canon: [C-ZT-V141-SPEC]
 
 ## Decisions
 
@@ -156,3 +178,5 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
 - DECIDE env_import_never_executes=true because pasted text comes from READMEs and dotfiles and may hold `$(curl …)`; the importer tokenizes and translates only, and reports command substitution as an Error (bash runs only in the gate, on fixed fixtures, as the oracle); else a paste could run arbitrary code.
 - DECIDE env_import_auto_secret=is_secret_like because the v1.2 env capture already treats `*TOKEN*`, `*SECRET*`, `*PASSWORD*`, `*API_KEY*` … as secrets; pasted keys go to the keychain by default and the user can clear the flag per row; else API keys pasted from a README would land in `settings.toml` in plain text.
 - DECIDE theme_pin_in_settings_toml=true because `settings.toml` already holds `theme` (v1.0 `Settings.theme`) and the daemon reloads it on change; the switch writes that key instead of a second preference store; else a hand edit and the UI would disagree.
+- DECIDE agentic_layout_pure_solver=true because computing optimal `(rows, cols)` grids and root splits as pure functions inside `zenterm-layout` lets both `zt layout optimize` and `zt grid auto` stay 100% deterministic, GPUI-free, and property-tested against squished-pane regressions (`4x33`); else layout heuristics drift in UI event handlers.
+- DECIDE pty_inject_policy_default_off=true (updated v1.4.1, `V141_FIXES_AND_INJECT_SPEC.md` §1) because `term.allow_pty_inject` defaults to `false` (fail-closed) in `settings.toml`, requires explicit double-confirmation in Settings to enable, and is checked live on every UDS `zt.send` call (never reachable over in-band OSC); else either local agents cannot submit prompts when explicitly authorized or interactive shells are exposed by default.

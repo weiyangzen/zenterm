@@ -11,8 +11,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use zenterm_core::{Block, LayoutRecord, Tab, Workspace, new_id};
 use zenterm_cwd::{ActiveContext, HotCwdBus, RootRef};
-use zenterm_layout::{Direction, DropZone, LayoutAction, LayoutError, LayoutState, Rect};
-use zenterm_view_api::{BlockId, BlockSpec, Placement, TabId, WorkspaceId, view_kind};
+use zenterm_layout::{
+    Direction, DropZone, GridOptions, LayoutAction, LayoutError, LayoutSnapshot, LayoutState, Rect,
+    optimize_grid_dims,
+};
+use zenterm_view_api::{
+    BlockId, BlockSpec, LayoutControl, LayoutZone, Placement, ResizeTarget, TabId, WorkspaceId, view_kind,
+};
 use zenterm_workspace_model::WorkspaceModel;
 
 /// Panes of one Layer-2 tab: the split tree plus the spec of every block in it
@@ -242,10 +247,26 @@ impl ShellCore {
     /// Add a block to `tab` at `placement` (relative to the focused block) and persist it.
     /// [`Placement::NewTab`] is treated as a split right; the caller creates the tab.
     pub fn add_block(&mut self, tab: &TabId, spec: BlockSpec, placement: Placement) -> anyhow::Result<()> {
+        self.add_block_targeted(tab, spec, placement, None)
+    }
+
+    /// Add a block to `tab` at `placement`, optionally anchored to an explicit `target_block`.
+    pub fn add_block_targeted(
+        &mut self,
+        tab: &TabId,
+        spec: BlockSpec,
+        placement: Placement,
+        target_block: Option<&BlockId>,
+    ) -> anyhow::Result<()> {
         let id = spec.block_id.clone();
         let panes = self.tabs.get(tab).context("unknown tab")?;
+        if let Some(target) = target_block
+            && !panes.specs.contains_key(target)
+        {
+            anyhow::bail!("unknown target block {target} in tab {tab}");
+        }
         let replaced = match placement {
-            Placement::ReplaceFocused => panes.layout.focused().cloned(),
+            Placement::ReplaceFocused => target_block.cloned().or_else(|| panes.layout.focused().cloned()),
             _ => None,
         };
         let old_overlay = match placement {
@@ -256,13 +277,21 @@ impl ShellCore {
             // Interactive splits are proportional (V13 §2.2): the new pane gets 1 / n of its row.
             Placement::SplitDown => LayoutAction::Add {
                 block: id.clone(),
-                target: None,
+                target: target_block.cloned(),
                 dir: Direction::Down,
+            },
+            Placement::SplitRootDown => LayoutAction::AddRoot {
+                block: id.clone(),
+                dir: Direction::Down,
+            },
+            Placement::SplitRootRight => LayoutAction::AddRoot {
+                block: id.clone(),
+                dir: Direction::Right,
             },
             Placement::Ephemeral => LayoutAction::SetEphemeral { block: id.clone() },
             Placement::SplitRight | Placement::NewTab | Placement::ReplaceFocused => LayoutAction::Add {
                 block: id.clone(),
-                target: None,
+                target: target_block.cloned(),
                 dir: Direction::Right,
             },
         };
@@ -282,6 +311,168 @@ impl ShellCore {
             self.close_block(&old)?;
         }
         Ok(())
+    }
+
+    /// Open `specs` atomically in a strictly balanced `rows × cols` bento grid inside `tab`.
+    ///
+    /// When `replace_existing` is `true` (or existing blocks + new specs exceed `rows * cols`),
+    /// previous blocks in `tab` are cleanly replaced and removed from the store. Otherwise,
+    /// existing live blocks stay intact and the new `specs` join them in the tiled grid.
+    pub fn open_grid(
+        &mut self,
+        tab: &TabId,
+        rows: u8,
+        cols: u8,
+        specs: Vec<BlockSpec>,
+        replace_existing: bool,
+    ) -> anyhow::Result<Vec<BlockId>> {
+        if specs.is_empty() {
+            anyhow::bail!("open_grid requires at least one block spec");
+        }
+        let capacity = (rows as usize).saturating_mul(cols as usize);
+        if specs.len() > capacity {
+            anyhow::bail!("{} specs exceed {rows}x{cols} grid capacity", specs.len());
+        }
+        let existing: Vec<BlockId> = self.tabs.get(tab).context("unknown tab")?.layout.blocks();
+        let keep_existing = !replace_existing && existing.len() + specs.len() <= capacity;
+        let mut all_blocks: Vec<BlockId> =
+            Vec::with_capacity(specs.len() + if keep_existing { existing.len() } else { 0 });
+        if keep_existing {
+            all_blocks.extend(existing.iter().cloned());
+        }
+        let new_ids: Vec<BlockId> = specs.iter().map(|s| s.block_id.clone()).collect();
+        all_blocks.extend(new_ids.iter().cloned());
+
+        let mut persisted: Vec<BlockId> = Vec::with_capacity(specs.len());
+        for spec in &specs {
+            if let Err(e) = self.persist_block(tab, spec) {
+                for id in &persisted {
+                    let _ = self.model.store().delete_block(id);
+                }
+                return Err(e);
+            }
+            persisted.push(spec.block_id.clone());
+        }
+
+        if let Err(e) = self.apply(
+            tab,
+            &LayoutAction::TileGrid {
+                blocks: all_blocks,
+                rows,
+                cols,
+            },
+        ) {
+            for id in &persisted {
+                let _ = self.model.store().delete_block(id);
+            }
+            return Err(e);
+        }
+
+        if !keep_existing {
+            for old in existing {
+                self.discard_spec(tab, &old)?;
+            }
+        }
+        if let Some(panes) = self.tabs.get_mut(tab) {
+            for spec in specs {
+                panes.specs.insert(spec.block_id.clone(), spec);
+            }
+        }
+        Ok(new_ids)
+    }
+
+    /// Apply a structured [`LayoutControl`] mutation to `tab` without restarting any live blocks.
+    /// Returns `Some((rows, cols))` when [`LayoutControl::Optimize`] chose a grid geometry.
+    pub fn apply_layout_op(
+        &mut self,
+        tab: &TabId,
+        op: &LayoutControl,
+        area: Rect,
+        gap: f32,
+        header_px: f32,
+        cell_px: (f32, f32),
+    ) -> anyhow::Result<Option<(u8, u8)>> {
+        let to_drop = |z: LayoutZone| match z {
+            LayoutZone::Left => DropZone::Left,
+            LayoutZone::Right => DropZone::Right,
+            LayoutZone::Top => DropZone::Top,
+            LayoutZone::Bottom => DropZone::Bottom,
+            LayoutZone::Center => DropZone::Center,
+        };
+        match op {
+            LayoutControl::Move { block, target, zone } => {
+                self.move_block(block, target, to_drop(*zone))?;
+                Ok(None)
+            }
+            LayoutControl::Swap { a, b } => {
+                self.move_block(a, b, DropZone::Center)?;
+                Ok(None)
+            }
+            LayoutControl::Resize { target, ratio } => {
+                let panes = self.tabs.get(tab).context("unknown tab")?;
+                let node = match target {
+                    ResizeTarget::Node(id) => *id,
+                    ResizeTarget::Block(block) => panes
+                        .layout
+                        .parent_split(block)
+                        .with_context(|| format!("block {block} has no parent split to resize"))?,
+                };
+                self.apply(
+                    tab,
+                    &LayoutAction::Resize {
+                        node,
+                        ratio: ratio.clamp(0.10, 0.90),
+                    },
+                )?;
+                Ok(None)
+            }
+            LayoutControl::Balance { node } => {
+                self.apply(tab, &LayoutAction::Balance { node: *node })?;
+                Ok(None)
+            }
+            LayoutControl::Optimize {
+                min_cols,
+                min_rows,
+                target_aspect,
+                rows,
+                cols,
+            } => {
+                let blocks = self.tabs.get(tab).context("unknown tab")?.layout.blocks();
+                if blocks.is_empty() {
+                    anyhow::bail!("tab {tab} has no blocks to optimize");
+                }
+                let plan = optimize_grid_dims(
+                    blocks.len(),
+                    (area.w.max(1.0), area.h.max(1.0)),
+                    cell_px,
+                    GridOptions {
+                        gap_px: gap,
+                        header_px,
+                        min_cols: *min_cols,
+                        min_rows: *min_rows,
+                        target_aspect: *target_aspect,
+                        rows: *rows,
+                        cols: *cols,
+                        ..GridOptions::default()
+                    },
+                );
+                self.apply(
+                    tab,
+                    &LayoutAction::TileGrid {
+                        blocks,
+                        rows: plan.rows,
+                        cols: plan.cols,
+                    },
+                )?;
+                Ok(Some((plan.rows, plan.cols)))
+            }
+        }
+    }
+
+    /// Serializable layout snapshot of `tab` inside `bounds`.
+    pub fn layout_snapshot(&self, tab: &TabId, bounds: Rect, gap: f32) -> anyhow::Result<LayoutSnapshot> {
+        let panes = self.tabs.get(tab).context("unknown tab")?;
+        Ok(panes.layout.snapshot(bounds, gap))
     }
 
     /// Forget a block's spec, store row and bus state.

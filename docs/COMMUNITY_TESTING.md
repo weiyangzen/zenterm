@@ -118,5 +118,23 @@ Each takes a minute in a normal Zenterm window. Report anything that does not be
 
 **Theme and crash-safe preferences.**
 1. The sun / moon button on the side rail (above the gear) switches between the light and the dark theme at once; View ▸ Theme ▸ System / Light / Dark and Settings ▸ Appearance do the same. `settings.toml` gets `theme = "dark"` (System removes it); your comments stay.
+
+## v1.4.0 checks: agentic layout CRUD, atomic grid, optimal reflow
+
+1. Run `zt grid 2x6 --new-tab --tab-title "W03" --json`: a new tab `W03` opens with 12 equal-sized panes (`<= 1 px` width/height difference) and prints all 12 `block_ids` + `tab_id`.
+2. In a 1×6 row tab, run `zt run --root-down -- echo bottom --json`: the new pane spans the full window width below all 6 columns instead of squeezing inside column 1.
+3. Run `zt blocks --json` and `zt layout tree --json`: each block includes pixel `rect` (`x, y, w, h`), live terminal `grid_size` (`cols, rows`), `focused`, `title`, and `alive`.
+4. Run `zt layout optimize --json` after manually squishing or adding panes: panes reflow into an optimal symmetric grid (`2×6` on ultrawide, `3×4` on 16:9) without restarting any running shell/job.
+5. Run `zt close <block-id>`: the pane disappears and its durable job is reaped cleanly.
+
+## v1.4.1 checks: macOS Nerd Font fallback, clean bare `codex`, opt-in `zt send`
+
+1. **OMP `symbolPreset: nerd` (GitHub Issue #1)**: With a Nerd Font (e.g. `Symbols Nerd Font Mono` or `JetBrainsMono Nerd Font`) installed on macOS, launch `omp` with `symbolPreset: nerd` and submit a prompt. During `Working…` (braille spinner) and in the per-turn stats line after completion, all BMP PUA icons (`\u{F06D}`, `\u{F115}`, `\u{E70F}`, `\u{F090}`) stay crisp icons and never turn into `[?]` boxes.
+2. **Bare `codex` startup**: Run `codex` directly inside a Zenterm pane. Zero spurious `"Blocked terminal request: unsafe control sequence"` warning toasts pop up while Threat Model T-04 stripping of OSC 10/11 remains intact.
+3. **Opt-in `zt send` double confirmation**:
+   - Out of the box, `zt send <block-id> "echo ok" --enter` fails closed with a policy refusal directing you to **Settings ▸ Security**.
+   - Open Settings (`⌘,`) ▸ **Security** and click **Allow external PTY input (`zt send`)**: an inline warning confirmation appears; clicking **Cancel** or pressing `Esc` leaves it OFF (`term.allow_pty_inject = false`).
+   - Click the toggle again and click **Confirm enable**: `term.allow_pty_inject = true` is saved to `settings.toml`, and `zt send <block-id> "echo ok" --enter` injects the text + Enter into the target pane.
+   - Click the toggle while ON: it disables immediately in one click and `zt send` is refused again.
 2. Choose Dark, collapse the rail (`⌘\`), move and resize the window. Wait one second, then force-quit Zenterm (Activity Monitor ▸ Force Quit, or `kill -9`). Start it again: dark theme, collapsed rail, same window size and place.
 3. Move the window to a second display, quit, disconnect that display and start again: the window opens centred on the main display.

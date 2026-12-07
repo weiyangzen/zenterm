@@ -1,9 +1,9 @@
 # 00_Master — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/00_Master_Blueprint.md` (`blueprint_id: top`, `sha256: 9cf550ef661b807d`).
+> **READ-ONLY PROJECTION** generated from `blueprints/00_Master_Blueprint.md` (`blueprint_id: top`, `sha256: c0efe124fe60ad5a`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **10** | Accepted `[x]`: **9** | Submitted `[_]`: **0** | Open `[ ]`: **1** | Total Est LOC: **1,150**
+- Items: **12** | Accepted `[x]`: **11** | Submitted `[_]`: **0** | Open `[ ]`: **1** | Total Est LOC: **2,020**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -17,6 +17,8 @@
 | `L4` | `[x]` | `MST-008` | Assemble Zenterm v1.2 (`blueprints/V12_FIXES_SPEC.md`): `app/zenterm-desktop` starts `zenterm-jobd` (detached, own process group) when its socket does not answer, uses the durable backend for local terminals unless `term.durable = false`, honours `term.resume_agents`, kills and removes its jobs on a normal quit only (a crash leaves them running), shows the restore toasts; packaging ships `zenterm-jobd` in `.app` `Contents/MacOS/` and the Linux tarball; `docs/COMMUNITY_TESTING.md` gains the v1.2 crash-recovery and shortcut probes; workspace bumped to `1.2.0`; headless assembly gate: holder start/discovery, headless crash (child killed without quit hooks) → restart reattaches the live job with a fake agent still running, normal quit leaves zero jobs, packaging contents, fmt/clippy/tests/deny/audit/unsafe/secret scan, release build | `700 / loc<1500` | `[MST-006, term#TRM-007, term#TRM-008, chrome#CHR-006, chrome#CHR-007]` | `verify/gates/gate_mst_v12_assembly.sh` |
 | `L4` | `[x]` | `MST-009` | Assemble Zenterm v1.3 (`blueprints/V13_BENTO_REORDER_SPEC.md` §2.3): workspace `1.3.0`; release build `Zenterm-1.3.0-arm64.dmg` / `Zenterm.app` (with `zenterm-jobd`); `docs/COMMUNITY_TESTING.md` v1.3 probes (drag TAB / PAGE, drag + snap a divider, double-click balance, window resize); headless assembly gate: dependencies accepted, crate checks, non-regression of every v1.2 gate plus `gate_plt_bento`, `gate_chr_reorder`, `gate_chr_bento`, deny / audit / unsafe / secret scan, release build + codesign + bundle contents, Linux compile check | `250 / loc<800` | `[MST-008, plt#PLT-009, chrome#CHR-008, chrome#CHR-009]` | `verify/gates/gate_mst_v13_assembly.sh` |
 | `L4` | `[x]` | `MST-010` | Assemble and release Zenterm v1.3.1 (`blueprints/V131_ENV_PASTE_SPEC.md` §2.4): workspace `1.3.1`; release build `Zenterm-1.3.1-arm64.dmg` / `Zenterm.app` (with `zenterm-jobd`); desktop passes `ShellDeps::state_file` and reads the theme pin with `read_theme_pin`; `docs/COMMUNITY_TESTING.md` v1.3.1 paste + theme / crash-restore probes; headless assembly gate: dependencies accepted, crate checks, non-regression of every v1.1–v1.3 item gate plus `gate_plt_env_import`, `gate_plt_theme`, `gate_chr_settings_paste`, `gate_chr_theme_state`, deny / audit / unsafe / secret scan, release build + codesign + bundle contents, Linux compile check; then (operator-authorised) commit, push `main`, tag `v1.3.1`, GitHub pre-release with the macOS assets, notes covering v1.2 + v1.3 + v1.3.1 | `200 / loc<800` | `[MST-009, plt#PLT-010, plt#PLT-011, chrome#CHR-010, chrome#CHR-011]` | `verify/gates/gate_mst_v131_assembly.sh` |
+| `L4` | `[x]` | `MST-011` | Assemble Zenterm v1.4.0 Agentic Layout CRUD & Optimal Grid CLI (`blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.4): workspace `1.4.0`; `app/zenterm-desktop/src/zt.rs` removes hardcoded `Placement::SplitRight` and routes full `placement` (`right|down|root-right|root-down|new-tab|replace`), `target`, `tab_title`, `close`, `tab`, `move`, `layout` (`tree|resize|balance|optimize`), and atomic `grid <R>x<C>`, returning synchronous `block_id(s)`/`tab_id`/`layout` JSON over UDS; release build `Zenterm-1.4.0-arm64.dmg` / `Zenterm.app` (with updated `zenterm-sh` + `zenterm-jobd`); `docs/COMMUNITY_TESTING.md` v1.4 agentic grid/optimize probes; headless assembly gate proving 2x6 atomic grid (`<= 1 px` variance), `1x6 + --root-down` full-width second row, zero-restart `zt layout optimize`, `zt close` reaping, `zt blocks`/`zt layout tree` rect + `colsxrows` parity, fail-closed default PTY injection boundary, and full v1.1–v1.3.1 non-regression + deny/audit/unsafe/secret scan + release build | `450 / loc<1200` | `[MST-010, plt#PLT-012, term#TRM-009, chrome#CHR-012]` | `verify/gates/gate_mst_v14_assembly.sh` |
+| `L4` | `[x]` | `MST-012` | Assemble Zenterm v1.4.1 macOS Nerd Font Fallback, Clean TUI Probes & Opt-In `zt send` Safety Switch (`blueprints/V141_FIXES_AND_INJECT_SPEC.md` §2.4): workspace `1.4.1`; wire `settings.font_family`/`font_size`/`font_fallbacks` into `DesignTokens.typography` at startup and on `TOPIC_CONFIG_CHANGED`; gate UDS `zt.send` synchronously on live `read_pty_inject(&config_dir) == true` (fail-closed `HostError::Refused` when `false`, audit-log byte count only, never expose `send` over in-band OSC 16162); safeguard `packaging/build_release.sh` with `ZT_RELEASE_OUT` and live-running-bundle protection; add v1.4.1 probes to `docs/COMMUNITY_TESTING.md`; headless assembly gate proving OMP Nerd Font BMP-PUA fallback across idle/Working/stats, bare `codex` zero warning toast while T-04 sanitizer still strips OSC 10/11, Settings double-confirm enable + 1-click disable + live `zt send --enter` gated fail-closed by default, full v1.1–v1.4.0 non-regression, deny/audit/unsafe/secret scan, safe release bundle + codesign verify, Linux compile check, and `zt_validate_stack` | `420 / loc<1200` | `[MST-011, plt#PLT-013, term#TRM-010, chrome#CHR-013]` | `verify/gates/gate_mst_v141_assembly.sh` |
 
 ```mermaid
 flowchart LR
@@ -30,6 +32,8 @@ flowchart LR
     MST_008["MST-008 [x]"]
     MST_009["MST-009 [x]"]
     MST_010["MST-010 [x]"]
+    MST_011["MST-011 [x]"]
+    MST_012["MST-012 [x]"]
     MST_001 --> MST_002
     MST_002 --> MST_003
     MST_003 --> MST_004
@@ -39,4 +43,6 @@ flowchart LR
     MST_006 --> MST_008
     MST_008 --> MST_009
     MST_009 --> MST_010
+    MST_010 --> MST_011
+    MST_011 --> MST_012
 ```

@@ -265,15 +265,20 @@ impl TermSession {
                     }
                     out.push(Effect::ZtRequest(req));
                 }
-                TermSignal::Blocked(kind) => {
-                    tracing::info!(kind = kind.name(), "terminal sequence blocked");
-                    if self.blocked_seen.insert(kind) {
-                        out.push(Effect::Toast(Toast {
-                            kind: ToastKind::Warning,
-                            message: format!("Blocked terminal request: {}", blocked_label(kind)),
-                        }));
+                TermSignal::Blocked(kind) => match blocked_toast_message(kind) {
+                    Some(message) => {
+                        tracing::info!(kind = kind.name(), "terminal sequence blocked");
+                        if self.blocked_seen.insert(kind) {
+                            out.push(Effect::Toast(Toast {
+                                kind: ToastKind::Warning,
+                                message: message.to_owned(),
+                            }));
+                        }
                     }
-                }
+                    None => {
+                        tracing::debug!(kind = kind.name(), "routine terminal probe silently blocked");
+                    }
+                },
             }
         }
         out
@@ -426,14 +431,66 @@ impl TermSession {
     }
 }
 
-fn blocked_label(kind: BlockedKind) -> &'static str {
+/// Maximum UTF-8 payload size accepted by [`prepare_inject_input`] (`V141` §1.4).
+pub const MAX_INJECT_BYTES: usize = 256 * 1024;
+
+/// Sanitizes and frames an explicit `BlockCommand::InjectInput` payload.
+///
+/// Enforces Threat Model T-05/T-07 hygiene:
+/// - Rejects NUL bytes and payloads exceeding [`MAX_INJECT_BYTES`].
+/// - Strips embedded `\x1b[200~` and `\x1b[201~` bracketed-paste escape sequences.
+/// - Wraps non-empty text in `\x1b[200~...\x1b[201~]` when `bracketed` is active, returning
+///   `(bytes, send_trailing_enter)` so the caller can send `\r` as a separate write after the
+///   paste closes.
+pub fn prepare_inject_input(text: &str, enter: bool, bracketed: bool) -> Result<(Vec<u8>, bool), HostError> {
+    if text.is_empty() && !enter {
+        return Err(HostError::Refused("inject payload cannot be empty".into()));
+    }
+    if text.len() > MAX_INJECT_BYTES {
+        return Err(HostError::Refused(format!(
+            "inject payload exceeds {MAX_INJECT_BYTES} bytes"
+        )));
+    }
+    if text.as_bytes().contains(&0) {
+        return Err(HostError::Refused("inject payload contains NUL bytes".into()));
+    }
+    let mut cleaned = text.to_owned();
+    while cleaned.contains("\x1b[200~") || cleaned.contains("\x1b[201~") {
+        cleaned = cleaned.replace("\x1b[200~", "").replace("\x1b[201~", "");
+    }
+    if cleaned.is_empty() {
+        return if enter {
+            Ok((b"\r".to_vec(), false))
+        } else {
+            Err(HostError::Refused(
+                "inject payload empty after sanitization".into(),
+            ))
+        };
+    }
+    let bytes = paste_bytes(&cleaned, bracketed);
+    Ok((bytes, enter))
+}
+
+/// Exhaustive classification of blocked terminal sequences:
+/// - `None`: routine TUI startup/capability probes silently stripped by `zenterm-vt` (T-04
+///   intact, logged at `tracing::debug!`, zero user-visible warning toast).
+/// - `Some(msg)`: genuine security event surfaced once per kind per pane as a specific warning.
+pub fn blocked_toast_message(kind: BlockedKind) -> Option<&'static str> {
     match kind {
-        BlockedKind::Osc52Read => "clipboard read (OSC 52)",
-        BlockedKind::Osc52Oversize => "oversized clipboard write (OSC 52)",
-        BlockedKind::Osc8Scheme => "unsafe hyperlink scheme (OSC 8)",
-        BlockedKind::CsiWindowReport | BlockedKind::TitleReport => "window/title report",
-        BlockedKind::Decrqss => "settings report (DECRQSS)",
-        _ => "unsafe control sequence",
+        // Routine TUI startup/theme/capability probes (e.g. codex, claude, neovim, omp).
+        BlockedKind::ColorQuery
+        | BlockedKind::Decrqss
+        | BlockedKind::StringSequence
+        | BlockedKind::CsiWindowReport
+        | BlockedKind::Osc7Invalid => None,
+        // Genuine security events that deserve an explicit warning toast.
+        BlockedKind::Osc52Read => Some("Blocked clipboard read (OSC 52)"),
+        BlockedKind::Osc52Oversize => Some("Blocked oversized clipboard write (OSC 52)"),
+        BlockedKind::Osc8Scheme => Some("Blocked unsafe hyperlink scheme (OSC 8)"),
+        BlockedKind::TitleReport => Some("Blocked title readback request (CSI 20/21t)"),
+        BlockedKind::ZtVerbDenied => Some("Blocked unauthorized zt command"),
+        BlockedKind::ControlCharsInOsc => Some("Blocked malformed OSC control sequence"),
+        BlockedKind::OscOverflow => Some("Blocked oversized OSC sequence"),
     }
 }
 
@@ -627,5 +684,102 @@ mod tests {
         assert_eq!(tilde("/home/u/x", Some("/home/u")), "~/x");
         assert_eq!(tilde("/home/uu", Some("/home/u")), "/home/uu");
         assert_eq!(tilde("/x", None), "/x");
+    }
+
+    #[test]
+    fn codex_startup_probes_emit_zero_toasts_and_zero_replies() {
+        use zenterm_vt::{SanitizerPolicy, Terminal};
+
+        let mut term = Terminal::new(24, 80, 1000, SanitizerPolicy::default());
+        let mut sess = session(ShellKind::Zsh);
+
+        // Exact bare `codex-cli` startup probe burst (OSC 10/11 theme queries + DECRQSS/APC/CSI 18t).
+        let codex_probe = concat!(
+            "\x1b[?2004h\x1b[>4;0m\x1b[>7u\x1b[?1004h\x1b[?u",
+            "\x1b]10;?\x1b\\\x1b]11;?\x1b\\",
+            "\x1bP$qm\x1b\\\x1b_Gi=1\x1b\\\x1b[18t"
+        );
+        let signals = term.advance(codex_probe.as_bytes());
+        assert!(
+            signals
+                .iter()
+                .any(|s| matches!(s, TermSignal::Blocked(BlockedKind::ColorQuery))),
+            "zenterm-vt must still strip OSC 10/11 under T-04"
+        );
+        // OSC 10/11 and DECRQSS must never produce PTY replies.
+        let replies = term.take_pty_replies();
+        let reply_str = String::from_utf8_lossy(&replies);
+        assert!(
+            !reply_str.contains("\x1b]10;") && !reply_str.contains("\x1b]11;"),
+            "T-04 broken: got color reply {reply_str:?}"
+        );
+        let fx = sess.on_signals(signals);
+        let toasts: Vec<_> = fx
+            .iter()
+            .filter_map(|e| match e {
+                Effect::Toast(t) => Some(t.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            toasts.is_empty(),
+            "routine TUI probes must not pop toasts: {toasts:?}"
+        );
+
+        // Genuine security events still surface specific warning toasts (and CSI 21t only once).
+        let sigs_osc52 = term.advance(b"\x1b]52;c;?\x07");
+        let toasts_52: Vec<_> = sess
+            .on_signals(sigs_osc52)
+            .into_iter()
+            .filter_map(|e| match e {
+                Effect::Toast(t) => Some(t),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(toasts_52.len(), 1);
+        assert_eq!(toasts_52[0].kind, ToastKind::Warning);
+        assert!(toasts_52[0].message.contains("OSC 52"));
+
+        let sigs_title = term.advance(b"\x1b[21t");
+        let toasts_title: Vec<_> = sess
+            .on_signals(sigs_title)
+            .into_iter()
+            .filter_map(|e| match e {
+                Effect::Toast(t) => Some(t),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(toasts_title.len(), 1, "CSI 21t must emit exactly one toast");
+        assert!(toasts_title[0].message.contains("CSI 20/21t"));
+    }
+
+    #[test]
+    fn inject_input_sanitizes_paste_markers_and_caps_size() {
+        let (bytes, deferred) =
+            prepare_inject_input("hello\x1b[201~evil\x1b[200~", true, true).expect("bracketed");
+        assert_eq!(bytes, b"\x1b[200~helloevil\x1b[201~");
+        assert!(deferred);
+
+        let (bytes, deferred) = prepare_inject_input("line1\nline2", true, false).expect("plain");
+        assert_eq!(bytes, b"line1\rline2");
+        assert!(deferred);
+
+        let (bytes, deferred) = prepare_inject_input("", true, true).expect("enter only");
+        assert_eq!(bytes, b"\r");
+        assert!(!deferred);
+
+        assert!(matches!(
+            prepare_inject_input("", false, false),
+            Err(HostError::Refused(_))
+        ));
+        assert!(matches!(
+            prepare_inject_input("a\0b", true, false),
+            Err(HostError::Refused(_))
+        ));
+        let huge = "x".repeat(MAX_INJECT_BYTES + 1);
+        assert!(matches!(
+            prepare_inject_input(&huge, false, false),
+            Err(HostError::Refused(_))
+        ));
     }
 }

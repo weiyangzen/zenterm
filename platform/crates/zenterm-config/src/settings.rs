@@ -11,6 +11,11 @@ pub(crate) const FONT_SIZE_RANGE: std::ops::RangeInclusive<f32> = 6.0..=72.0;
 /// Upper bound on terminal scrollback.
 pub(crate) const MAX_SCROLLBACK_LINES: usize = 1_000_000;
 
+/// Maximum number of explicit fallback font families accepted in `settings.toml`.
+pub(crate) const MAX_FONT_FALLBACKS: usize = 32;
+/// Longest single fallback font family name.
+pub(crate) const MAX_FONT_FALLBACK_LEN: usize = 256;
+
 /// Clipboard policy for OSC 52. There is deliberately no "read" variant:
 /// programs in the terminal may never read the clipboard.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -31,6 +36,8 @@ pub enum Osc52Policy {
 pub struct Settings {
     pub theme: ThemeMode,
     pub font_family: Option<String>,
+    /// Optional explicit fallback font families for terminal glyphs (`V141` §2.1).
+    pub font_fallbacks: Vec<String>,
     pub font_size: f32,
     pub scrollback_lines: usize,
     pub osc52: Osc52Policy,
@@ -49,7 +56,7 @@ pub struct Settings {
     pub term: TermSettings,
 }
 
-/// `[term]`: crash recovery of local terminals.
+/// `[term]`: terminal crash recovery and opt-in automation security switch.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TermSettings {
@@ -58,6 +65,10 @@ pub struct TermSettings {
     /// Resume the agent (`claude`, `codex`, `opencode`, `zenpi`) a pane was running when the
     /// app stopped.
     pub resume_agents: bool,
+    /// Opt-in security switch allowing local same-UID `zt send` to inject text / Enter into
+    /// existing terminal panes over UDS (`V141` §1). Fail-closed (`false`) by default;
+    /// enabling through Settings requires an explicit second confirmation.
+    pub allow_pty_inject: bool,
 }
 
 impl Default for TermSettings {
@@ -65,6 +76,7 @@ impl Default for TermSettings {
         Self {
             durable: true,
             resume_agents: true,
+            allow_pty_inject: false,
         }
     }
 }
@@ -74,6 +86,7 @@ impl Default for Settings {
         Self {
             theme: ThemeMode::default(),
             font_family: None,
+            font_fallbacks: Vec::new(),
             font_size: 13.0,
             scrollback_lines: 10_000,
             osc52: Osc52Policy::WriteOnly,
@@ -106,6 +119,19 @@ impl Settings {
             )));
         }
         check_opt_str("font_family", self.font_family.as_deref())?;
+        if self.font_fallbacks.len() > MAX_FONT_FALLBACKS {
+            return Err(ConfigError::Invalid(format!(
+                "font_fallbacks has {} entries (max {MAX_FONT_FALLBACKS})",
+                self.font_fallbacks.len()
+            )));
+        }
+        for (i, fb) in self.font_fallbacks.iter().enumerate() {
+            if fb.trim().is_empty() || fb.contains('\0') || fb.len() > MAX_FONT_FALLBACK_LEN {
+                return Err(ConfigError::Invalid(format!(
+                    "font_fallbacks[{i}] must be a non-empty string without NUL (<= {MAX_FONT_FALLBACK_LEN} bytes)"
+                )));
+            }
+        }
         check_opt_str("default_shell", self.default_shell.as_deref())?;
         Ok(())
     }

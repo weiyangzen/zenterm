@@ -23,6 +23,7 @@ pub mod agent_session;
 pub mod backend;
 pub mod durable;
 pub mod element;
+pub mod fonts;
 pub mod glyphs;
 pub mod grid;
 pub mod ime;
@@ -280,5 +281,14 @@ impl BlockView for TermBlock {
     }
     fn spec(&self, cx: &App) -> BlockSpec {
         self.view.read(cx).spec()
+    }
+    fn grid_size(&self, cx: &App) -> Option<(u16, u16)> {
+        Some(self.view.read(cx).grid_size())
+    }
+    fn job_id(&self, cx: &App) -> Option<String> {
+        self.view.read(cx).durable_job().map(str::to_owned)
+    }
+    fn is_alive(&self, cx: &App) -> bool {
+        !self.view.read(cx).exited
     }
 }

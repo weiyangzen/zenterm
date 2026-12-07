@@ -20,7 +20,7 @@ Build and ship **Zenterm (`zenkit-labs/zenterm`)** as a **100% private, clean-ro
 2. **`zenpi`-Style High-Craft Two-Layer Chrome Tab Bar (`chrome` Leaf, `DEC-04` Locked)**: Compact `~64 px` macOS frosted-glass vibrancy dual-row Chrome bar — **Layer 1 (`34 px`)** for Workspaces/Folders and **Layer 2 (`30 px`)** for both free Terminal Tabs (`Cmd+T`) and first-class `git worktree` Tabs (`Cmd+Shift+T`) — verified by Dark & Light automated golden screenshots.
 3. **Terminal-First Pure Rust Performance & Security (`term` Leaf + `plt` Platform, `DEC-01..03` Locked)**: `<= 100 ms` cold start, `<= 45 MB` idle RSS, `<= 4 ms` key-to-photon @ 120 Hz, `< 1.0 s` 100 MB flood, `#![forbid(unsafe_code)]` default, zero localhost TCP (`0600` UDS + `PEERCRED`), strict SSH `known_hosts` + OS Keychain, OSC 52/8/CSI-21t/bracketed-paste hardening, zero-JS Markdown/tree-sitter preview, and `cargo-deny`/`cargo-audit` CI gates.
 
-## Anti-Cartesian Stack Architecture (`6 Blueprints / 50 Items`; v1.1 revision adds PLT-008, TRM-006, CHR-005, MST-006, MST-007; v1.2 revision adds TRM-007, TRM-008, CHR-006, CHR-007, MST-008; v1.3 revision adds PLT-009, CHR-008, CHR-009, MST-009; v1.3.1 revision adds PLT-010, PLT-011, CHR-010, CHR-011, MST-010)
+## Anti-Cartesian Stack Architecture (`6 Blueprints / 58 Items`; v1.1 revision adds PLT-008, TRM-006, CHR-005, MST-006, MST-007; v1.2 revision adds TRM-007, TRM-008, CHR-006, CHR-007, MST-008; v1.3 revision adds PLT-009, CHR-008, CHR-009, MST-009; v1.3.1 revision adds PLT-010, PLT-011, CHR-010, CHR-011, MST-010; v1.4.0 revision adds PLT-012, TRM-009, CHR-012, MST-011; v1.4.1 revision adds PLT-013, TRM-010, CHR-013, MST-012)
 
 ```mermaid
 flowchart TD
@@ -64,6 +64,8 @@ flowchart TD
 | C-ZT-V12-SPEC | `blueprints/V12_FIXES_SPEC.md` | 2026-12-06 | V | TRM-007, TRM-008, CHR-006, CHR-007, MST-008 |
 | C-ZT-V13-SPEC | `blueprints/V13_BENTO_REORDER_SPEC.md` | 2026-12-06 | V | PLT-009, CHR-008, CHR-009, MST-009 |
 | C-ZT-V131-SPEC | `blueprints/V131_ENV_PASTE_SPEC.md` | 2026-12-06 | V | PLT-010, PLT-011, CHR-010, CHR-011, MST-010 |
+| C-ZT-V14-SPEC | `blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` | 2026-12-07 | V | PLT-012, TRM-009, CHR-012, MST-011 |
+| C-ZT-V141-SPEC | `blueprints/V141_FIXES_AND_INJECT_SPEC.md` | 2026-12-07 | V | PLT-013, TRM-010, CHR-013, MST-012 |
 
 ## Hard Engineering, Security & Craft Red Lines
 
@@ -170,6 +172,26 @@ flowchart TD
   - est_loc: 200
   - estimate_basis: version bump + one community probe + gate modelled on gate_mst_v13_assembly.sh (~70 LOC); release notes; no app wiring (the paste box lives in the settings leaf)
   - canon: [C-ZT-V131-SPEC, C-B3EHIVE-V3]
+- [x] [MST-011] Assemble Zenterm v1.4.0 Agentic Layout CRUD & Optimal Grid CLI (`blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.4): workspace `1.4.0`; `app/zenterm-desktop/src/zt.rs` removes hardcoded `Placement::SplitRight` and routes full `placement` (`right|down|root-right|root-down|new-tab|replace`), `target`, `tab_title`, `close`, `tab`, `move`, `layout` (`tree|resize|balance|optimize`), and atomic `grid <R>x<C>`, returning synchronous `block_id(s)`/`tab_id`/`layout` JSON over UDS; release build `Zenterm-1.4.0-arm64.dmg` / `Zenterm.app` (with updated `zenterm-sh` + `zenterm-jobd`); `docs/COMMUNITY_TESTING.md` v1.4 agentic grid/optimize probes; headless assembly gate proving 2x6 atomic grid (`<= 1 px` variance), `1x6 + --root-down` full-width second row, zero-restart `zt layout optimize`, `zt close` reaping, `zt blocks`/`zt layout tree` rect + `colsxrows` parity, fail-closed default PTY injection boundary, and full v1.1–v1.3.1 non-regression + deny/audit/unsafe/secret scan + release build
+  - layer: L4
+  - depends_on: [MST-010, plt#PLT-012, term#TRM-009, chrome#CHR-012]
+  - owned_paths: app/zenterm-desktop/, packaging/, Cargo.toml, docs/COMMUNITY_TESTING.md, verify/gates/gate_mst_v14_assembly.sh
+  - oracle: verify/gates/gate_mst_v14_assembly.sh
+  - tier: T2
+  - budget: loc<1200
+  - est_loc: 450
+  - estimate_basis: app/zenterm-desktop/src/zt.rs 138 LOC extended with placement/close/tab/move/layout/grid routing + sync UDS reply (~220 LOC); headless e2e tests + assembly gate (~200 LOC)
+  - canon: [C-ZT-V14-SPEC, C-B3EHIVE-V3]
+- [x] [MST-012] Assemble Zenterm v1.4.1 macOS Nerd Font Fallback, Clean TUI Probes & Opt-In `zt send` Safety Switch (`blueprints/V141_FIXES_AND_INJECT_SPEC.md` §2.4): workspace `1.4.1`; wire `settings.font_family`/`font_size`/`font_fallbacks` into `DesignTokens.typography` at startup and on `TOPIC_CONFIG_CHANGED`; gate UDS `zt.send` synchronously on live `read_pty_inject(&config_dir) == true` (fail-closed `HostError::Refused` when `false`, audit-log byte count only, never expose `send` over in-band OSC 16162); safeguard `packaging/build_release.sh` with `ZT_RELEASE_OUT` and live-running-bundle protection; add v1.4.1 probes to `docs/COMMUNITY_TESTING.md`; headless assembly gate proving OMP Nerd Font BMP-PUA fallback across idle/Working/stats, bare `codex` zero warning toast while T-04 sanitizer still strips OSC 10/11, Settings double-confirm enable + 1-click disable + live `zt send --enter` gated fail-closed by default, full v1.1–v1.4.0 non-regression, deny/audit/unsafe/secret scan, safe release bundle + codesign verify, Linux compile check, and `zt_validate_stack`
+  - layer: L4
+  - depends_on: [MST-011, plt#PLT-013, term#TRM-010, chrome#CHR-013]
+  - owned_paths: app/zenterm-desktop/, packaging/, Cargo.toml, docs/COMMUNITY_TESTING.md, verify/gates/gate_mst_v141_assembly.sh
+  - oracle: verify/gates/gate_mst_v141_assembly.sh
+  - tier: T2
+  - budget: loc<1200
+  - est_loc: 420
+  - estimate_basis: app.rs typography/security reload wiring + zt.rs send gating (~120 LOC); build_release.sh live-app guard (~25 LOC); desktop e2e tests + assembly gate (~240 LOC)
+  - canon: [C-ZT-V141-SPEC, C-B3EHIVE-V3]
 
 ## Decisions
 
@@ -182,3 +204,6 @@ flowchart TD
 - DECIDE agent_resume_scope=crash_and_quit (2026-12-06, `V12_FIXES_SPEC.md` §4.2) because an agentic terminal must bring back the agent that was running when the app stopped, crash or quit; `term.resume_agents = false` opts out and closing a pane forgets it.
 - DECIDE v1_3_revision=minor_append (operator, 2026-12-06) because TAB/PAGE drag reorder and bento-box sizing (`V13_BENTO_REORDER_SPEC.md`) extend v1.2 without changing accepted contracts; new ids PLT-009, CHR-008, CHR-009, MST-009, protected by non-regression in the MST-009 gate.
 - DECIDE v1_3_1_revision=minor_append (operator, 2026-12-06: "可以改第三段版本号（fix） 1.3.1，然后release") because the bash paste import extends Settings without changing accepted contracts; the theme switch and crash-safe UI state extend the chrome the same way; new ids PLT-010, PLT-011, CHR-010, CHR-011, MST-010, protected by non-regression in the MST-010 gate; v1.2.0 and v1.3.0 were never published, so 1.3.1 is the first public build carrying them.
+- DECIDE v1_4_revision=minor_append (operator, 2026-12-07: "我的zenterm 需要agentic的增删改查，调整长宽到最优") because agentic layout CRUD, root-level splits, atomic `R×C` grids, and optimal geometry reflow extend `zenterm-layout`, `zt`, and `zenterm-window-shell` without altering accepted v1.0–v1.3.1 contracts or weakening the fail-closed default PTY-injection security boundary; new ids `PLT-012`, `TRM-009`, `CHR-012`, `MST-011` protected by non-regression in `MST-011`.
+- DECIDE v1_4_1_revision=minor_append (operator, 2026-12-07: Issue #1 OMP Nerd Font PUA fallback, bare `codex` OSC 10/11 toast, opt-in double-confirmed `zt send` safety switch) because all three fixes extend `v1.4.0` cleanly without weakening accepted contracts or Threat Model T-04/T-05; new ids `PLT-013`, `TRM-010`, `CHR-013`, `MST-012` protected by non-regression in `MST-012`.
+- DECIDE pty_inject_opt_in_double_confirm=true (operator, 2026-12-07: "设计为可开关的安全开关，settings里面打开允许劫持的情况下需要用户再确认一次") because default-off (`term.allow_pty_inject = false`) keeps local PTYs safe against accidental injection while letting power users explicitly opt in via a two-step Settings confirmation over UDS-only (`0600` + `PEERCRED`, never in-band OSC); else either automation is impossible or local injection is silently enabled without informed consent.

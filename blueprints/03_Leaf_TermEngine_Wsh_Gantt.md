@@ -1,9 +1,9 @@
 # 03_Leaf_TermEngine_Wsh — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md` (`blueprint_id: term`, `sha256: 762fa6261021ea14`).
+> **READ-ONLY PROJECTION** generated from `blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md` (`blueprint_id: term`, `sha256: c3c1786465b08d05`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **8** | Accepted `[x]`: **8** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **3,300**
+- Items: **10** | Accepted `[x]`: **10** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **4,880**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -15,6 +15,8 @@
 | `L3` | `[x]` | `TRM-006` | Apply layered env at spawn and add `zt env` (`blueprints/ENV_SETTINGS_SPEC.md` §3, §4, §6): `zenterm-pty` `SpawnSpec.env_remove` (unset support), `zenterm-term-view` applies `BlockSpec.env` after base overrides and before shell-integration + `ZENTERM_*` (protected names dropped even if present), only for local connections (ignored for SSH), the same for `command_backend`/`zt run` blocks and durable jobs; running shells are never touched; `zenterm-sh` gains read-only `zt env [--json] [NAME]` over the daemon socket (`env.explain`, no in-band fallback) | `loc<1500` | `[TRM-005, plt#PLT-008]` | `verify/gates/gate_trm_env.sh` |
 | `L3` | `[x]` | `TRM-007` | Classic macOS terminal shortcuts in the pane (`blueprints/V12_FIXES_SPEC.md` §2, pane table): `zenterm-term-view` encodes `⌘←/→` → `0x01`/`0x05`, `⌥←/→` → `ESC b`/`ESC f`, `⌘⌫` → `0x15`, `⌥⌫` → `0x17`, `⌘⌦` → `0x0b`, `⌥⌦` → `ESC d` (both screens, independent of option-as-meta), `⇧↩` → `0x0a` (kitty `CSI 13;2u` when kitty disambiguation is on); implements the already-routed `⌘↑/⌘↓` prompt jumps over the OSC 133/16162 prompt marks, `⇧Home/⇧End` + `⌘Home/⌘End` scrollback top/bottom, per-pane `⌘=`/`⌘-`/`⌘0` font zoom (8–32 pt, persisted in `spec.meta["term:fontsize"]`), and Linux `Ctrl+Shift+C/V`; unbound `Cmd+letter` still never reaches the PTY; one unit test per table row | `700 / loc<1500` | `[TRM-006]` | `verify/gates/gate_trm_keys.sh` |
 | `L3` | `[x]` | `TRM-008` | Durable local panes and agent-session restore (`blueprints/V12_FIXES_SPEC.md` §4): `zenterm-term-view` durable backend over `zenterm-durable-job::JobClient` (spawn with the same argv/cwd/env/shell-integration as `local.rs`, attach with ring replay + resize redraw, write, resize, kill+remove on pane close), job id persisted in `spec.meta["term:job"]`, reattach-or-respawn on build (respawn at `spec.cwd` with layered env + the captured env delta in `spec.meta["term:env"]`); shell integration (`zsh`, `bash`, best-effort `fish`) reports changed exported variables as token-authenticated `OSC 16162;E;<token>;<b64 json>` (`ZENTERM_REPORT_TOKEN`, protected), with protected/`DYLD_*`/`LD_*`/secret-like names never captured; agent session tracking in `spec.meta["term:agent"]` (`claude` via flags or `~/.claude/projects/<slug>/<uuid>.jsonl`, `codex` via `~/.codex/sessions/**/rollout-*.jsonl` `session_meta`, `opencode --continue`, `zenpi -c`; ids and allowlisted flags validated) and a one-shot resume command at the first ready prompt after respawn; foreground-process/cwd fallback for durable jobs; headless gate incl. token-less report rejection, fixture session stores, fake `claude` argv capture, flood `< 1.0 s` and key overhead `< 0.5 ms` p95 | `2,600 / loc<4500` | `[TRM-007]` | `verify/gates/gate_trm_durable.sh` |
+| `L3` | `[x]` | `TRM-009` | Agentic layout CRUD & optimal grid verbs in `zt` (`zenterm-sh`, `blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.2): add `--placement right|down|root-right|root-down|new-tab|replace` (with `-d/--down`, `--root-down`, `-T/--new-tab`, `--replace`), `--target <block-id>`, `--tab <id>`, `--tab-title <t>` to `zt run|term|view|edit|ssh` and print returned `block_id`+`tab_id` in `--json`; upgrade `zt blocks --json` with `rect`, `grid_size` (`cols,rows`), `focused`, `title`, `job_id`, `alive`; add `zt close <block-id>...`, `zt move <block-id> --target <id> --zone left|right|top|bottom|center`, `zt tab list|new|switch|close`, `zt layout tree|resize|balance|optimize`, and atomic `zt grid <R>x<C>|auto [--new-tab] [--tab-title <t>] [--cwd <dir>] [--specs-json <path> | --cmd <cmd>...]`; fail closed over UDS-only (never in-band OSC) | `900 / loc<2200` | `[TRM-008, plt#PLT-012]` | `verify/gates/gate_trm_zt_layout.sh` |
+| `L3` | `[x]` | `TRM-010` | macOS Nerd Font BMP-PUA fallback, clean TUI probe handling & `zt send` / `InjectInput` (`blueprints/V141_FIXES_AND_INJECT_SPEC.md` §2.2): `zenterm-term-view` adds `fonts.rs` auto-discovering installed Nerd Font / `Symbols Nerd Font` families into `Theme::mono_font()` `FontFallbacks` (plus honoring configured `mono_family`/`mono_size`/`mono_fallbacks` and cache invalidation) so OMP idle/`Working…`/stats BMP-PUA icons never fall back to `LastResort`; `session.rs` silences routine TUI capability/theme probes (`ColorQuery`, `Decrqss`, `StringSequence`, `CsiWindowReport`, `Osc7Invalid`) at `tracing::debug!` while keeping clear exhaustive warning toasts for genuine security blocks (`Osc52Read`/`Osc52Oversize`/`Osc8Scheme`/`TitleReport`/`ZtVerbDenied`/`ControlCharsInOsc`/`OscOverflow`, zero warning toast on bare `codex`, T-04 sanitizer unchanged); `TermBlockView::handle_command` executes `BlockCommand::InjectInput { text, enter }` with T-05 bracketed-paste spoof stripping, NUL/256 KiB checks, and separated Enter delivery; `zenterm-sh` adds UDS-only `zt send <block-id> [--enter] [--stdin | <text>...]` | `680 / loc<1800` | `[TRM-009, plt#PLT-013]` | `verify/gates/gate_trm_v141.sh` |
 
 ```mermaid
 flowchart LR
@@ -26,6 +28,8 @@ flowchart LR
     TRM_006["TRM-006 [x]"]
     TRM_007["TRM-007 [x]"]
     TRM_008["TRM-008 [x]"]
+    TRM_009["TRM-009 [x]"]
+    TRM_010["TRM-010 [x]"]
     TRM_001 --> TRM_002
     TRM_001 --> TRM_003
     TRM_002 --> TRM_004
@@ -34,4 +38,6 @@ flowchart LR
     TRM_005 --> TRM_006
     TRM_006 --> TRM_007
     TRM_007 --> TRM_008
+    TRM_008 --> TRM_009
+    TRM_009 --> TRM_010
 ```

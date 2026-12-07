@@ -16,6 +16,7 @@ use crate::bridge::Bridges;
 use crate::config::{ServerConfig, StartOptions};
 use crate::env::{EnvDeps, EnvService};
 use crate::methods::register_core_methods;
+use crate::zt::{ZtBridge, ZtHandler};
 
 /// Topic carrying every debounced `HotCwdChanged` snapshot (data = `HotCwdSnapshot`).
 pub const TOPIC_CWD_HOT: &str = "cwd:hot";
@@ -38,6 +39,8 @@ pub struct Server {
     /// RPC router; leaves add their own methods, e.g. `server.router.register("term.", …)`.
     pub router: Router,
     config: Arc<RwLock<Config>>,
+    config_dir: PathBuf,
+    zt_bridge: ZtBridge,
     socket_path: PathBuf,
     rpc: Option<RpcServer>,
     bridges: Bridges,
@@ -72,6 +75,8 @@ impl Server {
         let cwd = HotCwdBus::new(cfg.home.clone());
         let router = Router::new();
         register_core_methods(&router, Arc::clone(&store), Arc::clone(&broker), Arc::clone(&cwd));
+        let zt_bridge = ZtBridge::new(cfg.config_dir.clone());
+        zt_bridge.register(&router);
         let env = EnvService::new(EnvDeps {
             store: Arc::clone(&store),
             config_dir: cfg.config_dir.clone(),
@@ -133,11 +138,28 @@ impl Server {
             cwd,
             router,
             config,
+            config_dir: cfg.config_dir,
+            zt_bridge,
             socket_path: cfg.socket_path,
             rpc: Some(rpc),
             bridges,
             watcher: watcher.map(|(w, _)| w),
         })
+    }
+
+    /// Register the desktop host callback serving synchronous UDS `zt.exec` requests.
+    pub fn set_zt_handler(&self, handler: ZtHandler) {
+        self.zt_bridge.set_handler(handler);
+    }
+
+    /// Detach the synchronous `zt.exec` host callback (e.g. when the window closes).
+    pub fn clear_zt_handler(&self) {
+        self.zt_bridge.clear_handler();
+    }
+
+    /// Directory containing `settings.toml` and `widgets.toml`.
+    pub fn config_dir(&self) -> &Path {
+        &self.config_dir
     }
 
     /// The owner-only SQLite store (a clone of the `store` field handle).

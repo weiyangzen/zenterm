@@ -24,6 +24,7 @@ mod action;
 mod bento;
 mod error;
 mod geometry;
+mod grid;
 mod node;
 mod state;
 mod types;
@@ -34,6 +35,9 @@ mod tests;
 pub use action::LayoutAction;
 pub use bento::{Divider, PLACE_MAX_COLUMNS, snap};
 pub use error::LayoutError;
+pub use grid::{
+    GridOptions, GridPlan, LayoutSnapshot, MAX_GRID_BLOCKS, SnapshotKind, SnapshotNode, optimize_grid_dims,
+};
 pub use node::LayoutNode;
 pub use state::{LayoutState, replay};
 pub use types::{Axis, Direction, DropZone, MAX_RATIO, MIN_RATIO, NodeId, Rect};

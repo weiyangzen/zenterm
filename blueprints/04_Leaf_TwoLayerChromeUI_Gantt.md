@@ -1,9 +1,9 @@
 # 04_Leaf_TwoLayerChromeUI — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: 5d11a55a5ac4bfce`).
+> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: 567241ed69be1589`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **11** | Accepted `[x]`: **11** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **4,300**
+- Items: **13** | Accepted `[x]`: **13** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **5,710**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -18,6 +18,8 @@
 | `L3` | `[x]` | `CHR-009` | Bento-box panes in the window shell (`blueprints/V13_BENTO_REORDER_SPEC.md` §2.2): dividers over every gutter (8 px hit band, resize cursor, drawn above panes), live drag resize from `plt#PLT-009` `ratio_at`, snap to chain equalisers / midpoint within 8 px (`⌥` disables), one layout persist per drag, minimum pane 120 × 64 px, double-click divider balances its chain, `⇧⌘E` and View ▸ "Balance Panes" balance the tree; WaveTerm-style add / remove (§1 item 3): every split, close and drop goes through `plt#PLT-009` `Add` / `Close` (proportional; balanced rows stay balanced), rail launchers use `Place` (grid fill), new panes take focus, close falls back to MRU then first pane, the last pane of `Main` routes to the TAB close flow; proportional rescale on window / rail resize (ratios only, no cached pixels) | `900 / loc<2500` | `[CHR-008, plt#PLT-009]` | `verify/gates/gate_chr_bento.sh` |
 | `L3` | `[x]` | `CHR-010` | Settings → Environment paste box (`blueprints/V131_ENV_PASTE_SPEC.md` §2.2): multi-line **Paste bash** box above the rows (`⌘V`, typing, newline, arrows, `⌫`/`⌦`/`⌘⌫`, `⌘↩` imports, `Esc` leaves), live lint lines and a parsed preview (name, op, masked value, target layer chip, new / changed / same) from `plt#PLT-010`, **Import N variables** merges per layer (same name replaced, other rows kept) with one `env.set` per touched layer, `# @tab` / `# @page` markers fill the other layers (Error when that layer is missing), secrets to the keychain (plain with a warning where unavailable), **Copy as bash** for the selected layer; `+ Variable` stays as the secondary path | `1,000 / loc<2500` | `[CHR-007, CHR-009, plt#PLT-010]` | `verify/gates/gate_chr_settings_paste.sh` |
 | `L3` | `[x]` | `CHR-011` | Theme switch and crash-safe UI state (`blueprints/V131_ENV_PASTE_SPEC.md` §2.3): rail theme button (moon / sun, one click pins the other theme), View ▸ Theme ▸ System / Light / Dark, Settings **Appearance** `[System | Light | Dark]` through `plt#PLT-011` `HostRequest::SetTheme`; applied live; persisted at once with `write_theme`; `ShellDeps::state_file` (`ui-state.json`: rail collapsed on toggle, window bounds / maximized / full-screen 300 ms after the last change; temp file + rename, 0600) restored at open (bounds only when on a display, else defaults; corrupt file → defaults); after a crash the next start shows the same theme, rail and window | `700 / loc<2000` | `[CHR-009, CHR-010, plt#PLT-011]` | `verify/gates/gate_chr_theme_state.sh` |
+| `L3` | `[x]` | `CHR-012` | WindowShell execution of agentic layout CRUD, zero-restart optimal reflow & live geometry inspection (`blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.3): handle `Placement::{SplitRootDown, SplitRootRight}`, explicit `target_block`/`tab_id`/`tab_title`, `HostRequest::OpenGrid` (single-frame atomic `R×C` creation), `HostRequest::LayoutOp` (`Move`, `Swap`, `Resize`, `Balance`, `Optimize` reflowing live panes without restarting any running `BlockView`/`zenterm-jobd` job), `HostRequest::TabOp` (`New`, `Focus`, `Close` preserving pinned `Main`), and `HostRequest::CloseBlock` (clean layout + store + durable-job teardown); expose live pane pixel `rect` and `cols×rows` grid metrics for `zt blocks` and `zt layout tree` | `950 / loc<2200` | `[CHR-011, plt#PLT-012]` | `verify/gates/gate_chr_agentic_layout.sh` |
+| `L3` | `[x]` | `CHR-013` | Settings Security safety switch (double confirmation for `zt send`) & live typography propagation (`blueprints/V141_FIXES_AND_INJECT_SPEC.md` §2.3): `zenterm-settings-view` adds a **Security** card (`view/security.rs`, updating `ABOUT_ITEM`) with the **"Allow external PTY input (`zt send`)"** switch defaulting to `OFF`, where clicking while `OFF` opens an explicit inline warning confirmation (`Confirm enable` / `Cancel` / `Esc`) before emitting `HostRequest::SetPtyInject(true)` and clicking while `ON` disables immediately in 1 click; `zenterm-window-shell` persists `HostRequest::SetPtyInject` via `zenterm_config::write_pty_inject` and adds `set_typography` to propagate `font_family`/`font_size`/`font_fallbacks` changes across all mounted views | `460 / loc<1400` | `[CHR-012, plt#PLT-013]` | `verify/gates/gate_chr_v141_security.sh` |
 
 ```mermaid
 flowchart LR
@@ -32,6 +34,8 @@ flowchart LR
     CHR_009["CHR-009 [x]"]
     CHR_010["CHR-010 [x]"]
     CHR_011["CHR-011 [x]"]
+    CHR_012["CHR-012 [x]"]
+    CHR_013["CHR-013 [x]"]
     CHR_001 --> CHR_002
     CHR_002 --> CHR_003
     CHR_003 --> CHR_004
@@ -44,4 +48,6 @@ flowchart LR
     CHR_009 --> CHR_010
     CHR_009 --> CHR_011
     CHR_010 --> CHR_011
+    CHR_011 --> CHR_012
+    CHR_012 --> CHR_013
 ```

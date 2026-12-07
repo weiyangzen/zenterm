@@ -25,9 +25,11 @@ mod env;
 pub mod logging;
 mod methods;
 mod server;
+mod zt;
 
 pub use config::{ENV_TEST_EXPECT_UID, ServerConfig, StartOptions, expected_uid_from_env};
 pub use env::SECRET_SERVICE as ENV_SECRET_SERVICE;
 pub use logging::{LOG_FILE, SecretRegistry};
 pub use methods::{PROTOCOL_VERSION, register_core_methods};
 pub use server::{Server, TOPIC_CONFIG_CHANGED, TOPIC_CWD_HOT};
+pub use zt::{ERR_HOST_NOT_ATTACHED, ERR_POLICY_REFUSED, ZtHandler};

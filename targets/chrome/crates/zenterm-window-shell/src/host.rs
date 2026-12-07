@@ -131,7 +131,14 @@ impl ShellHostApi for ShellHost {
             | HostRequest::FocusBlock { block_id }
             | HostRequest::HeaderChanged { block_id }
             | HostRequest::Attention { block_id } => self.require(block_id)?,
-            HostRequest::OpenBlock { .. } | HostRequest::Notify(_) | HostRequest::SetTheme(_) => {}
+            HostRequest::OpenBlock { .. }
+            | HostRequest::OpenBlockTargeted { .. }
+            | HostRequest::OpenGrid { .. }
+            | HostRequest::LayoutOp { .. }
+            | HostRequest::TabOp { .. }
+            | HostRequest::Notify(_)
+            | HostRequest::SetTheme(_)
+            | HostRequest::SetPtyInject(_) => {}
         }
         let shell = self.shell.clone();
         window.defer(cx, move |window, cx| {

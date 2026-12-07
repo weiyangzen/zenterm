@@ -5,9 +5,12 @@ mod connserver;
 mod env;
 mod file;
 mod jobmanager;
+mod layout;
 mod meta;
 mod push;
 mod rcfiles;
+mod send;
+mod tab;
 mod version;
 
 use crate::cli::{Matches, Spec};
@@ -38,6 +41,12 @@ pub const COMMANDS: &[Command] = &[
     push::RUN,
     push::TERM,
     push::SSH,
+    layout::GRID,
+    layout::CLOSE,
+    layout::MOVE,
+    layout::LAYOUT,
+    tab::TAB,
+    send::SEND,
     file::FILE,
     blocks::BLOCKS,
     meta::META,
@@ -92,6 +101,12 @@ mod tests {
             "run",
             "term",
             "ssh",
+            "grid",
+            "close",
+            "move",
+            "layout",
+            "tab",
+            "send",
             "file",
             "blocks",
             "meta",
