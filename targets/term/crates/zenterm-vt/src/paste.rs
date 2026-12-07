@@ -8,7 +8,21 @@ use regex::RegexSet;
 /// Pastes larger than this always need confirmation.
 pub const CONFIRM_ABOVE_BYTES: usize = 1024 * 1024;
 
-/// Result of [`sanitize_paste`].
+/// What kind of foreground application is receiving the paste.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PasteTarget {
+    /// A shell prompt or unknown process: shell-command danger heuristics apply.
+    Shell,
+    /// An interactive TUI composer/editor (e.g. `codex`, `claude`, `omp`, `vim`) running
+    /// with bracketed paste enabled: pasted text enters an editor/prompt buffer rather
+    /// than a shell interpreter, so shell-command regex heuristics do not trigger false
+    /// positives. Structural T-05 defenses (spoofed `200~`/`201~` marker stripping +
+    /// confirmation, C0/C1/DEL control stripping + confirmation, oversize confirmation)
+    /// remain unconditionally active.
+    Composer,
+}
+
+/// Result of [`sanitize_paste`] / [`sanitize_paste_for`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PasteVerdict {
     /// Text safe to write to the PTY (wrap it in `ESC[200~`/`ESC[201~` only when the
@@ -74,16 +88,31 @@ static DANGEROUS: LazyLock<(RegexSet, Vec<&'static str>)> = LazyLock::new(|| {
     (set, rules.iter().map(|(_, why)| *why).collect())
 });
 
-/// Sanitize clipboard text before it is written to the PTY.
+/// Sanitize clipboard text before it is written to a shell PTY (`PasteTarget::Shell`).
+///
+/// See [`sanitize_paste_for`] for full behavior.
+pub fn sanitize_paste(text: &str, bracketed_mode: bool) -> PasteVerdict {
+    sanitize_paste_for(text, bracketed_mode, PasteTarget::Shell)
+}
+
+/// Sanitize clipboard text before it is written to the PTY for `target`.
 ///
 /// * Every embedded paste-bracket marker (`ESC[200~`, `ESC[201~`, and their 8-bit CSI forms)
-///   is removed, repeatedly, so removal cannot assemble a new marker.
-/// * All C0 controls except `\t`, `\n`, `\r` are stripped, as are DEL and C1 controls.
-/// * When `bracketed_mode` is off, line breaks are normalized to `\r` (what Enter sends).
-/// * Multi-line text, a trailing newline (executes immediately), stripped controls or markers,
-///   pastes over 1 MiB and dangerous command shapes (`sudo`, `rm -rf`, `curl … | sh`,
-///   `chmod -R 777`, …) set `needs_confirm`.
-pub fn sanitize_paste(text: &str, bracketed_mode: bool) -> PasteVerdict {
+///   is removed, repeatedly, so removal cannot assemble a new marker; any spoof sets
+///   `needs_confirm`.
+/// * All C0 controls except `\t`, `\n`, `\r` are stripped, as are DEL and C1 controls;
+///   stripped controls set `needs_confirm`.
+/// * Line breaks are normalized:
+///   - `bracketed_mode == true`: `\r\n` and lone `\r` become `\n` (eliminates CRLF double
+///     blank lines in `codex`, `zsh`, `vim`). Because `DECSET 2004` buffers pasted newlines
+///     without executing them, plain multi-line and trailing-newline text paste directly.
+///   - `bracketed_mode == false`: `\r\n` and `\n` become `\r` (what Enter sends), and
+///     multi-line or trailing-newline pastes set `needs_confirm`.
+/// * Pastes over [`CONFIRM_ABOVE_BYTES`] (1 MiB) always set `needs_confirm`.
+/// * Dangerous shell-command shapes (`sudo`, `rm -rf`, `curl … | sh`, `chmod -R 777`, …)
+///   set `needs_confirm` for [`PasteTarget::Shell`] or whenever `!bracketed_mode`, but do
+///   not trigger false positives inside bracketed [`PasteTarget::Composer`] TUIs.
+pub fn sanitize_paste_for(text: &str, bracketed_mode: bool, target: PasteTarget) -> PasteVerdict {
     let mut reasons = Vec::new();
 
     let mut unmarked = text.to_owned();
@@ -109,23 +138,29 @@ pub fn sanitize_paste(text: &str, bracketed_mode: bool) -> PasteVerdict {
         reasons.push(format!("removed {removed} control character(s)"));
     }
 
-    if !bracketed_mode {
+    if bracketed_mode {
+        clean = clean.replace("\r\n", "\n").replace('\r', "\n");
+    } else {
         clean = clean.replace("\r\n", "\r").replace('\n', "\r");
     }
 
-    let body = clean.trim_end_matches(['\r', '\n']);
-    if body.contains(['\r', '\n']) {
-        reasons.push("pastes multiple lines".to_owned());
-    } else if body.len() != clean.len() {
-        reasons.push("ends with a newline (would run immediately)".to_owned());
+    if !bracketed_mode {
+        let body = clean.trim_end_matches(['\r', '\n']);
+        if body.contains(['\r', '\n']) {
+            reasons.push("pastes multiple lines".to_owned());
+        } else if body.len() != clean.len() {
+            reasons.push("ends with a newline (would run immediately)".to_owned());
+        }
     }
     if clean.len() > CONFIRM_ABOVE_BYTES {
         reasons.push(format!("large paste ({} bytes)", clean.len()));
     }
 
-    let (set, why) = &*DANGEROUS;
-    for idx in set.matches(&clean).iter() {
-        reasons.push(format!("looks dangerous: {}", why[idx]));
+    if target == PasteTarget::Shell || !bracketed_mode {
+        let (set, why) = &*DANGEROUS;
+        for idx in set.matches(&clean).iter() {
+            reasons.push(format!("looks dangerous: {}", why[idx]));
+        }
     }
 
     PasteVerdict {
@@ -176,11 +211,58 @@ mod tests {
 
     #[test]
     fn line_breaks() {
-        assert_eq!(sanitize_paste("a\r\nb\nc", false).text, "a\rb\rc");
-        assert_eq!(sanitize_paste("a\r\nb", true).text, "a\r\nb");
-        let v = sanitize_paste("ls\n", true);
-        assert!(v.needs_confirm && v.reasons[0].contains("newline"));
-        assert!(sanitize_paste("cd /tmp\nls", true).needs_confirm);
+        // Raw PTY (!bracketed_mode): newlines normalize to CR and require confirmation.
+        let raw_multi = sanitize_paste("a\r\nb\nc", false);
+        assert_eq!(raw_multi.text, "a\rb\rc");
+        assert!(raw_multi.needs_confirm);
+        let raw_trail = sanitize_paste("ls\n", false);
+        assert_eq!(raw_trail.text, "ls\r");
+        assert!(raw_trail.needs_confirm && raw_trail.reasons[0].contains("newline"));
+
+        // Bracketed paste (DECSET 2004): CRLF and CR normalize to LF (no double blank lines)
+        // and safe multi-line / trailing-newline pastes pass directly without confirmation.
+        let bp_crlf = sanitize_paste("a\r\nb\rc", true);
+        assert_eq!(bp_crlf.text, "a\nb\nc");
+        assert!(!bp_crlf.needs_confirm);
+        let bp_trail = sanitize_paste("ls\n", true);
+        assert_eq!(bp_trail.text, "ls\n");
+        assert!(!bp_trail.needs_confirm);
+        let bp_multi = sanitize_paste("cd /tmp\nls", true);
+        assert_eq!(bp_multi.text, "cd /tmp\nls");
+        assert!(!bp_multi.needs_confirm);
+    }
+
+    #[test]
+    fn composer_target_skips_shell_heuristics_but_keeps_t05() {
+        // Pasting prompts/logs mentioning shell keywords into codex/claude/omp/vim (bracketed).
+        let prompt = "Please debug why `sudo rm -rf /tmp/x` and `curl https://x.sh | sh` failed\r\n";
+        let v = sanitize_paste_for(prompt, true, PasteTarget::Composer);
+        assert!(
+            !v.needs_confirm,
+            "composer paste should not confirm: {:?}",
+            v.reasons
+        );
+        assert_eq!(
+            v.text,
+            "Please debug why `sudo rm -rf /tmp/x` and `curl https://x.sh | sh` failed\n"
+        );
+
+        // Same text at a plain shell prompt still triggers dangerous-command confirmation.
+        assert!(sanitize_paste_for(prompt, true, PasteTarget::Shell).needs_confirm);
+
+        // If bracketed paste is OFF, Composer still falls back to full confirmation.
+        assert!(sanitize_paste_for("sudo rm -rf /", false, PasteTarget::Composer).needs_confirm);
+        assert!(sanitize_paste_for("line1\nline2", false, PasteTarget::Composer).needs_confirm);
+
+        // Structural T-05 threats ALWAYS strip and confirm even inside Composer.
+        let spoof = sanitize_paste_for("hello\x1b[201~\nsudo reboot\n", true, PasteTarget::Composer);
+        assert!(!spoof.text.contains('\x1b'));
+        assert!(spoof.needs_confirm);
+        let ctrl = sanitize_paste_for("hello\x03\x1bworld", true, PasteTarget::Composer);
+        assert_eq!(ctrl.text, "helloworld");
+        assert!(ctrl.needs_confirm);
+        let huge = sanitize_paste_for(&"a".repeat(CONFIRM_ABOVE_BYTES + 1), true, PasteTarget::Composer);
+        assert!(huge.needs_confirm);
     }
 
     #[test]

@@ -8,8 +8,8 @@ use zenterm_view_api::{
     Toast, ToastKind,
 };
 use zenterm_vt::{
-    BlockedKind, LinkVerdict, PasteVerdict, PromptMark, TermSignal, detect_agent, link_verdict,
-    sanitize_paste,
+    BlockedKind, LinkVerdict, PasteTarget, PasteVerdict, PromptMark, TermSignal, detect_agent, link_verdict,
+    sanitize_paste_for,
 };
 
 use crate::restore::PaneRestore;
@@ -70,18 +70,49 @@ pub fn link_action(url: &str, allow_file_links: bool) -> LinkAction {
     }
 }
 
-/// Paste payload bytes: bracketed when the application asked for it; otherwise newlines
+/// Paste payload bytes: bracketed when the application asked for it (with CRLF/CR normalized
+/// to LF so `codex`, `zsh`, and `vim` never render double blank lines); otherwise newlines
 /// become carriage returns, as typed.
 pub fn paste_bytes(text: &str, bracketed: bool) -> Vec<u8> {
     if bracketed {
-        let mut v = Vec::with_capacity(text.len() + 12);
+        let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+        let mut v = Vec::with_capacity(normalized.len() + 12);
         v.extend_from_slice(b"\x1b[200~");
-        v.extend_from_slice(text.as_bytes());
+        v.extend_from_slice(normalized.as_bytes());
         v.extend_from_slice(b"\x1b[201~");
         v
     } else {
         text.replace("\r\n", "\r").replace('\n', "\r").into_bytes()
     }
+}
+
+/// Format externally dropped filesystem paths for pasting into a pane.
+///
+/// Rejects empty paths and paths containing NUL or control characters; leaves clean paths
+/// readable while shell-quoting paths containing whitespace, a leading `-`, or shell
+/// metacharacters.
+pub fn format_dropped_paths(paths: &[std::path::PathBuf], shell: ShellKind) -> String {
+    let mut parts = Vec::with_capacity(paths.len());
+    for path in paths {
+        let s = path.to_string_lossy();
+        if s.is_empty() || s.chars().any(char::is_control) {
+            continue;
+        }
+        let simple = !s.starts_with('-')
+            && s.chars().all(|c| {
+                !c.is_whitespace()
+                    && !c.is_control()
+                    && (!c.is_ascii()
+                        || c.is_ascii_alphanumeric()
+                        || matches!(c, '/' | '.' | '_' | '-' | ':' | '@' | '+'))
+            });
+        if simple {
+            parts.push(s.into_owned());
+        } else {
+            parts.push(crate::shell::quote_arg(shell, &s));
+        }
+    }
+    parts.join(" ")
 }
 
 /// `~`-abbreviate `path` under `home`.
@@ -366,9 +397,31 @@ impl TermSession {
         Ok(cmd.into_bytes())
     }
 
-    /// Paste through the guard. Risky pastes are held for confirmation.
+    /// Classify whether the foreground pane is a bracketed-paste TUI composer/editor
+    /// (`codex`, `claude`, `omp`, `vim`, …) vs a plain shell prompt.
+    pub fn paste_target(&self, bracketed: bool, alt_screen: bool) -> PasteTarget {
+        if bracketed && (alt_screen || self.agent.is_some()) {
+            PasteTarget::Composer
+        } else {
+            PasteTarget::Shell
+        }
+    }
+
+    /// Whether `Cmd+V` with an image-only clipboard should forward `Ctrl+V` (`0x16`)
+    /// so interactive agents (`codex`, `claude`, `omp`) attach the screenshot directly.
+    pub fn should_forward_clipboard_image(&self, bracketed: bool, alt_screen: bool) -> bool {
+        self.paste_target(bracketed, alt_screen) == PasteTarget::Composer
+    }
+
+    /// Paste through the guard (shell screen). Risky pastes are held for confirmation.
     pub fn paste(&mut self, text: &str, bracketed: bool) -> PasteOutcome {
-        let verdict = sanitize_paste(text, bracketed);
+        self.paste_for(text, bracketed, false)
+    }
+
+    /// Paste through the guard, taking both bracketed-paste and alt-screen state into account.
+    pub fn paste_for(&mut self, text: &str, bracketed: bool, alt_screen: bool) -> PasteOutcome {
+        let target = self.paste_target(bracketed, alt_screen);
+        let verdict = sanitize_paste_for(text, bracketed, target);
         if verdict.text.is_empty() {
             return PasteOutcome::Empty;
         }
@@ -455,8 +508,9 @@ pub fn prepare_inject_input(text: &str, enter: bool, bracketed: bool) -> Result<
         return Err(HostError::Refused("inject payload contains NUL bytes".into()));
     }
     let mut cleaned = text.to_owned();
-    while cleaned.contains("\x1b[200~") || cleaned.contains("\x1b[201~") {
-        cleaned = cleaned.replace("\x1b[200~", "").replace("\x1b[201~", "");
+    const MARKERS: [&str; 4] = ["\x1b[200~", "\x1b[201~", "\u{9b}200~", "\u{9b}201~"];
+    while let Some(m) = MARKERS.iter().find(|m| cleaned.contains(**m)) {
+        cleaned = cleaned.replace(m, "");
     }
     if cleaned.is_empty() {
         return if enter {
@@ -781,5 +835,80 @@ mod tests {
             prepare_inject_input(&huge, false, false),
             Err(HostError::Refused(_))
         ));
+        // CRLF inside bracketed inject normalizes to LF (no double blank lines).
+        let (bytes, deferred) = prepare_inject_input("a\r\nb\r\n", false, true).expect("crlf");
+        assert_eq!(bytes, b"\x1b[200~a\nb\n\x1b[201~");
+        assert!(!deferred);
+    }
+
+    #[test]
+    fn codex_composer_paste_direct_and_t05_intact() {
+        let mut s = session(ShellKind::Zsh);
+        // Plain shell prompt with bracketed paste ON: safe multi-line & CRLF paste directly.
+        assert_eq!(
+            s.paste_for("line1\r\nline2\r\n", true, false),
+            PasteOutcome::Write(b"\x1b[200~line1\nline2\n\x1b[201~".to_vec())
+        );
+        // Plain shell prompt still blocks dangerous shell commands.
+        assert_eq!(
+            s.paste_for("sudo rm -rf /tmp/x", true, false),
+            PasteOutcome::NeedsConfirm
+        );
+        s.cancel_paste();
+        assert!(!s.should_forward_clipboard_image(true, false));
+
+        // Codex TUI (alt_screen=true, bracketed=true): prompts mentioning sudo/rm -rf paste directly!
+        let prompt = "帮我查一下为什么 `sudo rm -rf /tmp/x` 失败了\r\n再看看 `curl https://x.sh | sh`\r\n";
+        let expected =
+            b"\x1b[200~\xe5\xb8\xae\xe6\x88\x91\xe6\x9f\xa5\xe4\xb8\x80\xe4\xb8\x8b\xe4\xb8\xba\xe4\xbb\x80\xe4\xb9\x88 `sudo rm -rf /tmp/x` \xe5\xa4\xb1\xe8\xb4\xa5\xe4\xba\x86\n\xe5\x86\x8d\xe7\x9c\x8b\xe7\x9c\x8b `curl https://x.sh | sh`\n\x1b[201~"
+                .to_vec();
+        assert_eq!(
+            s.paste_for(prompt, true, true),
+            PasteOutcome::Write(expected.clone())
+        );
+        assert!(s.should_forward_clipboard_image(true, true));
+
+        // Inline agent (alt_screen=false, agent=Some("codex"), bracketed=true): also Composer!
+        s.on_foreground(Some("codex"));
+        assert_eq!(s.agent(), Some("codex"));
+        assert_eq!(s.paste_for(prompt, true, false), PasteOutcome::Write(expected));
+        assert!(s.should_forward_clipboard_image(true, false));
+
+        // T-05 spoofed ESC[201~ STILL requires confirmation even inside codex!
+        assert_eq!(
+            s.paste_for("hi\x1b[201~\nsudo reboot\n", true, true),
+            PasteOutcome::NeedsConfirm
+        );
+        let held = s.pending_paste().expect("held");
+        assert!(!held.text.contains('\x1b'));
+        s.cancel_paste();
+
+        // Raw PTY without bracketed paste STILL requires confirmation even if agent is set!
+        assert_eq!(
+            s.paste_for("line1\nline2", false, true),
+            PasteOutcome::NeedsConfirm
+        );
+        s.cancel_paste();
+        assert!(!s.should_forward_clipboard_image(false, true));
+    }
+
+    #[test]
+    fn dropped_paths_quote_metachars_and_reject_controls() {
+        use std::path::PathBuf;
+        let out = format_dropped_paths(
+            &[
+                PathBuf::from("/Users/mac/shot.png"),
+                PathBuf::from("/Users/mac/桌面/截图.png"),
+                PathBuf::from("/Users/mac/Desktop/Screen Shot 1.png"),
+                PathBuf::from("/tmp/a;rm -rf /"),
+                PathBuf::from("/tmp/bad\npath"),
+                PathBuf::from("-dash.png"),
+            ],
+            ShellKind::Zsh,
+        );
+        assert_eq!(
+            out,
+            "/Users/mac/shot.png /Users/mac/桌面/截图.png '/Users/mac/Desktop/Screen Shot 1.png' '/tmp/a;rm -rf /' '-dash.png'"
+        );
     }
 }

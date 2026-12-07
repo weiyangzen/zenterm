@@ -11,10 +11,10 @@ use alacritty_terminal::term::TermMode;
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    App, Bounds, ClipboardItem, Context, EntityInputHandler, FocusHandle, Focusable, Global, KeyBinding,
-    KeyDownEvent, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, ScrollDelta, ScrollWheelEvent, Subscription, Task, UTF16Selection, Window,
-    actions,
+    App, Bounds, ClipboardEntry, ClipboardItem, Context, EntityInputHandler, ExternalPaths, FocusHandle,
+    Focusable, Global, KeyBinding, KeyDownEvent, Modifiers, ModifiersChangedEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollWheelEvent, Subscription,
+    Task, UTF16Selection, Window, actions,
 };
 use zenterm_view_api::host::{HostRequest, ShellHostApi};
 use zenterm_view_api::{BlockCommand, BlockId, BlockSpec, HostError, Toast, ToastKind};
@@ -618,10 +618,13 @@ impl TermBlockView {
         }
     }
 
-    /// Paste through the guard (toast when confirmation is needed).
+    /// Paste through the guard (confirmation sheet when confirmation is needed).
     pub fn paste_text(&mut self, text: &str, cx: &mut Context<Self>) {
-        let bracketed = self.io.terminal().lock().mode_bracketed_paste();
-        match self.session.paste(text, bracketed) {
+        let (bracketed, alt_screen) = {
+            let t = self.io.terminal().lock();
+            (t.mode_bracketed_paste(), t.mode_alt_screen())
+        };
+        match self.session.paste_for(text, bracketed, alt_screen) {
             PasteOutcome::Write(bytes) => self.write_input(bytes, cx),
             PasteOutcome::NeedsConfirm => cx.notify(),
             PasteOutcome::Empty => {}
@@ -750,9 +753,11 @@ impl TermBlockView {
         let k = &ev.keystroke;
         let plain = !k.modifiers.platform && !k.modifiers.control && !k.modifiers.alt;
         if self.session.pending_paste().is_some() {
+            let cmd_only =
+                k.modifiers.platform && !k.modifiers.control && !k.modifiers.alt && !k.modifiers.shift;
             match k.key.as_str() {
                 "escape" => self.cancel_paste(cx),
-                "enter" if plain => self.confirm_paste(cx),
+                "enter" if plain || cmd_only => self.confirm_paste(cx),
                 _ => {}
             }
             cx.stop_propagation();
@@ -887,7 +892,14 @@ impl TermBlockView {
     }
 
     pub(crate) fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|i| i.text()) {
+        if self.session.pending_paste().is_some() || self.link_confirm.is_some() {
+            return;
+        }
+        let Some(item) = cx.read_from_clipboard() else {
+            return;
+        };
+        if let Some(text) = item.text().filter(|s| !s.is_empty()) {
+            self.preedit.clear();
             if self.search.is_open() {
                 let line = text.lines().next().unwrap_or_default().to_owned();
                 self.search.push_str(&line, &self.io.terminal().lock());
@@ -895,7 +907,39 @@ impl TermBlockView {
             } else {
                 self.paste_text(&text, cx);
             }
+            return;
         }
+        if !self.search.is_open()
+            && item
+                .entries()
+                .iter()
+                .any(|e| matches!(e, ClipboardEntry::Image(_)))
+        {
+            let (bracketed, alt_screen) = {
+                let t = self.io.terminal().lock();
+                (t.mode_bracketed_paste(), t.mode_alt_screen())
+            };
+            if self.session.should_forward_clipboard_image(bracketed, alt_screen) {
+                self.preedit.clear();
+                self.write_input(vec![0x16], cx);
+            }
+        }
+    }
+
+    pub(crate) fn drop_external_paths(
+        &mut self,
+        paths: &ExternalPaths,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let formatted = crate::session::format_dropped_paths(paths.paths(), self.session.shell());
+        if formatted.is_empty() {
+            return;
+        }
+        window.focus(&self.focus);
+        self.preedit.clear();
+        let bracketed = self.io.terminal().lock().mode_bracketed_paste();
+        self.write_input(crate::session::paste_bytes(&formatted, bracketed), cx);
     }
 
     /// Open the search pill with `query` and focus the newest match.
