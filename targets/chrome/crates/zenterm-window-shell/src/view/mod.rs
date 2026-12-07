@@ -28,7 +28,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use zenterm_core::new_id;
-use zenterm_layout::{DropZone, Rect};
+use zenterm_layout::{DropZone, GridOptions, Rect, optimize_grid_dims};
 use zenterm_secrets::SecretStore;
 use zenterm_settings_view::model::{LayerRef, ScopeKind, SettingsContext, indicator_tooltip};
 use zenterm_two_layer_tabbar::{
@@ -37,7 +37,8 @@ use zenterm_two_layer_tabbar::{
 };
 use zenterm_view_api::host::{BlockViewRegistry, HostRequest, ShellHostApi};
 use zenterm_view_api::{
-    BlockId, BlockSpec, BlockStatus, DesignTokens, Placement, ThemeMode, Toast, ToastKind, view_kind,
+    BlockId, BlockSpec, BlockStatus, DesignTokens, HostError, LayoutControl, Placement, TabControl, TabId,
+    ThemeMode, Toast, ToastKind, view_kind,
 };
 use zenterm_workspace_model::{CloseOutcome, TabCloseOutcome};
 
@@ -131,8 +132,13 @@ pub struct WindowShell {
     state_file: Option<PathBuf>,
     bounds_gen: u64,
     last_bounds: Option<crate::ui_state::SavedBounds>,
-    /// Folder of `settings.toml` (theme pin); `None`: the theme is not persisted.
+    /// Folder of `settings.toml` (theme pin & security switch); `None`: not persisted.
     config_dir: Option<PathBuf>,
+    /// Cached opt-in `term.allow_pty_inject` switch (`false` by default / fail-closed).
+    allow_pty_inject: bool,
+    /// Optional configured monospace typography `(mono_family, mono_size, mono_fallbacks)`,
+    /// preserved across Dark ↔ Light theme switches.
+    typography_override: Option<(Option<String>, f32, Vec<String>)>,
     /// Set while an Edit-menu command is forwarded as a keystroke (no re-entry).
     forwarding_edit: bool,
     /// Layered env for new terminals (`None`: not configured).
@@ -185,6 +191,21 @@ fn rail_items(config: &zenterm_config::Config) -> Vec<RailItem> {
     items
 }
 
+/// Applies configured monospace font settings (`font_family`, `font_size`, `font_fallbacks`)
+/// onto `tokens.typography`.
+fn apply_typography(tokens: &mut DesignTokens, override_cfg: Option<&(Option<String>, f32, Vec<String>)>) {
+    let Some((family, size, fallbacks)) = override_cfg else {
+        return;
+    };
+    if let Some(fam) = family.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        tokens.typography.mono_family = fam.to_owned();
+    }
+    if size.is_finite() && (8.0..=32.0).contains(size) {
+        tokens.typography.mono_size = *size;
+    }
+    tokens.typography.mono_fallbacks = fallbacks.clone();
+}
+
 impl WindowShell {
     pub(crate) fn new(
         core: ShellCore,
@@ -214,6 +235,18 @@ impl WindowShell {
         let appearance = cx.observe_window_appearance(window, |this, window, cx| this.sync_theme(window, cx));
         let bounds = cx.observe_window_bounds(window, |this, window, cx| this.bounds_changed(window, cx));
         let config_dir = deps.config_dir.clone();
+        let allow_pty_inject = config_dir
+            .as_deref()
+            .map(zenterm_config::read_pty_inject)
+            .unwrap_or(deps.config.settings.term.allow_pty_inject);
+        let typography_override = Some((
+            deps.config.settings.font_family.clone(),
+            deps.config.settings.font_size,
+            deps.config.settings.font_fallbacks.clone(),
+        ));
+        let mut tokens = tokens;
+        apply_typography(&mut tokens, typography_override.as_ref());
+        *shared.tokens.borrow_mut() = tokens.clone();
         let env = match (deps.env_secrets, deps.config_dir) {
             (Some(secrets), Some(config_dir)) => Some(EnvWiring {
                 secrets,
@@ -251,6 +284,8 @@ impl WindowShell {
             bounds_gen: 0,
             last_bounds: Some(crate::ui_state::SavedBounds::of(window.window_bounds())),
             config_dir,
+            allow_pty_inject,
+            typography_override,
             forwarding_edit: false,
             env,
             on_layer_closed: deps.on_layer_closed,
@@ -382,10 +417,11 @@ impl WindowShell {
         &self.tokens
     }
 
-    /// Switch theme tokens live (Reduce Motion is preserved).
+    /// Switch theme tokens live (Reduce Motion and configured typography are preserved).
     pub fn set_tokens(&mut self, tokens: DesignTokens, cx: &mut Context<Self>) {
         let reduce = self.tokens.motion.reduce_motion;
-        let tokens = crate::motion::with_reduce_motion(tokens, reduce);
+        let mut tokens = crate::motion::with_reduce_motion(tokens, reduce);
+        apply_typography(&mut tokens, self.typography_override.as_ref());
         self.colors = Colors::new(&tokens);
         *self.shared.tokens.borrow_mut() = tokens.clone();
         self.tabbar.update(cx, |b, cx| b.set_tokens(tokens.clone(), cx));
@@ -403,6 +439,53 @@ impl WindowShell {
             gpui::App::notify(cx, id);
         }
         cx.notify();
+    }
+
+    /// Update terminal typography (`font_family`, `font_size`, `font_fallbacks`) live and
+    /// propagate updated tokens to every mounted block view (`V141` §2.3).
+    pub fn set_typography(
+        &mut self,
+        mono_family: Option<String>,
+        mono_size: f32,
+        mono_fallbacks: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.typography_override = Some((mono_family, mono_size, mono_fallbacks));
+        let base = DesignTokens::for_mode(self.tokens.mode);
+        self.set_tokens(base, cx);
+    }
+
+    /// Persist and apply the opt-in `term.allow_pty_inject` security switch (`V141` §2.3).
+    pub fn set_pty_inject(&mut self, allow: bool, cx: &mut Context<Self>) {
+        self.allow_pty_inject = allow;
+        if let Some(dir) = &self.config_dir
+            && let Err(e) = zenterm_config::write_pty_inject(dir, allow)
+        {
+            self.toast(
+                ToastKind::Error,
+                format!("Could not save PTY input setting: {e}"),
+                cx,
+            );
+        }
+        let views: Vec<_> = self
+            .shared
+            .views
+            .borrow()
+            .values()
+            .map(|v| v.view().entity_id())
+            .collect();
+        for id in views {
+            gpui::App::notify(cx, id);
+        }
+        cx.notify();
+    }
+
+    /// Current live value of `term.allow_pty_inject` (fail-closed default `false`).
+    pub fn pty_inject_enabled(&self) -> bool {
+        self.config_dir
+            .as_deref()
+            .map(zenterm_config::read_pty_inject)
+            .unwrap_or(self.allow_pty_inject)
     }
 
     /// Collapse / expand the widget rail.
@@ -1109,11 +1192,538 @@ impl WindowShell {
         self.after_change(window, cx);
     }
 
+    // ----- agentic layout CRUD & live geometry queries (`V14` §2.3) ----------------------
+
+    /// Effective pane canvas rect and estimated cell size for layout optimization/queries.
+    fn active_canvas_area(&self, window: &Window) -> (Rect, (f32, f32)) {
+        let (w, h) = self.canvas_size(window);
+        let area = pane_area(w.max(320.0), h.max(200.0), &self.tokens);
+        let mono_size = self.tokens.typography.mono_size;
+        let line_h = (mono_size * self.tokens.typography.mono_line_height)
+            .round()
+            .max(8.0);
+        let cell_w = (mono_size * 0.6).max(4.0);
+        (area, (cell_w, line_h))
+    }
+
+    /// Synchronously open one block with optional `target_block`, `tab_id`, and `tab_title`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn exec_open_block(
+        &mut self,
+        mut spec: BlockSpec,
+        placement: Placement,
+        target_block: Option<BlockId>,
+        tab_id: Option<TabId>,
+        tab_title: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(BlockId, TabId), HostError> {
+        if spec.view == SETTINGS_KIND && !spec.meta.contains_key(SettingsContext::META_KEY) {
+            let ctx = self.settings_context(None);
+            spec.meta.insert(SettingsContext::META_KEY.into(), ctx.to_json());
+        }
+        self.resolve_spec_cwd(&mut spec);
+        let block_id = spec.block_id.clone();
+
+        let (tab, eff_placement, eff_target) = if placement == Placement::NewTab {
+            let ws = self
+                .core
+                .model()
+                .active_id()
+                .cloned()
+                .ok_or_else(|| HostError::Other("no active workspace".into()))?;
+            let tab = self
+                .core
+                .model_mut()
+                .new_term_tab(&ws)
+                .map_err(|e| HostError::Other(format!("{e:#}")))?;
+            if let Some(title) = tab_title.as_deref() {
+                let _ = self.core.model_mut().rename_tab(&tab, title);
+            }
+            self.core
+                .refresh()
+                .map_err(|e| HostError::Other(format!("{e:#}")))?;
+            (tab, Placement::ReplaceFocused, None)
+        } else {
+            let tab = if let Some(tid) = tab_id {
+                if self.core.panes(&tid).is_none() {
+                    return Err(HostError::Other(format!("unknown tab {tid}")));
+                }
+                tid
+            } else if let Some(ref tb) = target_block {
+                self.core
+                    .tab_of(tb)
+                    .ok_or_else(|| HostError::NoSuchBlock(tb.clone()))?
+            } else {
+                self.core
+                    .active_tab_id()
+                    .ok_or_else(|| HostError::Other("no active tab".into()))?
+            };
+            (tab, placement, target_block)
+        };
+
+        self.core
+            .add_block_targeted(&tab, spec, eff_placement, eff_target.as_ref())
+            .map_err(|e| HostError::Other(format!("{e:#}")))?;
+        self.after_change(window, cx);
+        Ok((block_id, tab))
+    }
+
+    /// Synchronously open up to `rows × cols` blocks atomically in a balanced bento grid.
+    /// When `rows` or `cols` is `None`, selects optimal dimensions via `optimize_grid_dims`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn exec_open_grid(
+        &mut self,
+        rows: Option<u8>,
+        cols: Option<u8>,
+        mut specs: Vec<BlockSpec>,
+        new_tab: bool,
+        tab_title: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<serde_json::Value, HostError> {
+        if specs.is_empty() {
+            return Err(HostError::Refused("grid requires at least one block spec".into()));
+        }
+        for spec in &mut specs {
+            self.resolve_spec_cwd(spec);
+        }
+        let (area, cell_px) = self.active_canvas_area(window);
+        let (r, c) = match (rows, cols) {
+            (Some(r), Some(c)) => (r, c),
+            _ => {
+                let plan = optimize_grid_dims(
+                    specs.len(),
+                    (area.w, area.h),
+                    cell_px,
+                    GridOptions {
+                        gap_px: self.tokens.geometry.pane_gap,
+                        header_px: self.tokens.geometry.pane_header_height,
+                        rows,
+                        cols,
+                        ..GridOptions::default()
+                    },
+                );
+                (plan.rows, plan.cols)
+            }
+        };
+
+        let tab = if new_tab {
+            let ws = self
+                .core
+                .model()
+                .active_id()
+                .cloned()
+                .ok_or_else(|| HostError::Other("no active workspace".into()))?;
+            let tab = self
+                .core
+                .model_mut()
+                .new_term_tab(&ws)
+                .map_err(|e| HostError::Other(format!("{e:#}")))?;
+            if let Some(title) = tab_title.as_deref() {
+                let _ = self.core.model_mut().rename_tab(&tab, title);
+            }
+            self.core
+                .refresh()
+                .map_err(|e| HostError::Other(format!("{e:#}")))?;
+            tab
+        } else {
+            self.core
+                .active_tab_id()
+                .ok_or_else(|| HostError::Other("no active tab".into()))?
+        };
+
+        let block_ids = self
+            .core
+            .open_grid(&tab, r, c, specs, new_tab)
+            .map_err(|e| HostError::Other(format!("{e:#}")))?;
+        self.after_change(window, cx);
+        let layout = self.query_layout_tree(Some(&tab), window, cx)?;
+        Ok(serde_json::json!({
+            "ok": true,
+            "tab_id": tab.as_str(),
+            "rows": r,
+            "cols": c,
+            "block_ids": block_ids.iter().map(BlockId::as_str).collect::<Vec<_>>(),
+            "layout": layout.get("layout").cloned().unwrap_or(serde_json::Value::Null),
+        }))
+    }
+
+    /// Synchronously apply a [`LayoutControl`] operation without restarting any live blocks.
+    pub fn exec_layout_op(
+        &mut self,
+        tab_id: Option<TabId>,
+        op: LayoutControl,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<serde_json::Value, HostError> {
+        let tab = match tab_id {
+            Some(t) => t,
+            None => match &op {
+                LayoutControl::Move { block, .. } => self
+                    .core
+                    .tab_of(block)
+                    .ok_or_else(|| HostError::NoSuchBlock(block.clone()))?,
+                LayoutControl::Swap { a, .. } => self
+                    .core
+                    .tab_of(a)
+                    .ok_or_else(|| HostError::NoSuchBlock(a.clone()))?,
+                LayoutControl::Resize {
+                    target: zenterm_view_api::ResizeTarget::Block(b),
+                    ..
+                } => self
+                    .core
+                    .tab_of(b)
+                    .ok_or_else(|| HostError::NoSuchBlock(b.clone()))?,
+                _ => self
+                    .core
+                    .active_tab_id()
+                    .ok_or_else(|| HostError::Other("no active tab".into()))?,
+            },
+        };
+        let (area, cell_px) = self.active_canvas_area(window);
+        let gap = self.tokens.geometry.pane_gap;
+        let header_px = self.tokens.geometry.pane_header_height;
+        let dims = self
+            .core
+            .apply_layout_op(&tab, &op, area, gap, header_px, cell_px)
+            .map_err(|e| HostError::Other(format!("{e:#}")))?;
+        self.after_change(window, cx);
+        let tree = self.query_layout_tree(Some(&tab), window, cx)?;
+        let mut resp = serde_json::json!({
+            "ok": true,
+            "tab_id": tab.as_str(),
+            "layout": tree.get("layout").cloned().unwrap_or(serde_json::Value::Null),
+        });
+        if let Some((r, c)) = dims
+            && let Some(obj) = resp.as_object_mut()
+        {
+            obj.insert("rows".into(), serde_json::json!(r));
+            obj.insert("cols".into(), serde_json::json!(c));
+        }
+        Ok(resp)
+    }
+
+    /// Synchronously create, switch, or close a Layer-2 tab.
+    pub fn exec_tab_op(
+        &mut self,
+        op: TabControl,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<serde_json::Value, HostError> {
+        match op {
+            TabControl::New { title, cwd } => {
+                let ws = self
+                    .core
+                    .model()
+                    .active_id()
+                    .cloned()
+                    .ok_or_else(|| HostError::Other("no active workspace".into()))?;
+                let tab = self
+                    .core
+                    .model_mut()
+                    .new_term_tab(&ws)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                if let Some(t) = title.as_deref() {
+                    let _ = self.core.model_mut().rename_tab(&tab, t);
+                }
+                self.core
+                    .refresh()
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                let block_id = self.core.panes(&tab).and_then(|p| p.layout.focused().cloned());
+                if let (Some(b), Some(dir)) = (block_id.as_ref(), cwd.as_deref()) {
+                    let _ = self.core.note_cwd(b, dir);
+                }
+                self.after_change(window, cx);
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "tab_id": tab.as_str(),
+                    "block_id": block_id.as_ref().map(BlockId::as_str),
+                }))
+            }
+            TabControl::Focus { tab_id } => {
+                let needle = tab_id.as_str();
+                let found = self
+                    .core
+                    .model()
+                    .workspaces()
+                    .into_iter()
+                    .find_map(|w| {
+                        self.core
+                            .model()
+                            .tabs(&w.id)
+                            .into_iter()
+                            .find(|t| t.id.as_str() == needle || t.title.eq_ignore_ascii_case(needle))
+                            .map(|t| (w.id, t.id))
+                    })
+                    .ok_or_else(|| HostError::Other(format!("no such tab: {needle}")))?;
+                if self.core.model().active_id() != Some(&found.0) {
+                    self.core
+                        .model_mut()
+                        .activate(&found.0)
+                        .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                }
+                self.core
+                    .model_mut()
+                    .activate_tab(&found.1)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                self.after_change(window, cx);
+                Ok(serde_json::json!({ "ok": true, "tab_id": found.1.as_str() }))
+            }
+            TabControl::Close { tab_id } => {
+                match self
+                    .core
+                    .model_mut()
+                    .close_tab(&tab_id, false)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?
+                {
+                    TabCloseOutcome::Closed => {
+                        self.layer_closed(cx);
+                        self.after_change(window, cx);
+                        Ok(serde_json::json!({ "ok": true, "tab_id": tab_id.as_str(), "closed": true }))
+                    }
+                    TabCloseOutcome::RefusedMain => Err(HostError::Refused(
+                        "cannot close the main tab of a workspace".into(),
+                    )),
+                    TabCloseOutcome::RefusedDirty { changed_files } => Err(HostError::Refused(format!(
+                        "refusing to close dirty worktree ({changed_files} changed files)"
+                    ))),
+                }
+            }
+        }
+    }
+
+    /// Synchronously close one block (same layout + store + durable-job reaping path as `⌘W`).
+    pub fn exec_close_block(
+        &mut self,
+        block_id: &BlockId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<serde_json::Value, HostError> {
+        if self.core.tab_of(block_id).is_none() {
+            return Err(HostError::NoSuchBlock(block_id.clone()));
+        }
+        match self
+            .core
+            .close_block(block_id)
+            .map_err(|e| HostError::Other(format!("{e:#}")))?
+        {
+            CloseBlock::Closed { tab } => {
+                self.after_change(window, cx);
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "block_id": block_id.as_str(),
+                    "tab_id": tab.as_str(),
+                    "status": "closed",
+                }))
+            }
+            CloseBlock::LastBlock { tab } => {
+                let is_main = self
+                    .core
+                    .workspace_of(&tab)
+                    .is_some_and(|ws| self.is_main_tab(&ws, &tab));
+                if is_main {
+                    return Err(HostError::Refused(format!(
+                        "cannot close the last block {block_id} of the main tab"
+                    )));
+                }
+                match self
+                    .core
+                    .model_mut()
+                    .close_tab(&tab, false)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?
+                {
+                    TabCloseOutcome::Closed => {
+                        self.layer_closed(cx);
+                        self.after_change(window, cx);
+                        Ok(serde_json::json!({
+                            "ok": true,
+                            "block_id": block_id.as_str(),
+                            "tab_id": tab.as_str(),
+                            "status": "tab_closed",
+                        }))
+                    }
+                    TabCloseOutcome::RefusedMain => Err(HostError::Refused(
+                        "cannot close the main tab of a workspace".into(),
+                    )),
+                    TabCloseOutcome::RefusedDirty { changed_files } => Err(HostError::Refused(format!(
+                        "refusing to close dirty worktree ({changed_files} changed files)"
+                    ))),
+                }
+            }
+        }
+    }
+
+    /// Live list of blocks across workspaces/tabs with computed pixel rects, terminal `cols×rows`,
+    /// focus state, header title, durable `job_id`, and `alive` status (`V14` §2.2/§2.3).
+    pub fn query_blocks(
+        &self,
+        workspace: Option<&str>,
+        tab_filter: Option<&str>,
+        view_filter: Option<&str>,
+        window: &Window,
+        cx: &gpui::App,
+    ) -> Vec<serde_json::Value> {
+        let (area, _) = self.active_canvas_area(window);
+        let gap = self.tokens.geometry.pane_gap;
+        let active_tab = self.core.active_tab_id();
+        let mut out = Vec::new();
+        for ws in self.core.model().workspaces() {
+            if workspace.is_some_and(|w| ws.id.as_str() != w) {
+                continue;
+            }
+            for tab in self.core.model().tabs(&ws.id) {
+                if tab_filter.is_some_and(|t| tab.id.as_str() != t) {
+                    continue;
+                }
+                let Some(panes) = self.core.panes(&tab.id) else {
+                    continue;
+                };
+                let rects: std::collections::HashMap<BlockId, Rect> =
+                    panes.layout.compute_rects(area, gap).into_iter().collect();
+                let focused_id = panes.layout.focused().cloned();
+                for block_id in panes.mounted_blocks() {
+                    let Some(spec) = panes.specs.get(&block_id) else {
+                        continue;
+                    };
+                    if view_filter.is_some_and(|v| spec.view != v) {
+                        continue;
+                    }
+                    let view = self.shared.view(&block_id);
+                    let header = self.shared.header(&block_id, cx);
+                    let grid = view
+                        .as_ref()
+                        .and_then(|v| v.grid_size(cx))
+                        .map(|(cols, rows)| serde_json::json!({ "cols": cols, "rows": rows }));
+                    let rect = rects
+                        .get(&block_id)
+                        .map(|r| serde_json::json!({ "x": r.x, "y": r.y, "w": r.w, "h": r.h }));
+                    let job_id = view.as_ref().and_then(|v| v.job_id(cx));
+                    let alive = view.as_ref().is_none_or(|v| v.is_alive(cx));
+                    let focused =
+                        active_tab.as_ref() == Some(&tab.id) && focused_id.as_ref() == Some(&block_id);
+                    let cwd = self
+                        .core
+                        .bus()
+                        .block_state(&block_id)
+                        .map(|s| s.cwd)
+                        .or_else(|| spec.cwd.clone());
+                    out.push(serde_json::json!({
+                        "id": block_id.as_str(),
+                        "workspace": ws.id.as_str(),
+                        "tab": tab.id.as_str(),
+                        "view": spec.view,
+                        "cwd": cwd,
+                        "connection": spec.connection.short_label(),
+                        "title": header.as_ref().map(|h| h.title.as_str()),
+                        "rect": rect,
+                        "grid_size": grid,
+                        "focused": focused,
+                        "job_id": job_id,
+                        "alive": alive,
+                    }));
+                }
+            }
+        }
+        out
+    }
+
+    /// Live split-tree snapshot of `tab_id` (default: active tab) with pixel rects and terminal
+    /// `cols×rows` attached to every leaf node (`V14` §2.2/§2.3).
+    pub fn query_layout_tree(
+        &self,
+        tab_id: Option<&TabId>,
+        window: &Window,
+        cx: &gpui::App,
+    ) -> Result<serde_json::Value, HostError> {
+        let tab = match tab_id {
+            Some(t) => t.clone(),
+            None => self
+                .core
+                .active_tab_id()
+                .ok_or_else(|| HostError::Other("no active tab".into()))?,
+        };
+        let (area, _) = self.active_canvas_area(window);
+        let gap = self.tokens.geometry.pane_gap;
+        let snap = self
+            .core
+            .layout_snapshot(&tab, area, gap)
+            .map_err(|e| HostError::Other(format!("{e:#}")))?;
+        let mut layout_json = serde_json::to_value(&snap)
+            .map_err(|e| HostError::Other(format!("serialize layout snapshot: {e}")))?;
+        if let Some(root) = layout_json.get_mut("root") {
+            enrich_snapshot_node(root, &self.shared, cx);
+        }
+        Ok(serde_json::json!({
+            "ok": true,
+            "tab_id": tab.as_str(),
+            "viewport": { "x": area.x, "y": area.y, "w": area.w, "h": area.h },
+            "layout": layout_json,
+        }))
+    }
+
+    /// List all Layer-2 tabs in the active workspace (or across all workspaces).
+    pub fn query_tabs(&self) -> Vec<serde_json::Value> {
+        let active_ws = self.core.model().active_id().cloned();
+        let active_tab = self.core.active_tab_id();
+        let mut out = Vec::new();
+        for ws in self.core.model().workspaces() {
+            for tab in self.core.model().tabs(&ws.id) {
+                let blocks = self.core.panes(&tab.id).map_or(0, |p| p.layout.blocks().len());
+                out.push(serde_json::json!({
+                    "id": tab.id.as_str(),
+                    "workspace": ws.id.as_str(),
+                    "title": tab.title,
+                    "is_main": tab.is_main(),
+                    "active": active_ws.as_ref() == Some(&ws.id) && active_tab.as_ref() == Some(&tab.id),
+                    "blocks": blocks,
+                }));
+            }
+        }
+        out
+    }
+
     // ----- host requests (deferred from ShellHost) ---------------------------------------
 
     pub(crate) fn handle_request(&mut self, req: HostRequest, window: &mut Window, cx: &mut Context<Self>) {
         match req {
             HostRequest::OpenBlock { spec, placement } => self.open_spec(spec, placement, window, cx),
+            HostRequest::OpenBlockTargeted {
+                spec,
+                placement,
+                target_block,
+                tab_id,
+                tab_title,
+            } => {
+                if let Err(e) =
+                    self.exec_open_block(spec, placement, target_block, tab_id, tab_title, window, cx)
+                {
+                    self.toast(ToastKind::Error, e.to_string(), cx);
+                }
+            }
+            HostRequest::OpenGrid {
+                rows,
+                cols,
+                specs,
+                new_tab,
+                tab_title,
+            } => {
+                if let Err(e) =
+                    self.exec_open_grid(Some(rows), Some(cols), specs, new_tab, tab_title, window, cx)
+                {
+                    self.toast(ToastKind::Error, e.to_string(), cx);
+                }
+            }
+            HostRequest::LayoutOp { tab_id, op } => {
+                if let Err(e) = self.exec_layout_op(tab_id, op, window, cx) {
+                    self.toast(ToastKind::Error, e.to_string(), cx);
+                }
+            }
+            HostRequest::TabOp { op } => {
+                if let Err(e) = self.exec_tab_op(op, window, cx) {
+                    self.toast(ToastKind::Error, e.to_string(), cx);
+                }
+            }
             HostRequest::CloseBlock { block_id } => self.close_block(&block_id, window, cx),
             HostRequest::FocusBlock { block_id } => self.focus_block(&block_id, window, cx),
             HostRequest::SendToBlock { block_id, cmd } => {
@@ -1147,6 +1757,7 @@ impl WindowShell {
             }
             HostRequest::Notify(t) => self.toast(t.kind, t.message, cx),
             HostRequest::SetTheme(mode) => self.set_theme(mode, window, cx),
+            HostRequest::SetPtyInject(allow) => self.set_pty_inject(allow, cx),
         }
     }
 
@@ -1344,5 +1955,30 @@ impl WindowShell {
         let d = self.drop.as_ref()?;
         d.target.as_ref()?;
         Some((d.tween.value(now), d.tween.is_animating(now)))
+    }
+}
+
+/// Recursively attaches live terminal `grid_size` (`{ cols, rows }`) onto leaf nodes in a
+/// serialized [`zenterm_layout::LayoutSnapshot`].
+fn enrich_snapshot_node(node: &mut serde_json::Value, shared: &Shared, cx: &gpui::App) {
+    let Some(obj) = node.as_object_mut() else {
+        return;
+    };
+    if obj.get("kind").and_then(serde_json::Value::as_str) == Some("leaf")
+        && let Some(id_str) = obj.get("block_id").and_then(serde_json::Value::as_str)
+    {
+        let block_id = BlockId::new(id_str);
+        if let Some((cols, rows)) = shared.view(&block_id).and_then(|v| v.grid_size(cx)) {
+            obj.insert(
+                "grid_size".into(),
+                serde_json::json!({ "cols": cols, "rows": rows }),
+            );
+        }
+    }
+    if let Some(first) = obj.get_mut("first") {
+        enrich_snapshot_node(first, shared, cx);
+    }
+    if let Some(second) = obj.get_mut("second") {
+        enrich_snapshot_node(second, shared, cx);
     }
 }

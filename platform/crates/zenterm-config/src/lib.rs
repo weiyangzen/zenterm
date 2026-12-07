@@ -16,6 +16,7 @@ mod config;
 pub mod env;
 mod error;
 pub mod paths;
+mod security;
 mod settings;
 mod theme;
 mod watcher;
@@ -23,6 +24,7 @@ mod widgets;
 
 pub use config::{Config, SETTINGS_FILE, WIDGETS_FILE};
 pub use error::ConfigError;
+pub use security::{read_pty_inject, write_pty_inject};
 pub use settings::{Osc52Policy, Settings, TermSettings};
 pub use theme::{read_theme_pin, write_theme};
 pub use watcher::{ConfigWatcher, DEBOUNCE};

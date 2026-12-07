@@ -7,6 +7,7 @@ mod env;
 pub(crate) mod icons;
 pub(crate) mod input;
 mod paste;
+mod security;
 pub(crate) mod style;
 mod text;
 
@@ -191,6 +192,9 @@ pub struct SettingsView {
     paste_cache: RefCell<Option<(String, zenterm_config::env::Import)>>,
     /// The Appearance choice (`None`: System) and the theme last rendered.
     theme_pin: Option<zenterm_view_api::ThemeMode>,
+    /// Opt-in `term.allow_pty_inject` switch (`V141` §2.3) and inline double-confirm state.
+    allow_pty_inject: bool,
+    pending_inject_confirm: bool,
 }
 
 impl Focusable for SettingsView {
@@ -274,8 +278,11 @@ impl SettingsView {
             paste_status: None,
             paste_cache: RefCell::default(),
             theme_pin: None,
+            allow_pty_inject: false,
+            pending_inject_confirm: false,
         };
         this.refresh_theme_pin();
+        this.refresh_pty_inject();
         if this.opts.initial_section == crate::Section::About {
             this.scroll.scroll_to_item(ABOUT_ITEM);
         }
@@ -588,9 +595,16 @@ impl SettingsView {
             return self.paste_key(ev, cx);
         }
         if self.edit.is_none() {
-            if ks.key == "escape" && self.op_menu.take().is_some() {
-                cx.notify();
-                cx.stop_propagation();
+            if ks.key == "escape" {
+                if self.pending_inject_confirm {
+                    self.cancel_pty_inject(cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                if self.op_menu.take().is_some() {
+                    cx.notify();
+                    cx.stop_propagation();
+                }
             }
             return;
         }
@@ -690,6 +704,7 @@ impl Render for SettingsView {
         let s = st.sp();
         let env = self.render_env(&st, cx);
         let appearance = self.render_appearance(&st, cx);
+        let security = self.render_security(&st, cx);
         let about = self.render_about(&st, cx);
         div()
             .id("settings-view")
@@ -728,11 +743,21 @@ impl Render for SettingsView {
                                     .child("Settings"),
                             )
                             .child(div().text_size(px(st.small())).text_color(st.muted).child(
-                                "Environment variables for new terminals, the theme, and about zenterm. Everything else lives in settings.toml.",
+                                "Environment variables for new terminals, the theme, security boundaries, and about zenterm. Everything else lives in settings.toml.",
                             )),
                     )
                     .child(div().w_full().max_w(px(PAGE_MAX_W)).flex_none().child(env))
-                    .child(div().w_full().max_w(px(PAGE_MAX_W)).flex_none().child(appearance))
+                    .child(
+                        div()
+                            .w_full()
+                            .max_w(px(PAGE_MAX_W))
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .gap(px(s.xl))
+                            .child(appearance)
+                            .child(security),
+                    )
                     .child(div().w_full().max_w(px(PAGE_MAX_W)).flex_none().child(about)),
             )
     }

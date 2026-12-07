@@ -17,14 +17,37 @@ use crate::transport::{Ctx, Delivery, request};
 const MAX_TITLE: usize = 256;
 /// Longest notification body, in chars.
 const MAX_BODY: usize = 4096;
+/// Longest tab title, in chars.
+pub(crate) const MAX_TAB_TITLE: usize = 128;
 
 pub const VIEW: Command = Command {
     name: "view",
     summary: "open a file, directory or http(s) URL in a zenterm preview block",
-    help: "Usage: zt view [-m] <path|url>\n\n\
+    help: "Usage: zt view [-m] [--placement <p>] [--target <id>] [--tab <id>] [--tab-title <t>] <path|url>\n\n\
            Opens a file in the native preview, a directory in the files block, or hands an\n\
-           http(s) URL to the system browser.\n\n  -m, --magnify   magnify the new block\n",
-    spec: Spec::new(&[Flag::switch("magnify", Some('m'))]),
+           http(s) URL to the system browser.\n\n  \
+           -m, --magnify      magnify the new block\n  \
+           --placement <p>    right|down|root-right|root-down|new-tab|replace\n  \
+           -d, --down         split below\n      \
+           --root-down    full-width bottom row\n      \
+           --root-right   full-height right column\n  \
+           -T, --new-tab      open in a new tab\n      \
+           --replace      replace target/focused block\n      \
+           --target <id>  anchor block id\n      \
+           --tab <id>     target tab id\n      \
+           --tab-title <t> title for a new tab\n",
+    spec: Spec::new(&[
+        Flag::switch("magnify", Some('m')),
+        Flag::value("placement", None),
+        Flag::switch("down", Some('d')),
+        Flag::switch("root-down", None),
+        Flag::switch("root-right", None),
+        Flag::switch("new-tab", Some('T')),
+        Flag::switch("replace", None),
+        Flag::value("target", None),
+        Flag::value("tab", None),
+        Flag::value("tab-title", None),
+    ]),
     run: view,
     hidden: false,
 };
@@ -32,10 +55,30 @@ pub const VIEW: Command = Command {
 pub const EDIT: Command = Command {
     name: "edit",
     summary: "open a file in the zenterm editor block",
-    help: "Usage: zt edit [-m] <path>\n\n\
+    help: "Usage: zt edit [-m] [--placement <p>] [--target <id>] [--tab <id>] [--tab-title <t>] <path>\n\n\
            Opens the file (created on save if missing) in the native editor block.\n\n  \
-           -m, --magnify   magnify the new block\n",
-    spec: Spec::new(&[Flag::switch("magnify", Some('m'))]),
+           -m, --magnify      magnify the new block\n  \
+           --placement <p>    right|down|root-right|root-down|new-tab|replace\n  \
+           -d, --down         split below\n      \
+           --root-down    full-width bottom row\n      \
+           --root-right   full-height right column\n  \
+           -T, --new-tab      open in a new tab\n      \
+           --replace      replace target/focused block\n      \
+           --target <id>  anchor block id\n      \
+           --tab <id>     target tab id\n      \
+           --tab-title <t> title for a new tab\n",
+    spec: Spec::new(&[
+        Flag::switch("magnify", Some('m')),
+        Flag::value("placement", None),
+        Flag::switch("down", Some('d')),
+        Flag::switch("root-down", None),
+        Flag::switch("root-right", None),
+        Flag::switch("new-tab", Some('T')),
+        Flag::switch("replace", None),
+        Flag::value("target", None),
+        Flag::value("tab", None),
+        Flag::value("tab-title", None),
+    ]),
     run: edit,
     hidden: false,
 };
@@ -79,8 +122,29 @@ pub const FOCUS: Command = Command {
 pub const TERM: Command = Command {
     name: "term",
     summary: "open a new terminal block (default: in the current directory)",
-    help: "Usage: zt term [-m] [<dir>]\n\n  -m, --magnify   magnify the new block\n",
-    spec: Spec::new(&[Flag::switch("magnify", Some('m'))]),
+    help: "Usage: zt term [-m] [--placement <p>] [--target <id>] [--tab <id>] [--tab-title <t>] [<dir>]\n\n  \
+           -m, --magnify      magnify the new block\n  \
+           --placement <p>    right|down|root-right|root-down|new-tab|replace\n  \
+           -d, --down         split below\n      \
+           --root-down    full-width bottom row\n      \
+           --root-right   full-height right column\n  \
+           -T, --new-tab      open in a new tab\n      \
+           --replace      replace target/focused block\n      \
+           --target <id>  anchor block id\n      \
+           --tab <id>     target tab id\n      \
+           --tab-title <t> title for a new tab\n",
+    spec: Spec::new(&[
+        Flag::switch("magnify", Some('m')),
+        Flag::value("placement", None),
+        Flag::switch("down", Some('d')),
+        Flag::switch("root-down", None),
+        Flag::switch("root-right", None),
+        Flag::switch("new-tab", Some('T')),
+        Flag::switch("replace", None),
+        Flag::value("target", None),
+        Flag::value("tab", None),
+        Flag::value("tab-title", None),
+    ]),
     run: term,
     hidden: false,
 };
@@ -88,14 +152,23 @@ pub const TERM: Command = Command {
 pub const RUN: Command = Command {
     name: "run",
     summary: "run a command in a new durable command block",
-    help: "Usage: zt run [--cwd <dir>] [-e K=V]... [--close] [-m] (-c <shell-cmd> | <argv>...)\n\n\
+    help: "Usage: zt run [--cwd <dir>] [-e K=V]... [--close] [-m] [--placement <p>] [--target <id>] [--tab <id>] [--tab-title <t>] (-c <shell-cmd> | <argv>...)\n\n\
            argv is passed as a vector (no re-quoting); only -c goes through a shell.\n\
            Only variables given with -e are passed; ZENTERM_* names are refused.\n\n  \
            -c, --command <s>  run <s> with the user's shell\n      \
            --cwd <dir>    working directory (default: current)\n  \
            -e, --env K=V      extra environment variable (repeatable)\n      \
            --close        close the block when the command exits\n  \
-           -m, --magnify      magnify the new block\n",
+           -m, --magnify      magnify the new block\n  \
+           --placement <p>    right|down|root-right|root-down|new-tab|replace\n  \
+           -d, --down         split below\n      \
+           --root-down    full-width bottom row\n      \
+           --root-right   full-height right column\n  \
+           -T, --new-tab      open in a new tab\n      \
+           --replace      replace target/focused block\n      \
+           --target <id>  anchor block id\n      \
+           --tab <id>     target tab id\n      \
+           --tab-title <t> title for a new tab\n",
     spec: Spec {
         flags: &[
             Flag::value("command", Some('c')),
@@ -103,6 +176,15 @@ pub const RUN: Command = Command {
             Flag::value("env", Some('e')),
             Flag::switch("close", None),
             Flag::switch("magnify", Some('m')),
+            Flag::value("placement", None),
+            Flag::switch("down", Some('d')),
+            Flag::switch("root-down", None),
+            Flag::switch("root-right", None),
+            Flag::switch("new-tab", Some('T')),
+            Flag::switch("replace", None),
+            Flag::value("target", None),
+            Flag::value("tab", None),
+            Flag::value("tab-title", None),
         ],
         stop_at_positional: true,
     },
@@ -113,15 +195,33 @@ pub const RUN: Command = Command {
 pub const SSH: Command = Command {
     name: "ssh",
     summary: "connect this block (or a new one) to an SSH host",
-    help: "Usage: zt ssh [-n] [-p <port>] [-i <identity>]... [user@]host[:port]\n\n\
+    help: "Usage: zt ssh [-n] [-p <port>] [-i <identity>]... [--placement <p>] [--target <id>] [--tab <id>] [--tab-title <t>] [user@]host[:port]\n\n\
            Host keys are checked strictly against known_hosts by the app.\n\n  \
            -n, --new           open a new block instead of switching this one\n  \
            -p, --port <port>   SSH port\n  \
-           -i, --identity <f>  identity file (resolved locally, repeatable)\n",
+           -i, --identity <f>  identity file (resolved locally, repeatable)\n  \
+           --placement <p>     right|down|root-right|root-down|new-tab|replace\n  \
+           -d, --down          split below\n      \
+           --root-down     full-width bottom row\n      \
+           --root-right    full-height right column\n  \
+           -T, --new-tab       open in a new tab\n      \
+           --replace       replace target/focused block\n      \
+           --target <id>   anchor block id\n      \
+           --tab <id>      target tab id\n      \
+           --tab-title <t> title for a new tab\n",
     spec: Spec::new(&[
         Flag::switch("new", Some('n')),
         Flag::value("port", Some('p')),
         Flag::value("identity", Some('i')),
+        Flag::value("placement", None),
+        Flag::switch("down", Some('d')),
+        Flag::switch("root-down", None),
+        Flag::switch("root-right", None),
+        Flag::switch("new-tab", Some('T')),
+        Flag::switch("replace", None),
+        Flag::value("target", None),
+        Flag::value("tab", None),
+        Flag::value("tab-title", None),
     ]),
     run: ssh,
     hidden: false,
@@ -132,10 +232,94 @@ fn deliver(ctx: &Ctx, req: Map<String, Value>) -> Result<()> {
     let d = ctx.push(req)?;
     if ctx.json {
         let v = match d {
+            Delivery::Sync(mut reply) => {
+                if let Some(obj) = reply.as_object_mut() {
+                    obj.entry("ok").or_insert(Value::Bool(true));
+                    obj.entry("transport").or_insert(json!("uds"));
+                }
+                reply
+            }
             Delivery::Uds { seq } => json!({ "ok": true, "transport": "uds", "seq": seq }),
             Delivery::InBand => json!({ "ok": true, "transport": "inband" }),
         };
         output::json(&v)?;
+    }
+    Ok(())
+}
+
+/// Validates and attaches optional layout placement/target/tab flags to `req`.
+fn attach_placement(cmd: &str, m: &Matches, req: &mut Map<String, Value>) -> Result<()> {
+    let mut chosen: Option<&str> = None;
+    let mut set = |p: &'static str| -> Result<()> {
+        if let Some(prev) = chosen
+            && prev != p
+        {
+            return Err(CliError::Usage(format!(
+                "{cmd}: conflicting placement options ({prev} and {p})"
+            )));
+        }
+        chosen = Some(p);
+        Ok(())
+    };
+    if let Some(p) = m.value("placement") {
+        let norm = match p {
+            "right" | "split-right" | "split_right" => "right",
+            "down" | "split-down" | "split_down" => "down",
+            "root-right" | "root_right" | "split-root-right" | "split_root_right" => "root-right",
+            "root-down" | "root_down" | "split-root-down" | "split_root_down" => "root-down",
+            "new-tab" | "new_tab" | "tab" => "new-tab",
+            "replace" | "replace-focused" | "replace_focused" => "replace",
+            other => {
+                return Err(CliError::Usage(format!(
+                    "{cmd}: invalid --placement {:?} (expected right|down|root-right|root-down|new-tab|replace)",
+                    output::sanitize(other)
+                )));
+            }
+        };
+        set(norm)?;
+    }
+    if m.flag("down") {
+        set("down")?;
+    }
+    if m.flag("root-down") {
+        set("root-down")?;
+    }
+    if m.flag("root-right") {
+        set("root-right")?;
+    }
+    if m.flag("new-tab") {
+        set("new-tab")?;
+    }
+    if m.flag("replace") {
+        set("replace")?;
+    }
+    if let Some(p) = chosen {
+        req.insert("placement".into(), json!(p));
+    }
+    if let Some(target) = m.value("target") {
+        if !valid_block_ref(target) {
+            return Err(CliError::Invalid(format!(
+                "{cmd}: invalid --target block id {:?}",
+                output::sanitize(target)
+            )));
+        }
+        req.insert("target_block".into(), json!(target));
+    }
+    if let Some(tab) = m.value("tab") {
+        if !valid_block_ref(tab) {
+            return Err(CliError::Invalid(format!(
+                "{cmd}: invalid --tab id {:?}",
+                output::sanitize(tab)
+            )));
+        }
+        req.insert("tab".into(), json!(tab));
+    }
+    if let Some(title) = m.value("tab-title") {
+        let cleaned = clean_text(title, MAX_TAB_TITLE).replace('\n', " ");
+        if cleaned.trim().is_empty() {
+            return Err(CliError::Invalid(format!("{cmd}: --tab-title cannot be empty")));
+        }
+        req.insert("tab_title".into(), json!(cleaned));
     }
     Ok(())
 }
@@ -212,6 +396,7 @@ fn view(ctx: &Ctx, m: &Matches) -> Result<()> {
     if m.flag("magnify") {
         req.insert("magnify".into(), json!(true));
     }
+    attach_placement("view", m, &mut req)?;
     deliver(ctx, req)
 }
 
@@ -228,6 +413,7 @@ fn edit(ctx: &Ctx, m: &Matches) -> Result<()> {
     if m.flag("magnify") {
         req.insert("magnify".into(), json!(true));
     }
+    attach_placement("edit", m, &mut req)?;
     deliver(ctx, req)
 }
 
@@ -333,7 +519,7 @@ fn focus(ctx: &Ctx, m: &Matches) -> Result<()> {
     deliver(ctx, req)
 }
 
-fn existing_dir(p: &str) -> Result<String> {
+pub(crate) fn existing_dir(p: &str) -> Result<String> {
     let dir = existing_path(p)?;
     if !Path::new(&dir).is_dir() {
         return Err(CliError::Invalid(format!("not a directory: {dir}")));
@@ -348,23 +534,30 @@ fn term(ctx: &Ctx, m: &Matches) -> Result<()> {
     if m.flag("magnify") {
         req.insert("magnify".into(), json!(true));
     }
+    attach_placement("term", m, &mut req)?;
     deliver(ctx, req)
 }
 
-/// Parses `K=V`, refusing malformed names and zenterm session identifiers.
-fn env_pair(kv: &str) -> Result<(String, String)> {
-    let (k, v) = kv
-        .split_once('=')
-        .ok_or_else(|| CliError::Usage(format!("run: --env expects K=V, got {kv:?}")))?;
+/// Validates an environment variable name, refusing `ZENTERM_*`.
+pub(crate) fn validate_env_name(cmd: &str, k: &str) -> Result<()> {
     let valid = !k.is_empty()
         && !k.as_bytes()[0].is_ascii_digit()
         && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
     if !valid {
-        return Err(CliError::Invalid(format!("run: invalid variable name {k:?}")));
+        return Err(CliError::Invalid(format!("{cmd}: invalid variable name {k:?}")));
     }
     if k.starts_with("ZENTERM_") {
-        return Err(CliError::Invalid(format!("run: {k} is reserved for zenterm")));
+        return Err(CliError::Invalid(format!("{cmd}: {k} is reserved for zenterm")));
     }
+    Ok(())
+}
+
+/// Parses `K=V`, refusing malformed names and zenterm session identifiers.
+pub(crate) fn env_pair(cmd: &str, kv: &str) -> Result<(String, String)> {
+    let (k, v) = kv
+        .split_once('=')
+        .ok_or_else(|| CliError::Usage(format!("{cmd}: --env expects K=V, got {kv:?}")))?;
+    validate_env_name(cmd, k)?;
     Ok((k.to_owned(), v.to_owned()))
 }
 
@@ -391,7 +584,7 @@ fn run_block(ctx: &Ctx, m: &Matches) -> Result<()> {
     req.insert("cwd".into(), json!(existing_dir(m.value("cwd").unwrap_or("."))?));
     let mut env = Map::new();
     for kv in m.values("env") {
-        let (k, v) = env_pair(kv)?;
+        let (k, v) = env_pair("run", kv)?;
         env.insert(k, json!(v));
     }
     if !env.is_empty() {
@@ -403,6 +596,7 @@ fn run_block(ctx: &Ctx, m: &Matches) -> Result<()> {
     if m.flag("magnify") {
         req.insert("magnify".into(), json!(true));
     }
+    attach_placement("run", m, &mut req)?;
     deliver(ctx, req)
 }
 
@@ -479,6 +673,7 @@ fn ssh(ctx: &Ctx, m: &Matches) -> Result<()> {
     if m.flag("new") {
         req.insert("new".into(), json!(true));
     }
+    attach_placement("ssh", m, &mut req)?;
     deliver(ctx, req)
 }
 
@@ -622,5 +817,51 @@ mod tests {
             (Some("h"), Some("u"), Some(2200))
         );
         assert_eq!(v["new"], true);
+    }
+
+    #[test]
+    fn placement_flags_and_sync_zt_exec_reply() {
+        let d = tempfile::tempdir().expect("tmp");
+        let dir = d.path().to_str().expect("utf8");
+        let v = published(
+            &RUN,
+            &[
+                "--cwd",
+                dir,
+                "--root-down",
+                "--target",
+                "blk-1",
+                "--tab",
+                "tab-1",
+                "--tab-title",
+                "W03",
+                "echo",
+                "ok",
+            ],
+        )
+        .expect("run root-down");
+        assert_eq!(v["placement"], "root-down");
+        assert_eq!(v["target_block"], "blk-1");
+        assert_eq!(v["tab"], "tab-1");
+        assert_eq!(v["tab_title"], "W03");
+        assert!(published(&TERM, &["--down", "--new-tab", dir]).is_err());
+        assert!(published(&TERM, &["--placement", "diagonal", dir]).is_err());
+
+        // Synchronous UDS reply from desktop zt.exec.
+        let r = Router::new();
+        r.register("zt.exec", |_: &str, p: Value, _: &zenterm_rpc::CallCtx| {
+            Ok(json!({ "ok": true, "block_id": "blk-99", "tab_id": "tab-5", "verb": p["verb"] }))
+        });
+        let fd = fake_daemon(r);
+        let mut req = request("term");
+        req.insert("cwd".into(), json!(dir));
+        let del = fd.ctx.push(req).expect("sync push");
+        match del {
+            Delivery::Sync(v) => {
+                assert_eq!(v["block_id"], "blk-99");
+                assert_eq!(v["tab_id"], "tab-5");
+            }
+            other => panic!("expected Delivery::Sync, got {other:?}"),
+        }
     }
 }

@@ -289,6 +289,9 @@ pub struct Typography {
     pub mono_family: String,
     pub mono_size: f32,
     pub mono_line_height: f32,
+    /// Optional explicit fallback font families for terminal text (`V141` §2.1).
+    #[serde(default)]
+    pub mono_fallbacks: Vec<String>,
     /// Badges, sizes, timestamps use tabular numerals.
     pub tabular_nums: bool,
 }
@@ -391,6 +394,7 @@ fn typography() -> Typography {
         },
         mono_size: 13.0,
         mono_line_height: 1.2,
+        mono_fallbacks: Vec::new(),
         tabular_nums: true,
     }
 }

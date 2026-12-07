@@ -1,9 +1,9 @@
 # 02_Platform_RustCore — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: 51d51e5063051601`).
+> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: b498464d3b54fe63`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **11** | Accepted `[x]`: **11** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **2,150**
+- Items: **13** | Accepted `[x]`: **13** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **3,480**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -18,6 +18,8 @@
 | `L1` | `[x]` | `PLT-009` | Bento-box sizing engine in `zenterm-layout` (`blueprints/V13_BENTO_REORDER_SPEC.md` §2.2): `LayoutAction::Balance { node: Option<NodeId> }` (equal cells per same-axis chain, idempotent, other chains untouched), `LayoutState::dividers(bounds, gap)` (one divider per split: node, axis, gutter rect, chain extent), `ratio_at(node, pointer, bounds, gap)` and `snap_lines(node, bounds, gap)` (`k / n` chain equalisers + own midpoint), proportional `Add { block, target, dir }` (new cell `1 / n` of its chain, others scaled) / `Close { block }` (freed extent shared proportionally, MRU then first-block focus) / `Place { block }` (WaveTerm grid fill: up to 5 columns, then split the column with fewest rows) per §2.2 item 3 of §1; `Insert` / `Remove` replay semantics unchanged so `learn#LRN-006` fixtures still produce identical trees; gap-aware split geometry (a split's ratio divides its chain's content, the extent without the gutters inside the chain, so equal shares are equal pixels at any depth and snap lines, balance and `ratio_at` agree; a two-pane split is unchanged) | `800 / loc<1500` | `[PLT-008]` | `verify/gates/gate_plt_bento.sh` |
 | `L1` | `[x]` | `PLT-010` | Bash paste import for env layers (`blueprints/V131_ENV_PASTE_SPEC.md` §2.1): `zenterm_config::env::import` — `parse_bash(src) -> Import { vars, diagnostics }` (no process started): `export` / `declare -x` / `NAME=` / `NAME+=` / `unset` / `export -n`, quoting (single, double, `$'…'`, backslash, `\`-newline), `;`, trailing comments, `# @global|@tab|@page` layer markers; translation to the layer schema (`$X` → `${X}`, literal `$` → `$$`, `~`, self reference → prepend / append, repeats composed like bash, same-layer references substituted); `is_secret_like` auto-secret; line-level lint codes (Error drops only its statement, Warning skips non-env commands); `Import::for_layer`, `EnvLayer::to_bash` with `parse_bash(to_bash(l)) == l` | `1,100 / loc<2500` | `[PLT-008]` | `verify/gates/gate_plt_env_import.sh` |
 | `L1` | `[x]` | `PLT-011` | Theme preference in the platform (`blueprints/V131_ENV_PASTE_SPEC.md` §2.3): `zenterm_config::write_theme(dir, Option<ThemeMode>)` (rewrites only the top-level `theme` key of `settings.toml` with `toml_edit`, removes it for System, comments and other keys kept, temp file + rename, 0600) and `read_theme_pin(dir) -> Option<ThemeMode>` (None when the key is absent or the file unreadable); `HostRequest::SetTheme(Option<ThemeMode>)` in `zenterm-view-api` so block views (Settings) can ask the shell to switch | `250 / loc<800` | `[PLT-010, top#MST-008]` | `verify/gates/gate_plt_theme.sh` |
+| `L1` | `[x]` | `PLT-012` | Agentic layout CRUD, root-split, atomic grid, optimal geometry solver & sync UDS ack (`blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.1): `zenterm-view-api` adds `Placement::{SplitRootDown, SplitRootRight}`, optional `target_block`/`tab_id`/`tab_title` on block open, `HostRequest::{OpenGrid, LayoutOp(Move|Swap|Resize|Balance|Optimize), TabOp(New|Focus|Close)}`; `zenterm-layout` adds `LayoutAction::AddRoot { block, dir }`, `LayoutAction::TileGrid { blocks, rows, cols }` (strictly equal `1/r` and `1/c` bento shares), pure deterministic `optimize_grid_dims(n, viewport_px, cell_px, opts) -> GridPlan` (maximizing readable area + aspect fit while penalizing `cols < min_cols` / `rows < min_rows`), and serializable `LayoutSnapshot` (nodes, axes, shares, pixel rects); `zenterm-srv` extends UDS `zt` responses to return structured `block_id(s)` / `tab_id` / `layout` payloads | `950 / loc<2200` | `[PLT-009, PLT-011]` | `verify/gates/gate_plt_agentic_layout.sh` |
+| `L1` | `[x]` | `PLT-013` | Font fallback config & fail-closed PTY injection security switch contract (`blueprints/V141_FIXES_AND_INJECT_SPEC.md` §2.1): `zenterm-config` adds `Settings.font_fallbacks: Vec<String>` (validated) and `TermSettings.allow_pty_inject: bool` (default `false`) plus atomic `0600` TOML-preserving `write_pty_inject` / `read_pty_inject`; `zenterm-view-api` adds `Typography.mono_fallbacks`, `BlockCommand::InjectInput { text, enter }`, and `HostRequest::SetPtyInject(bool)`; `zenterm-srv` enforces fail-closed gating on synchronous UDS `zt.send` (refusing when `read_pty_inject(&config_dir) == false`) | `380 / loc<1200` | `[PLT-012]` | `verify/gates/gate_plt_v141.sh` |
 
 ```mermaid
 flowchart LR
@@ -32,6 +34,8 @@ flowchart LR
     PLT_009["PLT-009 [x]"]
     PLT_010["PLT-010 [x]"]
     PLT_011["PLT-011 [x]"]
+    PLT_012["PLT-012 [x]"]
+    PLT_013["PLT-013 [x]"]
     PLT_001 --> PLT_002
     PLT_002 --> PLT_003
     PLT_002 --> PLT_004
@@ -47,4 +51,7 @@ flowchart LR
     PLT_008 --> PLT_009
     PLT_008 --> PLT_010
     PLT_010 --> PLT_011
+    PLT_009 --> PLT_012
+    PLT_011 --> PLT_012
+    PLT_012 --> PLT_013
 ```

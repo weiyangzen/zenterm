@@ -199,6 +199,10 @@ fn paint_shape(origin: Point<Pixels>, shape: &Shape, color: Hsla, window: &mut W
 
 impl TermBlockView {
     fn ensure_metrics(&mut self, window: &Window) -> Metrics {
+        if !self.theme.fonts_resolved {
+            self.theme.resolve_system_fonts(window.text_system());
+            self.render.metrics = None;
+        }
         let scale = window.scale_factor();
         match self.render.metrics {
             Some(m) if m.scale == scale => m,

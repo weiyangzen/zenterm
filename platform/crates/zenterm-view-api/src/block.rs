@@ -110,9 +110,77 @@ pub struct BlockHeader {
 pub enum Placement {
     SplitRight,
     SplitDown,
+    /// Wrap the tab's entire root tree horizontally (full-height right column).
+    SplitRootRight,
+    /// Wrap the tab's entire root tree vertically (full-width bottom row).
+    SplitRootDown,
     NewTab,
     ReplaceFocused,
     Ephemeral,
+}
+
+/// Drop zone for layout move/re-dock requests (`V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LayoutZone {
+    Left,
+    Right,
+    Top,
+    Bottom,
+    Center,
+}
+
+/// Target of a layout resize request: a split node id or a block id (its parent split).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResizeTarget {
+    Node(u64),
+    Block(BlockId),
+}
+
+/// Structured layout operations routed through [`crate::host::HostRequest::LayoutOp`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum LayoutControl {
+    Move {
+        block: BlockId,
+        target: BlockId,
+        zone: LayoutZone,
+    },
+    Swap {
+        a: BlockId,
+        b: BlockId,
+    },
+    Resize {
+        target: ResizeTarget,
+        ratio: f32,
+    },
+    Balance {
+        node: Option<u64>,
+    },
+    Optimize {
+        min_cols: u16,
+        min_rows: u16,
+        target_aspect: f32,
+        rows: Option<u8>,
+        cols: Option<u8>,
+    },
+}
+
+/// Structured tab operations routed through [`crate::host::HostRequest::TabOp`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum TabControl {
+    New {
+        title: Option<String>,
+        cwd: Option<String>,
+    },
+    Focus {
+        tab_id: crate::TabId,
+    },
+    Close {
+        tab_id: crate::TabId,
+    },
 }
 
 /// Commands routed by the host to a specific block.
@@ -124,6 +192,9 @@ pub enum BlockCommand {
     CdTo { path: String },
     /// Paste text through the terminal's paste guard.
     Paste { text: String },
+    /// Inject prompt text (simulating human paste) and optional Enter into an existing
+    /// terminal PTY when explicitly authorized by `term.allow_pty_inject` (`V141` §2.2).
+    InjectInput { text: String, enter: bool },
     /// Files/preview: open this path.
     OpenPath { path: String },
     /// Generic focus request.

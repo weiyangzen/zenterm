@@ -232,6 +232,11 @@ impl LayoutState {
                 self.focus_front(&block);
             }
             LayoutAction::Move { block, target, zone } => self.move_block(block, target, *zone)?,
+            LayoutAction::AddRoot { block, dir } => {
+                self.add_root(block.clone(), *dir)?;
+                self.focus_front(block);
+            }
+            LayoutAction::TileGrid { blocks, rows, cols } => self.tile_grid(blocks, *rows, *cols)?,
         }
         Ok(())
     }

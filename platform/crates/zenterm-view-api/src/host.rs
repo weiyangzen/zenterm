@@ -2,8 +2,8 @@
 //! the window shell (the chrome leaf) implements [`ShellHostApi`]; the app wires
 //! both through a [`BlockViewRegistry`]. No leaf ever names another leaf's types.
 use crate::{
-    BlockCommand, BlockHeader, BlockId, BlockSpec, DesignTokens, HostError, HotCwdSnapshot, Placement,
-    TermStateUpdate, Toast,
+    BlockCommand, BlockHeader, BlockId, BlockSpec, DesignTokens, HostError, HotCwdSnapshot, LayoutControl,
+    Placement, TabControl, TabId, TermStateUpdate, Toast,
 };
 use gpui::{AnyView, App, FocusHandle, Window};
 use std::collections::BTreeMap;
@@ -39,6 +39,33 @@ pub enum HostRequest {
     /// Switch the theme: `Some` pins Light / Dark, `None` follows the OS appearance. The host
     /// applies it to every view and persists it at once (V131 §2.3).
     SetTheme(Option<crate::ThemeMode>),
+    /// Open a block with an explicit target pane, tab, or new-tab title (`V14` §2.1).
+    OpenBlockTargeted {
+        spec: BlockSpec,
+        placement: Placement,
+        target_block: Option<BlockId>,
+        tab_id: Option<TabId>,
+        tab_title: Option<String>,
+    },
+    /// Open up to `rows * cols` blocks atomically in a balanced `rows × cols` bento grid (`V14` §2.1).
+    OpenGrid {
+        rows: u8,
+        cols: u8,
+        specs: Vec<BlockSpec>,
+        new_tab: bool,
+        tab_title: Option<String>,
+    },
+    /// Mutate the layout tree of `tab_id` (default: active tab) without restarting panes (`V14` §2.1).
+    LayoutOp {
+        tab_id: Option<TabId>,
+        op: LayoutControl,
+    },
+    /// Create, switch, or close a Layer-2 tab (`V14` §2.1).
+    TabOp {
+        op: TabControl,
+    },
+    /// Persist and apply the opt-in `term.allow_pty_inject` security switch (`V141` §2.1).
+    SetPtyInject(bool),
 }
 
 /// Services the host offers to every block view.
@@ -75,6 +102,18 @@ pub trait BlockView: 'static {
     fn set_focused(&self, _focused: bool, _window: &mut Window, _cx: &mut App) {}
     /// Persistable spec (for workspace restore).
     fn spec(&self, cx: &App) -> BlockSpec;
+    /// Live terminal cell grid dimensions `(cols, rows)`, when applicable.
+    fn grid_size(&self, _cx: &App) -> Option<(u16, u16)> {
+        None
+    }
+    /// Durable job identifier backing this block, when applicable.
+    fn job_id(&self, _cx: &App) -> Option<String> {
+        None
+    }
+    /// Whether the underlying process/view is still alive (`false` once a terminal exits).
+    fn is_alive(&self, _cx: &App) -> bool {
+        true
+    }
 }
 
 /// Creates block views of one kind.

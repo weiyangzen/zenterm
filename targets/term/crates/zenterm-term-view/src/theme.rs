@@ -4,9 +4,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use gpui::{Font, FontFeatures, FontStyle, FontWeight, Hsla, Pixels, SharedString, px};
+use gpui::{
+    Font, FontFallbacks, FontFeatures, FontStyle, FontWeight, Hsla, Pixels, SharedString, TextSystem, px,
+};
 use zenterm_view_api::{DesignTokens, Rgba, ThemeMode};
 
+use crate::fonts::resolve_mono_font;
 use crate::keys::Zoom;
 
 /// Canon §9 `radius.sm` (pills, chips).
@@ -105,6 +108,8 @@ pub struct Theme {
     pub shadow: Hsla,
     pub reduce_motion: bool,
     pub mono: SharedString,
+    pub mono_fallbacks: Option<FontFallbacks>,
+    pub(crate) fonts_resolved: bool,
     pub ui: SharedString,
     /// Per-pane font size override (pt); `None` follows `font.mono.size`.
     pub font_size: Option<f32>,
@@ -115,6 +120,8 @@ impl Theme {
     pub fn new(tokens: DesignTokens, reduce_motion: Option<bool>) -> Self {
         let t = &tokens;
         let dark = t.mode == ThemeMode::Dark;
+        let mono_fallbacks = (!t.typography.mono_fallbacks.is_empty())
+            .then(|| FontFallbacks::from_fonts(t.typography.mono_fallbacks.clone()));
         Self {
             dark,
             canvas: c(t.terminal.background),
@@ -143,18 +150,33 @@ impl Theme {
             shadow: c(t.surface.scrim.alpha(if dark { 0.5 } else { 0.18 })),
             reduce_motion: reduce_motion.unwrap_or(t.motion.reduce_motion),
             mono: t.typography.mono_family.clone().into(),
+            mono_fallbacks,
+            fonts_resolved: false,
             ui: t.typography.ui_family.clone().into(),
             font_size: None,
             tokens: Arc::new(tokens),
         }
     }
 
-    /// Terminal font (`font.mono.family`).
+    /// Resolve installed primary monospace family and explicit Nerd Font fallbacks once against
+    /// the live [`TextSystem`].
+    pub fn resolve_system_fonts(&mut self, ts: &TextSystem) {
+        let resolved = resolve_mono_font(
+            ts,
+            &self.tokens.typography.mono_family,
+            &self.tokens.typography.mono_fallbacks,
+        );
+        self.mono = resolved.primary.into();
+        self.mono_fallbacks = resolved.fallbacks;
+        self.fonts_resolved = true;
+    }
+
+    /// Terminal font (`font.mono.family`) with explicit Nerd Font / PUA cascade list.
     pub fn mono_font(&self, bold: bool, italic: bool) -> Font {
         Font {
             family: self.mono.clone(),
             features: FontFeatures::default(),
-            fallbacks: None,
+            fallbacks: self.mono_fallbacks.clone(),
             weight: if bold {
                 FontWeight::BOLD
             } else {
@@ -292,5 +314,20 @@ mod tests {
         assert_eq!(z.line_height(), px((20.0 * ty.mono_line_height).round()));
         assert!(z.line_height() > t.line_height());
         assert_eq!(t.with_font_size(Some(2.0)).mono_size(), px(FONT_SIZE_MIN));
+    }
+
+    #[test]
+    fn mono_font_carries_fallbacks_across_styles() {
+        let mut tokens = DesignTokens::dark();
+        tokens.typography.mono_fallbacks = vec!["Symbols Nerd Font Mono".into()];
+        let t = Theme::new(tokens, Some(true));
+        for (bold, italic) in [(false, false), (true, false), (false, true), (true, true)] {
+            let f = t.mono_font(bold, italic);
+            assert_eq!(
+                f.fallbacks.as_ref().map(|fb| fb.fallback_list()),
+                Some(&["Symbols Nerd Font Mono".to_owned()][..]),
+                "bold={bold} italic={italic}"
+            );
+        }
     }
 }
