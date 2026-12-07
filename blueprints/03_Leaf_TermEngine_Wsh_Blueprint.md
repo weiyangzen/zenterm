@@ -133,6 +133,17 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - estimate_basis: term-view fonts.rs (~180 LOC + macOS CoreText test ~120 LOC), session.rs probe taxonomy (~90 LOC), view.rs InjectInput + typography reload (~110 LOC), zenterm-sh cmd/send.rs (~180 LOC)
   - capability: [term-pty-durable]
   - canon: [C-ZT-V141-SPEC]
+- [x] [TRM-011] External paste UX, bracketed-paste fidelity, clipboard image paste & Finder drop (`blueprints/V142_PASTE_UX_SPEC.md` §2.1): `zenterm-vt` introduces `PasteTarget::{Shell, Composer}` and `sanitize_paste_for` so `bracketed_mode == true` (`DECSET 2004`) normalizes `\r\n`/`\r` → `\n` (eliminating double blank lines in `codex`/`zsh`/`vim`) and stops raising false multi-line/trailing-newline confirmation modals, while `PasteTarget::Composer` (`bracketed && (alt_screen || agent)`) skips shell-command regex false positives (`sudo`/`rm -rf`/`eval`) yet preserves 100% of Threat Model T-05 protections (embedded `200~`/`201~` spoof strip + confirm, C0/C1/DEL strip + confirm, `> 1 MiB` confirm, shell-prompt dangerous-command confirm, raw-PTY newline confirm, all 8 frozen paste fixtures intact); `detect_agent` adds `omp`; `zenterm-term-view` routes `paste_text` via `(bracketed, alt_screen)`, normalizes CRLF inside `paste_bytes`, forwards `0x16` (`Ctrl+V`) on `Cmd+V` with image-only clipboard inside agent/alt-screen TUIs, adds `.on_drop::<ExternalPaths>` with safe path quoting, clears stale IME preedit on paste, and accepts `Cmd+Enter` on open paste-confirmation sheets
+  - layer: L3
+  - depends_on: [TRM-010]
+  - owned_paths: targets/term/crates/zenterm-vt/src/, targets/term/crates/zenterm-term-view/src/, verify/gates/gate_trm_v142_paste.sh
+  - oracle: verify/gates/gate_trm_v142_paste.sh
+  - tier: T1
+  - budget: loc<1200
+  - est_loc: 380
+  - estimate_basis: zenterm-vt paste.rs + agent.rs (~110 LOC), zenterm-term-view session.rs + view.rs + overlay.rs (~170 LOC), unit & real-PTY gate tests (~100 LOC)
+  - capability: [term-pty-durable]
+  - canon: [C-ZT-V142-SPEC]
 
 ## Decisions
 
@@ -147,3 +158,4 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
 - DECIDE zt_layout_uds_only=true (2026-12-07, `V14_ZT_AGENTIC_LAYOUT_SPEC.md` §1) because closing, moving, resizing, creating grids, and opt-in `zt send` require authenticated synchronous UDS replies and must never fire over in-band OSC from untrusted SSH output; else remote stdout could mutate local layouts or inject keystrokes.
 - DECIDE nerd_font_explicit_cascade=true (2026-12-07, `V141_FIXES_AND_INJECT_SPEC.md` §2.2) because macOS CoreText does not globally scan installed fonts for BMP PUA (`U+E000..=U+F8FF`) without an explicit `kCTFontCascadeListAttribute` entry (only piggybacking on Plane-15 scans like `U+F0D57`); attaching discovered Nerd Font families via GPUI `FontFallbacks` fixes OMP `Working…` and per-turn stats icons without unsafe code or bundling copyrighted fonts.
 - DECIDE silent_benign_tui_probes=true (2026-12-07, `V141_FIXES_AND_INJECT_SPEC.md` §2.2) because bare `codex`/`claude`/`omp`/`vim` routinely emit `OSC 10/11 ?`, `DECRQSS`, `DCS`/`APC`, and `CSI 14t/18t` on startup; keeping T-04 stripping in `zenterm-vt` while silencing routine probes in `TermSession` stops false-alarm toasts without weakening security.
+- DECIDE bracketed_paste_trusts_decset2004=true (2026-12-07, `V142_PASTE_UX_SPEC.md` §1–§2) because when `DECSET 2004` (`ESC[?2004h`) is active and embedded `200~`/`201~` spoof markers are stripped, newlines inside `ESC[200~...ESC[201~]` cannot execute; normalizing `\r\n`/`\r` → `\n` eliminates double blank lines across `codex`/`zsh`/`vim`, and skipping shell-command regexes in bracketed `Composer` targets (`alt_screen || agent`) removes false-positive modals while keeping T-05 spoof/control/oversize/shell-prompt protections 100% intact.

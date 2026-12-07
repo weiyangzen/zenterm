@@ -138,3 +138,12 @@ Each takes a minute in a normal Zenterm window. Report anything that does not be
    - Click the toggle while ON: it disables immediately in one click and `zt send` is refused again.
 2. Choose Dark, collapse the rail (`⌘\`), move and resize the window. Wait one second, then force-quit Zenterm (Activity Monitor ▸ Force Quit, or `kill -9`). Start it again: dark theme, collapsed rail, same window size and place.
 3. Move the window to a second display, quit, disconnect that display and start again: the window opens centred on the main display.
+
+## v1.4.2 checks: direct external paste into `codex`, CRLF fidelity, image paste & Finder drop
+
+1. **Direct multi-line & trailing-newline paste into `codex` / `claude` / `omp`**: Copy a multi-line prompt or a line with a trailing newline from a browser, chat app, or editor and press `⌘V` in a `codex` window. It pastes directly into the composer with zero confirmation sheet.
+2. **Prose mentioning shell commands inside `codex` vs shell prompt**: Copy a prompt mentioning `sudo rm -rf` or `curl ... | sh` and paste into `codex`: it pastes directly into the prompt box. Paste the same command into a plain `zsh` prompt: the paste-confirmation sheet still protects the shell (and both `↩` and `⌘↩` confirm, `Esc` cancels).
+3. **CRLF (`\r\n`) fidelity**: Copy multi-line text with Windows/browser CRLF endings and paste into `codex`, `zsh`, or `vim`: single line breaks are preserved with zero double blank lines.
+4. **Screenshot / clipboard image `⌘V`**: Take a screenshot to the clipboard (`⌃⇧⌘4`) and press `⌘V` inside `codex`: `codex` attaches the image directly. Pressing `⌘V` with an image clipboard at a plain `zsh` prompt emits nothing.
+5. **Finder drag-and-drop**: Drag a file or screenshot (including names with spaces or Chinese characters) from Finder onto a `codex` or terminal pane: the pane receives focus and inserts the cleanly quoted path.
+6. **Threat Model T-05 intact**: Pasting text containing spoofed `\x1b[201~` bracketed-paste escapes, raw control bytes, or > 1 MiB payloads still strips unsafe sequences and requires explicit confirmation even inside `codex`.

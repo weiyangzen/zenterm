@@ -11,6 +11,7 @@ fn badge_for(name: &str) -> Option<&'static str> {
     match name {
         "claude" | "claude-code" => Some("claude"),
         "codex" => Some("codex"),
+        "omp" => Some("omp"),
         "zenpi" => Some("zenpi"),
         "opencode" => Some("opencode"),
         _ => None,
@@ -103,6 +104,8 @@ mod tests {
         );
         assert_eq!(detect_agent("pnpm dlx opencode"), Some("opencode"));
         assert_eq!(detect_agent("Claude"), Some("claude"));
+        assert_eq!(detect_agent("omp"), Some("omp"));
+        assert_eq!(detect_agent("bun /usr/local/lib/omp/cli.js"), Some("omp"));
     }
 
     #[test]

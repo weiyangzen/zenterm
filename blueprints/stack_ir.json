@@ -28,13 +28,13 @@
       "blueprint_id": "term",
       "path": "blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md",
       "role": "leaf",
-      "sha256": "c3c1786465b08d05c1b0ab090fdd20fac527e3c0f731a49c82a760fcf61f4f3a"
+      "sha256": "272cd05883e78ea4e343a6072db3fc4979f0f936351d1053324a6d72da7bc3f9"
     },
     {
       "blueprint_id": "top",
       "path": "blueprints/00_Master_Blueprint.md",
       "role": "master",
-      "sha256": "c0efe124fe60ad5a3586ed7adfdb28f39b12f056637f393692d2d01b978e3012"
+      "sha256": "66d18e1f99e4cfcd0b5a82e462dbfb7b944b4b172ccb33c583d4b129a49b4316"
     }
   ],
   "budget_enforcement": "cap_only",
@@ -497,8 +497,18 @@
     },
     {
       "from": "term#TRM-010",
+      "kind": "local",
+      "to": "term#TRM-011"
+    },
+    {
+      "from": "term#TRM-010",
       "kind": "cross",
       "to": "top#MST-012"
+    },
+    {
+      "from": "term#TRM-011",
+      "kind": "cross",
+      "to": "top#MST-013"
     },
     {
       "from": "top#MST-001",
@@ -604,6 +614,11 @@
       "from": "top#MST-011",
       "kind": "local",
       "to": "top#MST-012"
+    },
+    {
+      "from": "top#MST-012",
+      "kind": "local",
+      "to": "top#MST-013"
     }
   ],
   "layers": [
@@ -2623,6 +2638,43 @@
       "state": "accepted"
     },
     {
+      "blueprint_id": "term",
+      "budget_loc": 1200,
+      "capabilities": [
+        "term-pty-durable"
+      ],
+      "est_loc": 380,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "TRM-011",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-vt",
+          "src"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-term-view",
+          "src"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_trm_v142_paste.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
       "blueprint_id": "top",
       "budget_loc": 1200,
       "capabilities": [],
@@ -3033,6 +3085,41 @@
       "role": "master",
       "source_files": null,
       "state": "accepted"
+    },
+    {
+      "blueprint_id": "top",
+      "budget_loc": 800,
+      "capabilities": [],
+      "est_loc": 180,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "MST-013",
+      "layer": "L4",
+      "owned_paths": [
+        [
+          "app",
+          "zenterm-desktop"
+        ],
+        [
+          "packaging"
+        ],
+        [
+          "Cargo.toml"
+        ],
+        [
+          "docs",
+          "COMMUNITY_TESTING.md"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_mst_v142_assembly.sh"
+        ]
+      ],
+      "role": "master",
+      "source_files": null,
+      "state": "accepted"
     }
   ],
   "owned_paths_policy": "dag_ordered",
@@ -3114,6 +3201,8 @@
     "chrome#CHR-013",
     "term#TRM-010",
     "top#MST-011",
-    "top#MST-012"
+    "term#TRM-011",
+    "top#MST-012",
+    "top#MST-013"
   ]
 }

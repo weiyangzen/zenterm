@@ -587,6 +587,7 @@ impl Render for TermBlockView {
             .on_action(cx.listener(|v, a: &ScrollPageUp, w, cx| v.page_up(a, w, cx)))
             .on_action(cx.listener(|v, a: &ScrollPageDown, w, cx| v.page_down(a, w, cx)))
             .on_action(cx.listener(|v, a: &ConfirmPaste, w, cx| v.confirm_paste_action(a, w, cx)))
+            .on_drop::<gpui::ExternalPaths>(cx.listener(Self::drop_external_paths))
             .children(self.opts.show_header.then(|| self.render_header()))
             .child(
                 div()
