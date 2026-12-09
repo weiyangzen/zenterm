@@ -24,6 +24,8 @@ use zenterm_view_api::{BlockId, BlockSpec, Placement, Toast, ToastKind};
 pub const POLL_INTERVAL: Duration = Duration::from_millis(40);
 /// Meta key persisting a manual pin across workspace restore.
 pub const META_PINNED: &str = "files:pinned";
+/// Meta key launching the files view directly in Dual-Pane SFTP mode (`V15` §2.5).
+pub const META_DUAL_PANE: &str = "files:dual";
 
 /// Resolve `tokens`, dropping pointer effects in golden (static-pointer) mode.
 fn theme_for(tokens: zenterm_view_api::DesignTokens, static_pointer: bool) -> Theme {
@@ -40,7 +42,7 @@ pub struct FilesView {
     ctl: FilesController,
     host: Rc<dyn ShellHostApi>,
     block_id: BlockId,
-    theme: Theme,
+    pub(crate) theme: Theme,
     /// Golden mode: hover highlights and tooltips are never attached.
     static_pointer: bool,
     focus: FocusHandle,
@@ -49,6 +51,15 @@ pub struct FilesView {
     preview_sub: Option<Subscription>,
     window: AnyWindowHandle,
     labels: Option<TermLabels>,
+    vfs: std::sync::Arc<dyn zenterm_files_model::VfsFactory>,
+    pub(crate) dual: Option<zenterm_files_model::DualPaneModel>,
+    pub(crate) dual_endpoint_picker: Option<zenterm_files_model::PaneSide>,
+    pub(crate) transfer_watch: std::collections::HashMap<
+        String,
+        (zenterm_files_model::PaneSide, zenterm_files_model::TransferState),
+    >,
+    pub(crate) queue_open: bool,
+    pub(crate) chmod_modal: Option<crate::dual_ui::ChmodModal>,
     _tasks: Vec<Task<()>>,
 }
 
@@ -76,11 +87,49 @@ impl FilesView {
         let static_pointer = opts.static_pointer;
         let theme = theme_for(host.tokens(cx), static_pointer);
         let bus = opts.bus.clone();
+        let vfs_shared = std::sync::Arc::clone(&vfs);
         let mut ctl = FilesController::new(host.hot_cwd(cx), vfs, opts);
         let pinned = spec.meta.get(META_PINNED).and_then(|v| v.as_bool()) == Some(true);
         if let (true, Some(cwd)) = (pinned, &spec.cwd) {
             let _ = ctl.navigate(cwd);
         }
+        let open_dual = spec.meta.get(META_DUAL_PANE).and_then(|v| v.as_bool()) == Some(true);
+        let dual = if open_dual {
+            let left_conn = spec
+                .meta
+                .get("files:left_conn")
+                .and_then(|v| v.as_str())
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(zenterm_view_api::ConnectionRef::Local);
+            let right_conn = spec
+                .meta
+                .get("files:right_conn")
+                .and_then(|v| v.as_str())
+                .and_then(|s| s.parse().ok())
+                .unwrap_or_else(|| spec.connection.clone());
+            let left_path = spec
+                .meta
+                .get("files:left_path")
+                .and_then(|v| v.as_str())
+                .map(str::to_owned)
+                .unwrap_or_else(|| ctl.model().location().1.clone());
+            let right_path = spec
+                .meta
+                .get("files:right_path")
+                .and_then(|v| v.as_str())
+                .map(str::to_owned)
+                .unwrap_or_else(|| "/".into());
+            Some(zenterm_files_model::DualPaneModel::new_deferred(
+                std::sync::Arc::clone(&vfs_shared),
+                left_conn,
+                left_path,
+                right_conn,
+                right_path,
+                std::sync::Arc::new(zenterm_files_model::TransferEngine::new()),
+            ))
+        } else {
+            None
+        };
         let mut tasks = vec![cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(POLL_INTERVAL).await;
@@ -101,7 +150,7 @@ impl FilesView {
             Some(Err(e)) => tracing::warn!(error = %e, "files: no hot-CWD doorbell; polling only"),
             None => {}
         }
-        Self {
+        let mut this = Self {
             ctl,
             host,
             block_id: spec.block_id.clone(),
@@ -113,8 +162,252 @@ impl FilesView {
             preview_sub: None,
             window: window.window_handle(),
             labels: None,
+            vfs: vfs_shared,
+            dual,
+            dual_endpoint_picker: None,
+            transfer_watch: std::collections::HashMap::new(),
+            queue_open: open_dual,
+            chmod_modal: None,
             _tasks: tasks,
+        };
+        if this.dual.is_some() {
+            this.spawn_dual_refresh(zenterm_files_model::PaneSide::Left, cx);
+            this.spawn_dual_refresh(zenterm_files_model::PaneSide::Right, cx);
         }
+        this
+    }
+
+    /// Non-blocking background listing for one Dual-Pane SFTP side (`FIL-007`, `R5`).
+    pub(crate) fn spawn_dual_refresh(&mut self, side: zenterm_files_model::PaneSide, cx: &mut Context<Self>) {
+        let Some(d) = &mut self.dual else {
+            return;
+        };
+        let factory = d.factory();
+        let (conn, path) = {
+            let s = d.side_mut(side);
+            s.loading = true;
+            (s.connection.clone(), s.path.clone())
+        };
+        cx.spawn(async move |this, cx| {
+            let conn_bg = conn.clone();
+            let path_bg = path.clone();
+            let res = cx
+                .background_executor()
+                .spawn(async move {
+                    zenterm_files_model::DualPaneModel::read_side_blocking(&factory, &conn_bg, &path_bg)
+                })
+                .await;
+            let _ = this.update(cx, |v, cx| {
+                if let Some(d) = &mut v.dual {
+                    d.apply_refresh(side, &conn, &path, res);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn dual_navigate(
+        &mut self,
+        side: zenterm_files_model::PaneSide,
+        path: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(d) = &mut self.dual {
+            let norm =
+                zenterm_files_model::path::normalize_location(path).unwrap_or_else(|_| path.to_owned());
+            let s = d.side_mut(side);
+            s.path = norm;
+            s.selected = None;
+            self.spawn_dual_refresh(side, cx);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn dual_go_up(&mut self, side: zenterm_files_model::PaneSide, cx: &mut Context<Self>) {
+        let cur = self.dual.as_ref().map(|d| d.side(side).path.clone());
+        if let Some(path) = cur
+            && let Some(parent) = zenterm_files_model::path::parent(&path)
+        {
+            self.dual_navigate(side, &parent, cx);
+        }
+    }
+
+    pub(crate) fn dual_set_endpoint(
+        &mut self,
+        side: zenterm_files_model::PaneSide,
+        conn: zenterm_view_api::ConnectionRef,
+        cx: &mut Context<Self>,
+    ) {
+        self.dual_endpoint_picker = None;
+        if let Some(d) = &mut self.dual {
+            let default_path = if conn.is_local() {
+                std::env::var("HOME")
+                    .ok()
+                    .filter(|h| !h.is_empty())
+                    .unwrap_or_else(|| "/".into())
+            } else {
+                "/".into()
+            };
+            let s = d.side_mut(side);
+            s.connection = conn;
+            s.path = default_path;
+            s.selected = None;
+            s.entries.clear();
+            s.last_error = None;
+            self.spawn_dual_refresh(side, cx);
+            cx.notify();
+        }
+    }
+
+    /// Toggle between Hot-CWD Single-Pane default (`DEC-05`) and Dual-Pane SFTP (`DEC-10`).
+    pub fn toggle_dual_pane(&mut self, cx: &mut Context<Self>) {
+        if self.dual.is_some() {
+            self.dual = None;
+            self.dual_endpoint_picker = None;
+            self.transfer_watch.clear();
+        } else {
+            let (conn, path) = self.ctl.model().location().clone();
+            let local_home = std::env::var("HOME")
+                .ok()
+                .filter(|h| !h.is_empty())
+                .unwrap_or_else(|| "/".into());
+            let (l_conn, l_path, r_conn, r_path) = if conn.is_local() {
+                (conn, path.clone(), zenterm_view_api::ConnectionRef::Local, path)
+            } else {
+                (zenterm_view_api::ConnectionRef::Local, local_home, conn, path)
+            };
+            self.dual = Some(zenterm_files_model::DualPaneModel::new_deferred(
+                std::sync::Arc::clone(&self.vfs),
+                l_conn,
+                l_path,
+                r_conn,
+                r_path,
+                std::sync::Arc::new(zenterm_files_model::TransferEngine::new()),
+            ));
+            self.queue_open = true;
+            self.spawn_dual_refresh(zenterm_files_model::PaneSide::Left, cx);
+            self.spawn_dual_refresh(zenterm_files_model::PaneSide::Right, cx);
+        }
+        cx.notify();
+    }
+
+    /// Whether Dual-Pane SFTP mode is currently active.
+    pub fn is_dual_pane(&self) -> bool {
+        self.dual.is_some()
+    }
+
+    pub(crate) fn dual_copy_entry(
+        &mut self,
+        from: zenterm_files_model::PaneSide,
+        entry_name: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(d) = &self.dual else {
+            return;
+        };
+        let plan = match d.plan_copy_to_opposite(from, entry_name.as_deref()) {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::warn!(error = %e, "dual pane copy plan failed");
+                return;
+            }
+        };
+        let (src_conn, src_path, to_side, dst_conn, dst_path, policy) = plan;
+        let factory = d.factory();
+        let engine = std::sync::Arc::clone(&d.engine);
+        self.queue_open = true;
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move {
+                    zenterm_files_model::DualPaneModel::copy_to_opposite_params(
+                        &factory, &engine, &src_conn, &src_path, &dst_conn, &dst_path, policy,
+                    )
+                })
+                .await;
+            let _ = this.update(cx, |v, cx| {
+                match res {
+                    Ok(id) => {
+                        v.transfer_watch
+                            .insert(id, (to_side, zenterm_files_model::TransferState::Queued));
+                    }
+                    Err(e) => {
+                        tracing::warn!(error = %e, "dual pane copy failed");
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn dual_copy(&mut self, from: zenterm_files_model::PaneSide, cx: &mut Context<Self>) {
+        self.dual_copy_entry(from, None, cx);
+    }
+
+    pub(crate) fn open_chmod_for_dual(
+        &mut self,
+        side: zenterm_files_model::PaneSide,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(entry) = self.dual.as_ref().and_then(|d| d.side(side).selected_entry()) {
+            self.chmod_modal = Some(crate::dual_ui::ChmodModal::new(
+                Some(side),
+                entry.path.clone(),
+                entry.name.clone(),
+                entry.mode,
+            ));
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn apply_chmod(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(modal) = self.chmod_modal.take() else {
+            return;
+        };
+        let res = match modal.side {
+            Some(side) => {
+                if let Some(d) = &self.dual {
+                    let conn = d.side(side).connection.clone();
+                    let factory = d.factory();
+                    let path = modal.path.clone();
+                    let mode = modal.mode & 0o7777;
+                    cx.spawn(async move |this, cx| {
+                        let res = cx
+                            .background_executor()
+                            .spawn(async move { factory.vfs_for(&conn)?.chmod(&path, mode) })
+                            .await;
+                        let _ = this.update(cx, |v, cx| {
+                            match res {
+                                Ok(()) => v.spawn_dual_refresh(side, cx),
+                                Err(e) => tracing::warn!(error = %e, "dual chmod failed"),
+                            }
+                            cx.notify();
+                        });
+                    })
+                    .detach();
+                }
+                Ok(())
+            }
+            None => {
+                let conn = self.ctl.model().location().0.clone();
+                self.vfs
+                    .vfs_for(&conn)
+                    .and_then(|v| v.chmod(&modal.path, modal.mode))
+            }
+        };
+        if let Err(e) = res {
+            let _ = self.host.request(
+                HostRequest::Notify(Toast {
+                    kind: ToastKind::Error,
+                    message: format!("chmod failed: {e}"),
+                }),
+                window,
+                cx,
+            );
+        }
+        cx.notify();
     }
 
     /// The headless controller.
@@ -163,6 +456,21 @@ impl FilesView {
             .with_connection(self.ctl.model().location().0)
             .with_cwd(cwd);
         s.meta.insert(META_PINNED.into(), pinned.into());
+        if let Some(dual) = &self.dual {
+            s.meta.insert(META_DUAL_PANE.into(), true.into());
+            s.meta
+                .insert("files:left_conn".into(), dual.left.connection.to_string().into());
+            s.meta.insert(
+                "files:right_conn".into(),
+                dual.right.connection.to_string().into(),
+            );
+            s.meta
+                .insert("files:left_path".into(), dual.left.path.clone().into());
+            s.meta
+                .insert("files:right_path".into(), dual.right.path.clone().into());
+        } else {
+            s.meta.remove(META_DUAL_PANE);
+        }
         s
     }
 
@@ -180,12 +488,56 @@ impl FilesView {
         }
     }
 
-    /// Background tick (poll / hot-CWD doorbell). Applies hot-CWD snapshots WITHOUT
-    /// touching focus.
+    /// Background tick (poll / hot-CWD doorbell / Transfer Queue progress). Applies
+    /// hot-CWD snapshots WITHOUT touching focus and auto-refreshes destination panes (`FIL-007`).
     fn tick(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let snapshot = self.host.hot_cwd(cx);
         let fx = self.ctl.on_hot_tick(Some(snapshot));
         self.apply_passive(fx, cx);
+        self.poll_dual_transfers(cx);
+    }
+
+    pub(crate) fn poll_dual_transfers(&mut self, cx: &mut Context<Self>) {
+        let Some(d) = &self.dual else {
+            return;
+        };
+        let snap = d.queue();
+        if snap.is_empty() {
+            return;
+        }
+        let mut changed = false;
+        let mut refresh_left = false;
+        let mut refresh_right = false;
+        for item in &snap {
+            let active_now = matches!(
+                item.state,
+                zenterm_files_model::TransferState::Queued | zenterm_files_model::TransferState::Running
+            );
+            if active_now {
+                changed = true;
+            }
+            if let Some((to_side, prev_state)) = self.transfer_watch.get_mut(&item.id)
+                && *prev_state != item.state
+            {
+                *prev_state = item.state;
+                changed = true;
+                if item.state == zenterm_files_model::TransferState::Completed {
+                    match to_side {
+                        zenterm_files_model::PaneSide::Left => refresh_left = true,
+                        zenterm_files_model::PaneSide::Right => refresh_right = true,
+                    }
+                }
+            }
+        }
+        if refresh_left {
+            self.spawn_dual_refresh(zenterm_files_model::PaneSide::Left, cx);
+        }
+        if refresh_right {
+            self.spawn_dual_refresh(zenterm_files_model::PaneSide::Right, cx);
+        }
+        if changed {
+            cx.notify();
+        }
     }
 
     /// Apply background effects: re-render and scroll only (focus effects are dropped).
@@ -510,6 +862,16 @@ impl FilesView {
                         .on_click(cx.listener(|this, _, _, cx| this.split_here(cx))),
                 )
             })
+            .child(
+                button(
+                    "dual-pane-toggle",
+                    if self.dual.is_some() { "Single" } else { "⇄ Dual" },
+                    th,
+                    true,
+                )
+                .tip("Toggle Dual-Pane SFTP transfer mode", th)
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_dual_pane(cx))),
+            )
             .child(
                 icon_button("filter", search_icon(th.text_secondary), th, true)
                     .tip("Filter  /", th)
@@ -868,22 +1230,35 @@ impl Render for FilesView {
         let has_preview = self.preview.is_some();
         let wide = !has_preview && window.viewport_size().width > px(720.0);
         let toolbar = self.toolbar(cx);
-        let table = self.table(wide, window, cx);
         let status = self.status_bar(cx);
-        let mut main = div().flex().flex_row().flex_1().min_h_0().child(table);
-        if let Some(p) = &self.preview {
-            main = main.child(
-                div()
-                    .flex_none()
-                    .w(gpui::relative(0.58))
-                    .h_full()
-                    .overflow_hidden()
-                    .border_l_1()
-                    .border_color(th.hairline_strong)
-                    .child(p.clone()),
-            );
-        }
+        let queue_drawer = self.render_transfer_queue(cx);
+        let chmod_overlay = self.render_chmod_modal(cx);
+        let main = if self.dual.is_some() {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .child(self.render_dual_panes(cx))
+        } else {
+            let table = self.table(wide, window, cx);
+            let mut row = div().flex().flex_row().flex_1().min_h_0().child(table);
+            if let Some(p) = &self.preview {
+                row = row.child(
+                    div()
+                        .flex_none()
+                        .w(gpui::relative(0.58))
+                        .h_full()
+                        .overflow_hidden()
+                        .border_l_1()
+                        .border_color(th.hairline_strong)
+                        .child(p.clone()),
+                );
+            }
+            row
+        };
         div()
+            .relative()
             .track_focus(&self.focus)
             .key_context("FilesView")
             .on_key_down(cx.listener(Self::on_key))
@@ -897,6 +1272,8 @@ impl Render for FilesView {
             .child(toolbar)
             .when(self.ctl.filter_open(), |d| d.child(self.filter_bar()))
             .child(main)
+            .children(queue_drawer)
             .child(status)
+            .children(chmod_overlay)
     }
 }

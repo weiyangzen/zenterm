@@ -18,6 +18,7 @@
 //! [`FilesModel::poll_loads`], so they never block the thread that drives the model.
 #![forbid(unsafe_code)]
 
+mod dual;
 mod git;
 mod history;
 mod listing;
@@ -29,8 +30,10 @@ pub mod path;
 mod tests;
 mod vfs;
 
+pub use dual::{DualPaneModel, DualPaneSide, PaneSide, format_octal_mode, parse_octal_mode};
 pub use git::{BADGE_ADDED, BADGE_MODIFIED, BADGE_UNTRACKED};
 pub use history::{HISTORY_LIMIT, Location};
 pub use listing::SortKey;
 pub use model::{FilesModel, FollowState};
-pub use vfs::{ConnVfsFactory, VfsFactory};
+pub use vfs::{ConnVfsFactory, SshAutoOpener, SshEndpointLister, VfsFactory, canonical_conn_key};
+pub use zenterm_fs::{ConflictPolicy, TransferEngine, TransferProgress, TransferState};

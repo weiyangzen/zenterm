@@ -85,6 +85,18 @@ Extract 100% of WaveTerm's proven terminal, layout, RPC, SSH, and shell-integrat
   - capability: [waveterm-security-fixtures]
   - canon: [C-WAVETERM-UPSTREAM]
 
+- [x] [LRN-007] Termius 1:1 `learn` Dossier, Gap vs Difference Matrix & Normative Replacement Spec (`blueprints/learn/termius/`, `blueprints/V15_TERMIUS_REPLACE_SPEC.md`, GitHub Issue `#2`): lock `source_manifest.tsv` (`T-SRC-01..10`) across all Termius official docs and Zenterm `v1.4.2` (`a9d6e16`) codebase ground truth; map all 34 Termius capabilities 1:1 in `gap_diff_matrix.tsv` (`ADVANTAGE` / `GAP` / `DIFFERENCE`); document `what`/`how`/`why` depth in `termius_1to1_dossier.md`; lock operator rulings `DEC-09..DEC-16` in `OPEN_DECISIONS.md` and freeze the phased `v1.5.0`–`v3.0.0` normative spec (`C-ZT-TERMIUS-SPEC`)
+  - layer: L1
+  - depends_on: [LRN-006]
+  - owned_paths: blueprints/learn/termius/, blueprints/V15_TERMIUS_REPLACE_SPEC.md, verify/gates/gate_lrn_termius.sh
+  - oracle: verify/gates/gate_lrn_termius.sh
+  - tier: T0
+  - budget: loc<1500
+  - est_loc: 460
+  - estimate_basis: source_manifest.tsv + gap_diff_matrix.tsv + termius_1to1_dossier.md + V15_TERMIUS_REPLACE_SPEC.md + gate_lrn_termius.sh
+  - capability: [termius-1to1-learn]
+  - canon: [C-ZT-TERMIUS-SPEC]
+
 ## Decisions
 
 - DECIDE external_readonly_waveterm_ref=cache_outside_zenterm_repo because `DEC-01` locks a clean-room private pure-Rust repo with zero upstream code retained, yet 1:1 `learn` still needs exact immutable SHA-256 traceability against `wavetermdev/waveterm` (`2583a631`); else committing WaveTerm into `zenterm` pollutes history and forces a messy deletion phase.

@@ -39,6 +39,8 @@ pub enum KeyPlan {
     FocusDir(PaneDir),
     /// `Shift+Cmd+E`: balance every row / column of the active PAGE (V13 §2.2).
     Balance,
+    /// `Shift+Cmd+K`: open Quick Connect / Command Palette (V15 §2.4).
+    CommandPalette,
 }
 
 /// Plan a chord for a tab showing `panes` tree panes and maybe an ephemeral overlay.
@@ -64,6 +66,7 @@ pub fn plan_route(route: ChromeRoute, panes: usize, has_overlay: bool) -> KeyPla
             PaneAction::FocusPrev => KeyPlan::FocusCycle { forward: false },
             PaneAction::FocusDir(d) => KeyPlan::FocusDir(d),
             PaneAction::Balance => KeyPlan::Balance,
+            PaneAction::CommandPalette => KeyPlan::CommandPalette,
             PaneAction::Search | PaneAction::PromptPrev | PaneAction::PromptNext => KeyPlan::PassThrough,
         },
     }

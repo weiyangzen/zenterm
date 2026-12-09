@@ -11,6 +11,7 @@ mod push;
 mod rcfiles;
 mod send;
 mod tab;
+mod vault_cli;
 mod version;
 
 use crate::cli::{Matches, Spec};
@@ -41,6 +42,10 @@ pub const COMMANDS: &[Command] = &[
     push::RUN,
     push::TERM,
     push::SSH,
+    vault_cli::HOSTS,
+    vault_cli::TUNNEL,
+    vault_cli::TEMPLATE,
+    vault_cli::BROADCAST,
     layout::GRID,
     layout::CLOSE,
     layout::MOVE,

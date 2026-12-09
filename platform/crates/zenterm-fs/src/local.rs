@@ -393,6 +393,94 @@ impl Vfs for LocalVfs {
         }
         Ok(path_string(&c))
     }
+
+    fn chmod(&self, path: &str, mode: u32) -> Result<(), FsError> {
+        let p = self.resolve(path, FinalLink::NoFollow)?;
+        let meta = fs::symlink_metadata(&p)?;
+        if meta.file_type().is_symlink() {
+            return Err(FsError::SymlinkEscape);
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&p, fs::Permissions::from_mode(mode & 0o7777))?;
+            Ok(())
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = mode;
+            Err(FsError::Unsupported)
+        }
+    }
+
+    fn read_stream(
+        &self,
+        path: &str,
+        chunk_size: usize,
+        on_chunk: &mut dyn FnMut(&[u8]) -> Result<(), FsError>,
+    ) -> Result<u64, FsError> {
+        let p = self.resolve(path, FinalLink::Follow)?;
+        let meta = fs::metadata(&p)?;
+        if meta.is_dir() {
+            return Err(FsError::Io("is a directory".into()));
+        }
+        let mut file = File::open(&p)?;
+        let mut buf = vec![0u8; chunk_size.max(1024)];
+        let mut total = 0u64;
+        loop {
+            let n = file.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            on_chunk(&buf[..n])?;
+            total = total.saturating_add(n as u64);
+        }
+        Ok(total)
+    }
+
+    fn write_stream(
+        &self,
+        path: &str,
+        next_chunk: &mut dyn FnMut() -> Result<Option<Vec<u8>>, FsError>,
+    ) -> Result<FileStat, FsError> {
+        let p = self.resolve(path, FinalLink::NoFollow)?;
+        let dir = p.parent().ok_or(FsError::Escape)?;
+        let name = p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or(FsError::Escape)?
+            .to_owned();
+        let existing = lstat_opt(&p)?;
+        if let Some(m) = &existing {
+            if m.file_type().is_symlink() {
+                return Err(FsError::SymlinkEscape);
+            }
+            if m.is_dir() {
+                return Err(FsError::Io("is a directory".into()));
+            }
+        }
+        let existing_mode = existing.as_ref().map(|m| mode_of(m) & 0o7777);
+        let (mut file, tmp) = create_temp(dir, &name, existing_mode)?;
+        let mut guard = TempGuard(Some(tmp.clone()));
+        while let Some(chunk) = next_chunk()? {
+            file.write_all(&chunk)?;
+        }
+        #[cfg(unix)]
+        if let Some(mode) = existing_mode {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(fs::Permissions::from_mode(mode))?;
+        }
+        file.sync_all()?;
+        drop(file);
+
+        let current = lstat_opt(&p)?;
+        if current.as_ref().is_some_and(|m| m.file_type().is_symlink()) {
+            return Err(FsError::SymlinkEscape);
+        }
+        fs::rename(&tmp, &p)?;
+        guard.0 = None;
+        self.stat_resolved(&p)
+    }
 }
 
 #[cfg(all(test, unix))]

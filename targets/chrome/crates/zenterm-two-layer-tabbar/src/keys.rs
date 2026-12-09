@@ -149,6 +149,8 @@ pub enum PaneAction {
     FocusPrev,
     /// Focus the neighbouring pane in a direction.
     FocusDir(PaneDir),
+    /// Open the Quick Connect / Command Palette (`Shift+Cmd+K`, V15 §2.4).
+    CommandPalette,
 }
 
 /// Where a key chord goes.
@@ -240,6 +242,8 @@ pub fn bindings() -> Vec<(KeyChord, ChromeRoute)> {
         (chord(Mods::CmdShift, "left"), L2(L2Action::MoveLeft)),
         (chord(Mods::CmdShift, "right"), L2(L2Action::MoveRight)),
         (chord(Mods::CmdShift, "e"), Pane(PaneAction::Balance)),
+        // V15_TERMIUS_REPLACE_SPEC §2.4 (CHR-014): collision-free next to terminal `Cmd+K`.
+        (chord(Mods::CmdShift, "k"), Pane(PaneAction::CommandPalette)),
     ]);
     b
 }

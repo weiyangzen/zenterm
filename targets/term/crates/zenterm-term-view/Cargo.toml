@@ -8,10 +8,11 @@ publish.workspace = true
 
 [dependencies]
 zenterm-vt = { path = "../zenterm-vt" }
-zenterm-pty = { path = "../zenterm-pty", default-features = false }
+zenterm-pty = { path = "../zenterm-pty" }
 zenterm-shell-integration = { path = "../zenterm-shell-integration" }
 zenterm-durable-job = { path = "../zenterm-durable-job" }
 zenterm-config = { workspace = true }
+zenterm-conn = { workspace = true }
 zenterm-view-api = { workspace = true, features = ["gpui"] }
 gpui = { workspace = true }
 alacritty_terminal = { version = "0.26", default-features = false }

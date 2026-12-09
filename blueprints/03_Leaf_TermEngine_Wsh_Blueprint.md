@@ -144,6 +144,39 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - estimate_basis: zenterm-vt paste.rs + agent.rs (~110 LOC), zenterm-term-view session.rs + view.rs + overlay.rs (~170 LOC), unit & real-PTY gate tests (~100 LOC)
   - capability: [term-pty-durable]
   - canon: [C-ZT-V142-SPEC]
+- [x] [TRM-012] Production SSH `RemoteSession` Wiring, Auto-Reconnect, Session Logging & `zt ssh/hosts/tunnel` CLI (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.3, `DEC-12`, `DEC-13`): wire `ProcessBackend<RemoteSession>` in `TermViewFactory` for `ConnectionRef::Ssh` (keeping local durable jobs intact); add disconnect/auto-reconnect status banner with manual retry, host Startup Snippet delivery, explicit user-triggered `BlockCommand::FillSnippet` (never silent output-triggered injection, T-05/T-07 intact), opt-in `0600` session output logging (`TermLogWriter`), and upgrade `zenterm-sh` (`zt ssh` via native `zenterm-conn`, `zt hosts list|connect`, `zt tunnel list|start|stop`)
+  - layer: L3
+  - depends_on: [TRM-011, plt#PLT-015]
+  - owned_paths: targets/term/crates/zenterm-pty/src/remote.rs, targets/term/crates/zenterm-term-view/src/, targets/term/crates/zenterm-sh/src/, verify/gates/gate_trm_v15_ssh.sh
+  - oracle: verify/gates/gate_trm_v15_ssh.sh
+  - tier: T1
+  - budget: loc<2500
+  - est_loc: 1150
+  - estimate_basis: remote.rs reconnect hook (~180) + term-view SSH factory/banner/FillSnippet/logging (~520) + zenterm-sh ssh/hosts/tunnel verbs (~300) + tests & gate (~150)
+  - capability: [term-pty-durable, ssh-tunnels-sftp-engine]
+  - canon: [C-ZT-TERMIUS-SPEC]
+- [x] [TRM-013] Serial / Telnet / Mosh Terminal Backends, Broadcast Input & `zt template/broadcast` (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.2, `DEC-14`, `DEC-15`): integrate `Serial`, `Telnet` (with permanent red `CLEARTEXT · TELNET` header warning badge), and `Mosh` channels into `TermViewFactory`; implement Broadcast Input pane participation with high-contrast amber/coral border + `BROADCAST · N panes` pill forwarding keystrokes/IME safely via `HostRequest::BroadcastBytes`; add `zt template list|save|run` and `zt broadcast on|off` CLI verbs
+  - layer: L3
+  - depends_on: [TRM-012, plt#PLT-016]
+  - owned_paths: targets/term/crates/zenterm-pty/src/, targets/term/crates/zenterm-term-view/src/, targets/term/crates/zenterm-sh/src/, verify/gates/gate_trm_v16_channels.sh
+  - oracle: verify/gates/gate_trm_v16_channels.sh
+  - tier: T1
+  - budget: loc<2200
+  - est_loc: 950
+  - estimate_basis: channel backends (~320) + Telnet warning + Broadcast pane state/border (~300) + zenterm-sh template/broadcast (~180) + tests & gate (~150)
+  - capability: [term-pty-durable, ssh-tunnels-sftp-engine]
+  - canon: [C-ZT-TERMIUS-SPEC]
+- [x] [TRM-014] Non-Blocking Async Remote Connect/Reconnect, Deferred Startup Snippet, Broadcast Paste, Serial Local Echo & CLI Help (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §1–§3): eliminate GPUI main-thread deadlock by returning immediately on remote `TermViewFactory::build` and `TermBlockView::reconnect_now` with `ConnPhase::{Connecting, Connected, Failed(String)}` background connection + in-pane `Connecting…` / `Error + Retry` overlay; defer `META_STARTUP_SNIPPET` until first remote output or 600 ms fallback; route `⌘V` paste through `write_user_input` for broadcast parity and add per-pane broadcast toggle button on pill; honor `serial_local_echo`; offset Broadcast pill when `Cmd+F` search bar is open; document `--system-ssh` in `zt ssh --help`
+  - layer: L3
+  - depends_on: [TRM-013, plt#PLT-017]
+  - owned_paths: targets/term/crates/zenterm-term-view/src/, targets/term/crates/zenterm-sh/src/, verify/gates/gate_trm_v161_grill.sh
+  - oracle: verify/gates/gate_trm_v161_grill.sh
+  - tier: T1
+  - budget: loc<1800
+  - est_loc: 520
+  - estimate_basis: async PendingBackend/ConnPhase connect & reconnect (~260) + deferred startup snippet + broadcast paste/toggle + local echo + search-bar offset (~140) + tests & gate (~120)
+  - capability: [term-pty-durable, ssh-tunnels-sftp-engine]
+  - canon: [C-ZT-V161-GRILL-SPEC]
 
 ## Decisions
 

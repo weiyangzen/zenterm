@@ -16,6 +16,7 @@
 #![forbid(unsafe_code)]
 
 pub mod controller;
+pub mod dual_ui;
 pub mod editor;
 pub mod fixture;
 pub mod format;

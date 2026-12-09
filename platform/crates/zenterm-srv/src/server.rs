@@ -10,12 +10,14 @@ use zenterm_cwd::HotCwdBus;
 use zenterm_rpc::{EventSink, Router, RpcServer};
 use zenterm_secrets::KeychainStore;
 use zenterm_store::Store;
+use zenterm_vault::VaultStore;
 use zenterm_wps::Broker;
 
 use crate::bridge::Bridges;
 use crate::config::{ServerConfig, StartOptions};
 use crate::env::{EnvDeps, EnvService};
 use crate::methods::register_core_methods;
+use crate::vault_rpc::register_vault_methods;
 use crate::zt::{ZtBridge, ZtHandler};
 
 /// Topic carrying every debounced `HotCwdChanged` snapshot (data = `HotCwdSnapshot`).
@@ -32,6 +34,8 @@ const BRIDGE_QUEUE: usize = 4096;
 pub struct Server {
     /// The owner-only SQLite store.
     pub store: Arc<Store>,
+    /// The local-first Termius-replacement Vault repository.
+    pub vault: Arc<VaultStore>,
     /// Wildcard pub/sub broker; everything published here reaches RPC subscribers.
     pub broker: Arc<Broker>,
     /// The Hot-Window CWD bus; its snapshots are published on [`TOPIC_CWD_HOT`].
@@ -71,21 +75,29 @@ impl Server {
         let store = Arc::new(
             Store::open(&cfg.db_path).with_context(|| format!("open store {}", cfg.db_path.display()))?,
         );
+        let vault = Arc::new(VaultStore::new(Arc::clone(&store)).context("init vault store")?);
         let broker = Broker::new(BROKER_HISTORY);
         let cwd = HotCwdBus::new(cfg.home.clone());
         let router = Router::new();
         register_core_methods(&router, Arc::clone(&store), Arc::clone(&broker), Arc::clone(&cwd));
         let zt_bridge = ZtBridge::new(cfg.config_dir.clone());
         zt_bridge.register(&router);
+        let secrets: Arc<dyn zenterm_secrets::SecretStore> = opts
+            .env_secrets
+            .clone()
+            .unwrap_or_else(|| Arc::new(KeychainStore::new()));
+        register_vault_methods(
+            &router,
+            Arc::clone(&vault),
+            Arc::clone(&secrets),
+            Arc::clone(&broker),
+        );
         let env = EnvService::new(EnvDeps {
             store: Arc::clone(&store),
             config_dir: cfg.config_dir.clone(),
             data_dir: cfg.data_dir(),
             home: PathBuf::from(&cfg.home),
-            secrets: opts
-                .env_secrets
-                .clone()
-                .unwrap_or_else(|| Arc::new(KeychainStore::new())),
+            secrets,
             registry: opts.secret_registry.clone(),
         });
         env.register(&router);
@@ -134,6 +146,7 @@ impl Server {
         tracing::info!(socket = %cfg.socket_path.display(), version = env!("CARGO_PKG_VERSION"), "zenterm-srv started");
         Ok(Server {
             store,
+            vault,
             broker,
             cwd,
             router,

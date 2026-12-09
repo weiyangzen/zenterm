@@ -1,9 +1,9 @@
 # 04_Leaf_TwoLayerChromeUI — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: 567241ed69be1589`).
+> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: 08904738b1fef88b`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **13** | Accepted `[x]`: **13** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **5,710**
+- Items: **16** | Accepted `[x]`: **16** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **12,010**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -20,6 +20,9 @@
 | `L3` | `[x]` | `CHR-011` | Theme switch and crash-safe UI state (`blueprints/V131_ENV_PASTE_SPEC.md` §2.3): rail theme button (moon / sun, one click pins the other theme), View ▸ Theme ▸ System / Light / Dark, Settings **Appearance** `[System | Light | Dark]` through `plt#PLT-011` `HostRequest::SetTheme`; applied live; persisted at once with `write_theme`; `ShellDeps::state_file` (`ui-state.json`: rail collapsed on toggle, window bounds / maximized / full-screen 300 ms after the last change; temp file + rename, 0600) restored at open (bounds only when on a display, else defaults; corrupt file → defaults); after a crash the next start shows the same theme, rail and window | `700 / loc<2000` | `[CHR-009, CHR-010, plt#PLT-011]` | `verify/gates/gate_chr_theme_state.sh` |
 | `L3` | `[x]` | `CHR-012` | WindowShell execution of agentic layout CRUD, zero-restart optimal reflow & live geometry inspection (`blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.3): handle `Placement::{SplitRootDown, SplitRootRight}`, explicit `target_block`/`tab_id`/`tab_title`, `HostRequest::OpenGrid` (single-frame atomic `R×C` creation), `HostRequest::LayoutOp` (`Move`, `Swap`, `Resize`, `Balance`, `Optimize` reflowing live panes without restarting any running `BlockView`/`zenterm-jobd` job), `HostRequest::TabOp` (`New`, `Focus`, `Close` preserving pinned `Main`), and `HostRequest::CloseBlock` (clean layout + store + durable-job teardown); expose live pane pixel `rect` and `cols×rows` grid metrics for `zt blocks` and `zt layout tree` | `950 / loc<2200` | `[CHR-011, plt#PLT-012]` | `verify/gates/gate_chr_agentic_layout.sh` |
 | `L3` | `[x]` | `CHR-013` | Settings Security safety switch (double confirmation for `zt send`) & live typography propagation (`blueprints/V141_FIXES_AND_INJECT_SPEC.md` §2.3): `zenterm-settings-view` adds a **Security** card (`view/security.rs`, updating `ABOUT_ITEM`) with the **"Allow external PTY input (`zt send`)"** switch defaulting to `OFF`, where clicking while `OFF` opens an explicit inline warning confirmation (`Confirm enable` / `Cancel` / `Esc`) before emitting `HostRequest::SetPtyInject(true)` and clicking while `ON` disables immediately in 1 click; `zenterm-window-shell` persists `HostRequest::SetPtyInject` via `zenterm_config::write_pty_inject` and adds `set_typography` to propagate `font_family`/`font_size`/`font_fallbacks` changes across all mounted views | `460 / loc<1400` | `[CHR-012, plt#PLT-013]` | `verify/gates/gate_chr_v141_security.sh` |
+| `L3` | `[x]` | `CHR-014` | Hosts/Vault/Identities/Known-Hosts UI, Port Forwarding Manager, `⌘K` Quick Connect & Auth/TOFU/MITM Modals (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.4, `DEC-09`, `DEC-11`, `DEC-12`, `DEC-13`): create `targets/chrome/crates/zenterm-hosts-view/` (`#![forbid(unsafe_code)]`) implementing Hosts (nested Groups tree with inheritance badges, Tags/Favorites/Recents, Host editor drawer, live `~/.ssh/config` discovery + 1-click import/export), Identities & Keygen, Known Hosts inspector, BYO `.ztvault` Export/Import/Merge panel, and visual Port Forwarding (`-L`/`-R`/`-D`) manager; extend `zenterm-window-shell` with Rail launchers, collision-free `⌘K` Command Palette & Quick Connect, Layer-1 `[+]` Local + SSH picker, and strict Interactive Auth / TOFU / red-alert MITM modals | `3,100 / loc<4500` | `[CHR-013, plt#PLT-015]` | `verify/gates/gate_chr_v15_hosts.sh` |
+| `L3` | `[x]` | `CHR-015` | Snippets Library, Multi-Host Parallel Runner Report, Broadcast Toolbar, Group→Bento Grid & Workspace Templates UI (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.3, `DEC-15`): extend `zenterm-hosts-view` with foldered Snippets view (`{{var}}` fill modal, Startup Snippet binding, Multi-Host parallel execution report drawer with per-host exit badges & output diff/export), **"Open Group in Bento Grid"** action, and **Workspace Templates** save/launch UI; wire `WindowShell` Broadcast Input coordinator + tab toolbar toggle | `1,750 / loc<3000` | `[CHR-014, plt#PLT-016]` | `verify/gates/gate_chr_v16_ops.sh` |
+| `L3` | `[x]` | `CHR-016` | Interactive `HostsView` Full CRUD, Ed25519 Keygen, `.ztvault` UI, Scroll Containers & `WindowShell` Paste/Logging/Broadcast Polish (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §1–§3): render complete DesignTokens-styled interactive forms in `zenterm-hosts-view` (Host Editor Drawer with Create/Edit/Delete/Favorite/Protocol/Group/Identity/Jump/Serial Port picker, `+ Group`, `+ Tunnel` + 1 s live TX/RX poll, `+ Snippet` + `{{var}}` inputs + Multi-Host checkboxes, `+ Identity` + Ed25519 Keygen + copy public key, `.ztvault` Export/Import + `Copy ~/.ssh/config`, Templates naming/Delete/`refresh()`, Search bar, `.overflow_y_scroll()` everywhere, remove `.take(12)` truncation, preserve alias on `~/.ssh/config` Connect); upgrade `zenterm-window-shell` with `⌘V` paste + `⌘A`/clear in `⇧⌘K` Palette & `AuthModalState`, `session_logging` → `term:log_path` (`0600`), and `SetBroadcastActiveTab` / `ToggleBroadcastPane` | `1,450 / loc<3200` | `[CHR-015, plt#PLT-017]` | `verify/gates/gate_chr_v161_grill.sh` |
 
 ```mermaid
 flowchart LR
@@ -36,6 +39,9 @@ flowchart LR
     CHR_011["CHR-011 [x]"]
     CHR_012["CHR-012 [x]"]
     CHR_013["CHR-013 [x]"]
+    CHR_014["CHR-014 [x]"]
+    CHR_015["CHR-015 [x]"]
+    CHR_016["CHR-016 [x]"]
     CHR_001 --> CHR_002
     CHR_002 --> CHR_003
     CHR_003 --> CHR_004
@@ -50,4 +56,7 @@ flowchart LR
     CHR_010 --> CHR_011
     CHR_011 --> CHR_012
     CHR_012 --> CHR_013
+    CHR_013 --> CHR_014
+    CHR_014 --> CHR_015
+    CHR_015 --> CHR_016
 ```

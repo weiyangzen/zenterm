@@ -18,8 +18,9 @@ pub mod tokens;
 pub mod host;
 
 pub use block::{
-    BlockCommand, BlockHeader, BlockSpec, BlockStatus, EnvOverride, HostError, LayoutControl, LayoutZone,
-    Placement, ResizeTarget, TabControl, Toast, ToastKind, view_kind,
+    BlockCommand, BlockHeader, BlockSpec, BlockStatus, DualSftpTarget, EnvOverride, HostError,
+    InteractiveChallenge, InteractiveResponse, KeyboardPrompt, LayoutControl, LayoutZone, Placement,
+    ResizeTarget, TabControl, Toast, ToastKind, view_kind,
 };
 pub use chrome::{TabKind, TwoLayerChromeEvent};
 pub use conn::{ConnectionParseError, ConnectionRef};

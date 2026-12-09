@@ -165,6 +165,39 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
   - estimate_basis: settings-view security.rs (~180 LOC) + window-shell SetPtyInject & set_typography (~100 LOC) + headless GPUI closure tests (~180 LOC)
   - capability: [two-layer-chrome]
   - canon: [C-ZT-V141-SPEC]
+- [x] [CHR-014] Hosts/Vault/Identities/Known-Hosts UI, Port Forwarding Manager, `⌘K` Quick Connect & Auth/TOFU/MITM Modals (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.4, `DEC-09`, `DEC-11`, `DEC-12`, `DEC-13`): create `targets/chrome/crates/zenterm-hosts-view/` (`#![forbid(unsafe_code)]`) implementing Hosts (nested Groups tree with inheritance badges, Tags/Favorites/Recents, Host editor drawer, live `~/.ssh/config` discovery + 1-click import/export), Identities & Keygen, Known Hosts inspector, BYO `.ztvault` Export/Import/Merge panel, and visual Port Forwarding (`-L`/`-R`/`-D`) manager; extend `zenterm-window-shell` with Rail launchers, collision-free `⌘K` Command Palette & Quick Connect, Layer-1 `[+]` Local + SSH picker, and strict Interactive Auth / TOFU / red-alert MITM modals
+  - layer: L3
+  - depends_on: [CHR-013, plt#PLT-015]
+  - owned_paths: targets/chrome/crates/zenterm-hosts-view/, targets/chrome/crates/zenterm-window-shell/src/, targets/chrome/crates/zenterm-two-layer-tabbar/src/, docs/SHORTCUTS.md, verify/gates/gate_chr_v15_hosts.sh
+  - oracle: verify/gates/gate_chr_v15_hosts.sh
+  - tier: T2
+  - budget: loc<4500
+  - est_loc: 3100
+  - estimate_basis: zenterm-hosts-view (hosts/groups/drawer ~1100, identities/known_hosts/sync ~650, tunnels ~450) + window-shell Cmd+K palette + L1 [+] SSH menu + auth/TOFU/MITM modals (~600) + headless GPUI tests (~300)
+  - capability: [two-layer-chrome, encrypted-vault-core, ssh-tunnels-sftp-engine]
+  - canon: [C-ZT-TERMIUS-SPEC]
+- [x] [CHR-015] Snippets Library, Multi-Host Parallel Runner Report, Broadcast Toolbar, Group→Bento Grid & Workspace Templates UI (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.3, `DEC-15`): extend `zenterm-hosts-view` with foldered Snippets view (`{{var}}` fill modal, Startup Snippet binding, Multi-Host parallel execution report drawer with per-host exit badges & output diff/export), **"Open Group in Bento Grid"** action, and **Workspace Templates** save/launch UI; wire `WindowShell` Broadcast Input coordinator + tab toolbar toggle
+  - layer: L3
+  - depends_on: [CHR-014, plt#PLT-016]
+  - owned_paths: targets/chrome/crates/zenterm-hosts-view/src/, targets/chrome/crates/zenterm-window-shell/src/, verify/gates/gate_chr_v16_ops.sh
+  - oracle: verify/gates/gate_chr_v16_ops.sh
+  - tier: T2
+  - budget: loc<3000
+  - est_loc: 1750
+  - estimate_basis: snippets + variable prompt + multi-host report view (~850) + workspace templates + Group->Bento Grid (~400) + Broadcast coordinator (~250) + GPUI closure tests (~250)
+  - capability: [two-layer-chrome, encrypted-vault-core, ssh-tunnels-sftp-engine]
+  - canon: [C-ZT-TERMIUS-SPEC]
+- [x] [CHR-016] Interactive `HostsView` Full CRUD, Ed25519 Keygen, `.ztvault` UI, Scroll Containers & `WindowShell` Paste/Logging/Broadcast Polish (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §1–§3): render complete DesignTokens-styled interactive forms in `zenterm-hosts-view` (Host Editor Drawer with Create/Edit/Delete/Favorite/Protocol/Group/Identity/Jump/Serial Port picker, `+ Group`, `+ Tunnel` + 1 s live TX/RX poll, `+ Snippet` + `{{var}}` inputs + Multi-Host checkboxes, `+ Identity` + Ed25519 Keygen + copy public key, `.ztvault` Export/Import + `Copy ~/.ssh/config`, Templates naming/Delete/`refresh()`, Search bar, `.overflow_y_scroll()` everywhere, remove `.take(12)` truncation, preserve alias on `~/.ssh/config` Connect); upgrade `zenterm-window-shell` with `⌘V` paste + `⌘A`/clear in `⇧⌘K` Palette & `AuthModalState`, `session_logging` → `term:log_path` (`0600`), and `SetBroadcastActiveTab` / `ToggleBroadcastPane`
+  - layer: L3
+  - depends_on: [CHR-015, plt#PLT-017]
+  - owned_paths: targets/chrome/crates/zenterm-hosts-view/src/, targets/chrome/crates/zenterm-window-shell/src/, verify/gates/gate_chr_v161_grill.sh
+  - oracle: verify/gates/gate_chr_v161_grill.sh
+  - tier: T2
+  - budget: loc<3200
+  - est_loc: 1450
+  - estimate_basis: HostsView CRUD forms + keygen + .ztvault + scroll + live poll (~1050) + WindowShell paste/logging/broadcast (~200) + GPUI tests & gate (~200)
+  - capability: [two-layer-chrome, encrypted-vault-core, ssh-tunnels-sftp-engine]
+  - canon: [C-ZT-V161-GRILL-SPEC]
 
 ## Decisions
 

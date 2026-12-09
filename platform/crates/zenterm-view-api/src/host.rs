@@ -66,6 +66,47 @@ pub enum HostRequest {
     },
     /// Persist and apply the opt-in `term.allow_pty_inject` security switch (`V141` §2.1).
     SetPtyInject(bool),
+    /// Connect to a saved Vault Host by UUID (`V15` §2.1, `DEC-09`).
+    ConnectHost {
+        host_id: String,
+        placement: Placement,
+    },
+    /// Open an ad-hoc connection (`ssh://user@host:port`, `telnet://...`, `serial://...`, `mosh://...`).
+    QuickConnect {
+        uri: String,
+        placement: Placement,
+    },
+    /// Open Dual-Pane SFTP mode between any `Local`/`Remote` endpoints (`V15` §2.5, `DEC-10`).
+    OpenDualSftp {
+        left: crate::DualSftpTarget,
+        right: crate::DualSftpTarget,
+    },
+    /// Enable/update/disable Broadcast Input across selected blocks in `tab_id` (default: active tab).
+    SetBroadcast {
+        tab_id: Option<TabId>,
+        blocks: Vec<BlockId>,
+    },
+    /// Enable (all terminal panes) or disable Broadcast Input for the active tab (`PLT-017`).
+    SetBroadcastActiveTab {
+        enabled: bool,
+    },
+    /// Add or remove one terminal pane from the active tab's Broadcast Input group (`PLT-017`).
+    ToggleBroadcastPane {
+        block_id: BlockId,
+    },
+    /// Forward raw keystrokes/IME bytes from `source_block` to all other panes in its active broadcast group.
+    BroadcastBytes {
+        source_block: BlockId,
+        bytes: Vec<u8>,
+    },
+    /// Snapshot the current tab's layout & pane bindings as a named Workspace Template (`V15` §3.3).
+    SaveWorkspaceTemplate {
+        name: String,
+    },
+    /// Re-open a saved Workspace Template (`V15` §3.3).
+    OpenWorkspaceTemplate {
+        template_id: String,
+    },
 }
 
 /// Services the host offers to every block view.

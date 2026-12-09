@@ -60,6 +60,7 @@ pub struct SysinfoView {
     style: Style,
     history: SysHistory,
     source: SharedSource,
+    bus: Option<Arc<zenterm_cwd::HotCwdBus>>,
     focus: FocusHandle,
     _poll: Option<Task<()>>,
 }
@@ -94,9 +95,15 @@ impl SysinfoView {
             style,
             history,
             source,
+            bus: None,
             focus: cx.focus_handle(),
             _poll: poll,
         }
+    }
+
+    /// Attach `HotCwdBus` so the widget header displays the live active host badge (`local` vs `ssh:host`).
+    pub fn set_hot_cwd_bus(&mut self, bus: Arc<zenterm_cwd::HotCwdBus>) {
+        self.bus = Some(bus);
     }
 
     fn sample(&mut self, cx: &mut Context<Self>) {
@@ -159,6 +166,7 @@ impl Render for SysinfoView {
         let st = &self.style;
         let h = &self.history;
         let r = h.last;
+        let host_badge = self.bus.as_ref().map(|b| b.resolve().connection.short_label());
         div()
             .track_focus(&self.focus)
             .size_full()
@@ -170,6 +178,15 @@ impl Render for SysinfoView {
             .font(st.ui(FontWeight::NORMAL))
             .text_size(st.base())
             .text_color(st.text)
+            .when_some(host_badge, |d, label| {
+                d.child(
+                    div()
+                        .text_size(st.small())
+                        .text_color(st.secondary)
+                        .font(st.ui(FontWeight::MEDIUM))
+                        .child(SharedString::from(format!("Host · {label}"))),
+                )
+            })
             .child(Self::metric(
                 st,
                 "CPU",
@@ -188,6 +205,41 @@ impl Render for SysinfoView {
                 Hsla::from(st.tokens.terminal.ansi[6]),
                 100.0,
             ))
+            .when(
+                r.disk_used_pct.is_some() || r.load_avg.is_some() || r.net_rx_bytes.is_some(),
+                |d| {
+                    let disk = r
+                        .disk_used_pct
+                        .map(|p| format!("Disk {p:.0}%"))
+                        .unwrap_or_default();
+                    let load = r
+                        .load_avg
+                        .map(|(l1, l5, l15)| format!("Load {l1:.2} {l5:.2} {l15:.2}"))
+                        .unwrap_or_default();
+                    let net = match (r.net_rx_bytes, r.net_tx_bytes) {
+                        (Some(rx), Some(tx)) => format!("Net ↓{} / ↑{}", gib(rx), gib(tx)),
+                        _ => String::new(),
+                    };
+                    let parts: Vec<String> =
+                        [load, disk, net].into_iter().filter(|s| !s.is_empty()).collect();
+                    d.child(
+                        card(st)
+                            .child(
+                                div()
+                                    .text_size(st.small())
+                                    .text_color(st.muted)
+                                    .child("Remote Telemetry"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(st.small())
+                                    .font(st.tabular(FontWeight::MEDIUM))
+                                    .text_color(st.text)
+                                    .child(SharedString::from(parts.join(" · "))),
+                            ),
+                    )
+                },
+            )
     }
 }
 
@@ -196,6 +248,7 @@ pub struct ProcessesView {
     style: Style,
     rows: Vec<ProcRow>,
     probe: SharedProbe,
+    bus: Option<Arc<zenterm_cwd::HotCwdBus>>,
     flow: SignalFlow,
     selected: Option<u32>,
     status: Option<(String, bool)>,
@@ -249,6 +302,7 @@ impl ProcessesView {
             style,
             rows,
             probe,
+            bus: None,
             flow: SignalFlow::default(),
             selected: None,
             status: None,
@@ -256,6 +310,11 @@ impl ProcessesView {
             focus: cx.focus_handle(),
             _poll: poll,
         }
+    }
+
+    /// Attach `HotCwdBus` so the Processes header displays the live active host badge (`Y8`).
+    pub fn set_hot_cwd_bus(&mut self, bus: Arc<zenterm_cwd::HotCwdBus>) {
+        self.bus = Some(bus);
     }
 
     /// Select a pid.
@@ -405,6 +464,7 @@ impl Render for ProcessesView {
         let has_sel = self.selected.is_some();
         let n = self.rows.len();
         let sheet = self.confirm_sheet(cx);
+        let host_badge = self.bus.as_ref().map(|b| b.resolve().connection.short_label());
         let header = |label: &'static str, w: Option<f32>| {
             let d = div().text_right().child(label);
             match w {
@@ -441,6 +501,14 @@ impl Render for ProcessesView {
                             .text_color(st.muted)
                             .child(n.to_string()),
                     )
+                    .when_some(host_badge, |d, label| {
+                        d.child(
+                            div()
+                                .text_size(st.small())
+                                .text_color(st.secondary)
+                                .child(SharedString::from(format!("Host · {label}"))),
+                        )
+                    })
                     .child(div().flex_1())
                     .child(
                         small_button("sig-term", "Terminate", &st, has_sel).when(has_sel, |b| {

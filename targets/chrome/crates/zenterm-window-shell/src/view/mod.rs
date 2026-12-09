@@ -5,6 +5,7 @@ mod colors;
 mod divider;
 mod icons;
 mod menu;
+mod overlays;
 mod pane;
 mod rail;
 mod render;
@@ -22,11 +23,12 @@ use gpui::{
     SharedString, Subscription, Window, WindowAppearance,
 };
 use icons::Icon;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use uuid::Uuid;
 use zenterm_core::new_id;
 use zenterm_layout::{DropZone, GridOptions, Rect, optimize_grid_dims};
 use zenterm_secrets::SecretStore;
@@ -35,10 +37,14 @@ use zenterm_two_layer_tabbar::{
     Applied, ChromeRoute, LiveState, TabBarEvent, TabBarSnapshot, TabHit, TabStatus, TwoLayerTabBar,
     apply_event, chord_from_keystroke,
 };
+use zenterm_vault::{
+    HostProtocol, TemplatePaneSpec, VaultSnapshot, VaultStore, WorkspaceTemplate, resolve_host,
+};
 use zenterm_view_api::host::{BlockViewRegistry, HostRequest, ShellHostApi};
 use zenterm_view_api::{
-    BlockId, BlockSpec, BlockStatus, DesignTokens, HostError, LayoutControl, Placement, TabControl, TabId,
-    ThemeMode, Toast, ToastKind, view_kind,
+    BlockCommand, BlockId, BlockSpec, BlockStatus, ConnectionRef, DesignTokens, DualSftpTarget, HostError,
+    InteractiveChallenge, InteractiveResponse, LayoutControl, Placement, TabControl, TabId, ThemeMode, Toast,
+    ToastKind, view_kind,
 };
 use zenterm_workspace_model::{CloseOutcome, TabCloseOutcome};
 
@@ -147,6 +153,16 @@ pub struct WindowShell {
     on_layer_closed: Option<Arc<dyn Fn() + Send + Sync>>,
     /// The TAB / PAGE context menu, if open.
     pub(crate) context_menu: Option<ContextMenu>,
+    /// Shared Vault store for `⇧⌘K` Quick Connect, Hosts connect, and Workspace Templates (`V15`).
+    vault: Option<Arc<VaultStore>>,
+    /// Open Quick Connect / Command Palette overlay (`⇧⌘K`).
+    pub(crate) palette: Option<crate::palette::PaletteState>,
+    /// Strict Interactive Auth / TOFU / Red-Alert MITM modal (`DEC-12`).
+    pub(crate) auth_modal: Option<crate::palette::AuthModalState>,
+    /// Layer-1 `[+]` dual picker (Local Folder + Quick Connect SSH + Hosts Vault).
+    pub(crate) open_picker: bool,
+    /// Per-tab Broadcast Input membership (`V15` §3.3).
+    broadcast_groups: HashMap<TabId, Vec<BlockId>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -165,8 +181,9 @@ fn env_tooltip(meta: &std::collections::BTreeMap<String, serde_json::Value>) -> 
         .and_then(|l| indicator_tooltip(&l))
 }
 
-/// Rail launchers: configured widgets (sorted by `order`), then settings.
-fn rail_items(config: &zenterm_config::Config) -> Vec<RailItem> {
+/// Rail launchers: configured widgets (sorted by `order`), plus registered Termius Vault
+/// views (`hosts`, `tunnels`, `snippets`), then settings.
+fn rail_items(config: &zenterm_config::Config, registry: &BlockViewRegistry) -> Vec<RailItem> {
     let mut items: Vec<RailItem> = config
         .widgets
         .iter()
@@ -182,6 +199,20 @@ fn rail_items(config: &zenterm_config::Config) -> Vec<RailItem> {
             file: w.file.clone(),
         })
         .collect();
+    for (kind, label, glyph) in [
+        (view_kind::HOSTS, "Hosts", Icon::Server),
+        (view_kind::TUNNELS, "Tunnels", Icon::Arrows),
+        (view_kind::SNIPPETS, "Snippets", Icon::Code),
+    ] {
+        if registry.get(kind).is_some() && !items.iter().any(|it| it.view == kind) {
+            items.push(RailItem {
+                label: label.into(),
+                icon: glyph,
+                view: kind.into(),
+                file: None,
+            });
+        }
+    }
     items.push(RailItem {
         label: "Settings".into(),
         icon: Icon::Gear,
@@ -260,12 +291,13 @@ impl WindowShell {
             }),
             _ => None,
         };
+        let rail = rail_items(&deps.config, &deps.registry);
         let mut this = Self {
             core,
             shared,
             host,
             registry: deps.registry,
-            rail_items: rail_items(&deps.config),
+            rail_items: rail,
             colors: Colors::new(&tokens),
             tokens,
             tabbar,
@@ -290,6 +322,11 @@ impl WindowShell {
             env,
             on_layer_closed: deps.on_layer_closed,
             context_menu: None,
+            vault: deps.vault,
+            palette: None,
+            auth_modal: None,
+            open_picker: false,
+            broadcast_groups: HashMap::new(),
             _subscriptions: vec![sub, appearance, bounds],
         };
         this.after_change(window, cx);
@@ -742,7 +779,15 @@ impl WindowShell {
 
     fn on_bar_event(&mut self, ev: &TabBarEvent, window: &mut Window, cx: &mut Context<Self>) {
         match ev {
-            TabBarEvent::OpenFolder => return self.pick_folder(window, cx),
+            TabBarEvent::OpenFolder => {
+                if self.vault.is_some() || self.registry.get(view_kind::HOSTS).is_some() {
+                    self.open_picker = !self.open_picker;
+                    self.palette = None;
+                    cx.notify();
+                    return;
+                }
+                return self.pick_folder(window, cx);
+            }
             TabBarEvent::Pane(p) => {
                 let plan = plan_route(
                     ChromeRoute::Pane(p.clone()),
@@ -898,6 +943,145 @@ impl WindowShell {
     /// Capture-phase key routing: chrome chords are handled here, everything else (all plain
     /// `Ctrl+*`) continues to the focused block.
     fn on_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.auth_modal.is_some() {
+            cx.stop_propagation();
+            let cmd = ev.keystroke.modifiers.platform && !ev.keystroke.modifiers.control;
+            match ev.keystroke.key.as_str() {
+                "escape" => {
+                    self.resolve_auth_modal(false, cx);
+                }
+                "enter" | "return" => {
+                    self.resolve_auth_modal(true, cx);
+                }
+                "tab" => {
+                    if let Some(m) = &mut self.auth_modal {
+                        m.next_field();
+                    }
+                }
+                "backspace" => {
+                    if let Some(m) = &mut self.auth_modal {
+                        if cmd {
+                            m.clear_active();
+                        } else {
+                            m.pop_char();
+                        }
+                    }
+                }
+                "v" if cmd || (ev.keystroke.modifiers.control && ev.keystroke.modifiers.shift) => {
+                    if let Some(item) = cx.read_from_clipboard()
+                        && let Some(text) = item.text()
+                        && let Some(m) = &mut self.auth_modal
+                    {
+                        let clean: String = text
+                            .lines()
+                            .next()
+                            .unwrap_or("")
+                            .chars()
+                            .filter(|c| !c.is_control())
+                            .collect();
+                        if !clean.is_empty() {
+                            m.push_str(&clean);
+                        }
+                    }
+                }
+                _ => {
+                    if !ev.keystroke.modifiers.platform
+                        && !ev.keystroke.modifiers.control
+                        && let Some(ch) = &ev.keystroke.key_char
+                        && let Some(m) = &mut self.auth_modal
+                    {
+                        m.push_str(ch);
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+        if self.palette.is_some() {
+            let chord = chord_from_keystroke(&ev.keystroke);
+            if plan_chord(&chord, self.pane_count(), self.has_overlay()) == KeyPlan::CommandPalette {
+                self.palette = None;
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
+            cx.stop_propagation();
+            let cmd = ev.keystroke.modifiers.platform && !ev.keystroke.modifiers.control;
+            match ev.keystroke.key.as_str() {
+                "escape" => self.palette = None,
+                "up" | "arrowup" => {
+                    if let Some(p) = &mut self.palette {
+                        p.move_selection(-1);
+                    }
+                }
+                "down" | "arrowdown" => {
+                    if let Some(p) = &mut self.palette {
+                        p.move_selection(1);
+                    }
+                }
+                "enter" | "return" => {
+                    if let Some(act) = self.palette.as_ref().and_then(|p| p.selected_action()) {
+                        self.execute_palette_action(act, window, cx);
+                    }
+                }
+                "backspace" => {
+                    if let Some(p) = &mut self.palette {
+                        if cmd {
+                            p.clear_query();
+                        } else {
+                            p.pop_char();
+                        }
+                    }
+                }
+                "v" if cmd || (ev.keystroke.modifiers.control && ev.keystroke.modifiers.shift) => {
+                    if let Some(item) = cx.read_from_clipboard()
+                        && let Some(text) = item.text()
+                        && let Some(p) = &mut self.palette
+                    {
+                        let clean: String = text
+                            .lines()
+                            .next()
+                            .unwrap_or("")
+                            .chars()
+                            .filter(|c| !c.is_control())
+                            .collect();
+                        if !clean.is_empty() {
+                            p.push_str(&clean);
+                        }
+                    }
+                }
+                "k" if cmd => {
+                    if let Some(p) = &mut self.palette {
+                        p.clear_query();
+                    }
+                }
+                _ => {
+                    if !ev.keystroke.modifiers.platform
+                        && !ev.keystroke.modifiers.control
+                        && let Some(ch) = &ev.keystroke.key_char
+                        && let Some(p) = &mut self.palette
+                    {
+                        p.push_str(ch);
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+        if self.open_picker {
+            if ev.keystroke.key == "escape" {
+                self.open_picker = false;
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
+            if matches!(ev.keystroke.key.as_str(), "enter" | "return") {
+                self.open_picker = false;
+                cx.stop_propagation();
+                self.pick_folder(window, cx);
+                return;
+            }
+        }
         if self.context_menu.is_some() && ev.keystroke.key == "escape" {
             self.context_menu = None;
             cx.stop_propagation();
@@ -941,6 +1125,7 @@ impl WindowShell {
             KeyPlan::FocusCycle { forward } => self.focus_pane(PaneNav::Cycle { forward }, window, cx),
             KeyPlan::FocusDir(d) => self.focus_pane(PaneNav::Dir(d), window, cx),
             KeyPlan::Balance => self.balance_panes(None, window, cx),
+            KeyPlan::CommandPalette => self.toggle_command_palette(window, cx),
         }
     }
 
@@ -1758,6 +1943,562 @@ impl WindowShell {
             HostRequest::Notify(t) => self.toast(t.kind, t.message, cx),
             HostRequest::SetTheme(mode) => self.set_theme(mode, window, cx),
             HostRequest::SetPtyInject(allow) => self.set_pty_inject(allow, cx),
+            HostRequest::ConnectHost { host_id, placement } => {
+                self.connect_vault_host(&host_id, placement, window, cx)
+            }
+            HostRequest::QuickConnect { uri, placement } => self.quick_connect(&uri, placement, window, cx),
+            HostRequest::OpenDualSftp { left, right } => self.open_dual_sftp(left, right, window, cx),
+            HostRequest::SetBroadcast { tab_id, blocks } => self.set_broadcast(tab_id, blocks, window, cx),
+            HostRequest::SetBroadcastActiveTab { enabled } => {
+                self.set_broadcast_active_tab(enabled, window, cx);
+            }
+            HostRequest::ToggleBroadcastPane { block_id } => {
+                self.toggle_broadcast_pane(&block_id, window, cx);
+            }
+            HostRequest::BroadcastBytes { source_block, bytes } => {
+                self.broadcast_bytes(&source_block, &bytes, window, cx)
+            }
+            HostRequest::SaveWorkspaceTemplate { name } => self.save_workspace_template(&name, cx),
+            HostRequest::OpenWorkspaceTemplate { template_id } => {
+                self.open_workspace_template(&template_id, window, cx)
+            }
+        }
+    }
+
+    // ----- Termius-replacement palette, auth modal, broadcast & templates (`V15`) --------
+
+    /// Open the Quick Connect / Command Palette (`⇧⌘K`).
+    pub fn open_command_palette(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let snap = self
+            .vault
+            .as_ref()
+            .and_then(|v| v.snapshot().ok())
+            .unwrap_or_default();
+        self.open_picker = false;
+        self.palette = Some(crate::palette::PaletteState::new(
+            snap,
+            self.active_broadcast_count() > 0,
+        ));
+        cx.notify();
+    }
+
+    /// Toggle the Quick Connect / Command Palette (`⇧⌘K`).
+    pub fn toggle_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.palette.is_some() {
+            self.palette = None;
+            cx.notify();
+        } else {
+            self.open_command_palette(window, cx);
+        }
+    }
+
+    /// Execute one selected [`crate::palette::PaletteAction`].
+    pub(crate) fn execute_palette_action(
+        &mut self,
+        action: crate::palette::PaletteAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.palette = None;
+        match action {
+            crate::palette::PaletteAction::ConnectHost(id) => {
+                self.connect_vault_host(&id.to_string(), Placement::SplitRight, window, cx);
+            }
+            crate::palette::PaletteAction::QuickConnect(uri) => {
+                self.quick_connect(&uri, Placement::SplitRight, window, cx);
+            }
+            crate::palette::PaletteAction::OpenView(kind) => {
+                self.open_kind(kind, None, window, cx);
+            }
+            crate::palette::PaletteAction::OpenFolder => self.pick_folder(window, cx),
+            crate::palette::PaletteAction::OpenDualSftp => {
+                let hot = self.core.bus().resolve();
+                let left = DualSftpTarget::Local {
+                    path: self.home.clone(),
+                };
+                let right = if hot.connection.is_local() {
+                    DualSftpTarget::Local { path: Some(hot.cwd) }
+                } else {
+                    DualSftpTarget::Remote {
+                        connection: hot.connection,
+                        host_id: None,
+                        path: Some(hot.cwd),
+                    }
+                };
+                self.open_dual_sftp(left, right, window, cx);
+            }
+            crate::palette::PaletteAction::FillSnippet { body, execute } => {
+                if let Some(target) = self.core.bus().resolve().block_id
+                    && let Some(v) = self.shared.view(&target)
+                    && let Err(e) =
+                        v.handle_command(BlockCommand::FillSnippet { text: body, execute }, window, cx)
+                {
+                    self.toast(ToastKind::Warning, e.to_string(), cx);
+                }
+            }
+            crate::palette::PaletteAction::OpenTemplate(id) => {
+                self.open_workspace_template(&id.to_string(), window, cx);
+            }
+            crate::palette::PaletteAction::SaveTemplate(name) => {
+                self.save_workspace_template(&name, cx);
+            }
+            crate::palette::PaletteAction::ToggleBroadcast => {
+                self.toggle_broadcast_active_tab(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Present a strict Interactive Auth / TOFU / Red-Alert MITM Modal (`DEC-12`).
+    pub fn present_auth_challenge(
+        &mut self,
+        challenge: InteractiveChallenge,
+        responder: impl FnOnce(InteractiveResponse) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.auth_modal = Some(crate::palette::AuthModalState::new(challenge, responder));
+        cx.notify();
+    }
+
+    /// Mutable reference to the active interactive auth/TOFU modal (if open).
+    pub fn auth_modal_mut(&mut self) -> Option<&mut crate::palette::AuthModalState> {
+        self.auth_modal.as_mut()
+    }
+
+    /// Current query text of the `⇧⌘K` Quick Connect / Command Palette (if open).
+    pub fn palette_query(&self) -> Option<&str> {
+        self.palette.as_ref().map(|p| p.query.as_str())
+    }
+
+    /// Snapshot of all [`BlockSpec`]s mounted in the currently active tab.
+    pub fn active_block_specs(&self) -> Vec<BlockSpec> {
+        self.core
+            .active_panes()
+            .map_or_else(Vec::new, |(_, p)| p.specs.values().cloned().collect())
+    }
+
+    /// Resolve an active [`AuthModalState`] via cancel (`submit == false`) or submit (`submit == true`),
+    /// honoring strict fail-closed MITM (`can_accept()`) and optional `[x] Save in OS Keychain` (`R2-3`).
+    pub(crate) fn resolve_auth_modal(&mut self, submit: bool, cx: &mut Context<Self>) {
+        let Some(m) = self.auth_modal.take() else {
+            return;
+        };
+        if !submit || !m.can_accept() {
+            m.cancel();
+            return;
+        }
+        if m.save_to_keychain
+            && let InteractiveChallenge::Password { host, .. } = &m.challenge
+            && let Some(raw_pw) = m.inputs.first().filter(|s| !s.is_empty())
+            && let (Some(vault), Some(env)) = (&self.vault, &self.env)
+        {
+            let secret = zenterm_secrets::SecretString::from(raw_pw.clone());
+            if let Ok(vid) = vault.ensure_default_vault().map(|v| v.id)
+                && let Ok(snap) = vault.snapshot()
+            {
+                let mut matched_host = snap
+                    .active_hosts()
+                    .find(|h| h.protocol == HostProtocol::Ssh && (h.hostname == *host || h.label == *host))
+                    .cloned();
+                let mut ident = matched_host
+                    .as_ref()
+                    .and_then(|h| h.identity_id)
+                    .and_then(|iid| {
+                        snap.identities
+                            .iter()
+                            .find(|i| i.id == iid && i.auth_kind == zenterm_vault::AuthKind::Password)
+                    })
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        let mut id =
+                            zenterm_vault::Identity::new(vid, host, zenterm_vault::AuthKind::Password);
+                        id.username = matched_host.as_ref().and_then(|h| h.username.clone());
+                        id
+                    });
+                match vault.put_identity_secret(&mut ident, &secret, env.secrets.as_ref()) {
+                    Ok(()) => {
+                        if let Some(mut h) = matched_host.take() {
+                            h.identity_id = Some(ident.id);
+                            h.meta.touch();
+                            let _ = vault.upsert_host(&h);
+                        }
+                        self.toast(
+                            ToastKind::Info,
+                            format!("Saved credentials for {host} in OS Keychain"),
+                            cx,
+                        );
+                    }
+                    Err(e) => {
+                        self.toast(ToastKind::Error, format!("Keychain save failed: {e}"), cx);
+                    }
+                }
+            }
+        }
+        m.submit();
+    }
+
+    /// Active Broadcast Input pane count for the currently active tab (`0` when OFF).
+    pub fn active_broadcast_count(&self) -> usize {
+        self.core
+            .active_tab_id()
+            .and_then(|t| self.broadcast_groups.get(&t))
+            .map_or(0, Vec::len)
+    }
+
+    /// Toggle Broadcast Input across all terminal panes of the active tab (`V15` §3.3).
+    pub fn toggle_broadcast_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_broadcast_count() > 0 {
+            self.set_broadcast(None, Vec::new(), window, cx);
+            return;
+        }
+        let Some((tab, panes)) = self.core.active_panes() else {
+            return;
+        };
+        let terms: Vec<BlockId> = panes
+            .mounted_blocks()
+            .into_iter()
+            .filter(|b| panes.specs.get(b).is_some_and(|s| s.view == view_kind::TERM))
+            .collect();
+        if terms.len() < 2 {
+            self.toast(
+                ToastKind::Info,
+                "Broadcast Input needs at least 2 terminal panes in the active tab.".into(),
+                cx,
+            );
+            return;
+        }
+        self.set_broadcast(Some(tab), terms, window, cx);
+    }
+
+    /// Explicitly enable (all terminal panes) or disable Broadcast Input in the active tab (`R4`).
+    pub fn set_broadcast_active_tab(&mut self, enabled: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !enabled {
+            self.set_broadcast(None, Vec::new(), window, cx);
+            return;
+        }
+        let Some((tab, panes)) = self.core.active_panes() else {
+            return;
+        };
+        let terms: Vec<BlockId> = panes
+            .mounted_blocks()
+            .into_iter()
+            .filter(|b| panes.specs.get(b).is_some_and(|s| s.view == view_kind::TERM))
+            .collect();
+        self.set_broadcast(Some(tab), terms, window, cx);
+    }
+
+    /// Include or exclude a single terminal pane from its tab's Broadcast Input group (`Y5`).
+    pub fn toggle_broadcast_pane(&mut self, block_id: &BlockId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.core.tab_of(block_id) else {
+            return;
+        };
+        let mut group = self.broadcast_groups.get(&tab).cloned().unwrap_or_default();
+        if let Some(pos) = group.iter().position(|id| id == block_id) {
+            group.remove(pos);
+        } else {
+            group.push(block_id.clone());
+        }
+        self.set_broadcast(Some(tab), group, window, cx);
+    }
+
+    /// Set or clear the Broadcast Input group for `tab_id` (default: active tab).
+    pub fn set_broadcast(
+        &mut self,
+        tab_id: Option<TabId>,
+        blocks: Vec<BlockId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tab) = tab_id.or_else(|| self.core.active_tab_id()) else {
+            return;
+        };
+        let previous = self.broadcast_groups.remove(&tab).unwrap_or_default();
+        for old in &previous {
+            if !blocks.contains(old)
+                && let Some(v) = self.shared.view(old)
+            {
+                let _ = v.handle_command(
+                    BlockCommand::SetBroadcast {
+                        active: false,
+                        peer_count: 0,
+                    },
+                    window,
+                    cx,
+                );
+            }
+        }
+        if blocks.len() >= 2 {
+            let peer_count = blocks.len();
+            for b in &blocks {
+                if let Some(v) = self.shared.view(b) {
+                    let _ = v.handle_command(
+                        BlockCommand::SetBroadcast {
+                            active: true,
+                            peer_count,
+                        },
+                        window,
+                        cx,
+                    );
+                }
+            }
+            self.broadcast_groups.insert(tab, blocks);
+        } else {
+            for b in &blocks {
+                if let Some(v) = self.shared.view(b) {
+                    let _ = v.handle_command(
+                        BlockCommand::SetBroadcast {
+                            active: false,
+                            peer_count: 0,
+                        },
+                        window,
+                        cx,
+                    );
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// Forward user-typed bytes from `source_block` to every OTHER pane in its active broadcast group.
+    pub fn broadcast_bytes(
+        &mut self,
+        source_block: &BlockId,
+        bytes: &[u8],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tab) = self.core.tab_of(source_block) else {
+            return;
+        };
+        let Some(peers) = self.broadcast_groups.get(&tab).cloned() else {
+            return;
+        };
+        if !peers.contains(source_block) {
+            return;
+        }
+        for peer in peers {
+            if &peer == source_block {
+                continue;
+            }
+            if let Some(v) = self.shared.view(&peer) {
+                let _ = v.handle_command(
+                    BlockCommand::ReceiveBroadcastBytes {
+                        bytes: bytes.to_vec(),
+                    },
+                    window,
+                    cx,
+                );
+            }
+        }
+    }
+
+    /// Open a terminal pane connected to a saved Vault host by UUID (`V15` §2.4).
+    pub fn connect_vault_host(
+        &mut self,
+        host_id: &str,
+        placement: Placement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Ok(uuid) = Uuid::parse_str(host_id) else {
+            self.toast(ToastKind::Error, format!("Invalid host id: {host_id}"), cx);
+            return;
+        };
+        let Some(vault) = self.vault.clone() else {
+            self.toast(ToastKind::Error, "Vault is not initialized.".into(), cx);
+            return;
+        };
+        let snap = match vault.snapshot() {
+            Ok(s) => s,
+            Err(e) => return self.toast(ToastKind::Error, format!("Vault load failed: {e}"), cx),
+        };
+        let eff = match resolve_host(&snap, uuid) {
+            Ok(e) => e,
+            Err(e) => return self.toast(ToastKind::Error, format!("Host resolve failed: {e}"), cx),
+        };
+        let spec = block_spec_from_effective(&eff, &snap);
+        let mut updated = eff.host.clone();
+        updated.last_connected_ms = Some(zenterm_vault::now_ms());
+        let _ = vault.upsert_host(&updated);
+        let title = Some(eff.host.label.clone());
+        if let Err(e) = self.exec_open_block(spec, placement, None, None, title, window, cx) {
+            self.toast(ToastKind::Error, e.to_string(), cx);
+        }
+    }
+
+    /// Quick-connect to a URI (`ssh://`, `telnet://`, `serial://`, `mosh://`, `user@host`, or Vault label).
+    pub fn quick_connect(
+        &mut self,
+        uri: &str,
+        placement: Placement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let trimmed = uri.trim();
+        if let Some(vault) = &self.vault
+            && let Ok(snap) = vault.snapshot()
+            && let Some(h) = snap
+                .active_hosts()
+                .find(|h| h.label.eq_ignore_ascii_case(trimmed))
+        {
+            return self.connect_vault_host(&h.id.to_string(), placement, window, cx);
+        }
+        let conn = match crate::palette::parse_quick_connect_uri(trimmed) {
+            Ok(c) => c,
+            Err(e) => {
+                self.toast(ToastKind::Error, format!("Invalid connection URI: {e}"), cx);
+                return;
+            }
+        };
+        let mut spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), view_kind::TERM);
+        let title = conn.short_label();
+        spec.connection = conn;
+        spec.meta
+            .insert("term:auto_reconnect".into(), serde_json::json!(true));
+        if let Err(e) = self.exec_open_block(spec, placement, None, None, Some(title), window, cx) {
+            self.toast(ToastKind::Error, e.to_string(), cx);
+        }
+    }
+
+    /// Open Dual-Pane SFTP mode in a `files` block (`V15` §2.5, `DEC-10`, `R2-6`).
+    pub fn open_dual_sftp(
+        &mut self,
+        left: DualSftpTarget,
+        right: DualSftpTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (left_conn, left_host_id, left_path) = match left {
+            DualSftpTarget::Local { path } => (ConnectionRef::Local, None, path),
+            DualSftpTarget::Remote {
+                connection,
+                host_id,
+                path,
+            } => (connection, host_id, path),
+        };
+        let (right_conn, right_host_id, right_path) = match right {
+            DualSftpTarget::Local { path } => (ConnectionRef::Local, None, path),
+            DualSftpTarget::Remote {
+                connection,
+                host_id,
+                path,
+            } => (connection, host_id, path),
+        };
+        let mut spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), view_kind::FILES);
+        spec.connection = right_conn.clone();
+        spec.cwd = right_path.clone();
+        spec.meta.insert("files:dual".into(), serde_json::json!(true));
+        spec.meta
+            .insert("files:left_conn".into(), serde_json::json!(left_conn.to_string()));
+        spec.meta.insert(
+            "files:right_conn".into(),
+            serde_json::json!(right_conn.to_string()),
+        );
+        if let Some(lhid) = left_host_id {
+            spec.meta
+                .insert("files:left_host_id".into(), serde_json::json!(lhid));
+        }
+        if let Some(rhid) = right_host_id {
+            spec.meta
+                .insert("files:right_host_id".into(), serde_json::json!(rhid));
+        }
+        if let Some(lp) = left_path {
+            spec.meta.insert("files:left_path".into(), serde_json::json!(lp));
+        }
+        if let Some(rp) = right_path {
+            spec.meta.insert("files:right_path".into(), serde_json::json!(rp));
+        }
+        self.place_spec(spec, window, cx);
+    }
+
+    /// Snapshot the active tab's layout & pane specs into the Vault as a Workspace Template (`V15` §3.3).
+    pub fn save_workspace_template(&mut self, name: &str, cx: &mut Context<Self>) {
+        let Some(vault) = &self.vault else {
+            self.toast(ToastKind::Error, "Vault is not initialized.".into(), cx);
+            return;
+        };
+        let Some((_, panes)) = self.core.active_panes() else {
+            return;
+        };
+        let vault_id = match vault.ensure_default_vault() {
+            Ok(v) => v.id,
+            Err(e) => return self.toast(ToastKind::Error, format!("Vault error: {e}"), cx),
+        };
+        let mut pane_specs = Vec::new();
+        for bid in panes.mounted_blocks() {
+            if let Some(s) = panes.specs.get(&bid) {
+                let host_id = s
+                    .meta
+                    .get("vault:host_id")
+                    .and_then(|v| v.as_str())
+                    .and_then(|u| Uuid::parse_str(u).ok());
+                pane_specs.push(TemplatePaneSpec {
+                    view: s.view.clone(),
+                    host_id,
+                    connection: s.connection.clone(),
+                    cwd: s.cwd.clone(),
+                    startup_snippet_id: None,
+                });
+            }
+        }
+        let layout_json = serde_json::json!({ "pane_count": pane_specs.len() });
+        let tpl = WorkspaceTemplate::new(vault_id, name, layout_json, pane_specs);
+        match vault.upsert_workspace_template(&tpl) {
+            Ok(()) => self.toast(
+                ToastKind::Success,
+                format!("Saved Workspace Template \"{name}\""),
+                cx,
+            ),
+            Err(e) => self.toast(ToastKind::Error, format!("Save template failed: {e}"), cx),
+        }
+    }
+
+    /// Re-open a saved Workspace Template in a new tab atomically (`V15` §3.3).
+    /// Matches by UUID or case-insensitive template label.
+    pub fn open_workspace_template(
+        &mut self,
+        template_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(vault) = self.vault.clone() else {
+            self.toast(ToastKind::Error, "Vault is not initialized.".into(), cx);
+            return;
+        };
+        let snap = match vault.snapshot() {
+            Ok(s) => s,
+            Err(e) => return self.toast(ToastKind::Error, format!("Vault load failed: {e}"), cx),
+        };
+        let parsed = Uuid::parse_str(template_id).ok();
+        let Some(tpl) = snap
+            .active_templates()
+            .find(|t| parsed == Some(t.id) || t.label.eq_ignore_ascii_case(template_id))
+            .cloned()
+        else {
+            self.toast(ToastKind::Error, "Workspace template not found.".into(), cx);
+            return;
+        };
+        let mut specs = Vec::new();
+        for p in &tpl.panes {
+            if let Some(hid) = p.host_id
+                && let Ok(eff) = resolve_host(&snap, hid)
+            {
+                specs.push(block_spec_from_effective(&eff, &snap));
+                continue;
+            }
+            let mut s = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), &p.view);
+            s.connection = p.connection.clone();
+            s.cwd = p.cwd.clone();
+            specs.push(s);
+        }
+        if specs.is_empty() {
+            specs.push(BlockSpec::new(
+                BlockId::new(new_id(BlockId::PREFIX)),
+                view_kind::TERM,
+            ));
+        }
+        if let Err(e) = self.exec_open_grid(None, None, specs, true, Some(tpl.label), window, cx) {
+            self.toast(ToastKind::Error, e.to_string(), cx);
         }
     }
 
@@ -1956,6 +2697,72 @@ impl WindowShell {
         d.target.as_ref()?;
         Some((d.tween.value(now), d.tween.is_animating(now)))
     }
+}
+
+/// Build a terminal [`BlockSpec`] from a resolved [`zenterm_vault::EffectiveHost`].
+fn block_spec_from_effective(eff: &zenterm_vault::EffectiveHost, snap: &VaultSnapshot) -> BlockSpec {
+    let mut spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), view_kind::TERM);
+    spec.connection = eff.connection_ref();
+    spec.meta
+        .insert("vault:host_id".into(), serde_json::json!(eff.host.id.to_string()));
+    spec.meta
+        .insert("vault:label".into(), serde_json::json!(eff.host.label));
+    spec.meta.insert(
+        "term:auto_reconnect".into(),
+        serde_json::json!(eff.auto_reconnect),
+    );
+    if eff.options.use_system_ssh {
+        spec.meta
+            .insert("ssh:use_system_ssh".into(), serde_json::json!(true));
+    }
+    if eff.protocol == HostProtocol::Serial {
+        if let Some(bits) = eff.options.serial_data_bits {
+            spec.meta
+                .insert("serial:data_bits".into(), serde_json::json!(bits));
+        }
+        if let Some(stop) = eff.options.serial_stop_bits {
+            spec.meta
+                .insert("serial:stop_bits".into(), serde_json::json!(stop));
+        }
+        if let Some(p) = &eff.options.serial_parity {
+            spec.meta.insert("serial:parity".into(), serde_json::json!(p));
+        }
+        if let Some(f) = &eff.options.serial_flow_control {
+            spec.meta.insert("serial:flow".into(), serde_json::json!(f));
+        }
+        if eff.options.serial_local_echo {
+            spec.meta
+                .insert("serial:local_echo".into(), serde_json::json!(true));
+        }
+    }
+    if eff.options.session_logging {
+        let safe_label: String = eff
+            .host
+            .label
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
+        let base_dir = zenterm_config::paths::data_dir().join("session-logs");
+        let _ = std::fs::create_dir_all(&base_dir);
+        let log_file = base_dir.join(format!("{safe_label}-{}.log", zenterm_vault::now_ms()));
+        spec.meta.insert(
+            "term:log_path".into(),
+            serde_json::json!(log_file.to_string_lossy().into_owned()),
+        );
+    }
+    if eff.protocol == HostProtocol::Mosh {
+        spec.meta
+            .insert("mosh:ssh_port".into(), serde_json::json!(eff.port));
+    }
+    if let Some(sid) = eff.startup_snippet_id
+        && let Some(snip) = snap.active_snippets().find(|s| s.id == sid)
+    {
+        spec.meta.insert(
+            "term:startup_snippet".into(),
+            serde_json::json!(snip.render(&std::collections::BTreeMap::new())),
+        );
+    }
+    spec
 }
 
 /// Recursively attaches live terminal `grid_size` (`{ cols, rows }`) onto leaf nodes in a

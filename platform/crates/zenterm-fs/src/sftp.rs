@@ -250,6 +250,111 @@ impl Ctx {
         self.s.rename(tmp, p).await.map_err(map_sftp)
     }
 
+    async fn chmod(&self, path: &str, mode: u32) -> Result<(), FsError> {
+        let p = self.resolve(path, FinalLink::NoFollow).await?;
+        let meta = self.s.symlink_metadata(p.as_str()).await.map_err(map_sftp)?;
+        if meta.file_type().is_symlink() {
+            return Err(FsError::SymlinkEscape);
+        }
+        let mut attrs = FileAttributes::empty();
+        attrs.permissions = Some(mode & 0o7777);
+        self.s.set_metadata(p.as_str(), attrs).await.map_err(map_sftp)
+    }
+
+    async fn read_stream_to_tx(
+        &self,
+        path: &str,
+        chunk_size: usize,
+        tx: std::sync::mpsc::SyncSender<Result<Vec<u8>, FsError>>,
+    ) -> Result<u64, FsError> {
+        let p = self.resolve(path, FinalLink::Follow).await?;
+        let p = if self.root.is_some() {
+            self.permitted_target(&p).await?
+        } else {
+            p
+        };
+        let meta = self.s.metadata(p.as_str()).await.map_err(map_sftp)?;
+        if meta.is_dir() {
+            return Err(FsError::Io("is a directory".into()));
+        }
+        let mut file = self.s.open(p.as_str()).await.map_err(map_sftp)?;
+        let mut buf = vec![0u8; chunk_size.max(1024)];
+        let mut total = 0u64;
+        loop {
+            let n = file.read(&mut buf).await?;
+            if n == 0 {
+                break;
+            }
+            total = total.saturating_add(n as u64);
+            if tx.send(Ok(buf[..n].to_vec())).is_err() {
+                break;
+            }
+        }
+        let _ = file.close().await;
+        Ok(total)
+    }
+
+    async fn write_stream_from_rx(
+        &self,
+        path: &str,
+        mut rx: tokio::sync::mpsc::Receiver<Result<Vec<u8>, FsError>>,
+    ) -> Result<FileStat, FsError> {
+        let p = self.resolve(path, FinalLink::NoFollow).await?;
+        let (dir, name) = posix::split(&p).ok_or(FsError::Escape)?;
+        let existing = self.lstat_opt(&p).await?;
+        if let Some(m) = &existing {
+            if m.file_type().is_symlink() {
+                return Err(FsError::SymlinkEscape);
+            }
+            if m.is_dir() {
+                return Err(FsError::Io("is a directory".into()));
+            }
+        }
+        let mode = existing.as_ref().and_then(|m| m.permissions).map(|m| m & 0o7777);
+        let tmp = posix::join(dir, &temp_name(name))?;
+        let write_res: Result<(), FsError> = async {
+            let mut attrs = FileAttributes::empty();
+            if mode.is_some() {
+                attrs.permissions = Some(0o600);
+            }
+            let flags = OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE;
+            let mut file = self
+                .s
+                .open_with_flags_and_attributes(&tmp, flags, attrs)
+                .await
+                .map_err(map_sftp)?;
+            while let Some(item) = rx.recv().await {
+                let chunk = item?;
+                file.write_all(&chunk).await?;
+            }
+            file.flush().await?;
+            if let Some(m) = mode {
+                let mut a = FileAttributes::empty();
+                a.permissions = Some(m);
+                file.set_metadata(a).await.map_err(map_sftp)?;
+            }
+            let _ = file.sync_all().await;
+            file.close().await?;
+            let current = self.lstat_opt(&p).await?;
+            if current.as_ref().is_some_and(|m| m.file_type().is_symlink()) {
+                return Err(FsError::SymlinkEscape);
+            }
+            if self.s.posix_rename(&tmp, &p).await.map_err(map_sftp)? {
+                return Ok(());
+            }
+            if current.is_some() {
+                self.s.remove_file(&p).await.map_err(map_sftp)?;
+            }
+            self.s.rename(&tmp, &p).await.map_err(map_sftp)
+        }
+        .await;
+        if write_res.is_err() {
+            let _ = self.s.remove_file(tmp.as_str()).await;
+        }
+        write_res?;
+        self.stat_resolved(&p).await
+    }
+
     async fn rename(&self, from: &str, to: &str) -> Result<(), FsError> {
         let f = self.resolve(from, FinalLink::NoFollow).await?;
         let t = self.resolve(to, FinalLink::NoFollow).await?;
@@ -479,6 +584,86 @@ impl Vfs for SftpVfs {
     fn realpath(&self, path: &str) -> Result<String, FsError> {
         let path = path.to_owned();
         self.run(|c| async move { c.realpath(&path).await })
+    }
+
+    fn chmod(&self, path: &str, mode: u32) -> Result<(), FsError> {
+        let path = path.to_owned();
+        self.run(move |c| async move { c.chmod(&path, mode).await })
+    }
+
+    fn read_stream(
+        &self,
+        path: &str,
+        chunk_size: usize,
+        on_chunk: &mut dyn FnMut(&[u8]) -> Result<(), FsError>,
+    ) -> Result<u64, FsError> {
+        let rt = self.rt.0.as_ref().ok_or(FsError::Unsupported)?;
+        let (tx, rx) = std::sync::mpsc::sync_channel(4);
+        let (done_tx, done_rx) = std::sync::mpsc::sync_channel(1);
+        let ctx = self.ctx.clone();
+        let path = path.to_owned();
+        rt.spawn(async move {
+            let res = ctx.read_stream_to_tx(&path, chunk_size, tx).await;
+            let _ = done_tx.send(res);
+        });
+        let mut sink_err: Option<FsError> = None;
+        for msg in rx {
+            match msg {
+                Ok(chunk) => {
+                    if let Err(e) = on_chunk(&chunk) {
+                        sink_err = Some(e);
+                        break;
+                    }
+                }
+                Err(e) => {
+                    sink_err = Some(e);
+                    break;
+                }
+            }
+        }
+        let total_res = done_rx
+            .recv()
+            .map_err(|_| FsError::Io("sftp stream worker stopped".into()))?;
+        if let Some(e) = sink_err {
+            return Err(e);
+        }
+        total_res
+    }
+
+    fn write_stream(
+        &self,
+        path: &str,
+        next_chunk: &mut dyn FnMut() -> Result<Option<Vec<u8>>, FsError>,
+    ) -> Result<FileStat, FsError> {
+        let rt = self.rt.0.as_ref().ok_or(FsError::Unsupported)?;
+        let (tx, rx) = tokio::sync::mpsc::channel(4);
+        let (done_tx, done_rx) = std::sync::mpsc::sync_channel(1);
+        let ctx = self.ctx.clone();
+        let path = path.to_owned();
+        rt.spawn(async move {
+            let res = ctx.write_stream_from_rx(&path, rx).await;
+            let _ = done_tx.send(res);
+        });
+        loop {
+            match next_chunk() {
+                Ok(Some(chunk)) => {
+                    if tx.blocking_send(Ok(chunk)).is_err() {
+                        break;
+                    }
+                }
+                Ok(None) => break,
+                Err(e) => {
+                    let _ = tx.blocking_send(Err(e.clone()));
+                    drop(tx);
+                    let _ = done_rx.recv();
+                    return Err(e);
+                }
+            }
+        }
+        drop(tx);
+        done_rx
+            .recv()
+            .map_err(|_| FsError::Io("sftp write stream worker stopped".into()))?
     }
 }
 

@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 
 pub mod app;
+pub mod conn_mgr;
 pub mod golden;
 pub mod hub;
 pub mod jobs;

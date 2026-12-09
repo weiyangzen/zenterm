@@ -57,6 +57,7 @@ fn history() -> SysHistory {
             mem_used: used as u64,
             mem_total: 32 * 1024 * 1024 * 1024,
             cores: 10,
+            ..SysReading::default()
         });
     }
     h

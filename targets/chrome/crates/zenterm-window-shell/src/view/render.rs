@@ -6,16 +6,17 @@ use super::pane::{PaneProps, elevation, ring};
 use super::{DraggedPane, WindowShell};
 use crate::geometry::pane_area;
 use crate::window::{
-    BalancePanes, ClosePane, EditCopy, EditFind, EditPaste, EditSelectAll, Minimize, NewTermTab,
-    NewWorktreeTab, OpenFolder, OpenSettings, SplitDown, SplitRight, ThemeDark, ThemeLight, ThemeSystem,
-    ToggleFullScreen, ToggleRail, ToggleTheme, ToggleZoom, ZoomWindow,
+    BalancePanes, ClosePane, CommandPalette, EditCopy, EditFind, EditPaste, EditSelectAll, Minimize,
+    NewTermTab, NewWorktreeTab, OpenFolder, OpenHosts, OpenSettings, SplitDown, SplitRight, ThemeDark,
+    ThemeLight, ThemeSystem, ToggleBroadcast, ToggleFullScreen, ToggleRail, ToggleTheme, ToggleZoom,
+    ZoomWindow,
 };
 use gpui::{
     AnyElement, Context, IntoElement, MouseButton, ParentElement, Render, Styled, Window, div, prelude::*, px,
 };
 use std::time::Instant;
 use zenterm_two_layer_tabbar::TabBarEvent;
-use zenterm_view_api::{ThemeMode, ToastKind};
+use zenterm_view_api::{ThemeMode, ToastKind, view_kind};
 
 impl Render for WindowShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -26,12 +27,17 @@ impl Render for WindowShell {
         let canvas = self.render_canvas(cw, ch, window, cx);
         let rail = self.render_rail(cx);
         let menu = self.render_context_menu(cx);
+        let broadcast_banner = self.render_broadcast_banner(cx);
+        let open_picker = self.render_open_picker(cx);
+        let palette = self.render_palette(cx);
+        let auth_modal = self.render_auth_modal(cx);
         let t = &self.tokens;
         div()
             .id("zenterm-window-shell")
             .key_context("WindowShell")
             .track_focus(&self.focus)
             .size_full()
+            .relative()
             .flex()
             .flex_col()
             .when(self.style.opaque, |d| d.bg(self.colors.window_bg))
@@ -41,6 +47,15 @@ impl Render for WindowShell {
             .capture_key_down(cx.listener(Self::on_key_down))
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| {
                 this.bar_event(TabBarEvent::OpenFolder, window, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_command_palette(window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &OpenHosts, window, cx| {
+                this.open_kind(view_kind::HOSTS, None, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ToggleBroadcast, window, cx| {
+                this.toggle_broadcast_active_tab(window, cx)
             }))
             .on_action(cx.listener(|this, _: &NewTermTab, window, cx| {
                 this.bar_event(TabBarEvent::NewTermTab, window, cx)
@@ -73,6 +88,7 @@ impl Render for WindowShell {
             .on_action(cx.listener(|this, _: &EditFind, window, cx| this.forward_edit("cmd-f", window, cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(None, window, cx)))
             .child(self.tabbar.clone())
+            .children(broadcast_banner)
             .child(
                 div()
                     .flex()
@@ -83,6 +99,9 @@ impl Render for WindowShell {
                     .child(rail),
             )
             .children(menu)
+            .children(open_picker)
+            .children(palette)
+            .children(auth_modal)
     }
 }
 
@@ -242,25 +261,50 @@ impl WindowShell {
             .child(div().text_color(c.text_secondary).child("No workspace open"))
             .child(
                 div()
-                    .id("empty-open-folder")
-                    .px(px(s.md))
-                    .h(px(s.xl + s.xs))
                     .flex()
                     .items_center()
                     .gap(px(s.sm))
-                    .rounded(px(t.geometry.tab_radius))
-                    .border_1()
-                    .border_color(c.hairline_strong)
-                    .cursor_pointer()
-                    .when(hover, |d| d.hover(|d| d.bg(c.hover)))
-                    .text_size(px(t.typography.ui_size_small))
-                    .text_color(c.text)
-                    .child("Open Folder…")
-                    .child(div().text_color(c.text_muted).child("⇧⌘O"))
-                    .on_click(
-                        cx.listener(|this, _, window, cx| {
-                            this.bar_event(TabBarEvent::OpenFolder, window, cx)
-                        }),
+                    .child(
+                        div()
+                            .id("empty-open-folder")
+                            .px(px(s.md))
+                            .h(px(s.xl + s.xs))
+                            .flex()
+                            .items_center()
+                            .gap(px(s.sm))
+                            .rounded(px(t.geometry.tab_radius))
+                            .border_1()
+                            .border_color(c.hairline_strong)
+                            .cursor_pointer()
+                            .when(hover, |d| d.hover(|d| d.bg(c.hover)))
+                            .text_size(px(t.typography.ui_size_small))
+                            .text_color(c.text)
+                            .child("Open Folder…")
+                            .child(div().text_color(c.text_muted).child("⇧⌘O"))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.bar_event(TabBarEvent::OpenFolder, window, cx)
+                            })),
+                    )
+                    .child(
+                        div()
+                            .id("empty-quick-connect")
+                            .px(px(s.md))
+                            .h(px(s.xl + s.xs))
+                            .flex()
+                            .items_center()
+                            .gap(px(s.sm))
+                            .rounded(px(t.geometry.tab_radius))
+                            .border_1()
+                            .border_color(c.ring)
+                            .cursor_pointer()
+                            .when(hover, |d| d.hover(|d| d.bg(c.hover)))
+                            .text_size(px(t.typography.ui_size_small))
+                            .text_color(c.text)
+                            .child("Quick Connect SSH…")
+                            .child(div().text_color(c.text_muted).child("⇧⌘K"))
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.open_command_palette(window, cx)),
+                            ),
                     ),
             )
             .into_any_element()

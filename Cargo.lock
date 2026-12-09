@@ -4617,6 +4617,7 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
 dependencies = [
+ "getrandom 0.4.3",
  "phc",
 ]
 
@@ -4694,6 +4695,7 @@ checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
 dependencies = [
  "base64ct",
  "ctutils",
+ "getrandom 0.4.3",
 ]
 
 [[package]]
@@ -6017,9 +6019,9 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -6037,18 +6039,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -9269,7 +9271,7 @@ checksum = "6df3dc4292935e51816d896edcd52aa30bc297907c26167fec31e2b0c6a32524"
 
 [[package]]
 name = "zenterm-config"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "crossbeam-channel",
  "dirs 6.0.0",
@@ -9286,14 +9288,18 @@ dependencies = [
 
 [[package]]
 name = "zenterm-conn"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "base64",
  "dirs 6.0.0",
+ "glob",
  "hmac 0.12.1",
+ "parking_lot",
  "russh",
  "russh-sftp",
  "secrecy",
+ "serde",
+ "serial2",
  "sha1 0.10.7",
  "sha2 0.10.9",
  "tempfile",
@@ -9305,7 +9311,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-core"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -9315,7 +9321,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-cwd"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "crossbeam-channel",
  "parking_lot",
@@ -9327,7 +9333,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-desktop"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "anyhow",
  "dirs 6.0.0",
@@ -9339,6 +9345,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
  "zenterm-config",
  "zenterm-conn",
  "zenterm-core",
@@ -9348,6 +9355,7 @@ dependencies = [
  "zenterm-files-model",
  "zenterm-files-view",
  "zenterm-fs",
+ "zenterm-hosts-view",
  "zenterm-layout",
  "zenterm-pty",
  "zenterm-rpc",
@@ -9357,6 +9365,7 @@ dependencies = [
  "zenterm-srv",
  "zenterm-store",
  "zenterm-term-view",
+ "zenterm-vault",
  "zenterm-view-api",
  "zenterm-window-shell",
  "zenterm-wps",
@@ -9364,7 +9373,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-durable-job"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "nix 0.31.4",
  "parking_lot",
@@ -9382,7 +9391,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-file-preview"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "csv",
  "flate2",
@@ -9438,7 +9447,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-files-model"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "crossbeam-channel",
  "parking_lot",
@@ -9452,7 +9461,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-files-view"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -9472,10 +9481,12 @@ dependencies = [
 
 [[package]]
 name = "zenterm-fs"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "libc",
+ "parking_lot",
  "russh-sftp",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
@@ -9488,8 +9499,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "zenterm-hosts-view"
+version = "1.6.1"
+dependencies = [
+ "anyhow",
+ "dirs 6.0.0",
+ "gpui",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "uuid",
+ "zenterm-conn",
+ "zenterm-layout",
+ "zenterm-secrets",
+ "zenterm-vault",
+ "zenterm-view-api",
+]
+
+[[package]]
 name = "zenterm-layout"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -9499,7 +9530,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-pty"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "anyhow",
  "libc",
@@ -9514,7 +9545,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-rpc"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "crossbeam-channel",
  "nix 0.31.4",
@@ -9529,7 +9560,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-secrets"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "parking_lot",
  "secrecy",
@@ -9539,7 +9570,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-settings-view"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "anyhow",
  "gpui",
@@ -9554,7 +9585,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-sh"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -9566,7 +9597,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-shell-integration"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "base64",
  "portable-pty",
@@ -9578,18 +9609,21 @@ dependencies = [
 
 [[package]]
 name = "zenterm-side-widgets"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "anyhow",
  "gpui",
  "sysinfo 0.37.2",
+ "tokio",
  "tracing",
+ "zenterm-conn",
+ "zenterm-cwd",
  "zenterm-view-api",
 ]
 
 [[package]]
 name = "zenterm-srv"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -9602,19 +9636,22 @@ dependencies = [
  "tempfile",
  "tracing",
  "tracing-subscriber",
+ "uuid",
  "zenterm-config",
+ "zenterm-conn",
  "zenterm-core",
  "zenterm-cwd",
  "zenterm-rpc",
  "zenterm-secrets",
  "zenterm-store",
+ "zenterm-vault",
  "zenterm-view-api",
  "zenterm-wps",
 ]
 
 [[package]]
 name = "zenterm-store"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "parking_lot",
  "rusqlite",
@@ -9628,7 +9665,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-term-view"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -9644,6 +9681,7 @@ dependencies = [
  "tracing",
  "unicode-width",
  "zenterm-config",
+ "zenterm-conn",
  "zenterm-durable-job",
  "zenterm-pty",
  "zenterm-shell-integration",
@@ -9653,7 +9691,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-two-layer-tabbar"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "anyhow",
  "gpui",
@@ -9666,8 +9704,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "zenterm-vault"
+version = "1.6.1"
+dependencies = [
+ "aes-gcm",
+ "argon2",
+ "base64",
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "uuid",
+ "zenterm-secrets",
+ "zenterm-store",
+ "zenterm-view-api",
+ "zeroize",
+]
+
+[[package]]
 name = "zenterm-view-api"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "anyhow",
  "gpui",
@@ -9678,7 +9736,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-vt"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "alacritty_terminal",
  "base64",
@@ -9696,13 +9754,14 @@ dependencies = [
 
 [[package]]
 name = "zenterm-window-shell"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "anyhow",
  "gpui",
  "serde_json",
  "tempfile",
  "tracing",
+ "uuid",
  "zenterm-config",
  "zenterm-core",
  "zenterm-cwd",
@@ -9711,13 +9770,14 @@ dependencies = [
  "zenterm-settings-view",
  "zenterm-store",
  "zenterm-two-layer-tabbar",
+ "zenterm-vault",
  "zenterm-view-api",
  "zenterm-workspace-model",
 ]
 
 [[package]]
 name = "zenterm-workspace-model"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "anyhow",
  "sha2 0.10.9",
@@ -9731,7 +9791,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-wps"
-version = "1.4.2"
+version = "1.6.1"
 dependencies = [
  "parking_lot",
  "serde",

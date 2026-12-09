@@ -14,6 +14,10 @@ pub mod view_kind {
     /// the files leaf optional P1 widgets.
     pub const SYSINFO: &str = "sysinfo";
     pub const PROCESSES: &str = "processes";
+    /// the chrome leaf Termius-replacement vaults/hosts/tunnels/snippets views (`V15` §2.1).
+    pub const HOSTS: &str = "hosts";
+    pub const TUNNELS: &str = "tunnels";
+    pub const SNIPPETS: &str = "snippets";
 }
 
 /// Everything needed to (re)create a block view.
@@ -195,10 +199,90 @@ pub enum BlockCommand {
     /// Inject prompt text (simulating human paste) and optional Enter into an existing
     /// terminal PTY when explicitly authorized by `term.allow_pty_inject` (`V141` §2.2).
     InjectInput { text: String, enter: bool },
+    /// Explicit user-triggered snippet / credential fill (`V15` §2.3, `DEC-13`).
+    /// Never triggered automatically by terminal output; passes through T-05 hygiene.
+    FillSnippet { text: String, execute: bool },
+    /// Notify a terminal pane whether it participates in an active Broadcast Input group (`V15` §3.2).
+    SetBroadcast { active: bool, peer_count: usize },
+    /// Deliver already-encoded broadcast keystrokes from a sibling pane in the same group (`V15` §3.2).
+    ReceiveBroadcastBytes { bytes: Vec<u8> },
     /// Files/preview: open this path.
     OpenPath { path: String },
     /// Generic focus request.
     Focus,
+}
+
+/// One prompt inside a `keyboard-interactive` (2FA / OTP / PAM) authentication challenge.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyboardPrompt {
+    pub prompt: String,
+    pub echo: bool,
+}
+
+/// UI-agnostic authentication / host-key challenge emitted by `zenterm-conn` (`V15` §2.1).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum InteractiveChallenge {
+    /// First-seen SSH host key requiring explicit TOFU confirmation.
+    HostKeyTofu {
+        host: String,
+        port: u16,
+        algo: String,
+        fingerprint_sha256: String,
+    },
+    /// Changed SSH host key — MUST fail closed with zero 1-click "accept anyway" bypass.
+    HostKeyMismatch {
+        host: String,
+        port: u16,
+        expected: String,
+        presented: String,
+    },
+    /// Masked password prompt.
+    Password { prompt: String, host: String },
+    /// Private-key passphrase prompt.
+    Passphrase { key_path: String },
+    /// RFC 4256 `keyboard-interactive` challenge (2FA / TOTP / Duo / PAM).
+    KeyboardInteractive {
+        name: String,
+        instructions: String,
+        prompts: Vec<KeyboardPrompt>,
+    },
+}
+
+/// User answer to an [`InteractiveChallenge`]. Secret payloads are redacted in `Debug`.
+#[derive(Clone, PartialEq, Eq)]
+pub enum InteractiveResponse {
+    AcceptTofu,
+    Reject,
+    Secret(String),
+    KeyboardResponses(Vec<String>),
+}
+
+impl std::fmt::Debug for InteractiveResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            InteractiveResponse::AcceptTofu => f.write_str("AcceptTofu"),
+            InteractiveResponse::Reject => f.write_str("Reject"),
+            InteractiveResponse::Secret(_) => f.write_str("Secret(\"••••\")"),
+            InteractiveResponse::KeyboardResponses(v) => {
+                write!(f, "KeyboardResponses(<{} hidden>)", v.len())
+            }
+        }
+    }
+}
+
+/// Target endpoint for one side of the Dual-Pane SFTP view (`V15` §2.5, `DEC-10`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DualSftpTarget {
+    Local {
+        path: Option<String>,
+    },
+    Remote {
+        connection: ConnectionRef,
+        host_id: Option<String>,
+        path: Option<String>,
+    },
 }
 
 /// Toast severity.

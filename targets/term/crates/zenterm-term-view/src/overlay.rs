@@ -6,7 +6,7 @@ use gpui::{
     MouseButton, ParentElement, PathBuilder, Render, SharedString, StatefulInteractiveElement, Styled,
     Window, canvas, div, point, px,
 };
-use zenterm_view_api::ToastKind;
+use zenterm_view_api::{HostRequest, ToastKind};
 
 use crate::element::TermElement;
 use crate::theme::{RADIUS_LG, RADIUS_MD, RADIUS_SM, TEXT_LEFT, TEXT_TOP, Theme};
@@ -533,6 +533,191 @@ impl TermBlockView {
             pill.into_any_element()
         })
     }
+
+    /// Permanent red security badge on unencrypted Telnet sessions (`V15` §3.2).
+    fn render_cleartext_banner(&self) -> AnyElement {
+        let t = &self.theme;
+        div()
+            .absolute()
+            .top(px(8.0))
+            .left(px(10.0))
+            .px(px(8.0))
+            .py(px(3.0))
+            .rounded(px(RADIUS_SM))
+            .bg(t.error)
+            .text_color(gpui::white())
+            .text_size(t.small())
+            .font_weight(FontWeight::SEMIBOLD)
+            .child("CLEARTEXT · TELNET")
+            .into_any_element()
+    }
+
+    /// High-contrast amber/coral pill when this pane is broadcasting input (`V15` §3.2, `DEC-15`).
+    /// Offsets below the `Cmd+F` search bar when search is open (`Y9`) and lets the user
+    /// click to exclude/include this individual pane (`Y5`).
+    fn render_broadcast_badge(&self, cx: &mut Context<Self>) -> AnyElement {
+        let t = &self.theme;
+        let top = if self.search.is_open() { 44.0 } else { 8.0 };
+        let label = format!("BROADCAST · {} panes", self.broadcast_peers.max(1));
+        div()
+            .id("term-broadcast-pill")
+            .absolute()
+            .top(px(top))
+            .right(px(10.0))
+            .px(px(8.0))
+            .py(px(3.0))
+            .rounded(px(RADIUS_SM))
+            .bg(t.warning)
+            .text_color(gpui::black())
+            .text_size(t.small())
+            .font_weight(FontWeight::SEMIBOLD)
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(SharedString::from(label))
+            .child(div().opacity(0.75).child("×"))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(|v, _, w, cx| {
+                let _ = v.host.request(
+                    HostRequest::ToggleBroadcastPane {
+                        block_id: v.spec().block_id,
+                    },
+                    w,
+                    cx,
+                );
+            }))
+            .into_any_element()
+    }
+
+    /// Non-blocking in-pane overlay during background remote connect or retryable failure (`TRM-014`).
+    fn render_conn_phase_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let t = &self.theme;
+        match self.conn_phase() {
+            crate::view::ConnPhase::Connected => None,
+            crate::view::ConnPhase::Connecting => Some(
+                div()
+                    .absolute()
+                    .top(px(12.0))
+                    .left(px(12.0))
+                    .right(px(12.0))
+                    .px(px(12.0))
+                    .py(px(8.0))
+                    .rounded(px(RADIUS_MD))
+                    .bg(t.elevated)
+                    .border_1()
+                    .border_color(t.accent)
+                    .shadow(shadow(t, 4.0, 14.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(div().size(px(8.0)).rounded_full().bg(t.accent))
+                    .child(
+                        div()
+                            .text_size(t.small())
+                            .text_color(t.text)
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(SharedString::from(format!(
+                                "Connecting to {}…",
+                                self.spec().connection.short_label()
+                            ))),
+                    )
+                    .into_any_element(),
+            ),
+            crate::view::ConnPhase::Failed(err) => Some(
+                div()
+                    .absolute()
+                    .top(px(16.0))
+                    .left(px(16.0))
+                    .right(px(16.0))
+                    .px(px(14.0))
+                    .py(px(12.0))
+                    .rounded(px(RADIUS_LG))
+                    .bg(t.elevated)
+                    .border_1()
+                    .border_color(t.error)
+                    .shadow(shadow(t, 8.0, 20.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.0))
+                    .child(self.sheet_title(
+                        "!",
+                        t.error,
+                        t.error.opacity(0.18),
+                        format!("Connection failed · {}", self.spec().connection.short_label()),
+                    ))
+                    .child(
+                        div()
+                            .text_size(t.small())
+                            .text_color(t.text_secondary)
+                            .child(SharedString::from(err.clone())),
+                    )
+                    .child(
+                        div().flex().items_center().gap(px(8.0)).child(
+                            div()
+                                .id("term-connect-retry")
+                                .px(px(10.0))
+                                .py(px(5.0))
+                                .rounded(px(RADIUS_SM))
+                                .bg(t.accent)
+                                .text_color(gpui::white())
+                                .text_size(t.small())
+                                .font_weight(FontWeight::MEDIUM)
+                                .cursor_pointer()
+                                .child("Retry")
+                                .on_click(cx.listener(|v, _, w, cx| v.reconnect_now(w, cx))),
+                        ),
+                    )
+                    .into_any_element(),
+            ),
+        }
+    }
+
+    /// Non-intrusive top status banner when a remote SSH/Telnet/Serial session drops (`V15` §2.3).
+    fn render_reconnect_banner(&self, cx: &mut Context<Self>) -> AnyElement {
+        let t = &self.theme;
+        let msg = match self.reconnect_countdown {
+            Some(secs) => format!("Disconnected · Reconnecting in {secs}s…"),
+            None => "Disconnected".to_string(),
+        };
+        div()
+            .absolute()
+            .top(px(8.0))
+            .left(px(12.0))
+            .right(px(12.0))
+            .px(px(10.0))
+            .py(px(6.0))
+            .rounded(px(RADIUS_MD))
+            .bg(t.elevated)
+            .border_1()
+            .border_color(t.warning)
+            .shadow(shadow(t, 4.0, 12.0))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .text_size(t.small())
+                    .text_color(t.text)
+                    .child(SharedString::from(msg)),
+            )
+            .child(
+                div()
+                    .id("term-reconnect-now")
+                    .px(px(8.0))
+                    .py(px(3.0))
+                    .rounded(px(RADIUS_SM))
+                    .bg(t.accent)
+                    .text_color(gpui::white())
+                    .text_size(t.small())
+                    .font_weight(FontWeight::MEDIUM)
+                    .cursor_pointer()
+                    .child("Reconnect now")
+                    .on_click(cx.listener(|v, _, w, cx| v.reconnect_now(w, cx))),
+            )
+            .into_any_element()
+    }
 }
 
 /// Hover background unless the pointer is ignored (golden renders).
@@ -561,6 +746,17 @@ impl Render for TermBlockView {
         if self.search.is_open() {
             overlays.push(self.render_search(cx));
         }
+        if self.spec().connection.is_cleartext() {
+            overlays.push(self.render_cleartext_banner());
+        }
+        if self.broadcast_active {
+            overlays.push(self.render_broadcast_badge(cx));
+        }
+        if let Some(phase_banner) = self.render_conn_phase_overlay(cx) {
+            overlays.push(phase_banner);
+        } else if self.exited && !self.spec().connection.is_local() {
+            overlays.push(self.render_reconnect_banner(cx));
+        }
         overlays.extend(self.render_status(scrolled, cx));
         overlays.extend(self.render_tooltip());
         if let Some(sheet) = self.render_paste_sheet(cx).or_else(|| self.render_link_sheet(cx)) {
@@ -568,15 +764,19 @@ impl Render for TermBlockView {
         } else {
             overlays.extend(self.render_toast());
         }
-        div()
+        let mut root = div()
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus)
             .size_full()
             .flex()
             .flex_col()
             .bg(canvas_bg)
-            .overflow_hidden()
-            .on_key_down(cx.listener(Self::key_down))
+            .overflow_hidden();
+        if self.broadcast_active {
+            // High-contrast amber/coral safety border preventing accidental production input (`DEC-15`).
+            root = root.border_2().border_color(self.theme.warning);
+        }
+        root.on_key_down(cx.listener(Self::key_down))
             .on_action(cx.listener(|v, a: &Copy, w, cx| v.copy(a, w, cx)))
             .on_action(cx.listener(|v, a: &Paste, w, cx| v.paste(a, w, cx)))
             .on_action(cx.listener(|v, a: &Find, w, cx| v.find(a, w, cx)))

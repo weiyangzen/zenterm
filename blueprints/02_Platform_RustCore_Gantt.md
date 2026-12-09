@@ -1,9 +1,9 @@
 # 02_Platform_RustCore — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: b498464d3b54fe63`).
+> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: 19b9fb280042b96e`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **13** | Accepted `[x]`: **13** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **3,480**
+- Items: **17** | Accepted `[x]`: **17** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **10,450**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -20,6 +20,10 @@
 | `L1` | `[x]` | `PLT-011` | Theme preference in the platform (`blueprints/V131_ENV_PASTE_SPEC.md` §2.3): `zenterm_config::write_theme(dir, Option<ThemeMode>)` (rewrites only the top-level `theme` key of `settings.toml` with `toml_edit`, removes it for System, comments and other keys kept, temp file + rename, 0600) and `read_theme_pin(dir) -> Option<ThemeMode>` (None when the key is absent or the file unreadable); `HostRequest::SetTheme(Option<ThemeMode>)` in `zenterm-view-api` so block views (Settings) can ask the shell to switch | `250 / loc<800` | `[PLT-010, top#MST-008]` | `verify/gates/gate_plt_theme.sh` |
 | `L1` | `[x]` | `PLT-012` | Agentic layout CRUD, root-split, atomic grid, optimal geometry solver & sync UDS ack (`blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.1): `zenterm-view-api` adds `Placement::{SplitRootDown, SplitRootRight}`, optional `target_block`/`tab_id`/`tab_title` on block open, `HostRequest::{OpenGrid, LayoutOp(Move|Swap|Resize|Balance|Optimize), TabOp(New|Focus|Close)}`; `zenterm-layout` adds `LayoutAction::AddRoot { block, dir }`, `LayoutAction::TileGrid { blocks, rows, cols }` (strictly equal `1/r` and `1/c` bento shares), pure deterministic `optimize_grid_dims(n, viewport_px, cell_px, opts) -> GridPlan` (maximizing readable area + aspect fit while penalizing `cols < min_cols` / `rows < min_rows`), and serializable `LayoutSnapshot` (nodes, axes, shares, pixel rects); `zenterm-srv` extends UDS `zt` responses to return structured `block_id(s)` / `tab_id` / `layout` payloads | `950 / loc<2200` | `[PLT-009, PLT-011]` | `verify/gates/gate_plt_agentic_layout.sh` |
 | `L1` | `[x]` | `PLT-013` | Font fallback config & fail-closed PTY injection security switch contract (`blueprints/V141_FIXES_AND_INJECT_SPEC.md` §2.1): `zenterm-config` adds `Settings.font_fallbacks: Vec<String>` (validated) and `TermSettings.allow_pty_inject: bool` (default `false`) plus atomic `0600` TOML-preserving `write_pty_inject` / `read_pty_inject`; `zenterm-view-api` adds `Typography.mono_fallbacks`, `BlockCommand::InjectInput { text, enter }`, and `HostRequest::SetPtyInject(bool)`; `zenterm-srv` enforces fail-closed gating on synchronous UDS `zt.send` (refusing when `read_pty_inject(&config_dir) == false`) | `380 / loc<1200` | `[PLT-012]` | `verify/gates/gate_plt_v141.sh` |
+| `L2` | `[x]` | `PLT-014` | Mobile/Team-Ready `zenterm-vault` & Termius-Replacement View Contracts (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.1, `DEC-11`, `DEC-16`): create UI-free, UniFFI-ready pure-Rust `platform/crates/zenterm-vault/` (`#![forbid(unsafe_code)]`) + additive `zenterm-store` SQLite v2 migration (`vaults`, `host_groups`, `hosts`, `identities`, `port_forwards`, `snippets`, `workspace_templates` with `vault_id`, UUIDv7 IDs, and CRDT `(updated_ms, rev, deleted_ms)` tombstones); implement cycle-safe group inheritance resolver (`resolve_host`) and BYO single-file AEAD encrypted `.ztvault` export/import/CRDT-merge (Argon2id + AES-256-GCM envelope encryption, secrets exclusively via `zenterm-secrets`); extend `zenterm-view-api` with `ConnectionRef::{Serial, Telnet, Mosh}`, `view_kind::{HOSTS, TUNNELS, SNIPPETS}`, `InteractiveChallenge`, and `HostRequest` connection/SFTP/broadcast/template variants | `2,100 / loc<3500` | `[PLT-013, learn#LRN-007]` | `verify/gates/gate_plt_v15_vault.sh` |
+| `L2` | `[x]` | `PLT-015` | Full `zenterm-conn` SSH Engine (Jump Hosts, Proxies, 2FA, Certs/FIDO2, Port Forwarding `-L`/`-R`/`-D`, Full `~/.ssh/config`) & `zenterm-fs` Streaming SFTP + `chmod` (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.2, `DEC-10`, `DEC-12`): upgrade `zenterm-conn` with recursive `Include`-safe `~/.ssh/config` discovery + Zenterm config export, `KeyboardInteractive` 2FA/OTP + SSH certs + FIDO2/SK agent auth chain, multi-hop `ProxyJump` over `russh` `direct-tcpip` (per-hop `known_hosts` verification), HTTP/SOCKS5 proxies + optional system-OpenSSH `ProxyCommand` fallback, visual-ready `TunnelManager` (`-L`/`-R`/`-D` SOCKS5 with live metrics), and backoff reconnect controller; extend `zenterm-fs::Vfs` with `chmod` and chunked `TransferEngine`/`TransferQueue` supporting `Local↔Sftp` & `Sftp↔Sftp` recursive streaming with pause/cancel/retry/conflict policy; expose Vault/Conn/Tunnel RPC in `zenterm-srv` | `2,900 / loc<4500` | `[PLT-014]` | `verify/gates/gate_plt_v15_ssh_sftp.sh` |
+| `L2` | `[x]` | `PLT-016` | Multi-Protocol Transports (Serial / Telnet / Mosh), Multi-Host Parallel Runner & Remote SSH Telemetry (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.1, `DEC-14`): add pure-Rust `serialport` Serial adapter (auto-enumerate ports, baud/data-bits/parity/stop-bits/flow-control/DTR-RTS/local-echo), RFC 854 Telnet client (`cleartext = true`), argv-safe `mosh-client` launcher, bounded-concurrency Multi-Host `SshConnection::exec` batch runner (`batch.rs`), and throttled read-only remote `/proc` + `df` + `ps` telemetry probe (`stats.rs`) in `zenterm-conn` | `1,550 / loc<2800` | `[PLT-015]` | `verify/gates/gate_plt_v16_channels.sh` |
+| `L2` | `[x]` | `PLT-017` | Pure-Rust Ed25519 Keygen, Interactive Password/Passphrase Auth Hooks & Broadcast Control Contracts (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §3): add zero-new-dependency `#![forbid(unsafe_code)]` Ed25519 SSH keypair generator (`keygen.rs`: OpenSSH private PEM in `SecretString` + `ssh-ed25519` public key + SHA-256 fingerprint) and interactive `PasswordPrompt`/`PassphrasePrompt` auth hooks in `zenterm-conn`; extend `zenterm-view-api::HostRequest` with `SetBroadcastActiveTab { enabled: bool }` and `ToggleBroadcastPane { block_id: BlockId }` | `420 / loc<1200` | `[PLT-016]` | `verify/gates/gate_plt_v161_grill.sh` |
 
 ```mermaid
 flowchart LR
@@ -36,6 +40,10 @@ flowchart LR
     PLT_011["PLT-011 [x]"]
     PLT_012["PLT-012 [x]"]
     PLT_013["PLT-013 [x]"]
+    PLT_014["PLT-014 [x]"]
+    PLT_015["PLT-015 [x]"]
+    PLT_016["PLT-016 [x]"]
+    PLT_017["PLT-017 [x]"]
     PLT_001 --> PLT_002
     PLT_002 --> PLT_003
     PLT_002 --> PLT_004
@@ -54,4 +62,8 @@ flowchart LR
     PLT_009 --> PLT_012
     PLT_011 --> PLT_012
     PLT_012 --> PLT_013
+    PLT_013 --> PLT_014
+    PLT_014 --> PLT_015
+    PLT_015 --> PLT_016
+    PLT_016 --> PLT_017
 ```

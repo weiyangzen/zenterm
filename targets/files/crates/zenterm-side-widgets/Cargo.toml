@@ -8,6 +8,9 @@ publish.workspace = true
 
 [dependencies]
 zenterm-view-api = { workspace = true, features = ["gpui"] }
+zenterm-conn = { workspace = true }
+zenterm-cwd = { workspace = true }
+tokio = { workspace = true }
 gpui = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }

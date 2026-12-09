@@ -17,7 +17,11 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 dirs = { workspace = true }
 base64 = "0.22.1"
+glob = "0.3"
 hmac = "0.12.1"
+parking_lot = { workspace = true }
+serde = { workspace = true }
+serial2 = "0.2.39"
 sha1 = "0.10.6"
 
 [dev-dependencies]

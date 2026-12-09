@@ -1,16 +1,18 @@
 //! Normal launch and the wiring shared by every mode: daemon, registry, window, `zt` pumps.
 
-use crate::{hub::Hub, zt, zt::META_ARGV};
+use crate::{conn_mgr::ConnManager, hub::Hub, zt, zt::META_ARGV};
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui::{App, AppContext as _, Application, WindowHandle};
 use std::{cell::Cell, path::PathBuf, rc::Rc, sync::Arc, time::Duration, time::Instant};
 use zenterm_config::{Config, paths};
 use zenterm_files_view::FilesViewFactory;
+use zenterm_hosts_view::VaultViewFactory;
+use zenterm_secrets::SecretStore;
 use zenterm_srv::{Server, ServerConfig};
 use zenterm_term_view::{BackendFactory, DurableJobs, RestoreConfig, TermViewFactory, ViewOptions, local};
 use zenterm_view_api::host::{BlockViewFactory, BlockViewRegistry};
-use zenterm_view_api::{BlockSpec, DesignTokens, ThemeMode};
+use zenterm_view_api::{BlockSpec, DesignTokens, InteractiveChallenge, InteractiveResponse, ThemeMode};
 use zenterm_window_shell::{ShellDeps, WindowShell, WindowStyle, mode_of_appearance, open_main_window};
 
 /// The argv stored in a spec's meta by `zt run` / `zt ssh`.
@@ -57,25 +59,112 @@ pub fn restore_config(config: &Config, jobs: Option<Arc<DurableJobs>>) -> Restor
     }
 }
 
-/// The production factory set (term over `backend`, files, preview, sysinfo, processes). With
-/// `restore`, local terminals reattach-or-respawn instead of using `backend`.
+/// The production factory set (term over `backend` + native SSH/Serial/Telnet/Mosh via
+/// `ConnManager`, files + Dual-Pane SFTP, preview, hybrid local+remote sysinfo/processes,
+/// Hosts/Tunnels/Snippets Vault views, and Settings). With `restore`, local terminals
+/// reattach-or-respawn instead of using `backend`.
 pub fn factories(
     hub: &Rc<Hub>, server: &Server, opts: ViewOptions, backend: BackendFactory,
     restore: Option<RestoreConfig>,
 ) -> Vec<Rc<dyn BlockViewFactory>> {
-    let term = term_factory(hub, backend, opts);
+    let secrets: Arc<dyn SecretStore> = Arc::new(zenterm_secrets::KeychainStore::new());
+    let conn_mgr = Arc::new(ConnManager::new(server.vault.clone(), Arc::clone(&secrets)));
+    factories_with_conn_mgr(hub, server, opts, backend, restore, conn_mgr, secrets)
+}
+
+/// Same as [`factories`], using caller-supplied [`ConnManager`] and [`SecretStore`] (for
+/// `run_normal` challenge wiring and isolated E2E tests).
+pub fn factories_with_conn_mgr(
+    hub: &Rc<Hub>, server: &Server, opts: ViewOptions, backend: BackendFactory,
+    restore: Option<RestoreConfig>, conn_mgr: Arc<ConnManager>, secrets: Arc<dyn SecretStore>,
+) -> Vec<Rc<dyn BlockViewFactory>> {
+    conn_mgr.wire_vfs_hooks();
+    let term = term_factory(hub, backend, opts).with_remote_opener(conn_mgr.remote_opener());
     let term = match restore {
         Some(cfg) => term.with_restore(cfg),
         None => term,
     };
+    let files = files_factory(hub, server).with_vfs(conn_mgr.vfs_factory());
+    let sysinfo = zenterm_side_widgets::SysinfoFactory::default().with_remote_telemetry(
+        server.cwd.clone(),
+        conn_mgr.probe_lookup(),
+        conn_mgr.runtime(),
+    );
+    let processes = zenterm_side_widgets::ProcessesFactory::default().with_remote_telemetry(
+        server.cwd.clone(),
+        conn_mgr.probe_lookup(),
+        conn_mgr.runtime(),
+    );
+    let hosts = VaultViewFactory::hosts(
+        server.vault.clone(),
+        Arc::clone(&secrets),
+        Arc::clone(&conn_mgr) as Arc<dyn zenterm_hosts_view::TunnelBridge>,
+        Arc::clone(&conn_mgr) as Arc<dyn zenterm_hosts_view::BatchRunnerBridge>,
+    );
+    let tunnels = VaultViewFactory::tunnels(
+        server.vault.clone(),
+        Arc::clone(&secrets),
+        Arc::clone(&conn_mgr) as Arc<dyn zenterm_hosts_view::TunnelBridge>,
+        Arc::clone(&conn_mgr) as Arc<dyn zenterm_hosts_view::BatchRunnerBridge>,
+    );
+    let snippets = VaultViewFactory::snippets(
+        server.vault.clone(),
+        secrets,
+        Arc::clone(&conn_mgr) as Arc<dyn zenterm_hosts_view::TunnelBridge>,
+        conn_mgr as Arc<dyn zenterm_hosts_view::BatchRunnerBridge>,
+    );
     vec![
         Rc::new(term),
-        Rc::new(files_factory(hub, server)),
+        Rc::new(files),
         Rc::new(zenterm_files_view::PreviewViewFactory::default()),
-        Rc::new(zenterm_side_widgets::SysinfoFactory),
-        Rc::new(zenterm_side_widgets::ProcessesFactory),
+        Rc::new(sysinfo),
+        Rc::new(processes),
+        Rc::new(hosts),
+        Rc::new(tunnels),
+        Rc::new(snippets),
         Rc::new(settings_factory(server)),
     ]
+}
+
+/// Bridge background [`ConnManager`] interactive challenges (TOFU / MITM / Password /
+/// Passphrase / 2FA OTP) onto [`WindowShell::present_auth_challenge`] on the GPUI main
+/// thread (`MST-014`, `MST-017`). Serialized cleanly so concurrent handshakes queue without
+/// dropping or overwriting modals.
+pub fn wire_challenge_modal(conn_mgr: &Arc<ConnManager>, handle: WindowHandle<WindowShell>, cx: &mut App) {
+    let (tx, mut rx) =
+        unbounded::<(InteractiveChallenge, std::sync::mpsc::SyncSender<InteractiveResponse>)>();
+    conn_mgr.set_challenge_handler(Arc::new(move |challenge| {
+        let (reply_tx, reply_rx) = std::sync::mpsc::sync_channel(1);
+        if tx.unbounded_send((challenge, reply_tx)).is_err() {
+            return InteractiveResponse::Reject;
+        }
+        reply_rx.recv_timeout(Duration::from_secs(120)).unwrap_or(InteractiveResponse::Reject)
+    }));
+    cx.spawn(async move |cx| {
+        while let Some((challenge, reply_tx)) = rx.next().await {
+            let (done_tx, done_rx) = futures::channel::oneshot::channel::<()>();
+            let mut done_tx = Some(done_tx);
+            let res = cx.update_window(handle.into(), |_, _, cx| {
+                let _ = handle.update(cx, |shell, _, cx| {
+                    shell.present_auth_challenge(
+                        challenge,
+                        move |resp| {
+                            let _ = reply_tx.send(resp);
+                            if let Some(d) = done_tx.take() {
+                                let _ = d.send(());
+                            }
+                        },
+                        cx,
+                    );
+                });
+            });
+            if res.is_err() {
+                break;
+            }
+            let _ = done_rx.await;
+        }
+    })
+    .detach();
 }
 
 /// The Settings page (layered environment variables + Appearance + Security + About),
@@ -171,8 +260,15 @@ pub fn wire_zt_exec(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowS
     let (tx, mut rx) = unbounded::<(serde_json::Value, std::sync::mpsc::SyncSender<SyncReply>)>();
     let config_dir = server.config_dir().to_path_buf();
     let hub = hub.clone();
+    let conn_mgr = cx.try_global::<DesktopConnMgr>().map(|g| Arc::clone(&g.0));
 
     server.set_zt_handler(Arc::new(move |_verb, params| {
+        if params.get("verb").and_then(serde_json::Value::as_str) == Some("tunnel") {
+            let Some(mgr) = conn_mgr.as_ref() else {
+                return Err(zenterm_rpc::RpcError::internal("connection manager not attached"));
+            };
+            return zt::exec_tunnel_sync(mgr, &params).map_err(host_err_to_rpc);
+        }
         let (reply_tx, reply_rx) = std::sync::mpsc::sync_channel(1);
         tx.unbounded_send((params, reply_tx))
             .map_err(|_| zenterm_rpc::RpcError::new(zenterm_srv::ERR_HOST_NOT_ATTACHED, "shell closed"))?;
@@ -204,7 +300,32 @@ pub fn wire_zt_exec(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowS
 fn pump_daemon(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>, cx: &mut App) {
     wire_zt_exec(server, hub, handle, cx);
     let h = hub.clone();
+    let mgr_for_events = cx.try_global::<DesktopConnMgr>().map(|g| Arc::clone(&g.0));
     pump(forward(server, "zt:**"), handle, cx, move |ev, w, cx| {
+        if ev.data.get("verb").and_then(serde_json::Value::as_str) == Some("tunnel") {
+            if let Some(mgr) = mgr_for_events.clone() {
+                let req = ev.data.clone();
+                let hub_bg = h.clone();
+                cx.spawn(async move |cx| {
+                    let res =
+                        cx.background_executor().spawn(async move { zt::exec_tunnel_sync(&mgr, &req) }).await;
+                    if let Err(e) = res {
+                        let _ = cx.update_window(handle.into(), |_, w, cx| {
+                            let _ = hub_bg.request(
+                                zenterm_view_api::host::HostRequest::Notify(zenterm_view_api::Toast {
+                                    kind: zenterm_view_api::ToastKind::Warning,
+                                    message: e.to_string(),
+                                }),
+                                w,
+                                cx,
+                            );
+                        });
+                    }
+                })
+                .detach();
+            }
+            return;
+        }
         if let Err(e) = zt::route(&h, &ev.data, w, cx) {
             tracing::debug!(topic = %ev.topic, error = %e, "zt event refused");
         }
@@ -250,6 +371,10 @@ pub fn apply_font_settings(tokens: &mut DesignTokens, settings: &zenterm_config:
 pub struct Daemon(pub Option<Server>);
 impl gpui::Global for Daemon {}
 
+/// Shared desktop connection manager, registered on GPUI `App` (`MST-017`).
+pub struct DesktopConnMgr(pub Arc<ConnManager>);
+impl gpui::Global for DesktopConnMgr {}
+
 /// Open the main window over `server` with `factories` (bound to `hub`).
 pub fn open_shell(
     cx: &mut App, server: &Server, hub: &Rc<Hub>, factories: Vec<Rc<dyn BlockViewFactory>>, config: Config,
@@ -272,6 +397,8 @@ pub fn open_shell(
     deps.config_dir = Some(config_dir);
     // Rail and window bounds, written as they change so a crash keeps them (V131 §2.3).
     deps.state_file = Some(paths::data_dir().join("ui-state.json"));
+    // Termius-replacement Vault backing ⇧⌘K Quick Connect, ConnectHost & Workspace Templates.
+    deps.vault = Some(server.vault.clone());
     let socket = server.socket_path().to_path_buf();
     deps.on_layer_closed = Some(Arc::new(move || env_gc(&socket)));
     let handle = open_main_window(cx, deps)?;
@@ -341,9 +468,21 @@ pub fn run_normal() {
         if durable {
             crate::jobs::start_reaper(jobs.clone(), server.store.clone());
         }
-        let facs = factories(&hub, &server, opts, backend, Some(restore));
+        let secrets: Arc<dyn SecretStore> = Arc::new(zenterm_secrets::KeychainStore::new());
+        let conn_mgr = Arc::new(ConnManager::new(server.vault.clone(), Arc::clone(&secrets)));
+        cx.set_global(DesktopConnMgr(Arc::clone(&conn_mgr)));
+        let facs = factories_with_conn_mgr(
+            &hub,
+            &server,
+            opts,
+            backend,
+            Some(restore),
+            Arc::clone(&conn_mgr),
+            secrets,
+        );
         let handle = open_shell(cx, &server, &hub, facs, config, WindowStyle::default())
             .unwrap_or_else(|e| fatal(&format!("cannot open the main window: {e:#}")));
+        wire_challenge_modal(&conn_mgr, handle, cx);
         let t_open = ms();
         // The daemon event pumps are wired on the first frame or 500 ms after the window opens,
         // whichever comes first: on some displays (e.g. a bare X server) frames may never come.

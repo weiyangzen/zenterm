@@ -11,6 +11,8 @@ zenterm-view-api = { workspace = true }
 zenterm-conn = { workspace = true }
 russh-sftp = "4.0.0"
 tokio = { workspace = true }
+parking_lot = { workspace = true }
+serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }

@@ -42,6 +42,15 @@ pub enum ConnError {
         /// Remote user name.
         user: String,
     },
+    /// User cancelled an interactive authentication or 2FA prompt.
+    #[error("authentication cancelled by user")]
+    AuthCancelled,
+    /// Upstream HTTP CONNECT or SOCKS5 proxy failed.
+    #[error("proxy error: {0}")]
+    Proxy(String),
+    /// SSH port-forwarding tunnel failed.
+    #[error("tunnel error: {0}")]
+    Tunnel(String),
     /// The connection did not complete within `ConnOptions::connect_timeout`.
     #[error("connection timed out")]
     Timeout,

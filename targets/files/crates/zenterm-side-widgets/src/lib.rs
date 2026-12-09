@@ -8,11 +8,13 @@
 #![forbid(unsafe_code)]
 
 pub mod processes;
+pub mod remote;
 pub mod sampler;
 pub mod style;
 pub mod views;
 
 pub use processes::{ProcRow, ProcessProbe, Sig, SignalError, SignalFlow};
+pub use remote::{HybridProcessProbe, HybridSysSource, RemoteProbeLookup};
 pub use sampler::{SysHistory, SysReading, SysSource};
 pub use views::{ProcessesView, SysinfoView};
 
@@ -28,9 +30,36 @@ pub const SYSINFO_INTERVAL: Duration = Duration::from_secs(1);
 /// Refresh period of the process table.
 pub const PROCESSES_INTERVAL: Duration = Duration::from_secs(2);
 
-/// Factory for the `sysinfo` widget.
-#[derive(Clone, Debug, Default)]
-pub struct SysinfoFactory;
+/// Factory for the `sysinfo` widget (local, or local + remote SSH telemetry via `HotCwdBus`).
+#[derive(Clone, Default)]
+pub struct SysinfoFactory {
+    remote: Option<(
+        Arc<zenterm_cwd::HotCwdBus>,
+        RemoteProbeLookup,
+        tokio::runtime::Handle,
+    )>,
+}
+
+impl std::fmt::Debug for SysinfoFactory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SysinfoFactory")
+            .field("remote", &self.remote.is_some())
+            .finish()
+    }
+}
+
+impl SysinfoFactory {
+    /// Wire remote SSH telemetry following `bus` (`V15` §3.4, `FIL-006`).
+    pub fn with_remote_telemetry(
+        mut self,
+        bus: Arc<zenterm_cwd::HotCwdBus>,
+        lookup: RemoteProbeLookup,
+        rt: tokio::runtime::Handle,
+    ) -> Self {
+        self.remote = Some((bus, lookup, rt));
+        self
+    }
+}
 
 impl BlockViewFactory for SysinfoFactory {
     fn kind(&self) -> &'static str {
@@ -44,16 +73,28 @@ impl BlockViewFactory for SysinfoFactory {
         cx: &mut App,
     ) -> anyhow::Result<Box<dyn BlockView>> {
         let style = style::Style::new(host.tokens(cx));
-        let source: views::SharedSource = Arc::new(Mutex::new(Box::<sampler::SysinfoSource>::default()));
+        let source: views::SharedSource = match &self.remote {
+            Some((bus, lookup, rt)) => Arc::new(Mutex::new(Box::new(HybridSysSource::new(
+                Arc::clone(bus),
+                Arc::clone(lookup),
+                rt.clone(),
+            )))),
+            None => Arc::new(Mutex::new(Box::<sampler::SysinfoSource>::default())),
+        };
+        let bus_for_badge = self.remote.as_ref().map(|(b, _, _)| Arc::clone(b));
         let view = cx.new(|cx| {
-            SysinfoView::new(
+            let mut v = SysinfoView::new(
                 style,
                 source,
                 SysHistory::default(),
                 Some(SYSINFO_INTERVAL),
                 window,
                 cx,
-            )
+            );
+            if let Some(b) = bus_for_badge {
+                v.set_hot_cwd_bus(b);
+            }
+            v
         });
         Ok(Box::new(WidgetBlock {
             spec,
@@ -64,9 +105,36 @@ impl BlockViewFactory for SysinfoFactory {
     }
 }
 
-/// Factory for the `processes` widget.
-#[derive(Clone, Debug, Default)]
-pub struct ProcessesFactory;
+/// Factory for the `processes` widget (local, or local + remote SSH process monitor via `HotCwdBus`).
+#[derive(Clone, Default)]
+pub struct ProcessesFactory {
+    remote: Option<(
+        Arc<zenterm_cwd::HotCwdBus>,
+        RemoteProbeLookup,
+        tokio::runtime::Handle,
+    )>,
+}
+
+impl std::fmt::Debug for ProcessesFactory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProcessesFactory")
+            .field("remote", &self.remote.is_some())
+            .finish()
+    }
+}
+
+impl ProcessesFactory {
+    /// Wire remote SSH process listing following `bus` (`V15` §3.4, `FIL-006`).
+    pub fn with_remote_telemetry(
+        mut self,
+        bus: Arc<zenterm_cwd::HotCwdBus>,
+        lookup: RemoteProbeLookup,
+        rt: tokio::runtime::Handle,
+    ) -> Self {
+        self.remote = Some((bus, lookup, rt));
+        self
+    }
+}
 
 impl BlockViewFactory for ProcessesFactory {
     fn kind(&self) -> &'static str {
@@ -80,8 +148,22 @@ impl BlockViewFactory for ProcessesFactory {
         cx: &mut App,
     ) -> anyhow::Result<Box<dyn BlockView>> {
         let style = style::Style::new(host.tokens(cx));
-        let probe: views::SharedProbe = Arc::new(Mutex::new(Box::<processes::SysinfoProbe>::default()));
-        let view = cx.new(|cx| ProcessesView::new(style, probe, Some(PROCESSES_INTERVAL), window, cx));
+        let probe: views::SharedProbe = match &self.remote {
+            Some((bus, lookup, rt)) => Arc::new(Mutex::new(Box::new(HybridProcessProbe::new(
+                Arc::clone(bus),
+                Arc::clone(lookup),
+                rt.clone(),
+            )))),
+            None => Arc::new(Mutex::new(Box::<processes::SysinfoProbe>::default())),
+        };
+        let bus_for_badge = self.remote.as_ref().map(|(b, _, _)| Arc::clone(b));
+        let view = cx.new(|cx| {
+            let mut v = ProcessesView::new(style, probe, Some(PROCESSES_INTERVAL), window, cx);
+            if let Some(b) = bus_for_badge {
+                v.set_hot_cwd_bus(b);
+            }
+            v
+        });
         Ok(Box::new(WidgetBlock {
             spec,
             view,

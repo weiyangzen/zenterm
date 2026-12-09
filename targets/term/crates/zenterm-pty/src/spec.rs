@@ -98,6 +98,19 @@ impl SpawnSpec {
         ))
     }
 
+    /// Build a safe argv-only Mosh launch spec via [`zenterm_conn::mosh_command`] (`V15` §3.2).
+    #[cfg(feature = "ssh")]
+    pub fn mosh(opts: &zenterm_conn::MoshOptions, cwd: impl Into<PathBuf>) -> io::Result<Self> {
+        let bin = zenterm_conn::find_mosh_binary().map_err(|e| match e {
+            zenterm_conn::ConnError::Unsupported(m) => io::Error::new(io::ErrorKind::NotFound, m),
+            other => io::Error::other(other.to_string()),
+        })?;
+        let cmd = zenterm_conn::mosh_command(opts)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e.to_string()))?;
+        let args = cmd.into_iter().skip(1).collect();
+        Ok(Self::new(bin.to_string_lossy().into_owned(), args, cwd))
+    }
+
     /// Rejects specs that could never be spawned safely: a missing working
     /// directory, an empty or NUL-containing program, malformed env pairs or
     /// malformed `env_remove` names.

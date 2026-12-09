@@ -22,6 +22,9 @@ zenterm-rpc = { workspace = true }
 zenterm-secrets = { workspace = true }
 zenterm-config = { workspace = true }
 zenterm-cwd = { workspace = true }
+zenterm-conn = { workspace = true }
+zenterm-vault = { workspace = true }
+uuid = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 anyhow = { workspace = true }

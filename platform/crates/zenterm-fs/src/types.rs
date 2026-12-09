@@ -116,6 +116,38 @@ pub trait Vfs: Send + Sync {
     fn mkdir(&self, path: &str) -> Result<(), FsError>;
     /// Canonical absolute path (symlinks resolved, must stay permitted).
     fn realpath(&self, path: &str) -> Result<String, FsError>;
+    /// Change POSIX permission bits (`mode & 0o7777`) on `path` without following symlinks (`V15` §2.2).
+    fn chmod(&self, _path: &str, _mode: u32) -> Result<(), FsError> {
+        Err(FsError::Unsupported)
+    }
+    /// Stream-read `path` in chunks of up to `chunk_size` bytes, invoking `on_chunk` for each chunk.
+    /// Zero whole-file RAM buffering on `LocalVfs` and `SftpVfs` (`V15` §2.2).
+    fn read_stream(
+        &self,
+        path: &str,
+        chunk_size: usize,
+        on_chunk: &mut dyn FnMut(&[u8]) -> Result<(), FsError>,
+    ) -> Result<u64, FsError> {
+        let data = self.read_file(path, 64 * 1024 * 1024)?;
+        let step = chunk_size.max(1);
+        for chunk in data.chunks(step) {
+            on_chunk(chunk)?;
+        }
+        Ok(data.len() as u64)
+    }
+    /// Stream-write `path` atomically from `next_chunk` until it returns `Ok(None)`.
+    /// Zero whole-file RAM buffering on `LocalVfs` and `SftpVfs` (`V15` §2.2).
+    fn write_stream(
+        &self,
+        path: &str,
+        next_chunk: &mut dyn FnMut() -> Result<Option<Vec<u8>>, FsError>,
+    ) -> Result<FileStat, FsError> {
+        let mut buf = Vec::new();
+        while let Some(chunk) = next_chunk()? {
+            buf.extend_from_slice(&chunk);
+        }
+        self.write_file_atomic(path, &buf, None)
+    }
 }
 
 /// Hidden-name rule shared by all backends.

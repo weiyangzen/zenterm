@@ -22,6 +22,14 @@ pub(crate) enum Icon {
     Sun,
     /// Dark theme (shown in light mode: "switch to dark").
     Moon,
+    /// Vault Hosts rack icon (`V15` §2.4).
+    Server,
+    /// Port Forwarding tunnels icon (`V15` §2.4).
+    Arrows,
+    /// Snippets & Multi-Host runner icon (`V15` §3.3).
+    Code,
+    /// Broadcast Input active indicator (`V15` §3.3).
+    Radio,
 }
 
 impl Icon {
@@ -34,6 +42,10 @@ impl Icon {
             "list" | "processes" => Icon::List,
             "gear" | "settings" => Icon::Gear,
             "document" | "file" => Icon::Document,
+            "server" | "hosts" => Icon::Server,
+            "arrows" | "tunnels" => Icon::Arrows,
+            "code" | "snippets" => Icon::Code,
+            "radio" | "broadcast" => Icon::Radio,
             _ => Icon::for_kind(view),
         }
     }
@@ -46,6 +58,9 @@ impl Icon {
             view_kind::PREVIEW => Icon::Document,
             view_kind::SYSINFO => Icon::Gauge,
             view_kind::PROCESSES => Icon::List,
+            view_kind::HOSTS => Icon::Server,
+            view_kind::TUNNELS => Icon::Arrows,
+            view_kind::SNIPPETS => Icon::Code,
             crate::view::SETTINGS_KIND => Icon::Gear,
             _ => Icon::Unknown,
         }
@@ -231,6 +246,55 @@ pub(crate) fn paint_icon(window: &mut Window, icon: Icon, b: Bounds<Pixels>, col
             pb.move_to(p(0.86, 0.18));
             pb.line_to(p(0.86, 0.82));
             paint(window, pb.build(), color);
+        }
+        Icon::Server => {
+            rounded_rect(window, p(0.12, 0.14), p(0.88, 0.44), 0.08 * s, w, color);
+            rounded_rect(window, p(0.12, 0.56), p(0.88, 0.86), 0.08 * s, w, color);
+            dot(window, p(0.28, 0.29), 0.05 * s, color);
+            dot(window, p(0.28, 0.71), 0.05 * s, color);
+            for y in [0.29, 0.71] {
+                let mut pb = stroke();
+                pb.move_to(p(0.44, y));
+                pb.line_to(p(0.74, y));
+                paint(window, pb.build(), color);
+            }
+        }
+        Icon::Arrows => {
+            let mut pb = stroke();
+            pb.move_to(p(0.16, 0.34));
+            pb.line_to(p(0.84, 0.34));
+            pb.move_to(p(0.66, 0.18));
+            pb.line_to(p(0.84, 0.34));
+            pb.line_to(p(0.66, 0.50));
+            paint(window, pb.build(), color);
+            let mut pb = stroke();
+            pb.move_to(p(0.84, 0.66));
+            pb.line_to(p(0.16, 0.66));
+            pb.move_to(p(0.34, 0.50));
+            pb.line_to(p(0.16, 0.66));
+            pb.line_to(p(0.34, 0.82));
+            paint(window, pb.build(), color);
+        }
+        Icon::Code => {
+            let mut pb = stroke();
+            pb.move_to(p(0.34, 0.24));
+            pb.line_to(p(0.12, 0.50));
+            pb.line_to(p(0.34, 0.76));
+            paint(window, pb.build(), color);
+            let mut pb = stroke();
+            pb.move_to(p(0.66, 0.24));
+            pb.line_to(p(0.88, 0.50));
+            pb.line_to(p(0.66, 0.76));
+            paint(window, pb.build(), color);
+            let mut pb = stroke();
+            pb.move_to(p(0.56, 0.20));
+            pb.line_to(p(0.44, 0.80));
+            paint(window, pb.build(), color);
+        }
+        Icon::Radio => {
+            dot(window, p(0.5, 0.5), 0.11 * s, color);
+            circle(window, p(0.5, 0.5), 0.26 * s, w, color);
+            circle(window, p(0.5, 0.5), 0.42 * s, w, color);
         }
     }
 }
