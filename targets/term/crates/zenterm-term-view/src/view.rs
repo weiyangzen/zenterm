@@ -183,10 +183,21 @@ fn flood_wait(last_paint: Option<(Instant, u64)>, parsed: u64, now: Instant) -> 
     }
 }
 
+/// Asynchronous connection lifecycle for remote channels (`TRM-014`, `R1`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConnPhase {
+    /// Local pane or established remote channel.
+    Connected,
+    /// Remote channel handshake running off the GPUI main thread.
+    Connecting,
+    /// Remote channel failed to connect (pane stays alive with in-pane Retry card).
+    Failed(String),
+}
+
 /// The terminal pane.
 pub struct TermBlockView {
     pub(crate) focus: FocusHandle,
-    host: Rc<dyn ShellHostApi>,
+    pub(crate) host: Rc<dyn ShellHostApi>,
     spec: BlockSpec,
     pub(crate) session: TermSession,
     pub(crate) io: PaneIo,
@@ -216,6 +227,23 @@ pub struct TermBlockView {
     toast_task: Option<Task<()>>,
     /// Crash restore: durable job + meta sink ([`crate::restore`]).
     restore: crate::restore::ViewRestore,
+    /// Optional SSH/remote channel opener for live auto-reconnect (`V15` §2.3).
+    remote_opener: Option<crate::channels::RemoteOpener>,
+    /// Exponential-backoff reconnect policy for dropped remote sessions (`V15` §2.3).
+    reconnect_policy: zenterm_conn::ReconnectPolicy,
+    /// Seconds until next automatic reconnect attempt (`Some(n)` when disconnected).
+    pub(crate) reconnect_countdown: Option<u64>,
+    reconnect_task: Option<Task<()>>,
+    /// Async remote channel connection phase (`TRM-014`, `R1`).
+    pub(crate) conn_phase: ConnPhase,
+    /// Background connection task handle (dropped on cancel/replacement).
+    connect_task: Option<Task<()>>,
+    /// Host Startup Snippet deferred until first remote output or fallback timer (`Y4`).
+    pending_startup_snippet: Option<String>,
+    startup_snippet_task: Option<Task<()>>,
+    /// Broadcast Input state (`V15` §3.2, `DEC-15`): amber/coral border + keystroke fan-out.
+    pub(crate) broadcast_active: bool,
+    pub(crate) broadcast_peers: usize,
 }
 
 impl TermBlockView {
@@ -294,7 +322,44 @@ impl TermBlockView {
             blink_task: None,
             toast_task: None,
             restore: crate::restore::ViewRestore::default(),
+            remote_opener: None,
+            reconnect_policy: zenterm_conn::ReconnectPolicy::default(),
+            reconnect_countdown: None,
+            reconnect_task: None,
+            conn_phase: ConnPhase::Connected,
+            connect_task: None,
+            pending_startup_snippet: None,
+            startup_snippet_task: None,
+            broadcast_active: false,
+            broadcast_peers: 0,
         };
+        if let Some(snippet) = view
+            .spec
+            .meta
+            .get(crate::channels::META_STARTUP_SNIPPET)
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+        {
+            if view.opts.settle_bytes.is_some() {
+                if let Ok((bytes, deferred_enter)) =
+                    crate::session::prepare_inject_input(&snippet, true, false)
+                {
+                    if !bytes.is_empty() {
+                        view.io.write(bytes);
+                    }
+                    if deferred_enter {
+                        view.io.write(b"\r".to_vec());
+                    }
+                }
+            } else {
+                // Defer until first output chunk or 600 ms fallback (`TRM-014`, `Y4`).
+                view.pending_startup_snippet = Some(snippet);
+                if view.spec.connection.is_local() {
+                    view.arm_startup_snippet_timer(window, cx);
+                }
+            }
+        }
         if let Some(bytes) = view.opts.settle_bytes {
             if !view.io.wait_parsed(bytes, Duration::from_secs(5)) {
                 tracing::warn!("golden replay did not finish parsing in time");
@@ -379,10 +444,20 @@ impl TermBlockView {
                     let fx = self.session.on_signals(signals);
                     self.apply(fx, window, cx);
                 }
-                PtyEvent::Wake => redraw = true,
-                PtyEvent::Eof => {
-                    self.exited = true;
+                PtyEvent::Wake => {
                     redraw = true;
+                    if self.conn_phase == ConnPhase::Connected && self.pending_startup_snippet.is_some() {
+                        self.deliver_pending_startup_snippet();
+                    }
+                }
+                PtyEvent::Eof => {
+                    if self.conn_phase == ConnPhase::Connected {
+                        self.exited = true;
+                        redraw = true;
+                        if !self.spec.connection.is_local() && self.auto_reconnect_enabled() {
+                            self.schedule_reconnect(window, cx);
+                        }
+                    }
                 }
             }
         }
@@ -452,6 +527,9 @@ impl TermBlockView {
     }
 
     fn poll_process(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.conn_phase != ConnPhase::Connected {
+            return;
+        }
         let (fg, cwd, exit) = {
             let mut b = self.io.backend().lock();
             let cwd = if self.session.has_cur_cwd() {
@@ -549,11 +627,251 @@ impl TermBlockView {
 
     // ── Output to the PTY ─────────────────────────────────────────────────────────────────
 
+    /// Install the remote channel opener used for auto-reconnect / manual retry (`V15` §2.3).
+    pub fn set_remote_opener(&mut self, opener: crate::channels::RemoteOpener) {
+        self.remote_opener = Some(opener);
+    }
+
+    fn auto_reconnect_enabled(&self) -> bool {
+        self.spec
+            .meta
+            .get(crate::channels::META_AUTO_RECONNECT)
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true)
+            && self.opts.settle_bytes.is_none()
+    }
+
+    fn schedule_reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.reconnect_task.is_some() {
+            return;
+        }
+        let Some(delay) = self.reconnect_policy.next_delay() else {
+            return;
+        };
+        self.reconnect_countdown = Some(delay.as_secs().max(1));
+        self.reconnect_task = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(delay).await;
+            let _ = this.update_in(cx, |v, w, cx| {
+                v.reconnect_task = None;
+                v.reconnect_now(w, cx);
+            });
+        }));
+    }
+
+    /// Current asynchronous connection phase (`TRM-014`).
+    pub fn conn_phase(&self) -> &ConnPhase {
+        &self.conn_phase
+    }
+
+    fn arm_startup_snippet_timer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pending_startup_snippet.is_none() {
+            return;
+        }
+        self.startup_snippet_task = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(600)).await;
+            let _ = this.update(cx, |v, _| {
+                if v.conn_phase == ConnPhase::Connected {
+                    v.deliver_pending_startup_snippet();
+                }
+            });
+        }));
+    }
+
+    fn deliver_pending_startup_snippet(&mut self) {
+        self.startup_snippet_task = None;
+        let Some(snippet) = self.pending_startup_snippet.take() else {
+            return;
+        };
+        let bracketed = self.io.terminal().lock().mode_bracketed_paste();
+        if let Ok((bytes, deferred_enter)) = crate::session::prepare_inject_input(&snippet, true, bracketed) {
+            if !bytes.is_empty() {
+                self.io.write(bytes);
+            }
+            if deferred_enter {
+                self.io.write(b"\r".to_vec());
+            }
+        }
+    }
+
+    /// Connect (or reconnect) a remote channel off the GPUI main thread (`TRM-014`, `R1`).
+    pub(crate) fn begin_async_connect(
+        &mut self,
+        size: crate::backend::GridSize,
+        is_reconnect: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.conn_phase == ConnPhase::Connecting {
+            return;
+        }
+        self.conn_phase = ConnPhase::Connecting;
+        self.exited = false;
+        self.reconnect_task = None;
+        self.reconnect_countdown = None;
+        let spec = self.spec.clone();
+        let opener = self.remote_opener.clone();
+        self.connect_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { crate::channels::open_channel_backend(&spec, size, opener.as_ref()) })
+                .await;
+            let _ = this.update_in(cx, |v, w, cx| {
+                v.finish_async_connect(result, size, is_reconnect, w, cx);
+            });
+        }));
+        cx.notify();
+    }
+
+    fn finish_async_connect(
+        &mut self,
+        result: std::io::Result<Box<dyn crate::backend::PtyBackend>>,
+        size: crate::backend::GridSize,
+        is_reconnect: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.connect_task = None;
+        match result {
+            Ok(backend) => {
+                let backend = crate::channels::maybe_wrap_logging(backend, &self.spec);
+                let (rows, cols) = if self.render.size.0 > 0 && self.render.size.1 > 0 {
+                    self.render.size
+                } else {
+                    (size.rows.max(1), size.cols.max(1))
+                };
+                let terminal = zenterm_vt::Terminal::new(rows, cols, self.opts.scrollback, self.opts.policy);
+                match PaneIo::start(backend, terminal) {
+                    Ok((io, bell)) => {
+                        self.io = io;
+                        if rows > 0 && cols > 0 {
+                            self.io.resize(crate::backend::GridSize {
+                                rows,
+                                cols,
+                                pixel_width: 0,
+                                pixel_height: 0,
+                            });
+                        }
+                        self.conn_phase = ConnPhase::Connected;
+                        self.exited = false;
+                        self.reconnect_policy.reset();
+                        self._tasks.push(cx.spawn_in(window, async move |this, cx| {
+                            let mut bell = bell;
+                            while bell.next().await.is_some() {
+                                if this.update_in(cx, |v, w, cx| v.drain_events(w, cx)).is_err() {
+                                    break;
+                                }
+                            }
+                        }));
+                        // Re-arm startup snippet on initial connect (`Y4`).
+                        if !is_reconnect && self.pending_startup_snippet.is_some() {
+                            self.arm_startup_snippet_timer(window, cx);
+                        }
+                        if is_reconnect {
+                            self.show_toast(
+                                Toast {
+                                    kind: ToastKind::Success,
+                                    message: format!("Reconnected to {}", self.spec.connection.short_label()),
+                                },
+                                cx,
+                            );
+                        }
+                        let _ = self.host.request(
+                            HostRequest::HeaderChanged {
+                                block_id: self.spec.block_id.clone(),
+                            },
+                            window,
+                            cx,
+                        );
+                        cx.notify();
+                    }
+                    Err(e) => {
+                        self.conn_phase = ConnPhase::Failed(e.to_string());
+                        self.exited = true;
+                        let _ = self.host.request(
+                            HostRequest::HeaderChanged {
+                                block_id: self.spec.block_id.clone(),
+                            },
+                            window,
+                            cx,
+                        );
+                        cx.notify();
+                    }
+                }
+            }
+            Err(e) => {
+                let msg = e.to_string();
+                let terminal_refusal = msg.contains("host key")
+                    || msg.contains("cancelled")
+                    || msg.contains("man-in-the-middle");
+                self.conn_phase = ConnPhase::Failed(msg.clone());
+                self.exited = true;
+                if is_reconnect {
+                    self.show_toast(
+                        Toast {
+                            kind: ToastKind::Warning,
+                            message: format!("Reconnect failed: {msg}"),
+                        },
+                        cx,
+                    );
+                    if self.auto_reconnect_enabled() && !terminal_refusal {
+                        self.schedule_reconnect(window, cx);
+                    }
+                }
+                let _ = self.host.request(
+                    HostRequest::HeaderChanged {
+                        block_id: self.spec.block_id.clone(),
+                    },
+                    window,
+                    cx,
+                );
+                cx.notify();
+            }
+        }
+    }
+
+    /// Manually reconnect a dropped or failed remote session off the UI thread (`TRM-014`, `R1`).
+    pub fn reconnect_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.conn_phase == ConnPhase::Connecting {
+            return;
+        }
+        let (rows, cols) = self.render.size;
+        let size = crate::backend::GridSize {
+            rows: if rows > 0 { rows } else { 24 },
+            cols: if cols > 0 { cols } else { 80 },
+            pixel_width: 0,
+            pixel_height: 0,
+        };
+        self.begin_async_connect(size, true, window, cx);
+    }
+
+    /// Send user-typed bytes to this pane AND fan out via Broadcast Input when active (`V15` §3.2).
+    pub fn write_user_input(&mut self, bytes: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
+        if bytes.is_empty() {
+            return;
+        }
+        let fanout = self.broadcast_active.then(|| bytes.clone());
+        self.write_input(bytes, cx);
+        if let Some(b) = fanout {
+            let _ = self.host.request(
+                HostRequest::BroadcastBytes {
+                    source_block: self.spec.block_id.clone(),
+                    bytes: b,
+                },
+                window,
+                cx,
+            );
+        }
+    }
+
     /// Send user input: snaps the viewport back to live output and clears the selection.
     pub fn write_input(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
         if bytes.is_empty() {
             return;
         }
+        let local_echo = matches!(
+            self.spec.connection,
+            zenterm_view_api::ConnectionRef::Serial { .. }
+        ) && self.spec.meta.get("serial:local_echo").and_then(|v| v.as_bool()) == Some(true);
         // Repaint now only when the input itself changed what is shown (viewport snap,
         // selection cleared, cursor un-blinked); an echo repaints through the PTY wake-up.
         // A speculative repaint here would present a frame without the echo and, with the
@@ -564,7 +882,19 @@ impl TermBlockView {
             if scrolled {
                 t.scroll_to_bottom();
             }
-            scrolled || t.term_mut().selection.take().is_some()
+            let sel = t.term_mut().selection.take().is_some();
+            if local_echo {
+                for &b in &bytes {
+                    if b == b'\r' {
+                        t.advance(b"\r\n");
+                    } else if b == 0x7f || b == 0x08 {
+                        t.advance(b"\x08 \x08");
+                    } else if b == b'\n' || b == b'\t' || (0x20..0x7f).contains(&b) || b >= 0x80 {
+                        t.advance(&[b]);
+                    }
+                }
+            }
+            scrolled || sel || local_echo
         };
         self.io.write(bytes);
         let was_on = self.cursor_on;
@@ -588,7 +918,7 @@ impl TermBlockView {
                 Ok(())
             }
             BlockCommand::Paste { text } => {
-                self.paste_text(&text, cx);
+                self.paste_text_in(&text, Some(window), cx);
                 Ok(())
             }
             BlockCommand::InjectInput { text, enter } => {
@@ -610,6 +940,30 @@ impl TermBlockView {
                 }
                 Ok(())
             }
+            BlockCommand::FillSnippet { text, execute } => {
+                // Explicit user-triggered snippet/credential fill (`V15` §2.3, `DEC-13`),
+                // passing through T-05 bracketed-paste & NUL hygiene.
+                let bracketed = self.io.terminal().lock().mode_bracketed_paste();
+                let (bytes, deferred_enter) =
+                    crate::session::prepare_inject_input(&text, execute, bracketed)?;
+                if !bytes.is_empty() {
+                    self.write_user_input(bytes, window, cx);
+                }
+                if deferred_enter {
+                    self.write_user_input(b"\r".to_vec(), window, cx);
+                }
+                Ok(())
+            }
+            BlockCommand::SetBroadcast { active, peer_count } => {
+                self.broadcast_active = active;
+                self.broadcast_peers = peer_count;
+                cx.notify();
+                Ok(())
+            }
+            BlockCommand::ReceiveBroadcastBytes { bytes } => {
+                self.write_input(bytes, cx);
+                Ok(())
+            }
             BlockCommand::Focus => {
                 window.focus(&self.focus);
                 Ok(())
@@ -620,20 +974,38 @@ impl TermBlockView {
 
     /// Paste through the guard (confirmation sheet when confirmation is needed).
     pub fn paste_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.paste_text_in(text, None, cx);
+    }
+
+    pub(crate) fn paste_text_in(&mut self, text: &str, window: Option<&mut Window>, cx: &mut Context<Self>) {
         let (bracketed, alt_screen) = {
             let t = self.io.terminal().lock();
             (t.mode_bracketed_paste(), t.mode_alt_screen())
         };
         match self.session.paste_for(text, bracketed, alt_screen) {
-            PasteOutcome::Write(bytes) => self.write_input(bytes, cx),
+            PasteOutcome::Write(bytes) => {
+                if let Some(w) = window {
+                    self.write_user_input(bytes, w, cx);
+                } else {
+                    self.write_input(bytes, cx);
+                }
+            }
             PasteOutcome::NeedsConfirm => cx.notify(),
             PasteOutcome::Empty => {}
         }
     }
 
     pub(crate) fn confirm_paste(&mut self, cx: &mut Context<Self>) {
+        self.confirm_paste_in(None, cx);
+    }
+
+    pub(crate) fn confirm_paste_in(&mut self, window: Option<&mut Window>, cx: &mut Context<Self>) {
         if let Some(bytes) = self.session.confirm_paste() {
-            self.write_input(bytes, cx);
+            if let Some(w) = window {
+                self.write_user_input(bytes, w, cx);
+            } else {
+                self.write_input(bytes, cx);
+            }
         }
         cx.notify();
     }
@@ -757,7 +1129,7 @@ impl TermBlockView {
                 k.modifiers.platform && !k.modifiers.control && !k.modifiers.alt && !k.modifiers.shift;
             match k.key.as_str() {
                 "escape" => self.cancel_paste(cx),
-                "enter" if plain || cmd_only => self.confirm_paste(cx),
+                "enter" if plain || cmd_only => self.confirm_paste_in(Some(window), cx),
                 _ => {}
             }
             cx.stop_propagation();
@@ -811,7 +1183,7 @@ impl TermBlockView {
         match pane_key(k, modes) {
             // With the search pill open, editing chords must not reach the shell.
             Some(PaneKey::Bytes(_)) if self.search.is_open() => return,
-            Some(PaneKey::Bytes(bytes)) => self.write_input(bytes, cx),
+            Some(PaneKey::Bytes(bytes)) => self.write_user_input(bytes, window, cx),
             Some(PaneKey::Scroll(to)) => self.scroll_to(to, cx),
             Some(PaneKey::Prompt(dir)) => self.jump_prompt(dir, cx),
             Some(PaneKey::Zoom(z)) => self.zoom_font(z, cx),
@@ -891,7 +1263,7 @@ impl TermBlockView {
         }
     }
 
-    pub(crate) fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if self.session.pending_paste().is_some() || self.link_confirm.is_some() {
             return;
         }
@@ -905,7 +1277,7 @@ impl TermBlockView {
                 self.search.push_str(&line, &self.io.terminal().lock());
                 cx.notify();
             } else {
-                self.paste_text(&text, cx);
+                self.paste_text_in(&text, Some(window), cx);
             }
             return;
         }
@@ -921,7 +1293,7 @@ impl TermBlockView {
             };
             if self.session.should_forward_clipboard_image(bracketed, alt_screen) {
                 self.preedit.clear();
-                self.write_input(vec![0x16], cx);
+                self.write_user_input(vec![0x16], window, cx);
             }
         }
     }
@@ -939,7 +1311,7 @@ impl TermBlockView {
         window.focus(&self.focus);
         self.preedit.clear();
         let bracketed = self.io.terminal().lock().mode_bracketed_paste();
-        self.write_input(crate::session::paste_bytes(&formatted, bracketed), cx);
+        self.write_user_input(crate::session::paste_bytes(&formatted, bracketed), window, cx);
     }
 
     /// Open the search pill with `query` and focus the newest match.
@@ -1003,8 +1375,13 @@ impl TermBlockView {
         self.scroll_lines(-(i32::from(self.render.size.0.max(2)) - 1), cx);
     }
 
-    pub(crate) fn confirm_paste_action(&mut self, _: &ConfirmPaste, _: &mut Window, cx: &mut Context<Self>) {
-        self.confirm_paste(cx);
+    pub(crate) fn confirm_paste_action(
+        &mut self,
+        _: &ConfirmPaste,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.confirm_paste_in(Some(window), cx);
     }
 
     // ── Mouse ─────────────────────────────────────────────────────────────────────────────
@@ -1277,7 +1654,7 @@ impl EntityInputHandler for TermBlockView {
         &mut self,
         _: Option<Range<usize>>,
         text: &str,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let text = self.preedit.commit(text);
@@ -1294,7 +1671,7 @@ impl EntityInputHandler for TermBlockView {
             return;
         }
         // Typed text: newlines from the IME are carriage returns, like Enter.
-        self.write_input(text.replace('\n', "\r").into_bytes(), cx);
+        self.write_user_input(text.replace('\n', "\r").into_bytes(), window, cx);
     }
 
     fn replace_and_mark_text_in_range(

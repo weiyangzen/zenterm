@@ -1,20 +1,43 @@
 //! The russh client handler: strict host-key verification (before any
-//! authentication) and agent-forwarding channel policy.
-
+//! authentication), agent-forwarding channel policy, and remote port-forward
+//! (`-R`) incoming channel dispatch.
 use crate::error::ConnError;
 use crate::known_hosts::{HostKeyVerdict, KnownHosts, fingerprint_sha256};
+use parking_lot::Mutex;
 use russh::client::{self, ChannelOpenHandle, Msg, Session};
 use russh::keys::{PublicKey, PublicKeyOrCertificate};
 use russh::{Channel, ChannelOpenFailure};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use tokio::net::TcpStream;
 use tokio::sync::oneshot;
+use zenterm_view_api::KeyboardPrompt;
 
 /// Asks the user whether to trust a host that is not in `known_hosts`
 /// (trust-on-first-use). Called from a blocking thread; may block on UI.
 pub trait HostKeyPrompt: Send + Sync {
     /// Return `true` to trust and remember the key, `false` to abort the connection.
     fn confirm_unknown(&self, host: &str, port: u16, fingerprint: &str) -> bool;
+}
+
+/// Asks the user to respond to an RFC 4256 `keyboard-interactive` challenge (2FA / OTP / PAM).
+pub trait InteractiveAuthPrompt: Send + Sync {
+    /// Return `Some(responses)` matching `prompts.len()`, or `None` to cancel auth.
+    fn respond(&self, name: &str, instructions: &str, prompts: &[KeyboardPrompt]) -> Option<Vec<String>>;
+}
+
+/// Asks the user for a password interactively during SSH authentication (`PLT-017`).
+pub trait PasswordAuthPrompt: Send + Sync {
+    /// Return `Some(secret)` or `None` if the user cancelled.
+    fn prompt_password(&self, host: &str, user: &str) -> Option<secrecy::SecretString>;
+}
+
+/// Asks the user for a private-key passphrase interactively (`PLT-017`).
+pub trait PassphraseAuthPrompt: Send + Sync {
+    /// Return `Some(passphrase)` or `None` if the user cancelled.
+    fn prompt_passphrase(&self, key_path: &str) -> Option<secrecy::SecretString>;
 }
 
 /// A prompt that never trusts unknown hosts (strict mode / non-interactive use).
@@ -24,6 +47,41 @@ pub struct RejectUnknownHosts;
 impl HostKeyPrompt for RejectUnknownHosts {
     fn confirm_unknown(&self, _host: &str, _port: u16, _fingerprint: &str) -> bool {
         false
+    }
+}
+
+/// Live traffic counters shared between [`ClientHandler`] and [`crate::TunnelManager`].
+#[derive(Debug, Default)]
+pub struct TunnelCounters {
+    pub active_conns: AtomicU64,
+    pub bytes_tx: AtomicU64,
+    pub bytes_rx: AtomicU64,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct RemoteForwardBinding {
+    pub target_host: String,
+    pub target_port: u16,
+    pub counters: Arc<TunnelCounters>,
+}
+
+/// Shared registry mapping remote forwarded `(bind_host, bind_port)` to local targets (`-R`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct RemoteForwardRegistry {
+    by_port: Arc<Mutex<HashMap<u32, RemoteForwardBinding>>>,
+}
+
+impl RemoteForwardRegistry {
+    pub(crate) fn insert(&self, port: u32, binding: RemoteForwardBinding) {
+        self.by_port.lock().insert(port, binding);
+    }
+
+    pub(crate) fn remove(&self, port: u32) -> Option<RemoteForwardBinding> {
+        self.by_port.lock().remove(&port)
+    }
+
+    pub(crate) fn get(&self, port: u32) -> Option<RemoteForwardBinding> {
+        self.by_port.lock().get(&port).cloned()
     }
 }
 
@@ -38,6 +96,8 @@ pub(crate) struct ClientHandler {
     /// Fired once the transport reaches host-key verification (ends the
     /// connect-timeout phase so a human prompt is never cut short).
     reached_host_key: Option<oneshot::Sender<()>>,
+    /// Registered `-R` remote port-forward local targets.
+    remote_forwards: RemoteForwardRegistry,
 }
 
 impl ClientHandler {
@@ -48,6 +108,7 @@ impl ClientHandler {
         prompt: Arc<dyn HostKeyPrompt>,
         agent_forwarding: bool,
         reached_host_key: oneshot::Sender<()>,
+        remote_forwards: RemoteForwardRegistry,
     ) -> Self {
         Self {
             host,
@@ -57,6 +118,7 @@ impl ClientHandler {
             agent_forwarding,
             pinned: None,
             reached_host_key: Some(reached_host_key),
+            remote_forwards,
         }
     }
 
@@ -130,8 +192,6 @@ impl ClientHandler {
             Ok(Ok(())) => {
                 tracing::info!(host = %self.host, port = self.port, fingerprint = %fp, "host key added to known_hosts");
             }
-            // The user explicitly trusted the key: keep this session (pinned in
-            // memory) but surface that it was not persisted.
             Ok(Err(e)) => {
                 tracing::warn!(host = %self.host, error = %e, "accepted host key could not be saved");
             }
@@ -175,6 +235,44 @@ impl client::Handler for ClientHandler {
             return Ok(());
         }
         bridge_agent(channel, reply).await;
+        Ok(())
+    }
+
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        channel: Channel<Msg>,
+        _connected_address: &str,
+        connected_port: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let Some(binding) = self.remote_forwards.get(connected_port) else {
+            reply.reject(ChannelOpenFailure::AdministrativelyProhibited).await;
+            return Ok(());
+        };
+        match TcpStream::connect((binding.target_host.as_str(), binding.target_port)).await {
+            Ok(mut local_stream) => {
+                reply.accept().await;
+                let counters = Arc::clone(&binding.counters);
+                counters.active_conns.fetch_add(1, Ordering::Relaxed);
+                tokio::spawn(async move {
+                    let mut ssh_stream = channel.into_stream();
+                    if let Ok((from_ssh, to_ssh)) =
+                        tokio::io::copy_bidirectional(&mut ssh_stream, &mut local_stream).await
+                    {
+                        counters.bytes_rx.fetch_add(from_ssh, Ordering::Relaxed);
+                        counters.bytes_tx.fetch_add(to_ssh, Ordering::Relaxed);
+                    }
+                    counters.active_conns.fetch_sub(1, Ordering::Relaxed);
+                });
+            }
+            Err(e) => {
+                tracing::debug!(error = %e, port = connected_port, "remote forward local target unreachable");
+                reply.reject(ChannelOpenFailure::ConnectFailed).await;
+            }
+        }
         Ok(())
     }
 }

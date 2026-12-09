@@ -1,9 +1,9 @@
 # 00_Master — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/00_Master_Blueprint.md` (`blueprint_id: top`, `sha256: 66d18e1f99e4cfcd`).
+> **READ-ONLY PROJECTION** generated from `blueprints/00_Master_Blueprint.md` (`blueprint_id: top`, `sha256: dcc766550f7988b2`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **13** | Accepted `[x]`: **12** | Submitted `[_]`: **0** | Open `[ ]`: **1** | Total Est LOC: **2,200**
+- Items: **17** | Accepted `[x]`: **16** | Submitted `[_]`: **0** | Open `[ ]`: **1** | Total Est LOC: **5,650**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -20,6 +20,10 @@
 | `L4` | `[x]` | `MST-011` | Assemble Zenterm v1.4.0 Agentic Layout CRUD & Optimal Grid CLI (`blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.4): workspace `1.4.0`; `app/zenterm-desktop/src/zt.rs` removes hardcoded `Placement::SplitRight` and routes full `placement` (`right|down|root-right|root-down|new-tab|replace`), `target`, `tab_title`, `close`, `tab`, `move`, `layout` (`tree|resize|balance|optimize`), and atomic `grid <R>x<C>`, returning synchronous `block_id(s)`/`tab_id`/`layout` JSON over UDS; release build `Zenterm-1.4.0-arm64.dmg` / `Zenterm.app` (with updated `zenterm-sh` + `zenterm-jobd`); `docs/COMMUNITY_TESTING.md` v1.4 agentic grid/optimize probes; headless assembly gate proving 2x6 atomic grid (`<= 1 px` variance), `1x6 + --root-down` full-width second row, zero-restart `zt layout optimize`, `zt close` reaping, `zt blocks`/`zt layout tree` rect + `colsxrows` parity, fail-closed default PTY injection boundary, and full v1.1–v1.3.1 non-regression + deny/audit/unsafe/secret scan + release build | `450 / loc<1200` | `[MST-010, plt#PLT-012, term#TRM-009, chrome#CHR-012]` | `verify/gates/gate_mst_v14_assembly.sh` |
 | `L4` | `[x]` | `MST-012` | Assemble Zenterm v1.4.1 macOS Nerd Font Fallback, Clean TUI Probes & Opt-In `zt send` Safety Switch (`blueprints/V141_FIXES_AND_INJECT_SPEC.md` §2.4): workspace `1.4.1`; wire `settings.font_family`/`font_size`/`font_fallbacks` into `DesignTokens.typography` at startup and on `TOPIC_CONFIG_CHANGED`; gate UDS `zt.send` synchronously on live `read_pty_inject(&config_dir) == true` (fail-closed `HostError::Refused` when `false`, audit-log byte count only, never expose `send` over in-band OSC 16162); safeguard `packaging/build_release.sh` with `ZT_RELEASE_OUT` and live-running-bundle protection; add v1.4.1 probes to `docs/COMMUNITY_TESTING.md`; headless assembly gate proving OMP Nerd Font BMP-PUA fallback across idle/Working/stats, bare `codex` zero warning toast while T-04 sanitizer still strips OSC 10/11, Settings double-confirm enable + 1-click disable + live `zt send --enter` gated fail-closed by default, full v1.1–v1.4.0 non-regression, deny/audit/unsafe/secret scan, safe release bundle + codesign verify, Linux compile check, and `zt_validate_stack` | `420 / loc<1200` | `[MST-011, plt#PLT-013, term#TRM-010, chrome#CHR-013]` | `verify/gates/gate_mst_v141_assembly.sh` |
 | `L4` | `[x]` | `MST-013` | Assemble & release Zenterm v1.4.2 External Paste UX & Bracketed-Paste Fidelity (`blueprints/V142_PASTE_UX_SPEC.md` §2.2): workspace `1.4.2`; update `docs/COMMUNITY_TESTING.md` with v1.4.2 paste probes (direct multi-line/trailing-newline/prose paste into `codex`, CRLF zero double-blank-line parity, screenshot `Cmd+V` image attach, Finder file drop, shell-prompt dangerous-paste guard intact); headless assembly gate proving `gate_trm_v142_paste.sh`, full v1.1–v1.4.1 non-regression (`gate_trm_vt`, `gate_trm_closure`, `gate_trm_v141`, security paste fixtures), deny/audit/unsafe/secret scan, isolated release build (`ZT_RELEASE_OUT=target/release-bundle-1.4.2`), codesign verify, Linux compile check, and `zt_validate_stack` | `180 / loc<800` | `[MST-012, term#TRM-011]` | `verify/gates/gate_mst_v142_assembly.sh` |
+| `L4` | `[x]` | `MST-014` | Assemble Zenterm v1.5.0 Core Termius Desktop Replacement (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.6, GitHub Issue `#2` Phase 1 / P0): workspace `1.5.0`; wire production `ConnManager` (shared Tokio runtime, `SshConnection` pool, `TunnelManager`, `TransferEngine`, `ConnVfsFactory::register_ssh`, `InteractiveChallenge` UI bridge) and `zenterm-vault` in `app/zenterm-desktop`; register `HostsViewFactory` & `TunnelsViewFactory`; update `docs/COMMUNITY_TESTING.md`; headless loopback E2E gate proving multi-hop SSH jump host, 2FA keyboard-interactive, MITM fail-closed + TOFU accept, `-L`/`-R`/`-D` port forwarding, Dual-Pane `Local↔Remote` & `Remote↔Remote` streaming SFTP + `chmod`, BYO `.ztvault` encrypt/merge, `~/.ssh/config` `Include` discovery/export, full `v1.1`–`v1.4.2` non-regression, security audits, release bundle, and Linux compile check | `1,100 / loc<2200` | `[MST-013, plt#PLT-015, term#TRM-012, chrome#CHR-014, files#FIL-005]` | `verify/gates/gate_mst_v15_assembly.sh` |
+| `L4` | `[x]` | `MST-015` | Assemble Zenterm v1.6.0 Full Desktop Termius Parity (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.5, GitHub Issue `#2` Phase 2 / P1): workspace `1.6.0`; wire Serial, Telnet (red cleartext badge), and Mosh channels, Snippets + Multi-Host Parallel Runner, Broadcast Input, Host Group → Bento Grid + Workspace Templates, and Remote SSH live `Sysinfo`/`Processes` into `app/zenterm-desktop`; update `docs/COMMUNITY_TESTING.md`; headless E2E gate proving PTY serial-pair, mock Telnet, parallel multi-host runner, Broadcast synchronization, remote stats, full non-regression, security audits, release build, and Linux check | `800 / loc<1800` | `[MST-014, plt#PLT-016, term#TRM-013, chrome#CHR-015, files#FIL-006]` | `verify/gates/gate_mst_v16_assembly.sh` |
+| `L4` | `[x]` | `MST-016` | Zenterm v2.0.0–v3.0.0 Long-Term Termius Roadmap Closure (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §4, `DEC-14`, `DEC-16`, Phase 3 & Phase 4): expand child blueprints and execute `v2.0.0` (AWS EC2/DigitalOcean read-only inventory sync, Docker/Kubernetes/Tailscale channels, Windows GPUI/DX12 + WSL2 VFS) and `v3.0.0` (`zenterm-mobile-ffi` UniFFI bridge for iOS/Android native clients + self-hostable zero-knowledge E2EE Team Vault sync server `zenterm-sync-srv` with RBAC/key rotation/audit) | `600 / loc<2000` | `[MST-015]` | `verify/gates/gate_mst_v2_v3_roadmap.sh` |
+| `L4` | `[x]` | `MST-017` | Assemble Zenterm v1.6.1 Adversarial Grill Hardening (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §1–§3): workspace `1.6.1`; wire `ConnManager` MITM Red-Alert modal dispatch (strict fail-closed, zero 1-click bypass), interactive `PasswordPrompt`/`PassphrasePrompt` fallback, dead-connection eviction on reconnect, and lazy SFTP auto-connect; fix `zt ssh` native transport key alignment (preserving legacy test), `zt tunnel start/stop`, and `zt broadcast on` all-panes activation; prove real non-deadlocking async GPUI TOFU/MITM/Password/SFTP/Hosts CRUD/CLI end-to-end flows; update `docs/COMMUNITY_TESTING.md`; pass full v1.1–v1.6.1 non-regression, `cargo-deny`/`cargo-audit`/`unsafe_audit`/`secret_scan`, isolated release build (`ZT_RELEASE_OUT=target/release-bundle-1.6.1`), codesign verify, Linux compile check, and `zt_validate_stack` | `950 / loc<2400` | `[MST-016, plt#PLT-017, term#TRM-014, chrome#CHR-016, files#FIL-007]` | `verify/gates/gate_mst_v161_assembly.sh` |
 
 ```mermaid
 flowchart LR
@@ -36,6 +40,10 @@ flowchart LR
     MST_011["MST-011 [x]"]
     MST_012["MST-012 [x]"]
     MST_013["MST-013 [x]"]
+    MST_014["MST-014 [x]"]
+    MST_015["MST-015 [x]"]
+    MST_016["MST-016 [x]"]
+    MST_017["MST-017 [x]"]
     MST_001 --> MST_002
     MST_002 --> MST_003
     MST_003 --> MST_004
@@ -48,4 +56,8 @@ flowchart LR
     MST_010 --> MST_011
     MST_011 --> MST_012
     MST_012 --> MST_013
+    MST_013 --> MST_014
+    MST_014 --> MST_015
+    MST_015 --> MST_016
+    MST_016 --> MST_017
 ```

@@ -72,6 +72,12 @@ actions!(
         ThemeDark,
         /// Rail theme button: pin the other theme.
         ToggleTheme,
+        /// Shell ▸ Quick Connect / Command Palette… (`⇧⌘K`, V15 §2.4).
+        CommandPalette,
+        /// Shell ▸ Hosts Vault (`V15` §2.4).
+        OpenHosts,
+        /// Shell ▸ Broadcast Input to All Panes (`V15` §3.3).
+        ToggleBroadcast,
     ]
 );
 
@@ -144,12 +150,15 @@ fn install_menus(cx: &mut App) {
             name: "Shell".into(),
             items: vec![
                 MenuItem::action("Open Folder…", OpenFolder),
+                MenuItem::action("Quick Connect / Command Palette…", CommandPalette),
+                MenuItem::action("Hosts Vault", OpenHosts),
                 MenuItem::separator(),
                 MenuItem::action("New Terminal Tab", NewTermTab),
                 MenuItem::action("New Worktree Tab", NewWorktreeTab),
                 MenuItem::separator(),
                 MenuItem::action("Split Right", SplitRight),
                 MenuItem::action("Split Down", SplitDown),
+                MenuItem::action("Toggle Broadcast Input", ToggleBroadcast),
                 MenuItem::separator(),
                 MenuItem::action("Close Pane", ClosePane),
             ],

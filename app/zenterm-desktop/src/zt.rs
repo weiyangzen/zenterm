@@ -52,7 +52,63 @@ pub fn ssh_argv(req: &Value) -> Option<Vec<String>> {
         Some(p) => vec!["-p".to_owned(), u16::try_from(p).ok()?.to_string()],
         None => vec![],
     };
-    Some([vec!["ssh".to_owned()], port, vec![dest]].concat())
+    let mut ids = Vec::new();
+    if let Some(arr) = req.get("identity_files").and_then(Value::as_array) {
+        for item in arr.iter().filter_map(Value::as_str) {
+            if !item.is_empty() && !item.chars().any(|c| c.is_control()) {
+                ids.push("-i".to_owned());
+                ids.push(item.to_owned());
+            }
+        }
+    }
+    Some([vec!["ssh".to_owned()], port, ids, vec![dest]].concat())
+}
+
+/// Build a native `ConnectionRef::Ssh` or explicit `--system-ssh` [`BlockSpec`] (`R4`).
+fn build_ssh_spec(req: &Value) -> Result<BlockSpec, HostError> {
+    let use_system = req.get("system_ssh").and_then(Value::as_bool) == Some(true);
+    let want_native = !use_system
+        && (req.get("transport").and_then(Value::as_str) == Some("native")
+            || req.get("native").and_then(Value::as_bool) == Some(true));
+    if want_native {
+        let host = req
+            .get("host")
+            .and_then(Value::as_str)
+            .filter(|h| ssh_word(h))
+            .ok_or_else(|| HostError::Refused("unsafe ssh target".into()))?;
+        let user = match req.get("user").and_then(Value::as_str) {
+            Some(u) if ssh_word(u) => Some(u.to_owned()),
+            Some(_) => return Err(HostError::Refused("unsafe ssh target".into())),
+            None => None,
+        };
+        let port = match req.get("port").and_then(Value::as_u64) {
+            Some(p) => Some(
+                u16::try_from(p)
+                    .ok()
+                    .filter(|p| *p > 0)
+                    .ok_or_else(|| HostError::Refused("unsafe ssh port".into()))?,
+            ),
+            None => None,
+        };
+        let mut s = term_spec(req, None)?;
+        s.connection = zenterm_view_api::ConnectionRef::Ssh { user, host: host.to_owned(), port };
+        if let Some(ids) = req.get("identity_files").filter(|v| v.is_array()) {
+            s.meta.insert("ssh:identity_files".into(), ids.clone());
+        }
+        Ok(s)
+    } else {
+        let argv = ssh_argv(req).ok_or_else(|| HostError::Refused("unsafe ssh target".into()))?;
+        term_spec(req, Some(argv))
+    }
+}
+
+/// Execute `zt tunnel start|stop <id-or-label>` against [`crate::conn_mgr::ConnManager`] (`R4`).
+pub fn exec_tunnel_sync(conn_mgr: &crate::conn_mgr::ConnManager, req: &Value) -> Result<Value, HostError> {
+    let action = text(req, "action", 16)
+        .ok_or_else(|| HostError::Refused("tunnel requires action (start|stop)".into()))?;
+    let target = text(req, "tunnel", 256)
+        .ok_or_else(|| HostError::Refused("tunnel requires target id or label".into()))?;
+    conn_mgr.control_tunnel_by_ref(&action, &target).map_err(HostError::Other)
 }
 
 /// Argv for `zt run`: explicit `argv`, or `shell_cmd` run by `/bin/sh -c`.
@@ -264,9 +320,41 @@ pub fn plan(req: &Value) -> Result<HostRequest, HostError> {
         "focus" => Ok(HostRequest::FocusBlock { block_id: target()? }),
         "term" => open_request(req, term_spec(req, None)?),
         "run" => open_request(req, term_spec(req, Some(run_argv(req).ok_or(HostError::Unsupported)?))?),
-        "ssh" => {
-            let argv = ssh_argv(req).ok_or_else(|| HostError::Refused("unsafe ssh target".into()))?;
-            open_request(req, term_spec(req, Some(argv))?)
+        "ssh" => open_request(req, build_ssh_spec(req)?),
+        "hosts.connect" => {
+            let target = text(req, "host", 256)
+                .ok_or_else(|| HostError::Refused("hosts.connect requires host".into()))?;
+            let placement = parse_placement(req)?;
+            if uuid::Uuid::parse_str(&target).is_ok() {
+                Ok(HostRequest::ConnectHost { host_id: target, placement })
+            } else {
+                Ok(HostRequest::QuickConnect { uri: target, placement })
+            }
+        }
+        "template" => {
+            let name =
+                text(req, "name", 128).ok_or_else(|| HostError::Refused("template requires name".into()))?;
+            match req.get("action").and_then(Value::as_str).unwrap_or_default() {
+                "save" => Ok(HostRequest::SaveWorkspaceTemplate { name }),
+                "run" => Ok(HostRequest::OpenWorkspaceTemplate { template_id: name }),
+                other => Err(HostError::Refused(format!("unsupported template action: {other}"))),
+            }
+        }
+        "broadcast" => {
+            let enabled = req.get("enabled").and_then(Value::as_bool).unwrap_or(false);
+            if !enabled {
+                return Ok(HostRequest::SetBroadcastActiveTab { enabled: false });
+            }
+            let blocks: Vec<BlockId> = req
+                .get("blocks")
+                .and_then(Value::as_array)
+                .map(|arr| arr.iter().filter_map(Value::as_str).map(BlockId::new).collect())
+                .unwrap_or_default();
+            if blocks.is_empty() {
+                Ok(HostRequest::SetBroadcastActiveTab { enabled: true })
+            } else {
+                Ok(HostRequest::SetBroadcast { tab_id: None, blocks })
+            }
         }
         "close" => {
             let id = req
@@ -445,10 +533,7 @@ pub fn exec_sync(
                 }
                 "term" => term_spec(req, None)?,
                 "run" => term_spec(req, Some(run_argv(req).ok_or(HostError::Unsupported)?))?,
-                "ssh" => {
-                    let argv = ssh_argv(req).ok_or_else(|| HostError::Refused("unsafe ssh target".into()))?;
-                    term_spec(req, Some(argv))?
-                }
+                "ssh" => build_ssh_spec(req)?,
                 _ => unreachable!(),
             };
             if req.get("magnify").and_then(Value::as_bool) == Some(true) {

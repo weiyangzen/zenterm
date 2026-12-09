@@ -164,6 +164,50 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - estimate_basis: zenterm-config security.rs (~100 LOC, mirrors theme.rs) + settings.rs fields (~40 LOC); view-api additions (~40 LOC); zenterm-srv zt.send gate (~80 LOC); unit + gate tests (~120 LOC)
   - capability: [secure-uds-rpc-config, view-api-design-tokens]
   - canon: [C-ZT-V141-SPEC]
+- [x] [PLT-014] Mobile/Team-Ready `zenterm-vault` & Termius-Replacement View Contracts (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.1, `DEC-11`, `DEC-16`): create UI-free, UniFFI-ready pure-Rust `platform/crates/zenterm-vault/` (`#![forbid(unsafe_code)]`) + additive `zenterm-store` SQLite v2 migration (`vaults`, `host_groups`, `hosts`, `identities`, `port_forwards`, `snippets`, `workspace_templates` with `vault_id`, UUIDv7 IDs, and CRDT `(updated_ms, rev, deleted_ms)` tombstones); implement cycle-safe group inheritance resolver (`resolve_host`) and BYO single-file AEAD encrypted `.ztvault` export/import/CRDT-merge (Argon2id + AES-256-GCM envelope encryption, secrets exclusively via `zenterm-secrets`); extend `zenterm-view-api` with `ConnectionRef::{Serial, Telnet, Mosh}`, `view_kind::{HOSTS, TUNNELS, SNIPPETS}`, `InteractiveChallenge`, and `HostRequest` connection/SFTP/broadcast/template variants
+  - layer: L2
+  - depends_on: [PLT-013, learn#LRN-007]
+  - owned_paths: platform/crates/zenterm-vault/, platform/crates/zenterm-store/, platform/crates/zenterm-view-api/, verify/gates/gate_plt_v15_vault.sh
+  - oracle: verify/gates/gate_plt_v15_vault.sh
+  - tier: T1
+  - budget: loc<3500
+  - est_loc: 2100
+  - estimate_basis: zenterm-vault schema/models/inheritance (~750 LOC) + Argon2id/AES-GCM .ztvault CRDT merge (~550 LOC) + zenterm-store v2 additive migration (~400 LOC) + view-api contracts (~180 LOC) + tests & gate (~220 LOC)
+  - capability: [encrypted-vault-core, view-api-design-tokens]
+  - canon: [C-ZT-TERMIUS-SPEC]
+- [x] [PLT-015] Full `zenterm-conn` SSH Engine (Jump Hosts, Proxies, 2FA, Certs/FIDO2, Port Forwarding `-L`/`-R`/`-D`, Full `~/.ssh/config`) & `zenterm-fs` Streaming SFTP + `chmod` (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.2, `DEC-10`, `DEC-12`): upgrade `zenterm-conn` with recursive `Include`-safe `~/.ssh/config` discovery + Zenterm config export, `KeyboardInteractive` 2FA/OTP + SSH certs + FIDO2/SK agent auth chain, multi-hop `ProxyJump` over `russh` `direct-tcpip` (per-hop `known_hosts` verification), HTTP/SOCKS5 proxies + optional system-OpenSSH `ProxyCommand` fallback, visual-ready `TunnelManager` (`-L`/`-R`/`-D` SOCKS5 with live metrics), and backoff reconnect controller; extend `zenterm-fs::Vfs` with `chmod` and chunked `TransferEngine`/`TransferQueue` supporting `Local↔Sftp` & `Sftp↔Sftp` recursive streaming with pause/cancel/retry/conflict policy; expose Vault/Conn/Tunnel RPC in `zenterm-srv`
+  - layer: L2
+  - depends_on: [PLT-014]
+  - owned_paths: platform/crates/zenterm-conn/, platform/crates/zenterm-fs/, platform/crates/zenterm-srv/, verify/gates/gate_plt_v15_ssh_sftp.sh
+  - oracle: verify/gates/gate_plt_v15_ssh_sftp.sh
+  - tier: T2
+  - budget: loc<4500
+  - est_loc: 2900
+  - estimate_basis: ssh_config Include+export (~350) + AuthChain/2FA/cert (~350) + Jump/Proxy (~450) + TunnelManager -L/-R/-D (~650) + zenterm-fs chmod+TransferEngine/Queue (~650) + zenterm-srv RPC (~250) + loopback tests (~200)
+  - capability: [ssh-tunnels-sftp-engine, hardened-ssh-vfs, headless-daemon-runtime]
+  - canon: [C-ZT-TERMIUS-SPEC]
+- [x] [PLT-016] Multi-Protocol Transports (Serial / Telnet / Mosh), Multi-Host Parallel Runner & Remote SSH Telemetry (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.1, `DEC-14`): add pure-Rust `serialport` Serial adapter (auto-enumerate ports, baud/data-bits/parity/stop-bits/flow-control/DTR-RTS/local-echo), RFC 854 Telnet client (`cleartext = true`), argv-safe `mosh-client` launcher, bounded-concurrency Multi-Host `SshConnection::exec` batch runner (`batch.rs`), and throttled read-only remote `/proc` + `df` + `ps` telemetry probe (`stats.rs`) in `zenterm-conn`
+  - layer: L2
+  - depends_on: [PLT-015]
+  - owned_paths: platform/crates/zenterm-conn/src/serial.rs, platform/crates/zenterm-conn/src/telnet.rs, platform/crates/zenterm-conn/src/mosh.rs, platform/crates/zenterm-conn/src/batch.rs, platform/crates/zenterm-conn/src/stats.rs, platform/crates/zenterm-conn/src/lib.rs, verify/gates/gate_plt_v16_channels.sh
+  - oracle: verify/gates/gate_plt_v16_channels.sh
+  - tier: T1
+  - budget: loc<2800
+  - est_loc: 1550
+  - estimate_basis: serial.rs (~300) + telnet.rs RFC 854 (~350) + mosh.rs (~150) + batch.rs (~250) + stats.rs (~300) + tests & gate (~200)
+  - capability: [ssh-tunnels-sftp-engine]
+  - canon: [C-ZT-TERMIUS-SPEC]
+- [x] [PLT-017] Pure-Rust Ed25519 Keygen, Interactive Password/Passphrase Auth Hooks & Broadcast Control Contracts (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §3): add zero-new-dependency `#![forbid(unsafe_code)]` Ed25519 SSH keypair generator (`keygen.rs`: OpenSSH private PEM in `SecretString` + `ssh-ed25519` public key + SHA-256 fingerprint) and interactive `PasswordPrompt`/`PassphrasePrompt` auth hooks in `zenterm-conn`; extend `zenterm-view-api::HostRequest` with `SetBroadcastActiveTab { enabled: bool }` and `ToggleBroadcastPane { block_id: BlockId }`
+  - layer: L2
+  - depends_on: [PLT-016]
+  - owned_paths: platform/crates/zenterm-conn/src/keygen.rs, platform/crates/zenterm-conn/src/handler.rs, platform/crates/zenterm-conn/src/session.rs, platform/crates/zenterm-conn/src/lib.rs, platform/crates/zenterm-view-api/src/host.rs, verify/gates/gate_plt_v161_grill.sh
+  - oracle: verify/gates/gate_plt_v161_grill.sh
+  - tier: T1
+  - budget: loc<1200
+  - est_loc: 420
+  - estimate_basis: keygen.rs (~140) + interactive password/passphrase hooks (~160) + view-api HostRequest variants (~20) + tests & gate (~100)
+  - capability: [ssh-tunnels-sftp-engine, view-api-design-tokens]
+  - canon: [C-ZT-V161-GRILL-SPEC]
 
 ## Decisions
 

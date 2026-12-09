@@ -1,0 +1,35 @@
+feature_id	source_id	domain	termius_feature	zenterm_v142_status	classification	decision_id	target_release	blueprint_item
+TRM-F01	T-SRC-01	channels	Local Terminal	Implemented + durable zenterm-jobd crash recovery + agent resume	ADVANTAGE	DEC-02	v1.4.2	TRM-008
+TRM-F02	T-SRC-01	channels	Direct SSH channel multiplexed with SFTP	Library exists (zenterm-conn + RemoteSession) but NOT wired in app/zenterm-desktop	GAP	GAP-01/DEC-12	v1.5.0	PLT-015,TRM-012,MST-014
+TRM-F03	T-SRC-04	networking	Jump Host / Multi-hop Host Chains (ProxyJump)	Not implemented (direct TCP only; ssh_config skips ProxyJump)	GAP	GAP-04/DEC-12	v1.5.0	PLT-015,CHR-014
+TRM-F04	T-SRC-04	networking	HTTP/SOCKS5 Proxy & ProxyCommand	Not implemented (no proxy transport or OpenSSH fallback)	GAP	GAP-04/DEC-12	v1.5.0	PLT-015,TRM-012
+TRM-F05	T-SRC-04	networking	Visual Port Forwarding (-L / -R / -D SOCKS5)	Not implemented (russh 0.66 has native direct_tcpip & tcpip_forward)	GAP	GAP-05	v1.5.0	PLT-015,CHR-014,TRM-012
+TRM-F06	T-SRC-01	channels	Serial Port (RS-232 / USB-TTL baud/parity/flow)	Not implemented	GAP+DIFFERENCE	GAP-10/DEC-14	v1.6.0	PLT-016,TRM-013,CHR-015
+TRM-F07	T-SRC-01	channels	Mosh roaming shell	Not implemented	GAP+DIFFERENCE	GAP-10/DEC-14	v1.6.0	PLT-016,TRM-013
+TRM-F08	T-SRC-01	channels	Telnet legacy channel	Not implemented	GAP+DIFFERENCE	GAP-10/DEC-14	v1.6.0	PLT-016,TRM-013
+TRM-F09	T-SRC-01	channels	WSL / PowerShell (Windows)	zenterm-conn/wsl.rs bridge stubbed; Windows desktop Tier-2	DIFFERENCE	DEC-07/DEC-14	v2.0.0	MST-016
+TRM-F10	T-SRC-02	auth	Password / KeyFile / Agent UI & Keygen	Library supports Password/KeyFile/Agent; zero GUI key manager or passphrase modal	GAP	GAP-03	v1.5.0	PLT-014,CHR-014
+TRM-F11	T-SRC-02	auth	Reusable Identities (shared across hosts/groups)	Not implemented (zenterm-secrets KeychainStore ready, no Identity model/UI)	GAP	GAP-03	v1.5.0	PLT-014,CHR-014
+TRM-F12	T-SRC-02	auth	Keyboard-Interactive / 2FA / OTP / PAM prompts	Not implemented (russh 0.66 has native API)	GAP	GAP-03	v1.5.0	PLT-015,CHR-014
+TRM-F13	T-SRC-02	auth	SSH Certificates & FIDO2/YubiKey SK keys	Not implemented	GAP	GAP-03	v1.5.0	PLT-015,CHR-014
+TRM-F14	T-SRC-02	auth	Known Hosts UI + interactive TOFU/MITM modal	known_hosts.rs verifies strictly (SHA-256 + @revoked), but no interactive UI	GAP	GAP-03	v1.5.0	PLT-014,PLT-015,CHR-014
+TRM-F15	T-SRC-09	security	VT Escape Sanitizer / Zero-TCP UDS / forbid(unsafe)	Full T-02..T-15 hardening + 89 frozen fixtures	ADVANTAGE	DEC-02	v1.4.2	TRM-002,TRM-011
+TRM-F16	T-SRC-03	hosts-vault	Hosts + Nested Groups (inheritance) + Tags + Recents	Not implemented (store has 6 workspace tables only)	GAP	GAP-02	v1.5.0	PLT-014,CHR-014
+TRM-F17	T-SRC-03	hosts-vault	~/.ssh/config full parse (Include/Jump/Forward) & export	Minimal 5-directive parser only, no UI or export	GAP+DIFFERENCE	GAP-02/DEC-12	v1.5.0	PLT-015,CHR-014
+TRM-F18	T-SRC-07	ui-workspaces	Main UI IA: Vault homepage vs Term-first Chrome	Two-layer Chrome Tab Bar + Bento Grid + Widget Rail	DIFFERENCE	DEC-09	v1.5.0	CHR-014
+TRM-F19	T-SRC-07	ui-workspaces	Quick Connect & Command Palette (Cmd+K)	Not implemented	GAP+DIFFERENCE	GAP-02/DEC-09/DEC-13	v1.5.0	CHR-014
+TRM-F20	T-SRC-05	sftp	Graphical SFTP browser wired to live SSH	SftpVfs exists but ConnVfsFactory has zero registered SSH sessions in desktop	GAP	GAP-01	v1.5.0	MST-014,FIL-005
+TRM-F21	T-SRC-05	sftp	Dual-Pane SFTP (Local<->Remote & Remote<->Remote)	Single-pane Hot-CWD explorer only	GAP+DIFFERENCE	GAP-06/DEC-10	v1.5.0	PLT-015,FIL-005
+TRM-F22	T-SRC-05	sftp	Streaming upload/download + recursive dir + queue + chmod	Vfs has small-file read/write_atomic only; no streaming, queue, or chmod	GAP	GAP-06/DEC-10	v1.5.0	PLT-015,FIL-005
+TRM-F23	T-SRC-05	sftp	Hot-CWD live follow + native zero-JS code/Markdown preview	Implemented (<=100ms local / <=250ms warm SSH, auto-pin, tree-sitter)	ADVANTAGE	DEC-05	v1.4.2	FIL-003,FIL-004
+TRM-F24	T-SRC-06	productivity	Snippets library (variables + startup snippet)	Not implemented	GAP	GAP-07	v1.6.0	PLT-014,TRM-012,CHR-015
+TRM-F25	T-SRC-06	productivity	Multi-Host Parallel Snippet Runner	Not implemented (SshConnection::exec exists as foundation)	GAP	GAP-07	v1.6.0	PLT-016,CHR-015
+TRM-F26	T-SRC-06	productivity	Broadcast Input across multiple panes/hosts	Not implemented	GAP+DIFFERENCE	GAP-08/DEC-15	v1.6.0	TRM-013,CHR-015
+TRM-F27	T-SRC-06	productivity	SSH Auto-Reconnect & Session Output Logging	Local durable jobd only; no SSH auto-reconnect or transcript logging	GAP	GAP-09	v1.5.0	PLT-015,TRM-012
+TRM-F28	T-SRC-06	productivity	Remote Live Server Stats (CPU/RAM/Disk/Net/Processes)	zenterm-side-widgets samples localhost only	GAP	GAP-09	v1.6.0	PLT-016,FIL-006
+TRM-F29	T-SRC-06	productivity	Inline Autocomplete + Auto Password Fill + Built-in AI	Native zero-latency shell + claude/codex/omp + zt CLI	DIFFERENCE	DEC-03/DEC-13	v1.5.0	TRM-012,CHR-014
+TRM-F30	T-SRC-07	ui-workspaces	Workspace Templates & Group->Bento Grid launch	zt grid CLI exists; no GUI templates or Group->Grid launcher	DIFFERENCE	DEC-15	v1.6.0	PLT-014,CHR-015,TRM-013
+TRM-F31	T-SRC-08	sync-cloud-mobile	Cross-device Personal Vault Sync (E2EE)	Local-only SQLite + Keychain	DIFFERENCE	DEC-11	v1.5.0	PLT-014,CHR-014
+TRM-F32	T-SRC-08	sync-cloud-mobile	Cloud Inventory Sync (AWS EC2 / DigitalOcean) & Docker/K8s	Not implemented	GAP+DIFFERENCE	DEC-14	v2.0.0	MST-016
+TRM-F33	T-SRC-08	sync-cloud-mobile	iOS/Android Mobile + Self-Hostable E2EE Team Vaults/RBAC	Not implemented (Vault schema designed mobile/team-ready from v1.5.0)	DIFFERENCE	DEC-16	v3.0.0	PLT-014,MST-016
+TRM-F34	T-SRC-09	performance	Pure-Rust GPUI 120Hz (~45MB RSS) + Git Worktree Tabs + Agentic CLI	Implemented (vs Electron ~300-600MB + $10-$30/mo paywall)	ADVANTAGE	DEC-02/DEC-04	v1.4.2	MST-013

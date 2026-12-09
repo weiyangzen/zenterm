@@ -21,6 +21,7 @@
 
 pub mod agent_session;
 pub mod backend;
+pub mod channels;
 pub mod durable;
 pub mod element;
 pub mod fonts;
@@ -36,16 +37,24 @@ pub mod palette;
 pub mod restore;
 pub mod search;
 pub mod session;
+pub mod session_log;
 pub mod shell;
 pub mod theme;
 pub mod ticks;
 pub mod view;
 
 pub use backend::{BackendFactory, FakeBackend, GridSize, PtyBackend};
+pub use channels::{
+    META_AUTO_RECONNECT, META_LOG_PATH, META_STARTUP_SNIPPET, RemoteOpener, open_channel_backend,
+};
 pub use durable::{DurableBackend, DurableJobs};
 pub use restore::{MetaSink, RestoreConfig};
 pub use session::{Effect, LinkAction, PasteOutcome, TermSession, link_action};
-pub use view::{TermBlockView, TermEvent, ViewOptions, ZtHandler, init};
+pub use session_log::{TermLogWriter, strip_ansi_escapes};
+pub use view::{
+    ClearScrollback, ConfirmPaste, ConnPhase, Copy, Find, FindNext, FindPrevious, KEY_CONTEXT, Paste,
+    ScrollPageDown, ScrollPageUp, SelectAll, TermBlockView, TermEvent, ViewOptions, ZtHandler, init,
+};
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -68,6 +77,7 @@ const SPAWN_SIZE: GridSize = GridSize {
 #[derive(Clone)]
 pub struct TermViewFactory {
     backend: BackendFactory,
+    remote_opener: Option<RemoteOpener>,
     opts: ViewOptions,
     /// Crash restore for local panes (durable jobs and/or respawn); `None` = plain backend.
     restore: Option<RestoreConfig>,
@@ -79,6 +89,7 @@ impl Default for TermViewFactory {
     fn default() -> Self {
         Self {
             backend: local::local_backend(),
+            remote_opener: None,
             opts: ViewOptions::default(),
             restore: None,
             meta_sink: None,
@@ -87,6 +98,11 @@ impl Default for TermViewFactory {
 }
 
 impl TermViewFactory {
+    /// Register the production SSH/remote channel opener (`V15` §2.3, `TRM-012`).
+    pub fn with_remote_opener(mut self, opener: RemoteOpener) -> Self {
+        self.remote_opener = Some(opener);
+        self
+    }
     /// Run local panes as durable jobs of the holder at `socket`
     /// (`zenterm_durable_job::default_socket_path()`), with agent resume on. Shorthand for
     /// [`with_durable_jobs`](Self::with_durable_jobs)`(DurableJobs::new(socket))`.
@@ -174,10 +190,47 @@ impl TermViewFactory {
         let mut terminal = Terminal::new(size.rows, size.cols, self.opts.scrollback, self.opts.policy);
         let opts = self.opts.clone();
         let Some(cfg) = self.restore.as_ref().filter(|_| spec.connection.is_local()) else {
-            let backend = (self.backend)(&spec, size)?;
+            let is_remote_channel = !spec.connection.is_local()
+                && (self.remote_opener.is_some()
+                    || matches!(
+                        spec.connection,
+                        zenterm_view_api::ConnectionRef::Serial { .. }
+                            | zenterm_view_api::ConnectionRef::Telnet { .. }
+                            | zenterm_view_api::ConnectionRef::Mosh { .. }
+                    ));
+            if is_remote_channel && opts.settle_bytes.is_none() {
+                // Non-blocking async remote connect (`TRM-014`, `R1`): return immediately on the
+                // GPUI main thread so interactive TOFU / MITM / Password / 2FA modals never deadlock.
+                let pending: Box<dyn PtyBackend> =
+                    Box::new(backend::FakeBackend::replay(Vec::new(), shell::ShellKind::Bash));
+                let (io, bell) = io::PaneIo::start(pending, terminal)?;
+                let opener = self.remote_opener.clone();
+                return Ok(cx.new(|cx| {
+                    let mut v =
+                        TermBlockView::new(spec, host, io, bell, shell::ShellKind::Bash, opts, window, cx);
+                    if let Some(op) = opener {
+                        v.set_remote_opener(op);
+                    }
+                    v.begin_async_connect(size, false, window, cx);
+                    v
+                }));
+            }
+            let backend = if is_remote_channel {
+                channels::open_channel_backend(&spec, size, self.remote_opener.as_ref())?
+            } else {
+                (self.backend)(&spec, size)?
+            };
+            let backend = channels::maybe_wrap_logging(backend, &spec);
             let shell = backend.shell();
             let (io, bell) = io::PaneIo::start(backend, terminal)?;
-            return Ok(cx.new(|cx| TermBlockView::new(spec, host, io, bell, shell, opts, window, cx)));
+            let opener = self.remote_opener.clone();
+            return Ok(cx.new(|cx| {
+                let mut v = TermBlockView::new(spec, host, io, bell, shell, opts, window, cx);
+                if let Some(op) = opener {
+                    v.set_remote_opener(op);
+                }
+                v
+            }));
         };
         // A restored cwd that no longer exists falls back to the hot CWD (never `~`).
         let hot = host.hot_cwd(cx).cwd;
@@ -268,7 +321,20 @@ impl BlockView for TermBlock {
         self.view.read(cx).focus.clone()
     }
     fn header(&self, cx: &App) -> BlockHeader {
-        self.view.read(cx).session().header()
+        let v = self.view.read(cx);
+        let mut h = v.session().header();
+        match v.conn_phase() {
+            ConnPhase::Connected => {}
+            ConnPhase::Connecting => {
+                h.status = zenterm_view_api::BlockStatus::Running;
+                h.badge = Some("Connecting…".into());
+            }
+            ConnPhase::Failed(_) => {
+                h.status = zenterm_view_api::BlockStatus::Error;
+                h.badge = Some("Failed".into());
+            }
+        }
+        h
     }
     fn handle_command(&self, cmd: BlockCommand, window: &mut Window, cx: &mut App) -> Result<(), HostError> {
         self.view.update(cx, |v, cx| v.handle_command(cmd, window, cx))

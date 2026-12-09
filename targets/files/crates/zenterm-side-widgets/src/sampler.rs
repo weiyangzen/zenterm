@@ -50,6 +50,14 @@ pub struct SysReading {
     pub mem_total: u64,
     /// Logical CPUs.
     pub cores: usize,
+    /// Optional 1/5/15m load average (populated on remote SSH hosts).
+    pub load_avg: Option<(f32, f32, f32)>,
+    /// Optional root filesystem usage percentage (`0..=100`).
+    pub disk_used_pct: Option<f32>,
+    /// Optional cumulative RX network bytes.
+    pub net_rx_bytes: Option<u64>,
+    /// Optional cumulative TX network bytes.
+    pub net_tx_bytes: Option<u64>,
 }
 
 impl SysReading {
@@ -90,6 +98,7 @@ impl SysSource for SysinfoSource {
             mem_used: self.sys.used_memory(),
             mem_total: self.sys.total_memory(),
             cores: self.sys.cpus().len(),
+            ..SysReading::default()
         }
     }
 }
@@ -137,6 +146,7 @@ mod tests {
             mem_used: 1,
             mem_total: 4,
             cores: 8,
+            ..SysReading::default()
         });
         assert_eq!(h.mem.last(), Some(25.0));
         assert_eq!(gib(3 * 1024 * 1024 * 1024 / 2), "1.5 GB");

@@ -1,9 +1,9 @@
 # 03_Leaf_TermEngine_Wsh — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md` (`blueprint_id: term`, `sha256: 272cd05883e78ea4`).
+> **READ-ONLY PROJECTION** generated from `blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md` (`blueprint_id: term`, `sha256: e1c412cf9899161b`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **11** | Accepted `[x]`: **11** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **5,260**
+- Items: **14** | Accepted `[x]`: **14** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **7,880**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -18,6 +18,9 @@
 | `L3` | `[x]` | `TRM-009` | Agentic layout CRUD & optimal grid verbs in `zt` (`zenterm-sh`, `blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.2): add `--placement right|down|root-right|root-down|new-tab|replace` (with `-d/--down`, `--root-down`, `-T/--new-tab`, `--replace`), `--target <block-id>`, `--tab <id>`, `--tab-title <t>` to `zt run|term|view|edit|ssh` and print returned `block_id`+`tab_id` in `--json`; upgrade `zt blocks --json` with `rect`, `grid_size` (`cols,rows`), `focused`, `title`, `job_id`, `alive`; add `zt close <block-id>...`, `zt move <block-id> --target <id> --zone left|right|top|bottom|center`, `zt tab list|new|switch|close`, `zt layout tree|resize|balance|optimize`, and atomic `zt grid <R>x<C>|auto [--new-tab] [--tab-title <t>] [--cwd <dir>] [--specs-json <path> | --cmd <cmd>...]`; fail closed over UDS-only (never in-band OSC) | `900 / loc<2200` | `[TRM-008, plt#PLT-012]` | `verify/gates/gate_trm_zt_layout.sh` |
 | `L3` | `[x]` | `TRM-010` | macOS Nerd Font BMP-PUA fallback, clean TUI probe handling & `zt send` / `InjectInput` (`blueprints/V141_FIXES_AND_INJECT_SPEC.md` §2.2): `zenterm-term-view` adds `fonts.rs` auto-discovering installed Nerd Font / `Symbols Nerd Font` families into `Theme::mono_font()` `FontFallbacks` (plus honoring configured `mono_family`/`mono_size`/`mono_fallbacks` and cache invalidation) so OMP idle/`Working…`/stats BMP-PUA icons never fall back to `LastResort`; `session.rs` silences routine TUI capability/theme probes (`ColorQuery`, `Decrqss`, `StringSequence`, `CsiWindowReport`, `Osc7Invalid`) at `tracing::debug!` while keeping clear exhaustive warning toasts for genuine security blocks (`Osc52Read`/`Osc52Oversize`/`Osc8Scheme`/`TitleReport`/`ZtVerbDenied`/`ControlCharsInOsc`/`OscOverflow`, zero warning toast on bare `codex`, T-04 sanitizer unchanged); `TermBlockView::handle_command` executes `BlockCommand::InjectInput { text, enter }` with T-05 bracketed-paste spoof stripping, NUL/256 KiB checks, and separated Enter delivery; `zenterm-sh` adds UDS-only `zt send <block-id> [--enter] [--stdin | <text>...]` | `680 / loc<1800` | `[TRM-009, plt#PLT-013]` | `verify/gates/gate_trm_v141.sh` |
 | `L3` | `[x]` | `TRM-011` | External paste UX, bracketed-paste fidelity, clipboard image paste & Finder drop (`blueprints/V142_PASTE_UX_SPEC.md` §2.1): `zenterm-vt` introduces `PasteTarget::{Shell, Composer}` and `sanitize_paste_for` so `bracketed_mode == true` (`DECSET 2004`) normalizes `\r\n`/`\r` → `\n` (eliminating double blank lines in `codex`/`zsh`/`vim`) and stops raising false multi-line/trailing-newline confirmation modals, while `PasteTarget::Composer` (`bracketed && (alt_screen || agent)`) skips shell-command regex false positives (`sudo`/`rm -rf`/`eval`) yet preserves 100% of Threat Model T-05 protections (embedded `200~`/`201~` spoof strip + confirm, C0/C1/DEL strip + confirm, `> 1 MiB` confirm, shell-prompt dangerous-command confirm, raw-PTY newline confirm, all 8 frozen paste fixtures intact); `detect_agent` adds `omp`; `zenterm-term-view` routes `paste_text` via `(bracketed, alt_screen)`, normalizes CRLF inside `paste_bytes`, forwards `0x16` (`Ctrl+V`) on `Cmd+V` with image-only clipboard inside agent/alt-screen TUIs, adds `.on_drop::<ExternalPaths>` with safe path quoting, clears stale IME preedit on paste, and accepts `Cmd+Enter` on open paste-confirmation sheets | `380 / loc<1200` | `[TRM-010]` | `verify/gates/gate_trm_v142_paste.sh` |
+| `L3` | `[x]` | `TRM-012` | Production SSH `RemoteSession` Wiring, Auto-Reconnect, Session Logging & `zt ssh/hosts/tunnel` CLI (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.3, `DEC-12`, `DEC-13`): wire `ProcessBackend<RemoteSession>` in `TermViewFactory` for `ConnectionRef::Ssh` (keeping local durable jobs intact); add disconnect/auto-reconnect status banner with manual retry, host Startup Snippet delivery, explicit user-triggered `BlockCommand::FillSnippet` (never silent output-triggered injection, T-05/T-07 intact), opt-in `0600` session output logging (`TermLogWriter`), and upgrade `zenterm-sh` (`zt ssh` via native `zenterm-conn`, `zt hosts list|connect`, `zt tunnel list|start|stop`) | `1,150 / loc<2500` | `[TRM-011, plt#PLT-015]` | `verify/gates/gate_trm_v15_ssh.sh` |
+| `L3` | `[x]` | `TRM-013` | Serial / Telnet / Mosh Terminal Backends, Broadcast Input & `zt template/broadcast` (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.2, `DEC-14`, `DEC-15`): integrate `Serial`, `Telnet` (with permanent red `CLEARTEXT · TELNET` header warning badge), and `Mosh` channels into `TermViewFactory`; implement Broadcast Input pane participation with high-contrast amber/coral border + `BROADCAST · N panes` pill forwarding keystrokes/IME safely via `HostRequest::BroadcastBytes`; add `zt template list|save|run` and `zt broadcast on|off` CLI verbs | `950 / loc<2200` | `[TRM-012, plt#PLT-016]` | `verify/gates/gate_trm_v16_channels.sh` |
+| `L3` | `[x]` | `TRM-014` | Non-Blocking Async Remote Connect/Reconnect, Deferred Startup Snippet, Broadcast Paste, Serial Local Echo & CLI Help (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §1–§3): eliminate GPUI main-thread deadlock by returning immediately on remote `TermViewFactory::build` and `TermBlockView::reconnect_now` with `ConnPhase::{Connecting, Connected, Failed(String)}` background connection + in-pane `Connecting…` / `Error + Retry` overlay; defer `META_STARTUP_SNIPPET` until first remote output or 600 ms fallback; route `⌘V` paste through `write_user_input` for broadcast parity and add per-pane broadcast toggle button on pill; honor `serial_local_echo`; offset Broadcast pill when `Cmd+F` search bar is open; document `--system-ssh` in `zt ssh --help` | `520 / loc<1800` | `[TRM-013, plt#PLT-017]` | `verify/gates/gate_trm_v161_grill.sh` |
 
 ```mermaid
 flowchart LR
@@ -32,6 +35,9 @@ flowchart LR
     TRM_009["TRM-009 [x]"]
     TRM_010["TRM-010 [x]"]
     TRM_011["TRM-011 [x]"]
+    TRM_012["TRM-012 [x]"]
+    TRM_013["TRM-013 [x]"]
+    TRM_014["TRM-014 [x]"]
     TRM_001 --> TRM_002
     TRM_001 --> TRM_003
     TRM_002 --> TRM_004
@@ -43,4 +49,7 @@ flowchart LR
     TRM_008 --> TRM_009
     TRM_009 --> TRM_010
     TRM_010 --> TRM_011
+    TRM_011 --> TRM_012
+    TRM_012 --> TRM_013
+    TRM_013 --> TRM_014
 ```

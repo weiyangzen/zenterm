@@ -63,6 +63,39 @@ Deliver a blazing-fast, `#![forbid(unsafe_code)]` pure-Rust `files` explorer & p
   - budget: loc<2500
   - capability: [waveterm-security-fixtures, b3-gate-lib, files-leaf-closure]
   - canon: [C-WAVE-WIDGETS, C-WAVE-PREVIEW]
+- [x] [FIL-005] Dual-Pane SFTP Transfer Mode, Transfer Queue & `chmod` Permissions UI (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.5, `DEC-10`): preserve Hot-CWD `● Following <term>` single-pane default (`⌘E`, `DEC-05`); add 1-click **Dual-Pane SFTP toggle** (`Local ↔ Remote` and `Remote ↔ Remote` across connected SSH hosts) in `zenterm-files-view` with drag-and-drop & directional copy actions, collapsible bottom **Transfer Queue** drawer (live progress, rate, pause/resume/cancel/retry, conflict policy), and right-click **`chmod` Permissions modal** (`rwx` grid + octal)
+  - layer: L3
+  - depends_on: [FIL-004, plt#PLT-015]
+  - owned_paths: targets/files/crates/zenterm-files-model/src/, targets/files/crates/zenterm-files-view/src/, verify/gates/gate_fil_v15_sftp.sh
+  - oracle: verify/gates/gate_fil_v15_sftp.sh
+  - tier: T2
+  - budget: loc<3200
+  - est_loc: 1950
+  - estimate_basis: files-model dual-pane controller + transfer queue state (~700) + files-view dual-pane layout + queue drawer + chmod modal (~950) + headless GPUI/SFTP tests (~300)
+  - capability: [virtualized-files-view, ssh-tunnels-sftp-engine]
+  - canon: [C-ZT-TERMIUS-SPEC]
+- [x] [FIL-006] Remote SSH Live Server Stats & Process Monitor (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.4): upgrade `SysinfoView` and `ProcessesView` (`zenterm-side-widgets`) to follow the active terminal's `ConnectionRef` via `HotCwdBus`, displaying remote host CPU/RAM/Disk/Network sparklines and remote process table over `zenterm-conn`'s throttled read-only SSH telemetry probe (zero remote agent required)
+  - layer: L3
+  - depends_on: [FIL-005, plt#PLT-016]
+  - owned_paths: targets/files/crates/zenterm-side-widgets/src/, verify/gates/gate_fil_v16_remote_stats.sh
+  - oracle: verify/gates/gate_fil_v16_remote_stats.sh
+  - tier: T1
+  - budget: loc<1800
+  - est_loc: 850
+  - estimate_basis: remote SysSource & ProcessProbe adapters (~350) + HotCwd connection switch & remote badge UI (~300) + tests & gate (~200)
+  - capability: [virtualized-files-view, ssh-tunnels-sftp-engine]
+  - canon: [C-ZT-TERMIUS-SPEC]
+- [x] [FIL-007] Scrollable Async Dual-Pane SFTP, Lazy SSH Auto-Connect, Live Transfer Polling, Endpoint Switcher & Remote Telemetry Cards (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §1–§3): add `ConnVfsFactory::with_auto_connect` lazy SSH opener; add `.overflow_y_scroll()` to both Dual-Pane SFTP panels, move SFTP directory refresh & transfer dispatch off the GPUI main thread, poll `TransferEngine` in `FilesView::tick` with automatic destination refresh on completion, add clickable Left/Right endpoint switcher (`Local` / connected SSH hosts for `Remote ↔ Remote`) and drag-and-drop between panes; render remote Disk/Network RX·TX/Load Avg cards in `SysinfoView` and `Host · <label>` remote badge in `ProcessesView`
+  - layer: L3
+  - depends_on: [FIL-006, plt#PLT-017]
+  - owned_paths: targets/files/crates/zenterm-files-model/src/, targets/files/crates/zenterm-files-view/src/, targets/files/crates/zenterm-side-widgets/src/, verify/gates/gate_fil_v161_grill.sh
+  - oracle: verify/gates/gate_fil_v161_grill.sh
+  - tier: T2
+  - budget: loc<2200
+  - est_loc: 680
+  - estimate_basis: ConnVfsFactory auto-connect (~80) + async dual-pane refresh/scroll/polling/switcher/DnD (~380) + Sysinfo Disk/Net/Load + Processes badge (~120) + tests & gate (~100)
+  - capability: [virtualized-files-view, ssh-tunnels-sftp-engine]
+  - canon: [C-ZT-V161-GRILL-SPEC]
 
 ## Decisions
 

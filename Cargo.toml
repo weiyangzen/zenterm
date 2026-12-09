@@ -10,7 +10,7 @@ members = [
 exclude = ["packaging/vendor"]
 
 [workspace.package]
-version = "1.4.2"
+version = "1.6.1"
 edition = "2024"
 rust-version = "1.97"
 license = "Apache-2.0"
@@ -45,12 +45,13 @@ zenterm-cwd = { path = "platform/crates/zenterm-cwd" }
 zenterm-conn = { path = "platform/crates/zenterm-conn" }
 zenterm-fs = { path = "platform/crates/zenterm-fs" }
 zenterm-srv = { path = "platform/crates/zenterm-srv" }
+zenterm-vault = { path = "platform/crates/zenterm-vault" }
 
 # UI (DEC-02). runtime_shaders: host lacks the offline Metal toolchain (frozen_decisions.md).
 gpui = { version = "0.2.2", default-features = false, features = ["font-kit", "runtime_shaders"] }
 
 # common
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
 anyhow = "1.0.105"

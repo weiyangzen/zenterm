@@ -78,3 +78,56 @@
 ## DEC-08 — Lean 4 Formal Verifier (`b3elean`) Policy — **[LOCKED DEFAULT via MST-001 freeze]**
 
 - **Recommended Default**: `B3_FORMAL_VERIFIER=off` on local M1 Ultra (Lean `v4.34.0` not installed); full `b3ehive v3.0.0` Python `validate stack|boundaries|export-ir` + `strict_disjoint` runs on every gate. Optional `b3elean --cert` activates automatically if Lean `v4.34.0` is provisioned.
+
+---
+
+## DEC-09 — Termius Replacement Main UI Architecture (`DIFF-01`) — **[LOCKED: Term-First Canvas + Hosts/Tunnels/Snippets Views + `⌘K` Quick Connect]**
+
+- **Operator Ruling (`2026-12-09`)**: Approved keeping Zenterm's terminal-first main canvas & two-layer Chrome Tab Bar while adding dedicated **Hosts / Tunnels / Snippets** panels (Widget Rail + full/side toggle), **`⌘K` Command Palette & Quick Connect**, and upgrading Layer-1 `[+]` to open either a Local Folder or an SSH Host/Quick Connect workspace.
+- **Why**: Preserves instant local-coding & git-worktree ergonomics while delivering Termius-grade multi-host discoverability for 50–500 servers.
+
+---
+
+## DEC-10 — SFTP Interaction Model (`DIFF-02`) — **[LOCKED: Hot-CWD Single-Pane Default + 1-Click Dual-Pane SFTP Mode]**
+
+- **Operator Ruling (`2026-12-09`)**: Keep Zenterm's Hot-CWD live-following `files` explorer (`DEC-05`) as the default `⌘E` view, and add a **1-click Dual-Pane SFTP mode toggle** (`Local ↔ Remote` and `Remote ↔ Remote`) plus a collapsible **Transfer Queue** (progress/pause/cancel/retry) and **`chmod` Permissions modal**.
+
+---
+
+## DEC-11 — Cross-Device Vault Sync & Data Sovereignty (`DIFF-03`) — **[LOCKED: 100% Local-First + BYO Encrypted `.ztvault` Sync]**
+
+- **Operator Ruling (`2026-12-09`)**: Stay 100% local-first with zero mandatory cloud account or subscription wall; provide single-file AEAD-encrypted **`.ztvault`** export/import/CRDT-merge (Argon2id + AES-256-GCM) so users can sync via iCloud Drive, private Git, Syncthing, or S3 while keeping local secrets inside OS Keychain (`zenterm-secrets`).
+
+---
+
+## DEC-12 — SSH Engine & `~/.ssh/config` Source of Truth (`DIFF-04`) — **[LOCKED: Pure-Rust `russh` Primary + Live `~/.ssh/config` Interop + OpenSSH Fallback]**
+
+- **Operator Ruling (`2026-12-09`)**: Use pure-Rust `russh` as the primary multiplexed engine (enabling live SFTP, `-L`/`-R`/`-D` port forwarding, multi-hop `ProxyJump`, 2FA UI, and Hot-CWD), while continuously discovering `~/.ssh/config` (including `Include`), supporting 1-click export back into `~/.ssh/config` so CLI `git`/`rsync`/`scp` never drift, and offering a per-host **system OpenSSH fallback** toggle for exotic `ProxyCommand` workflows.
+
+---
+
+## DEC-13 — Autocomplete, Password Fill & AI Boundary (`DIFF-05`) — **[LOCKED: No Built-In AI Sidebar / No Silent Probing; `⌘K` Palette + Explicit Fill Only]**
+
+- **Operator Ruling (`2026-12-09`)**: Keep `DEC-03` (zero built-in AI chat sidebar — native `claude`/`codex`/`omp` remain first-class), never silently probe remote shells for inline popups or silently auto-inject passwords on output regexes (T-05/T-07 intact); deliver **`⌘K` global palette** and **explicit user-triggered** credential/snippet insertion.
+
+---
+
+## DEC-14 — Multi-Protocol Channel Roadmap (`DIFF-06`) — **[LOCKED: P0 SSH+Local → P1 Serial+Mosh+Telnet → P2 Cloud/Containers/WSL2]**
+
+- **Operator Ruling (`2026-12-09`)**:
+  - **P0 (`v1.5.0`)**: Full SSH (multi-hop, proxies, tunnels, 2FA, certs/FIDO2, SFTP) + Local.
+  - **P1 (`v1.6.0`)**: Pure-Rust **Serial** (RS-232/USB-TTL baud/parity/flow), **Mosh** (`mosh-client` wrapper), and **Telnet** (mandatory red cleartext security badge).
+  - **P2 (`v2.0.0`)**: Windows WSL2 VFS, read-only AWS EC2/DigitalOcean dynamic host sync, Docker/Kubernetes exec, and Tailscale discovery.
+
+---
+
+## DEC-15 — Multi-Host Operations & Workspace Templates (`DIFF-07`) — **[LOCKED: Host Group → Bento Grid + Reusable Templates + Broadcast Input]**
+
+- **Operator Ruling (`2026-12-09`)**: Unify Termius multi-host workflows with Zenterm's Bento grid: support **"Open Group in Bento Grid"**, saving/relaunching **Workspace Templates** via GUI, `⌘K`, and `zt template`, and **Broadcast Input** across selected panes with high-contrast anti-accident borders.
+
+---
+
+## DEC-16 — Long-Term Mobile & Team Vault Roadmap (`DIFF-08`) — **[LOCKED: Desktop P0/P1 First, Mobile iOS/Android & E2EE Team Vaults On Roadmap (`v3.0.0`)]**
+
+- **Operator Ruling (`2026-12-09`)**: Both **iOS/Android mobile apps** and **Team Vaults (RBAC / E2EE sharing)** are explicitly included in the long-term roadmap (`v3.0.0`).
+- **Day-1 Architectural Constraint (`v1.5.0`)**: `zenterm-vault` and `zenterm-conn` MUST be pure-Rust, UI-free, UniFFI-ready crates from `PLT-014`/`PLT-015`, using `vault_id`, UUIDv7 IDs, CRDT `(updated_ms, rev, deleted_ms)` tombstones, and per-vault envelope encryption (DEK wrapped by KEK) so mobile apps and self-hostable E2EE Team Vault sync plug in later with zero schema rewrite.

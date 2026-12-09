@@ -195,11 +195,12 @@ pub const RUN: Command = Command {
 pub const SSH: Command = Command {
     name: "ssh",
     summary: "connect this block (or a new one) to an SSH host",
-    help: "Usage: zt ssh [-n] [-p <port>] [-i <identity>]... [--placement <p>] [--target <id>] [--tab <id>] [--tab-title <t>] [user@]host[:port]\n\n\
-           Host keys are checked strictly against known_hosts by the app.\n\n  \
+    help: "Usage: zt ssh [-n] [-p <port>] [-i <identity>]... [--system-ssh] [--placement <p>] [--target <id>] [--tab <id>] [--tab-title <t>] [user@]host[:port]\n\n\
+           Host keys are checked strictly against known_hosts by the app (native russh engine by default).\n\n  \
            -n, --new           open a new block instead of switching this one\n  \
            -p, --port <port>   SSH port\n  \
            -i, --identity <f>  identity file (resolved locally, repeatable)\n  \
+           --system-ssh        opt in to system ssh(1) fallback for exotic ProxyCommand/GSSAPI\n  \
            --placement <p>     right|down|root-right|root-down|new-tab|replace\n  \
            -d, --down          split below\n      \
            --root-down     full-width bottom row\n      \
@@ -211,6 +212,7 @@ pub const SSH: Command = Command {
            --tab-title <t> title for a new tab\n",
     spec: Spec::new(&[
         Flag::switch("new", Some('n')),
+        Flag::switch("system-ssh", None),
         Flag::value("port", Some('p')),
         Flag::value("identity", Some('i')),
         Flag::value("placement", None),
@@ -672,6 +674,11 @@ fn ssh(ctx: &Ctx, m: &Matches) -> Result<()> {
     }
     if m.flag("new") {
         req.insert("new".into(), json!(true));
+    }
+    if m.flag("system-ssh") {
+        req.insert("system_ssh".into(), json!(true));
+    } else {
+        req.insert("native".into(), json!(true));
     }
     attach_placement("ssh", m, &mut req)?;
     deliver(ctx, req)

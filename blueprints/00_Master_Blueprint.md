@@ -20,7 +20,7 @@ Build and ship **Zenterm (`zenkit-labs/zenterm`)** as a **100% private, clean-ro
 2. **`zenpi`-Style High-Craft Two-Layer Chrome Tab Bar (`chrome` Leaf, `DEC-04` Locked)**: Compact `~64 px` macOS frosted-glass vibrancy dual-row Chrome bar — **Layer 1 (`34 px`)** for Workspaces/Folders and **Layer 2 (`30 px`)** for both free Terminal Tabs (`Cmd+T`) and first-class `git worktree` Tabs (`Cmd+Shift+T`) — verified by Dark & Light automated golden screenshots.
 3. **Terminal-First Pure Rust Performance & Security (`term` Leaf + `plt` Platform, `DEC-01..03` Locked)**: `<= 100 ms` cold start, `<= 45 MB` idle RSS, `<= 4 ms` key-to-photon @ 120 Hz, `< 1.0 s` 100 MB flood, `#![forbid(unsafe_code)]` default, zero localhost TCP (`0600` UDS + `PEERCRED`), strict SSH `known_hosts` + OS Keychain, OSC 52/8/CSI-21t/bracketed-paste hardening, zero-JS Markdown/tree-sitter preview, and `cargo-deny`/`cargo-audit` CI gates.
 
-## Anti-Cartesian Stack Architecture (`6 Blueprints / 60 Items`; v1.1 revision adds PLT-008, TRM-006, CHR-005, MST-006, MST-007; v1.2 revision adds TRM-007, TRM-008, CHR-006, CHR-007, MST-008; v1.3 revision adds PLT-009, CHR-008, CHR-009, MST-009; v1.3.1 revision adds PLT-010, PLT-011, CHR-010, CHR-011, MST-010; v1.4.0 revision adds PLT-012, TRM-009, CHR-012, MST-011; v1.4.1 revision adds PLT-013, TRM-010, CHR-013, MST-012; v1.4.2 revision adds TRM-011, MST-013)
+## Anti-Cartesian Stack Architecture (`6 Blueprints / 78 Items`; v1.1 revision adds PLT-008, TRM-006, CHR-005, MST-006, MST-007; v1.2 revision adds TRM-007, TRM-008, CHR-006, CHR-007, MST-008; v1.3 revision adds PLT-009, CHR-008, CHR-009, MST-009; v1.3.1 revision adds PLT-010, PLT-011, CHR-010, CHR-011, MST-010; v1.4.0 revision adds PLT-012, TRM-009, CHR-012, MST-011; v1.4.1 revision adds PLT-013, TRM-010, CHR-013, MST-012; v1.4.2 revision adds TRM-011, MST-013; v1.5–v3.0 Termius-Replacement revision adds LRN-007, PLT-014..016, TRM-012..013, CHR-014..015, FIL-005..006, MST-014..016; v1.6.1 Adversarial Grill Hardening adds PLT-017, TRM-014, CHR-016, FIL-007, MST-017)
 
 ```mermaid
 flowchart TD
@@ -67,6 +67,8 @@ flowchart TD
 | C-ZT-V14-SPEC | `blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` | 2026-12-07 | V | PLT-012, TRM-009, CHR-012, MST-011 |
 | C-ZT-V141-SPEC | `blueprints/V141_FIXES_AND_INJECT_SPEC.md` | 2026-12-07 | V | PLT-013, TRM-010, CHR-013, MST-012 |
 | C-ZT-V142-SPEC | `blueprints/V142_PASTE_UX_SPEC.md` | 2026-12-07 | V | TRM-011, MST-013 |
+| C-ZT-TERMIUS-SPEC | `blueprints/V15_TERMIUS_REPLACE_SPEC.md` | 2026-12-09 | V | LRN-007, PLT-014..016, TRM-012..013, CHR-014..015, FIL-005..006, MST-014..016 |
+| C-ZT-V161-GRILL-SPEC | `blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` | 2026-12-09 | V | PLT-017, TRM-014, CHR-016, FIL-007, MST-017 |
 
 ## Hard Engineering, Security & Craft Red Lines
 
@@ -203,6 +205,46 @@ flowchart TD
   - est_loc: 180
   - estimate_basis: version bump + community paste probes + assembly gate modelled on gate_mst_v141_assembly.sh (~140 LOC)
   - canon: [C-ZT-V142-SPEC, C-B3EHIVE-V3]
+- [x] [MST-014] Assemble Zenterm v1.5.0 Core Termius Desktop Replacement (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.6, GitHub Issue `#2` Phase 1 / P0): workspace `1.5.0`; wire production `ConnManager` (shared Tokio runtime, `SshConnection` pool, `TunnelManager`, `TransferEngine`, `ConnVfsFactory::register_ssh`, `InteractiveChallenge` UI bridge) and `zenterm-vault` in `app/zenterm-desktop`; register `HostsViewFactory` & `TunnelsViewFactory`; update `docs/COMMUNITY_TESTING.md`; headless loopback E2E gate proving multi-hop SSH jump host, 2FA keyboard-interactive, MITM fail-closed + TOFU accept, `-L`/`-R`/`-D` port forwarding, Dual-Pane `Local↔Remote` & `Remote↔Remote` streaming SFTP + `chmod`, BYO `.ztvault` encrypt/merge, `~/.ssh/config` `Include` discovery/export, full `v1.1`–`v1.4.2` non-regression, security audits, release bundle, and Linux compile check
+  - layer: L4
+  - depends_on: [MST-013, plt#PLT-015, term#TRM-012, chrome#CHR-014, files#FIL-005]
+  - owned_paths: app/zenterm-desktop/, Cargo.toml, docs/COMMUNITY_TESTING.md, verify/gates/gate_mst_v15_assembly.sh
+  - oracle: verify/gates/gate_mst_v15_assembly.sh
+  - tier: T2
+  - budget: loc<2200
+  - est_loc: 1100
+  - estimate_basis: app/zenterm-desktop ConnManager + factory wiring (~550 LOC) + loopback E2E gate (~450 LOC) + version bump & docs (~100 LOC)
+  - canon: [C-ZT-TERMIUS-SPEC, C-B3EHIVE-V3]
+- [x] [MST-015] Assemble Zenterm v1.6.0 Full Desktop Termius Parity (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.5, GitHub Issue `#2` Phase 2 / P1): workspace `1.6.0`; wire Serial, Telnet (red cleartext badge), and Mosh channels, Snippets + Multi-Host Parallel Runner, Broadcast Input, Host Group → Bento Grid + Workspace Templates, and Remote SSH live `Sysinfo`/`Processes` into `app/zenterm-desktop`; update `docs/COMMUNITY_TESTING.md`; headless E2E gate proving PTY serial-pair, mock Telnet, parallel multi-host runner, Broadcast synchronization, remote stats, full non-regression, security audits, release build, and Linux check
+  - layer: L4
+  - depends_on: [MST-014, plt#PLT-016, term#TRM-013, chrome#CHR-015, files#FIL-006]
+  - owned_paths: app/zenterm-desktop/, Cargo.toml, docs/COMMUNITY_TESTING.md, verify/gates/gate_mst_v16_assembly.sh
+  - oracle: verify/gates/gate_mst_v16_assembly.sh
+  - tier: T2
+  - budget: loc<1800
+  - est_loc: 800
+  - estimate_basis: desktop P1 wiring (~300 LOC) + P1 E2E gate (~400 LOC) + version bump & docs (~100 LOC)
+  - canon: [C-ZT-TERMIUS-SPEC, C-B3EHIVE-V3]
+- [x] [MST-016] Zenterm v2.0.0–v3.0.0 Long-Term Termius Roadmap Closure (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §4, `DEC-14`, `DEC-16`, Phase 3 & Phase 4): expand child blueprints and execute `v2.0.0` (AWS EC2/DigitalOcean read-only inventory sync, Docker/Kubernetes/Tailscale channels, Windows GPUI/DX12 + WSL2 VFS) and `v3.0.0` (`zenterm-mobile-ffi` UniFFI bridge for iOS/Android native clients + self-hostable zero-knowledge E2EE Team Vault sync server `zenterm-sync-srv` with RBAC/key rotation/audit)
+  - layer: L4
+  - depends_on: [MST-015]
+  - owned_paths: blueprints/reports/termius_roadmap_p2_p3.md, verify/gates/gate_mst_v2_v3_roadmap.sh
+  - oracle: verify/gates/gate_mst_v2_v3_roadmap.sh
+  - tier: T2
+  - budget: loc<2000
+  - est_loc: 600
+  - estimate_basis: roadmap expansion report & gate harness once v1.6.0 desktop parity closes
+  - canon: [C-ZT-TERMIUS-SPEC, C-B3EHIVE-V3]
+- [x] [MST-017] Assemble Zenterm v1.6.1 Adversarial Grill Hardening (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §1–§3): workspace `1.6.1`; wire `ConnManager` MITM Red-Alert modal dispatch (strict fail-closed, zero 1-click bypass), interactive `PasswordPrompt`/`PassphrasePrompt` fallback, dead-connection eviction on reconnect, and lazy SFTP auto-connect; fix `zt ssh` native transport key alignment (preserving legacy test), `zt tunnel start/stop`, and `zt broadcast on` all-panes activation; prove real non-deadlocking async GPUI TOFU/MITM/Password/SFTP/Hosts CRUD/CLI end-to-end flows; update `docs/COMMUNITY_TESTING.md`; pass full v1.1–v1.6.1 non-regression, `cargo-deny`/`cargo-audit`/`unsafe_audit`/`secret_scan`, isolated release build (`ZT_RELEASE_OUT=target/release-bundle-1.6.1`), codesign verify, Linux compile check, and `zt_validate_stack`
+  - layer: L4
+  - depends_on: [MST-016, plt#PLT-017, term#TRM-014, chrome#CHR-016, files#FIL-007]
+  - owned_paths: app/zenterm-desktop/, Cargo.toml, docs/COMMUNITY_TESTING.md, blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md, verify/gates/gate_mst_v161_assembly.sh
+  - oracle: verify/gates/gate_mst_v161_assembly.sh
+  - tier: T2
+  - budget: loc<2400
+  - est_loc: 950
+  - estimate_basis: ConnManager MITM/Password/Passphrase/SFTP auto-connect + zt.rs ssh/tunnel/broadcast fixes (~320) + headless GPUI E2E tests (~420) + gate & docs (~210)
+  - canon: [C-ZT-V161-GRILL-SPEC, C-B3EHIVE-V3]
 
 ## Decisions
 
@@ -219,3 +261,5 @@ flowchart TD
 - DECIDE v1_4_1_revision=minor_append (operator, 2026-12-07: Issue #1 OMP Nerd Font PUA fallback, bare `codex` OSC 10/11 toast, opt-in double-confirmed `zt send` safety switch) because all three fixes extend `v1.4.0` cleanly without weakening accepted contracts or Threat Model T-04/T-05; new ids `PLT-013`, `TRM-010`, `CHR-013`, `MST-012` protected by non-regression in `MST-012`.
 - DECIDE pty_inject_opt_in_double_confirm=true (operator, 2026-12-07: "设计为可开关的安全开关，settings里面打开允许劫持的情况下需要用户再确认一次") because default-off (`term.allow_pty_inject = false`) keeps local PTYs safe against accidental injection while letting power users explicitly opt in via a two-step Settings confirmation over UDS-only (`0600` + `PEERCRED`, never in-band OSC); else either automation is impossible or local injection is silently enabled without informed consent.
 - DECIDE v1_4_2_revision=minor_append (operator, 2026-12-07: "复制进codex窗口能直接粘贴么 还要提示不是多此一举？你看看外部复制进去行为有哪里不对的 从最新版检查，发现问题补一次blueprint，修好， 然后commit push release 1.4.2吧") because fixing bracketed-paste confirmation, Composer target classification, CRLF normalization, clipboard image `Cmd+V` forwarding, Finder file drops, and `Cmd+Enter` sheet confirmation extends `v1.4.1` cleanly without weakening Threat Model T-05 or reopening accepted items; new ids `TRM-011`, `MST-013` protected by non-regression in `MST-013`.
+- DECIDE termius_replacement_blueprint=phased_minor_append_v15_to_v30 (operator, 2026-12-09, GitHub Issue `#2` & `DEC-09..DEC-16`) because full Termius replacement splits cleanly into P0 `v1.5.0` (core `russh` wiring, mobile/team-ready `zenterm-vault` + BYO `.ztvault`, Hosts/Identities/2FA/TOFU/MITM, Jump Hosts/Proxies, `-L`/`-R`/`-D` Tunnels, Dual-Pane Streaming SFTP + `chmod`), P1 `v1.6.0` (Serial/Telnet/Mosh, Snippets + Multi-Host Runner, Broadcast Input, Group→Bento Grid + Workspace Templates, Remote Sysinfo), P2 `v2.0.0` (Cloud/Docker/K8s/Windows), and P3 `v3.0.0` (iOS/Android mobile via UniFFI + self-hostable E2EE Team Vaults); all new items remain `[ ]` open pending operator blueprint review while `LRN-007` locks the 1:1 Learn canon.
+- DECIDE v1_6_1_grill_hardening=minor_append_3rounds (operator, 2026-12-09: 3-round adversarial user-feel grill → blueprint patch → code fix) because eliminating the GPUI main-thread TOFU/2FA deadlock (`R1`), wiring MITM Red-Alert & interactive Password/Passphrase prompts (`R2`), completing Hosts/Tunnels/Snippets/Identities/Ed25519-Keygen/`.ztvault` interactive UI (`R3`), repairing `zt ssh/tunnel/broadcast` CLI wiring (`R4`), and fixing Dual-Pane SFTP scroll/auto-connect/async polling (`R5`) plus `Y1`–`Y9` UX polish hardens `v1.6.0` into daily-driver quality without reopening accepted `[x]` items; new ids `PLT-017`, `TRM-014`, `CHR-016`, `FIL-007`, `MST-017`.

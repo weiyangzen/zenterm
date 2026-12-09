@@ -20,9 +20,11 @@ zenterm-fs = { workspace = true }
 zenterm-conn = { workspace = true }
 zenterm-layout = { workspace = true }
 zenterm-store = { workspace = true }
+zenterm-vault = { workspace = true }
 zenterm-wps = { workspace = true }
 zenterm-view-api = { workspace = true, features = ["gpui"] }
 zenterm-window-shell = { path = "../../targets/chrome/crates/zenterm-window-shell" }
+zenterm-hosts-view = { path = "../../targets/chrome/crates/zenterm-hosts-view" }
 zenterm-term-view = { path = "../../targets/term/crates/zenterm-term-view" }
 zenterm-durable-job = { path = "../../targets/term/crates/zenterm-durable-job" }
 zenterm-pty = { path = "../../targets/term/crates/zenterm-pty" }
@@ -41,6 +43,7 @@ parking_lot = { workspace = true }
 tempfile = { workspace = true }
 dirs = { workspace = true }
 tokio = { workspace = true }
+uuid = { workspace = true }
 futures = "0.3"
 
 # gpui is built with default-features = false; Linux needs its Wayland and X11 window backends.

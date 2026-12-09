@@ -26,11 +26,15 @@ mod schema;
 mod secure_fs;
 mod store;
 mod tabs;
+mod vault_tables;
 mod workspaces;
 
 pub use error::{Result, StoreError};
-pub use schema::SCHEMA_VERSION;
+pub use schema::{SCHEMA_VERSION, VAULT_SCHEMA_VERSION};
 pub use store::Store;
+pub use vault_tables::{
+    HostGroupRow, HostRow, IdentityRow, PortForwardRow, SnippetRow, VaultRow, WorkspaceTemplateRow,
+};
 
 #[cfg(test)]
 mod tests {

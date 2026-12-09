@@ -22,6 +22,8 @@
 #![forbid(unsafe_code)]
 
 mod backend;
+#[cfg(feature = "ssh")]
+mod channels;
 mod env;
 mod procinfo;
 mod pty;
@@ -30,6 +32,8 @@ mod remote;
 mod spec;
 
 pub use backend::TerminalProcess;
+#[cfg(feature = "ssh")]
+pub use channels::{SerialSession, TelnetSession};
 pub use env::{TERM_PROGRAM, base_env_overrides, scrubbed_env_vars};
 pub use procinfo::{process_cwd, process_name};
 pub use pty::{ExitWatcher, Pty};

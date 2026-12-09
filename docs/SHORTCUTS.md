@@ -84,6 +84,7 @@ This table matches `all_bindings()` exactly: `bindings()` (every chord holds `�
 | `⌘]` / `⌘[` | focus the next / previous pane in layout order (wraps) | `Pane(FocusNext)` / `Pane(FocusPrev)` | iTerm2 (Select Next / Previous Pane); WaveTerm `keymodel.ts` block switching (`Ctrl:Shift:c{Digit}`) |
 | `⌥⌘←` / `⌥⌘→` / `⌥⌘↑` / `⌥⌘↓` | focus the neighbouring pane in that direction (`zenterm-layout` pane rects) | `Pane(FocusDir(Left))` / `Pane(FocusDir(Right))` / `Pane(FocusDir(Up))` / `Pane(FocusDir(Down))` | iTerm2 (Select Split Pane on Left / Right / Above / Below) |
 | `⇧⌘E` | balance every pane ("even out"; also View ▸ Balance Panes; double-click a divider balances its row / column) | `Pane(Balance)` | tmux `select-layout -E`; V13_BENTO_REORDER_SPEC §2.2 |
+| `⇧⌘K` | open Quick Connect / Command Palette (Vault hosts, SSH/Telnet/Serial/Mosh Quick Connect, tunnels, snippets, templates, broadcast) | `Pane(CommandPalette)` | V15_TERMIUS_REPLACE_SPEC §2.4 (collision-free next to terminal `⌘K` clear scrollback) |
 
 Notes:
 

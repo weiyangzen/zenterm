@@ -130,7 +130,8 @@ impl ShellHostApi for ShellHost {
             HostRequest::CloseBlock { block_id }
             | HostRequest::FocusBlock { block_id }
             | HostRequest::HeaderChanged { block_id }
-            | HostRequest::Attention { block_id } => self.require(block_id)?,
+            | HostRequest::Attention { block_id }
+            | HostRequest::ToggleBroadcastPane { block_id } => self.require(block_id)?,
             HostRequest::OpenBlock { .. }
             | HostRequest::OpenBlockTargeted { .. }
             | HostRequest::OpenGrid { .. }
@@ -138,7 +139,15 @@ impl ShellHostApi for ShellHost {
             | HostRequest::TabOp { .. }
             | HostRequest::Notify(_)
             | HostRequest::SetTheme(_)
-            | HostRequest::SetPtyInject(_) => {}
+            | HostRequest::SetPtyInject(_)
+            | HostRequest::ConnectHost { .. }
+            | HostRequest::QuickConnect { .. }
+            | HostRequest::OpenDualSftp { .. }
+            | HostRequest::SetBroadcast { .. }
+            | HostRequest::SetBroadcastActiveTab { .. }
+            | HostRequest::BroadcastBytes { .. }
+            | HostRequest::SaveWorkspaceTemplate { .. }
+            | HostRequest::OpenWorkspaceTemplate { .. } => {}
         }
         let shell = self.shell.clone();
         window.defer(cx, move |window, cx| {

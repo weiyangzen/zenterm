@@ -1,20 +1,29 @@
-//! `SshConnection`: connect (strict host key → auth), exec, PTY shell, SFTP.
-
+//! `SshConnection`: connect (strict host key → auth chain / 2FA / cert / FIDO2),
+//! multi-hop Jump Hosts (`connect_chain`), HTTP/SOCKS5 proxies, exec, PTY shell,
+//! SFTP, and direct/remote TCP forwarding (`V15` §2.2, `DEC-12`).
 use crate::error::ConnError;
-use crate::handler::{ClientHandler, HostKeyPrompt};
+use crate::handler::{
+    ClientHandler, HostKeyPrompt, InteractiveAuthPrompt, PassphraseAuthPrompt, PasswordAuthPrompt,
+    RemoteForwardRegistry,
+};
+use crate::proxy::{ProxyConfig, connect_via_proxy};
 use crate::ssh_config::SshTarget;
-use russh::client::{self, Handle, Msg};
-use russh::keys::{HashAlg, PrivateKeyWithHashAlg};
+use russh::client::{self, Handle, KeyboardInteractiveAuthResponse, Msg};
+use russh::keys::{Certificate, HashAlg, PrivateKeyWithHashAlg};
 use russh::{Channel, ChannelMsg, Disconnect};
 use secrecy::{ExposeSecret, SecretString};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::net::TcpStream;
 use tokio::sync::oneshot;
-use zenterm_view_api::ConnectionRef;
+use zenterm_view_api::{ConnectionRef, KeyboardPrompt};
 
 /// Upper bound on buffered `exec` output per stream.
 pub const MAX_EXEC_OUTPUT: usize = 64 * 1024 * 1024;
+/// Maximum jump-host hops in a single SSH chain (`V15` §2.2).
+pub const MAX_JUMP_HOPS: usize = 8;
 
 /// Connection policy.
 #[derive(Clone, Debug)]
@@ -45,7 +54,6 @@ impl Default for ConnOptions {
 }
 
 /// Credentials. Secrets are wrapped in [`SecretString`] and never logged.
-#[derive(Debug)]
 pub enum Auth {
     /// Password authentication.
     Password(SecretString),
@@ -56,8 +64,78 @@ pub enum Auth {
         /// Passphrase for encrypted keys.
         passphrase: Option<SecretString>,
     },
-    /// Public-key authentication through the local SSH agent (`SSH_AUTH_SOCK`).
+    /// Public-key authentication using PEM/OpenSSH private key bytes stored in OS Keychain.
+    KeyPem {
+        pem: SecretString,
+        passphrase: Option<SecretString>,
+    },
+    /// Keychain-stored PEM/OpenSSH key with interactive passphrase fallback (`PLT-017`, `R2-2`).
+    KeyPemWithPrompt {
+        pem: SecretString,
+        passphrase: Option<SecretString>,
+        label: String,
+        prompt: Arc<dyn PassphraseAuthPrompt>,
+    },
+    /// OpenSSH user certificate authentication (`key_path` + `cert_path`).
+    Certificate {
+        key_path: PathBuf,
+        cert_path: PathBuf,
+        passphrase: Option<SecretString>,
+    },
+    /// Public-key authentication through the local SSH agent (`SSH_AUTH_SOCK`,
+    /// including FIDO2/SK hardware keys like `sk-ssh-ed25519@openssh.com`).
     Agent,
+    /// RFC 4256 `keyboard-interactive` authentication (2FA / TOTP / Duo / PAM).
+    KeyboardInteractive(Arc<dyn InteractiveAuthPrompt>),
+    /// Interactive password prompt fallback (invoked only if prior methods failed, `PLT-017`).
+    PasswordPrompt {
+        host: String,
+        prompt: Arc<dyn PasswordAuthPrompt>,
+    },
+    /// Public-key authentication with an interactive passphrase fallback when the key is encrypted.
+    KeyFileWithPrompt {
+        path: PathBuf,
+        passphrase: Option<SecretString>,
+        prompt: Arc<dyn PassphraseAuthPrompt>,
+    },
+    /// Try multiple methods in order, stopping on first success or explicit cancel.
+    Chain(Vec<Auth>),
+}
+
+impl std::fmt::Debug for Auth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Auth::Password(_) => f.write_str("Auth::Password(\"••••\")"),
+            Auth::KeyFile { path, .. } => f.debug_struct("Auth::KeyFile").field("path", path).finish(),
+            Auth::KeyPem { .. } | Auth::KeyPemWithPrompt { .. } => f.write_str("Auth::KeyPem(\"••••\")"),
+            Auth::Certificate {
+                key_path, cert_path, ..
+            } => f
+                .debug_struct("Auth::Certificate")
+                .field("key_path", key_path)
+                .field("cert_path", cert_path)
+                .finish(),
+            Auth::Agent => f.write_str("Auth::Agent"),
+            Auth::KeyboardInteractive(_) => f.write_str("Auth::KeyboardInteractive(..)"),
+            Auth::PasswordPrompt { host, .. } => f
+                .debug_struct("Auth::PasswordPrompt")
+                .field("host", host)
+                .finish(),
+            Auth::KeyFileWithPrompt { path, .. } => f
+                .debug_struct("Auth::KeyFileWithPrompt")
+                .field("path", path)
+                .finish(),
+            Auth::Chain(v) => f.debug_tuple("Auth::Chain").field(&v.len()).finish(),
+        }
+    }
+}
+
+/// One hop in a multi-hop [`SshConnection::connect_chain`] connection.
+pub struct SshHop {
+    pub target: SshTarget,
+    pub auth: Auth,
+    pub opts: ConnOptions,
+    pub proxy: Option<ProxyConfig>,
 }
 
 /// Result of a non-interactive remote command.
@@ -132,6 +210,9 @@ pub struct SshConnection {
     handle: Handle<ClientHandler>,
     target: SshTarget,
     agent_forwarding: bool,
+    remote_forwards: RemoteForwardRegistry,
+    /// Keeps intermediate jump-host connections alive while this tunneled session lives.
+    _jump_parents: Vec<Arc<SshConnection>>,
 }
 
 fn validate_target(t: &SshTarget) -> Result<(), ConnError> {
@@ -150,6 +231,41 @@ fn validate_target(t: &SshTarget) -> Result<(), ConnError> {
     Ok(())
 }
 
+/// Build an argv-only system `ssh(1)` fallback invocation for exotic `ProxyCommand` /
+/// GSSAPI hosts (`DEC-12`). Never invokes a shell; rejects option injection in host/user.
+pub fn system_ssh_command(
+    target: &SshTarget,
+    proxy_jump: &[String],
+    proxy_command: Option<&str>,
+) -> Result<Vec<String>, ConnError> {
+    validate_target(target)?;
+    let mut argv = vec!["ssh".to_string()];
+    if target.port != 22 {
+        argv.push("-p".into());
+        argv.push(target.port.to_string());
+    }
+    if !proxy_jump.is_empty() {
+        argv.push("-J".into());
+        argv.push(proxy_jump.join(","));
+    }
+    if let Some(pc) = proxy_command {
+        if pc.chars().any(|c| c.is_control()) {
+            return Err(ConnError::InvalidTarget(
+                "ProxyCommand contains control chars".into(),
+            ));
+        }
+        argv.push("-o".into());
+        argv.push(format!("ProxyCommand={pc}"));
+    }
+    for id in &target.identity_files {
+        argv.push("-i".into());
+        argv.push(id.to_string_lossy().into_owned());
+    }
+    argv.push("--".into());
+    argv.push(format!("{}@{}", target.user, target.hostname));
+    Ok(argv)
+}
+
 impl SshConnection {
     /// Connect to `target`, verify the host key against `opts.known_hosts`
     /// (fail closed: mismatch/revoked → [`ConnError::HostKeyMismatch`] before any
@@ -161,6 +277,90 @@ impl SshConnection {
         opts: &ConnOptions,
         prompt: Arc<dyn HostKeyPrompt>,
     ) -> Result<SshConnection, ConnError> {
+        Self::connect_with_proxy(target, auth, opts, None, prompt).await
+    }
+
+    /// Connect to `target` optionally traversing an HTTP CONNECT or SOCKS5 proxy.
+    pub async fn connect_with_proxy(
+        target: &SshTarget,
+        auth: Auth,
+        opts: &ConnOptions,
+        proxy: Option<&ProxyConfig>,
+        prompt: Arc<dyn HostKeyPrompt>,
+    ) -> Result<SshConnection, ConnError> {
+        validate_target(target)?;
+        let stream = match proxy {
+            Some(p) => connect_via_proxy(p, &target.hostname, target.port, opts.connect_timeout).await?,
+            None => tokio::time::timeout(
+                opts.connect_timeout,
+                TcpStream::connect((target.hostname.as_str(), target.port)),
+            )
+            .await
+            .map_err(|_| ConnError::Timeout)??,
+        };
+        let _ = stream.set_nodelay(true);
+        Self::connect_over_stream(target, auth, opts, stream, prompt, Vec::new()).await
+    }
+
+    /// Connect through an ordered chain of SSH jump hops `[bastion_0, ..., target]`.
+    /// Every hop independently verifies its host key against `known_hosts` (`V15` §1).
+    pub async fn connect_chain(
+        hops: Vec<SshHop>,
+        prompt: Arc<dyn HostKeyPrompt>,
+    ) -> Result<SshConnection, ConnError> {
+        if hops.is_empty() {
+            return Err(ConnError::InvalidTarget("empty jump chain".into()));
+        }
+        if hops.len() > MAX_JUMP_HOPS {
+            return Err(ConnError::InvalidTarget(format!(
+                "jump chain length {} exceeds max {MAX_JUMP_HOPS}",
+                hops.len()
+            )));
+        }
+        let mut iter = hops.into_iter();
+        let first = iter
+            .next()
+            .ok_or_else(|| ConnError::InvalidTarget("empty".into()))?;
+        let mut current = Self::connect_with_proxy(
+            &first.target,
+            first.auth,
+            &first.opts,
+            first.proxy.as_ref(),
+            Arc::clone(&prompt),
+        )
+        .await?;
+        let mut parents: Vec<Arc<SshConnection>> = Vec::new();
+        for hop in iter {
+            validate_target(&hop.target)?;
+            let parent_arc = Arc::new(current);
+            let channel = parent_arc
+                .open_direct_tcpip(&hop.target.hostname, hop.target.port, "127.0.0.1", 0)
+                .await?;
+            parents.push(parent_arc);
+            current = Self::connect_over_stream(
+                &hop.target,
+                hop.auth,
+                &hop.opts,
+                channel.into_stream(),
+                Arc::clone(&prompt),
+                parents.clone(),
+            )
+            .await?;
+        }
+        Ok(current)
+    }
+
+    async fn connect_over_stream<R>(
+        target: &SshTarget,
+        auth: Auth,
+        opts: &ConnOptions,
+        stream: R,
+        prompt: Arc<dyn HostKeyPrompt>,
+        jump_parents: Vec<Arc<SshConnection>>,
+    ) -> Result<SshConnection, ConnError>
+    where
+        R: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
         validate_target(target)?;
         let config = client::Config {
             keepalive_interval: (!opts.keepalive.is_zero()).then_some(opts.keepalive),
@@ -170,6 +370,7 @@ impl SshConnection {
             ..Default::default()
         };
         let (reached_tx, reached_rx) = oneshot::channel();
+        let remote_forwards = RemoteForwardRegistry::default();
         let handler = ClientHandler::new(
             target.hostname.clone(),
             target.port,
@@ -177,12 +378,11 @@ impl SshConnection {
             prompt,
             opts.agent_forwarding,
             reached_tx,
+            remote_forwards.clone(),
         );
         tracing::debug!(host = %target.hostname, port = target.port, "ssh connect");
-        let connecting = client::connect(Arc::new(config), (target.hostname.as_str(), target.port), handler);
+        let connecting = client::connect_stream(Arc::new(config), stream, handler);
         tokio::pin!(connecting);
-        // Phase 1 (bounded): TCP + version exchange + key exchange up to host-key
-        // verification. Phase 2 (unbounded): the TOFU prompt waits for the user.
         let early = tokio::select! {
             r = &mut connecting => Some(r),
             _ = reached_rx => None,
@@ -192,27 +392,38 @@ impl SshConnection {
             Some(r) => r?,
             None => connecting.await?,
         };
-        match tokio::time::timeout(
-            opts.connect_timeout,
-            authenticate(&mut handle, &target.user, auth),
-        )
-        .await
-        {
-            Ok(Ok(true)) => {}
-            Ok(Ok(false)) => {
+        // Interactive 2FA prompts can wait for a human; non-interactive auth respects connect_timeout.
+        let is_interactive = matches!(&auth, Auth::KeyboardInteractive(_) | Auth::Chain(_));
+        let auth_res = if is_interactive {
+            authenticate(&mut handle, &target.user, auth).await
+        } else {
+            tokio::time::timeout(
+                opts.connect_timeout,
+                authenticate(&mut handle, &target.user, auth),
+            )
+            .await
+            .map_err(|_| ConnError::Timeout)?
+        };
+        match auth_res {
+            Ok(true) => {}
+            Ok(false) => {
                 let _ = handle.disconnect(Disconnect::ByApplication, "", "en").await;
                 return Err(ConnError::AuthFailed {
                     user: target.user.clone(),
                 });
             }
-            Ok(Err(e)) => return Err(e),
-            Err(_) => return Err(ConnError::Timeout),
+            Err(e) => {
+                let _ = handle.disconnect(Disconnect::ByApplication, "", "en").await;
+                return Err(e);
+            }
         }
         tracing::info!(host = %target.hostname, port = target.port, user = %target.user, "ssh connected");
         Ok(SshConnection {
             handle,
             target: target.clone(),
             agent_forwarding: opts.agent_forwarding,
+            remote_forwards,
+            _jump_parents: jump_parents,
         })
     }
 
@@ -229,6 +440,39 @@ impl SshConnection {
     /// `true` once the transport has closed (callers should reconnect).
     pub fn is_closed(&self) -> bool {
         self.handle.is_closed()
+    }
+
+    /// Open a `direct-tcpip` channel (`-L`, `-D` SOCKS5, and jump-host tunneling).
+    pub async fn open_direct_tcpip(
+        &self,
+        host_to_connect: &str,
+        port_to_connect: u16,
+        originator_address: &str,
+        originator_port: u16,
+    ) -> Result<Channel<Msg>, ConnError> {
+        Ok(self
+            .handle
+            .channel_open_direct_tcpip(
+                host_to_connect,
+                u32::from(port_to_connect),
+                originator_address,
+                u32::from(originator_port),
+            )
+            .await?)
+    }
+
+    /// Ask the server to listen for remote forwarding (`-R`).
+    pub async fn request_tcpip_forward(&self, address: &str, port: u32) -> Result<u32, ConnError> {
+        Ok(self.handle.tcpip_forward(address, port).await?)
+    }
+
+    /// Cancel a previously requested remote forward (`-R`).
+    pub async fn cancel_tcpip_forward(&self, address: &str, port: u32) -> Result<(), ConnError> {
+        Ok(self.handle.cancel_tcpip_forward(address, port).await?)
+    }
+
+    pub(crate) fn remote_forwards(&self) -> &RemoteForwardRegistry {
+        &self.remote_forwards
     }
 
     /// Run `cmd` without a PTY and collect its output.
@@ -308,25 +552,209 @@ fn push_capped(buf: &mut Vec<u8>, data: &[u8]) -> Result<(), ConnError> {
 }
 
 /// Returns `Ok(false)` when the server rejected the credentials.
-async fn authenticate(handle: &mut Handle<ClientHandler>, user: &str, auth: Auth) -> Result<bool, ConnError> {
-    match auth {
-        Auth::Password(pw) => Ok(handle
-            .authenticate_password(user, pw.expose_secret())
-            .await?
-            .success()),
-        Auth::KeyFile { path, passphrase } => {
-            let key = tokio::task::spawn_blocking(move || {
-                russh::keys::load_secret_key(&path, passphrase.as_ref().map(|p| p.expose_secret()))
-            })
-            .await
-            .map_err(|e| ConnError::Key(e.to_string()))?
-            .map_err(|e| ConnError::Key(e.to_string()))?;
-            let hash = rsa_hash(handle).await?;
-            let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
-            Ok(handle.authenticate_publickey(user, key).await?.success())
+#[allow(clippy::manual_async_fn)]
+fn authenticate<'a>(
+    handle: &'a mut Handle<ClientHandler>,
+    user: &'a str,
+    auth: Auth,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<bool, ConnError>> + Send + 'a>> {
+    Box::pin(async move {
+        match auth {
+            Auth::Password(pw) => Ok(handle
+                .authenticate_password(user, pw.expose_secret())
+                .await?
+                .success()),
+            Auth::KeyFile { path, passphrase } => {
+                let key = tokio::task::spawn_blocking(move || {
+                    russh::keys::load_secret_key(&path, passphrase.as_ref().map(|p| p.expose_secret()))
+                })
+                .await
+                .map_err(|e| ConnError::Key(e.to_string()))?
+                .map_err(|e| ConnError::Key(e.to_string()))?;
+                let hash = rsa_hash(handle).await?;
+                let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
+                Ok(handle.authenticate_publickey(user, key).await?.success())
+            }
+            Auth::KeyPem { pem, passphrase } => {
+                let key = tokio::task::spawn_blocking(move || {
+                    russh::keys::decode_secret_key(
+                        pem.expose_secret(),
+                        passphrase.as_ref().map(|p| p.expose_secret()),
+                    )
+                })
+                .await
+                .map_err(|e| ConnError::Key(e.to_string()))?
+                .map_err(|e| ConnError::Key(e.to_string()))?;
+                let hash = rsa_hash(handle).await?;
+                let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
+                Ok(handle.authenticate_publickey(user, key).await?.success())
+            }
+            Auth::KeyPemWithPrompt {
+                pem,
+                passphrase,
+                label,
+                prompt,
+            } => {
+                let pem_first = pem.clone();
+                let pass_first = passphrase.clone();
+                let first = tokio::task::spawn_blocking(move || {
+                    russh::keys::decode_secret_key(
+                        pem_first.expose_secret(),
+                        pass_first.as_ref().map(|p| p.expose_secret()),
+                    )
+                })
+                .await
+                .map_err(|e| ConnError::Key(e.to_string()))?;
+                let key = match first {
+                    Ok(k) => k,
+                    Err(_) => {
+                        let lbl = label.clone();
+                        let pass = tokio::task::spawn_blocking(move || prompt.prompt_passphrase(&lbl))
+                            .await
+                            .map_err(|_| ConnError::AuthCancelled)?
+                            .ok_or(ConnError::AuthCancelled)?;
+                        tokio::task::spawn_blocking(move || {
+                            russh::keys::decode_secret_key(pem.expose_secret(), Some(pass.expose_secret()))
+                        })
+                        .await
+                        .map_err(|e| ConnError::Key(e.to_string()))?
+                        .map_err(|e| ConnError::Key(e.to_string()))?
+                    }
+                };
+                let hash = rsa_hash(handle).await?;
+                let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
+                Ok(handle.authenticate_publickey(user, key).await?.success())
+            }
+            Auth::Certificate {
+                key_path,
+                cert_path,
+                passphrase,
+            } => {
+                let (key, cert) = tokio::task::spawn_blocking(move || {
+                    let key = russh::keys::load_secret_key(
+                        &key_path,
+                        passphrase.as_ref().map(|p| p.expose_secret()),
+                    )
+                    .map_err(|e| ConnError::Key(e.to_string()))?;
+                    let cert_str = std::fs::read_to_string(&cert_path)
+                        .map_err(|e| ConnError::Key(format!("read cert: {e}")))?;
+                    let cert = Certificate::from_openssh(cert_str.trim())
+                        .map_err(|e| ConnError::Key(format!("parse cert: {e}")))?;
+                    Ok::<_, ConnError>((key, cert))
+                })
+                .await
+                .map_err(|e| ConnError::Key(e.to_string()))??;
+                let hash = rsa_hash(handle).await?;
+                let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
+                Ok(handle.authenticate_openssh_cert(user, key, cert).await?.success())
+            }
+            Auth::Agent => authenticate_agent(handle, user).await,
+            Auth::KeyboardInteractive(prompt) => {
+                authenticate_keyboard_interactive(handle, user, prompt).await
+            }
+            Auth::PasswordPrompt { host, prompt } => {
+                let user_owned = user.to_owned();
+                let pw = tokio::task::spawn_blocking(move || prompt.prompt_password(&host, &user_owned))
+                    .await
+                    .map_err(|_| ConnError::AuthCancelled)?
+                    .ok_or(ConnError::AuthCancelled)?;
+                Ok(handle
+                    .authenticate_password(user, pw.expose_secret())
+                    .await?
+                    .success())
+            }
+            Auth::KeyFileWithPrompt {
+                path,
+                passphrase,
+                prompt,
+            } => {
+                let path_clone = path.clone();
+                let first = tokio::task::spawn_blocking(move || {
+                    russh::keys::load_secret_key(&path_clone, passphrase.as_ref().map(|p| p.expose_secret()))
+                })
+                .await
+                .map_err(|e| ConnError::Key(e.to_string()))?;
+                let key = match first {
+                    Ok(k) => k,
+                    Err(_) if path.exists() => {
+                        let key_str = path.display().to_string();
+                        let pass = tokio::task::spawn_blocking(move || prompt.prompt_passphrase(&key_str))
+                            .await
+                            .map_err(|_| ConnError::AuthCancelled)?
+                            .ok_or(ConnError::AuthCancelled)?;
+                        let path_retry = path.clone();
+                        tokio::task::spawn_blocking(move || {
+                            russh::keys::load_secret_key(&path_retry, Some(pass.expose_secret()))
+                        })
+                        .await
+                        .map_err(|e| ConnError::Key(e.to_string()))?
+                        .map_err(|e| ConnError::Key(e.to_string()))?
+                    }
+                    Err(e) => return Err(ConnError::Key(e.to_string())),
+                };
+                let hash = rsa_hash(handle).await?;
+                let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
+                Ok(handle.authenticate_publickey(user, key).await?.success())
+            }
+            Auth::Chain(methods) => {
+                for method in methods {
+                    match authenticate(handle, user, method).await {
+                        Ok(true) => return Ok(true),
+                        Ok(false) => continue,
+                        Err(ConnError::AuthCancelled) => return Err(ConnError::AuthCancelled),
+                        Err(ConnError::Agent(_)) | Err(ConnError::Key(_)) => {
+                            // Try remaining methods in the chain before failing.
+                            continue;
+                        }
+                        Err(e) => return Err(e),
+                    }
+                }
+                Ok(false)
+            }
         }
-        Auth::Agent => authenticate_agent(handle, user).await,
+    })
+}
+
+async fn authenticate_keyboard_interactive(
+    handle: &mut Handle<ClientHandler>,
+    user: &str,
+    prompt: Arc<dyn InteractiveAuthPrompt>,
+) -> Result<bool, ConnError> {
+    let mut reply = handle
+        .authenticate_keyboard_interactive_start(user, None::<String>)
+        .await?;
+    for _ in 0..16 {
+        match reply {
+            KeyboardInteractiveAuthResponse::Success => return Ok(true),
+            KeyboardInteractiveAuthResponse::Failure { .. } => return Ok(false),
+            KeyboardInteractiveAuthResponse::InfoRequest {
+                name,
+                instructions,
+                prompts,
+            } => {
+                let wire_prompts: Vec<KeyboardPrompt> = prompts
+                    .into_iter()
+                    .map(|p| KeyboardPrompt {
+                        prompt: p.prompt,
+                        echo: p.echo,
+                    })
+                    .collect();
+                let answers = if wire_prompts.is_empty() {
+                    Vec::new()
+                } else {
+                    let p_cb = Arc::clone(&prompt);
+                    let resp = tokio::task::spawn_blocking(move || {
+                        p_cb.respond(&name, &instructions, &wire_prompts)
+                    })
+                    .await
+                    .map_err(|_| ConnError::AuthCancelled)?;
+                    resp.ok_or(ConnError::AuthCancelled)?
+                };
+                reply = handle.authenticate_keyboard_interactive_respond(answers).await?;
+            }
+        }
     }
+    Ok(false)
 }
 
 async fn rsa_hash(handle: &Handle<ClientHandler>) -> Result<Option<HashAlg>, ConnError> {
@@ -345,6 +773,8 @@ async fn authenticate_agent(handle: &mut Handle<ClientHandler>, user: &str) -> R
     let hash = rsa_hash(handle).await?;
     for id in identities {
         let key = id.public_key().into_owned();
+        // FIDO2/SK keys (`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`)
+        // pass `None` for hash_alg and are signed directly by the agent/security key.
         let hash_alg = key.algorithm().is_rsa().then_some(hash).flatten();
         match handle
             .authenticate_publickey_with(user, key, hash_alg, &mut agent)
@@ -387,6 +817,18 @@ mod tests {
         assert!(validate_target(&t).is_err());
         t.user = "good".into();
         assert!(validate_target(&t).is_ok());
+    }
+
+    #[test]
+    fn system_ssh_fallback_uses_argv_and_double_dash() {
+        let mut t = SshTarget::new("prod.internal");
+        t.user = "ops".into();
+        t.port = 2222;
+        let argv =
+            system_ssh_command(&t, &["bastion".into()], Some("nc -X connect -x proxy:3128 %h %p")).unwrap();
+        assert_eq!(argv[0], "ssh");
+        assert!(argv.contains(&"--".to_string()));
+        assert_eq!(argv.last().unwrap(), "ops@prod.internal");
     }
 
     #[test]
