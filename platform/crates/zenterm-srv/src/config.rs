@@ -95,7 +95,13 @@ fn home_from_env() -> String {
         .ok()
         .filter(|h| !h.is_empty())
         .or_else(|| dirs::home_dir().map(|p| p.to_string_lossy().into_owned()))
-        .unwrap_or_else(|| "/".to_owned())
+        .unwrap_or_else(|| {
+            if cfg!(windows) {
+                r"C:\".to_owned()
+            } else {
+                "/".to_owned()
+            }
+        })
 }
 
 #[cfg(test)]

@@ -223,7 +223,12 @@ pub fn register_vault_methods(
             let path = p
                 .path
                 .map(PathBuf::from)
-                .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".ssh/config"));
+                .unwrap_or_else(|| {
+                    dirs::home_dir()
+                        .unwrap_or_default()
+                        .join(".ssh")
+                        .join("config")
+                });
             let hosts = discover_ssh_config_hosts(&path)
                 .map_err(|e| RpcError::internal(format!("ssh_config discover: {e}")))?;
             to_json(&hosts)
@@ -265,13 +270,8 @@ pub fn register_vault_methods(
         let bytes = v
             .export_ztvault(&pass, p.include_secrets.then_some(s.as_ref()))
             .map_err(vault_err)?;
-        std::fs::write(&p.path, &bytes)
+        zenterm_secrets::fs_sec::write_private_export_atomic(std::path::Path::new(&p.path), &bytes)
             .map_err(|e| RpcError::internal(format!("write .ztvault failed: {e}")))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&p.path, std::fs::Permissions::from_mode(0o600));
-        }
         Ok(json!({ "ok": true, "bytes": bytes.len() }))
     });
 

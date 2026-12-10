@@ -63,6 +63,7 @@ pub fn read_theme_pin(dir: &Path) -> Option<ThemeMode> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
@@ -78,6 +79,7 @@ mod tests {
             "{t}"
         );
         assert_eq!(read_theme_pin(d.path()), Some(ThemeMode::Dark));
+        #[cfg(unix)]
         assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
         write_theme(d.path(), Some(ThemeMode::Light)).unwrap();
         assert_eq!(read_theme_pin(d.path()), Some(ThemeMode::Light));

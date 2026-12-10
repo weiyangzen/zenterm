@@ -57,6 +57,10 @@ fn ssh_tag_width(text: &mut TextCache, window: &Window, t: &Typography, m: &Chro
 }
 
 const SSH_TAG: &str = "ssh";
+const APP_MENU_W: f32 = 26.0;
+const APP_MENU_H: f32 = 24.0;
+const WIN_BTN_W: f32 = 36.0;
+const WIN_CONTROLS_W: f32 = WIN_BTN_W * 3.0;
 
 impl TwoLayerTabBar {
     pub(super) fn render_l1(
@@ -69,6 +73,19 @@ impl TwoLayerTabBar {
         let m = self.metrics;
         let sm = m.l1;
         let inset = m.l1_inset(window.is_fullscreen());
+        let show_app_menu = !cfg!(target_os = "macos");
+        let show_win_controls = !cfg!(target_os = "macos")
+            && matches!(window.window_decorations(), gpui::Decorations::Client { .. });
+        let tabs_lead = if show_app_menu {
+            inset + APP_MENU_W + m.inner_gap_tight
+        } else {
+            inset
+        };
+        let trail_inset = if show_win_controls {
+            m.inset_trailing + WIN_CONTROLS_W
+        } else {
+            m.inset_trailing
+        };
         let hair = 1.0 / window.scale_factor().max(1.0);
 
         let natural: Vec<f32> = self
@@ -79,7 +96,7 @@ impl TwoLayerTabBar {
             .collect();
         let keys: Vec<&str> = self.snapshot.workspaces.iter().map(|c| c.id.as_str()).collect();
         let add_gap = m.flare + m.xxs();
-        let avail = (width - inset - m.inset_trailing - m.add - add_gap).max(0.0);
+        let avail = (width - tabs_lead - trail_inset - m.add - add_gap).max(0.0);
         let active = self.snapshot.active_workspace;
         let dur = self.duration();
         let frame = self.l1.frame(
@@ -96,16 +113,16 @@ impl TwoLayerTabBar {
         self.l1_slots.clone_from(&frame.slots);
         let scroll = self.l1.scroll;
 
-        let vp_left = inset - m.flare;
+        let vp_left = tabs_lead - m.flare;
         let vp_w = if frame.overflow {
             avail + m.flare
         } else {
             frame.content + 2.0 * m.flare
         };
         let add_x = if frame.overflow {
-            width - m.inset_trailing - m.add
+            width - trail_inset - m.add
         } else {
-            inset + frame.content + add_gap
+            tabs_lead + frame.content + add_gap
         };
         let to_vp = |x: f32| m.flare + x - scroll;
 
@@ -183,6 +200,11 @@ impl TwoLayerTabBar {
                         } else {
                             window.start_window_move();
                         }
+                    })
+                    .when(show_app_menu, |d| {
+                        d.on_mouse_down(MouseButton::Right, |ev, window, _| {
+                            window.show_window_menu(ev.position);
+                        })
                     }),
             )
             // Bottom hairline; the active card's silhouette paints over it (seamless join).
@@ -195,6 +217,9 @@ impl TwoLayerTabBar {
                     .h(px(hair))
                     .bg(p.hairline_subtle),
             )
+            .when(show_app_menu, |d| {
+                d.child(self.app_menu_button(inset, (sm.row_h - APP_MENU_H) / 2.0, cx))
+            })
             .child(viewport)
             .child(self.add_button(
                 "l1-add",
@@ -203,8 +228,114 @@ impl TwoLayerTabBar {
                 TabBarEvent::OpenFolder,
                 cx,
             ))
+            .when(show_win_controls, |d| {
+                d.child(self.window_controls(sm.row_h, window.is_maximized()))
+            })
             .children(self.drag_listener(Layer::One, cx));
         (row.into_any_element(), info)
+    }
+
+    /// Compact 26 × 24 px `≡` app-menu trigger button at the leading edge of Row 1 (non-macOS).
+    fn app_menu_button(&self, x: f32, y: f32, cx: &mut Context<Self>) -> AnyElement {
+        let p = &self.palette;
+        let hover_bg = p.hover;
+        let hover_fg = p.text;
+        div()
+            .id("l1-app-menu")
+            .absolute()
+            .left(px(x))
+            .top(px(y))
+            .w(px(APP_MENU_W))
+            .h(px(APP_MENU_H))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(self.metrics.radius))
+            .occlude()
+            .cursor_pointer()
+            .text_color(p.text_secondary)
+            .when(self.hover_enabled, |d| {
+                d.hover(move |s| s.bg(hover_bg).text_color(hover_fg))
+            })
+            .child("≡")
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    cx.stop_propagation();
+                    if let Some(cb) = this.on_app_menu.clone() {
+                        cb(window, cx);
+                    }
+                }),
+            )
+            .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .into_any_element()
+    }
+
+    /// Right-aligned 36 × 34 px client window control buttons (minimize, maximize/restore, close).
+    fn window_controls(&self, row_h: f32, maximized: bool) -> AnyElement {
+        let p = &self.palette;
+        let hover_enabled = self.hover_enabled;
+        let hover_bg = p.hover;
+        let hover_fg = p.text;
+        let close_bg = p.error;
+        let btn = |id: &'static str, area: WindowControlArea, glyph: &'static str, is_close: bool| {
+            div()
+                .id(id)
+                .w(px(WIN_BTN_W))
+                .h(px(row_h))
+                .flex()
+                .items_center()
+                .justify_center()
+                .window_control_area(area)
+                .text_color(p.text_secondary)
+                .when(hover_enabled, |d| {
+                    d.hover(move |s| {
+                        if is_close {
+                            s.bg(close_bg).text_color(gpui::white())
+                        } else {
+                            s.bg(hover_bg).text_color(hover_fg)
+                        }
+                    })
+                })
+                .child(glyph)
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        };
+        div()
+            .id("l1-window-controls")
+            .absolute()
+            .right_0()
+            .top_0()
+            .h(px(row_h))
+            .flex()
+            .items_center()
+            .occlude()
+            .child(btn("l1-win-min", WindowControlArea::Min, "−", false).on_mouse_up(
+                MouseButton::Left,
+                |_, window, cx| {
+                    cx.stop_propagation();
+                    window.minimize_window();
+                },
+            ))
+            .child(
+                btn(
+                    "l1-win-max",
+                    WindowControlArea::Max,
+                    if maximized { "❐" } else { "□" },
+                    false,
+                )
+                .on_mouse_up(MouseButton::Left, |_, window, cx| {
+                    cx.stop_propagation();
+                    window.zoom_window();
+                }),
+            )
+            .child(btn("l1-win-close", WindowControlArea::Close, "×", true).on_mouse_up(
+                MouseButton::Left,
+                |_, window, cx| {
+                    cx.stop_propagation();
+                    window.remove_window();
+                },
+            ))
+            .into_any_element()
     }
 
     /// 1 px separators centred in the 2 px gaps, hidden next to the active, hovered or

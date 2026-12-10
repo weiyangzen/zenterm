@@ -61,7 +61,7 @@ impl ConnectionRef {
             ConnectionRef::Ssh { host, .. } => format!("ssh:{host}"),
             ConnectionRef::Wsl { distro } => format!("wsl:{distro}"),
             ConnectionRef::Serial { port, .. } => {
-                let tail = port.rsplit('/').next().unwrap_or(port);
+                let tail = crate::platform::path_basename(port);
                 format!("serial:{tail}")
             }
             ConnectionRef::Telnet { host, .. } => format!("telnet:{host}"),

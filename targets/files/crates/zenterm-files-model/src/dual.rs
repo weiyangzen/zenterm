@@ -72,14 +72,8 @@ impl std::fmt::Debug for DualPaneModel {
     }
 }
 
-fn join_path(dir: &str, name: &str) -> String {
-    if dir == "/" {
-        format!("/{name}")
-    } else if dir.ends_with('/') {
-        format!("{dir}{name}")
-    } else {
-        format!("{dir}/{name}")
-    }
+fn join_path(dir: &str, name: &str) -> Result<String, FsError> {
+    crate::path::join_name(dir, name)
 }
 
 impl DualPaneModel {
@@ -273,13 +267,13 @@ impl DualPaneModel {
         let src = self.side(from_side);
         let dst = self.side(to_side);
         let (src_path, name) = match entry_name {
-            Some(n) => (join_path(&src.path, n), n.to_owned()),
+            Some(n) => (join_path(&src.path, n)?, n.to_owned()),
             None => {
                 let e = src.selected_entry().ok_or(FsError::NotFound)?;
                 (e.path.clone(), e.name.clone())
             }
         };
-        let dst_path = join_path(&dst.path, &name);
+        let dst_path = join_path(&dst.path, &name)?;
         Ok((
             src.connection.clone(),
             src_path,
@@ -337,10 +331,24 @@ pub fn parse_octal_mode(s: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::ConnVfsFactory;
+    #[cfg(unix)]
     use std::time::Duration;
+    #[cfg(unix)]
     use zenterm_fs::TransferState;
 
+    #[test]
+    fn join_path_and_octal_helpers() {
+        assert_eq!(join_path("/", "foo").unwrap(), "/foo");
+        assert_eq!(join_path("C:/", "foo").unwrap(), "C:/foo");
+        assert_eq!(join_path("C:/dir", "foo").unwrap(), "C:/dir/foo");
+        assert_eq!(format_octal_mode(0o755), "0755");
+        assert_eq!(parse_octal_mode("644"), Some(0o644));
+        assert_eq!(parse_octal_mode("999"), None);
+    }
+
+    #[cfg(unix)]
     #[test]
     fn dual_pane_copy_and_chmod() {
         let left_d = tempfile::tempdir().unwrap();

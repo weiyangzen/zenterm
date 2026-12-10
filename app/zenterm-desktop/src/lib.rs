@@ -28,10 +28,20 @@ pub enum Mode {
     Normal,
     Probe(String),
     Golden { dark: bool },
+    ProbeEcho,
+    ProbeCat(String),
 }
 
 /// Parse the command line (`args` excludes the program name).
 pub fn parse_mode(args: &[String]) -> Result<Mode, String> {
+    if args.first().map(String::as_str) == Some("--probe-echo") {
+        return Ok(Mode::ProbeEcho);
+    }
+    if args.first().map(String::as_str) == Some("--probe-cat")
+        && let Some(path) = args.get(1)
+    {
+        return Ok(Mode::ProbeCat(path.clone()));
+    }
     let value = |flag: &str| args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone());
     match (value("--probe"), value("--golden"), value("--theme").as_deref(), args.first()) {
         (Some(p), ..) if probe::NAMES.contains(&p.as_str()) => Ok(Mode::Probe(p)),
@@ -63,6 +73,24 @@ pub fn run() {
         Ok(Mode::Normal) => app::run_normal(),
         Ok(Mode::Probe(name)) => probe::run(&name),
         Ok(Mode::Golden { dark }) => golden::run(dark),
+        Ok(Mode::ProbeEcho) => {
+            use std::io::Read as _;
+            let (mut inp, mut out) = (std::io::stdin().lock(), std::io::stdout().lock());
+            let mut buf = [0u8; 4096];
+            while let Ok(n @ 1..) = inp.read(&mut buf) {
+                if out.write_all(&buf[..n]).and_then(|()| out.flush()).is_err() {
+                    break;
+                }
+            }
+        }
+        Ok(Mode::ProbeCat(path)) => {
+            if let Ok(mut f) = std::fs::File::open(&path) {
+                let mut out = std::io::stdout().lock();
+                let _ = std::io::copy(&mut f, &mut out).and_then(|_| out.flush());
+            } else {
+                std::process::exit(1);
+            }
+        }
         Err(e) => {
             eprintln!("zenterm-desktop: {e}");
             std::process::exit(2);

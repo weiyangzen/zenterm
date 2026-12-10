@@ -65,7 +65,24 @@ pub fn parse_url(payload: &str) -> Result<(Option<String>, String), Osc7Error> {
         return Err(Osc7Error::ControlChar);
     }
     let host = (!host.is_empty()).then_some(host);
+    let path = normalize_windows_drive_path(path);
     Ok((host, path))
+}
+
+/// Strips the single leading `/` from an RFC 8089 Windows drive path
+/// (`/<drive>:` at end of string or followed by `/`), leaving POSIX paths intact.
+fn normalize_windows_drive_path(path: String) -> String {
+    let b = path.as_bytes();
+    if b.len() >= 3
+        && b[0] == b'/'
+        && b[1].is_ascii_alphabetic()
+        && b[2] == b':'
+        && (b.len() == 3 || b[3] == b'/')
+    {
+        path[1..].to_owned()
+    } else {
+        path
+    }
 }
 
 /// `true` if `s` contains any Unicode control character (C0, DEL or C1).
@@ -183,5 +200,18 @@ mod tests {
     #[test]
     fn non_ascii_prefix_does_not_panic() {
         assert_eq!(parse_url("fi你好le:///x"), Err(Osc7Error::NotFileScheme));
+    }
+
+    #[test]
+    fn normalizes_rfc8089_windows_drive_paths_only() {
+        assert_eq!(parse_url("file:///C%3A/Users/me"), ok(None, "C:/Users/me"));
+        assert_eq!(
+            parse_url("file://localhost/D:/work"),
+            ok(Some("localhost"), "D:/work")
+        );
+        assert_eq!(parse_url("file:///c:"), ok(None, "c:"));
+        assert_eq!(parse_url("file:///c:relative"), ok(None, "/c:relative"));
+        assert_eq!(parse_url("file:///Users/me"), ok(None, "/Users/me"));
+        assert_eq!(parse_url("file:///etc"), ok(None, "/etc"));
     }
 }

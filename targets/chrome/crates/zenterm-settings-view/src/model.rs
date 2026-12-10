@@ -25,10 +25,9 @@ pub trait EnvBackend: Send + Sync {
     fn get(&self, scope: &str) -> anyhow::Result<EnvLayer>;
     /// Replace the layer of `scope` with `entries` (the [`EnvEditor::to_entries`] form).
     fn set(&self, scope: &str, entries: Value) -> anyhow::Result<()>;
-    /// Whether secret values can be stored on this platform (a system keychain exists).
-    /// zenterm 1.1 has a backend on macOS only.
+    /// Whether secret values can be stored on this platform (an OS keychain is reachable).
     fn secrets_available(&self) -> bool {
-        cfg!(target_os = "macos")
+        zenterm_secrets::KeychainStore::is_supported_runtime()
     }
 }
 

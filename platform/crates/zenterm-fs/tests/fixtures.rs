@@ -12,6 +12,7 @@
 //!
 //! Skips (passing, with a notice) when `platform/learn_fixtures/` does not exist yet.
 //! `ZT_LEARN_FIXTURES=<dir>` points at an alternative corpus root.
+#![cfg(unix)]
 
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};

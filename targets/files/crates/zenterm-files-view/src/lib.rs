@@ -176,12 +176,20 @@ impl BlockView for FilesBlock {
                         let mut fx = c.navigate(&path);
                         if fx.is_empty() {
                             // Not a directory: open its folder, then preview the file.
-                            let parent = path
-                                .rsplit_once('/')
-                                .map_or("/", |(p, _)| if p.is_empty() { "/" } else { p });
-                            fx = c.navigate(parent);
-                            if let Some(i) = (0..c.len()).find(|&i| c.rows(i..i + 1)[0].path.as_ref() == path)
-                            {
+                            let norm = zenterm_files_model::path::normalize_location(&path)
+                                .unwrap_or_else(|_| path.clone());
+                            let fallback_root = if cfg!(windows) { "C:/" } else { "/" };
+                            let parent = zenterm_files_model::path::parent(&norm);
+                            fx = c.navigate(parent.as_deref().unwrap_or(fallback_root));
+                            if let Some(i) = (0..c.len()).find(|&i| {
+                                let row_path = c.rows(i..i + 1)[0].path.clone();
+                                row_path.as_ref() == path
+                                    || row_path.as_ref() == norm
+                                    || zenterm_files_model::path::normalize_location(row_path.as_ref())
+                                        .ok()
+                                        .as_deref()
+                                        == Some(norm.as_str())
+                            }) {
                                 fx.extend(c.activate(i));
                             }
                         }

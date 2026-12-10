@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Exported-env report (`OSC 16162;E;<token>;<base64 json>`): real zsh and bash under a
 //! PTY report the variables that differ from the spawn environment, only when the delta
 //! changed, never sending never-captured or secret-like names, and keep the token out of

@@ -15,7 +15,7 @@
 //! [`Effect::Meta`] (`null` removes a key); the view merges them into its spec and hands them
 //! to the host (see [`MetaSink`]).
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{self, Read as _};
+use std::io;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -216,19 +216,14 @@ pub fn parse_env_report(expected: Option<&str>, token: &str, data: &str) -> Resu
     Ok(d)
 }
 
-/// A fresh per-spawn report token (128 random bits, hex).
+/// A fresh per-spawn report token (128 cryptographically random bits, hex).
+///
+/// # Panics
+/// Panics if the OS CSPRNG (`getrandom`) fails instead of falling back to a predictable seed.
 pub fn new_token() -> String {
     let mut b = [0u8; 16];
-    let ok = std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut b))
-        .is_ok();
-    if !ok {
-        // Unpredictable enough to stop a `cat`ed file; never reached on supported systems.
-        let t = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or_default();
-        b = (t ^ (u128::from(std::process::id()) << 64)).to_le_bytes();
+    if let Err(err) = getrandom::fill(&mut b) {
+        panic!("OS CSPRNG unavailable while generating env report token: {err}");
     }
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
@@ -631,7 +626,7 @@ pub struct PaneRestore {
     settled: bool,
 }
 
-const HINT_VARS: [&str; 3] = ["HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"];
+const HINT_VARS: [&str; 4] = ["HOME", "USERPROFILE", "CLAUDE_CONFIG_DIR", "CODEX_HOME"];
 
 impl PaneRestore {
     /// State for `spec` (reads `term:env` / `term:agent`, layered env hints).

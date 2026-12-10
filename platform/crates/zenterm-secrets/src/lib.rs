@@ -1,14 +1,20 @@
-//! `zenterm-secrets` — secret storage and redaction.
+//! `zenterm-secrets` — secret storage, redaction, and private filesystem hardening.
 //!
 //! Secrets travel as [`SecretString`] (zeroized on drop, `Debug` prints a
 //! placeholder). Persistent storage goes to the OS keychain via
-//! [`KeychainStore`]; tests use [`MemoryStore`]. [`redact`] and [`Redacted`]
+//! [`KeychainStore`] (macOS Keychain, Linux FreeDesktop Secret Service via `oo7`,
+//! Windows Credential Manager); tests use [`MemoryStore`]. [`redact`] and [`Redacted`]
 //! keep secrets out of logs and UI.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
+#![cfg_attr(not(windows), forbid(unsafe_code))]
+#![deny(unsafe_op_in_unsafe_fn)]
 
+pub mod fs_sec;
 mod keychain;
 mod memory;
 mod redact;
+#[cfg(windows)]
+pub mod win_sec;
 
 pub use keychain::{KEYCHAIN_SERVICE_PREFIX, KeychainStore};
 pub use memory::MemoryStore;
@@ -18,7 +24,7 @@ pub use secrecy::{ExposeSecret, SecretString};
 /// Failure of a [`SecretStore`] operation. Never carries secret material.
 #[derive(Debug, thiserror::Error)]
 pub enum SecretError {
-    /// No secure backend exists on this platform.
+    /// No secure backend exists or is unlocked/reachable on this platform.
     #[error("secret storage is unavailable on this platform")]
     Unavailable,
     /// The backend refused or failed the operation.

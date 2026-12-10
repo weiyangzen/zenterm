@@ -15,7 +15,6 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 /// Relocates the whole tree (tests, portable installs).
@@ -90,24 +89,67 @@ pub fn socket_path() -> PathBuf {
         return preferred;
     }
     let tag = format!("zt-{:016x}", fnv1a64(run.as_os_str().as_encoded_bytes()));
-    [std::env::temp_dir(), PathBuf::from("/tmp")]
+    let mut bases = Vec::with_capacity(3);
+    #[cfg(unix)]
+    if let Some(xdg) = env_path("XDG_RUNTIME_DIR").filter(|p| p.is_absolute()) {
+        bases.push(xdg);
+    }
+    bases.push(std::env::temp_dir());
+    #[cfg(unix)]
+    bases.push(PathBuf::from("/tmp"));
+    bases
         .into_iter()
         .map(|base| base.join(&tag).join(SOCKET_FILE))
         .find(|p| fits(p))
         .unwrap_or(preferred)
 }
 
-/// Creates `dir` (with parents) and forces it to mode `0700`.
+/// Creates `dir` (with parents) and enforces owner-only permissions (`0700` on Unix,
+/// protected current-user DACL on Windows), rejecting symlink/reparse directories.
 pub fn ensure_private_dir(dir: &Path) -> io::Result<()> {
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)?;
-    let perms = std::fs::metadata(dir)?.permissions();
-    if perms.mode() & 0o777 != 0o700 {
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+        if let Ok(meta) = std::fs::symlink_metadata(dir) {
+            if meta.file_type().is_symlink() {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    format!("refusing symlink directory {}", dir.display()),
+                ));
+            }
+        } else {
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(dir)?;
+        }
+        let meta = std::fs::symlink_metadata(dir)?;
+        if meta.file_type().is_symlink() || !meta.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} is not a regular directory", dir.display()),
+            ));
+        }
+        let me = rustix::process::geteuid().as_raw();
+        if meta.uid() != me {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("directory {} is owned by uid {}", dir.display(), meta.uid()),
+            ));
+        }
+        if meta.permissions().mode() & 0o777 != 0o700 {
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+        }
+        Ok(())
     }
-    Ok(())
+    #[cfg(windows)]
+    {
+        zenterm_secrets::fs_sec::ensure_private_dir(dir)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        std::fs::create_dir_all(dir)
+    }
 }
 
 fn fits(p: &Path) -> bool {
@@ -220,7 +262,12 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("a/run");
         ensure_private_dir(&p).unwrap();
-        assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o700);
+        assert!(p.is_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o700);
+        }
     }
 
     #[test]

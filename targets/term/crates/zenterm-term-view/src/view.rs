@@ -59,18 +59,43 @@ pub fn init(cx: &mut App) {
     }
     cx.set_global(BindingsInstalled);
     let ctx = Some(KEY_CONTEXT);
-    cx.bind_keys([
-        KeyBinding::new("cmd-c", Copy, ctx),
-        KeyBinding::new("cmd-v", Paste, ctx),
-        KeyBinding::new("cmd-f", Find, ctx),
-        KeyBinding::new("cmd-g", FindNext, ctx),
-        KeyBinding::new("cmd-shift-g", FindPrevious, ctx),
-        KeyBinding::new("cmd-a", SelectAll, ctx),
-        KeyBinding::new("cmd-k", ClearScrollback, ctx),
-        KeyBinding::new("shift-pageup", ScrollPageUp, ctx),
-        KeyBinding::new("shift-pagedown", ScrollPageDown, ctx),
-        KeyBinding::new("cmd-enter", ConfirmPaste, ctx),
-    ]);
+    if cfg!(target_os = "macos") {
+        cx.bind_keys([
+            KeyBinding::new("cmd-c", Copy, ctx),
+            KeyBinding::new("cmd-v", Paste, ctx),
+            KeyBinding::new("cmd-f", Find, ctx),
+            KeyBinding::new("cmd-g", FindNext, ctx),
+            KeyBinding::new("cmd-shift-g", FindPrevious, ctx),
+            KeyBinding::new("cmd-a", SelectAll, ctx),
+            KeyBinding::new("cmd-k", ClearScrollback, ctx),
+            KeyBinding::new("shift-pageup", ScrollPageUp, ctx),
+            KeyBinding::new("shift-pagedown", ScrollPageDown, ctx),
+            KeyBinding::new("cmd-enter", ConfirmPaste, ctx),
+        ]);
+    } else {
+        cx.bind_keys([
+            KeyBinding::new("ctrl-shift-c", Copy, ctx),
+            KeyBinding::new("cmd-c", Copy, ctx),
+            KeyBinding::new("ctrl-shift-v", Paste, ctx),
+            KeyBinding::new("cmd-v", Paste, ctx),
+            KeyBinding::new("ctrl-shift-f", Find, ctx),
+            KeyBinding::new("cmd-f", Find, ctx),
+            KeyBinding::new("f3", FindNext, ctx),
+            KeyBinding::new("ctrl-g", FindNext, ctx),
+            KeyBinding::new("cmd-g", FindNext, ctx),
+            KeyBinding::new("shift-f3", FindPrevious, ctx),
+            KeyBinding::new("ctrl-shift-g", FindPrevious, ctx),
+            KeyBinding::new("cmd-shift-g", FindPrevious, ctx),
+            KeyBinding::new("ctrl-shift-a", SelectAll, ctx),
+            KeyBinding::new("cmd-a", SelectAll, ctx),
+            KeyBinding::new("ctrl-alt-k", ClearScrollback, ctx),
+            KeyBinding::new("cmd-k", ClearScrollback, ctx),
+            KeyBinding::new("shift-pageup", ScrollPageUp, ctx),
+            KeyBinding::new("shift-pagedown", ScrollPageDown, ctx),
+            KeyBinding::new("ctrl-enter", ConfirmPaste, ctx),
+            KeyBinding::new("cmd-enter", ConfirmPaste, ctx),
+        ]);
+    }
 }
 
 /// Host callback for in-band `zt` requests (`OSC 16162;zt;{json}`): receives the pane's
@@ -1125,11 +1150,16 @@ impl TermBlockView {
         let k = &ev.keystroke;
         let plain = !k.modifiers.platform && !k.modifiers.control && !k.modifiers.alt;
         if self.session.pending_paste().is_some() {
+            let primary_only = zenterm_view_api::platform::is_primary_edit_modifier(
+                k.modifiers.control,
+                k.modifiers.alt,
+                k.modifiers.platform,
+            ) && !k.modifiers.shift;
             let cmd_only =
                 k.modifiers.platform && !k.modifiers.control && !k.modifiers.alt && !k.modifiers.shift;
             match k.key.as_str() {
                 "escape" => self.cancel_paste(cx),
-                "enter" if plain || cmd_only => self.confirm_paste_in(Some(window), cx),
+                "enter" if plain || primary_only || cmd_only => self.confirm_paste_in(Some(window), cx),
                 _ => {}
             }
             cx.stop_propagation();
@@ -1144,33 +1174,50 @@ impl TermBlockView {
             cx.stop_propagation();
             return;
         }
-        if self.search.is_open() && !k.modifiers.platform {
-            let handled = match k.key.as_str() {
-                "escape" => {
-                    self.search.close();
-                    true
-                }
-                "enter" => {
-                    let m = if k.modifiers.shift {
-                        self.search.prev_match()
-                    } else {
-                        self.search.next_match()
-                    };
-                    self.reveal(m);
-                    true
-                }
-                "backspace" => {
-                    self.search.backspace(&self.io.terminal().lock());
-                    self.reveal(self.search.current_match());
-                    true
-                }
-                _ => false,
-            };
-            if handled {
-                cx.notify();
+        if self.search.is_open() {
+            if zenterm_view_api::platform::is_input_paste(
+                k.key.as_str(),
+                k.modifiers.control,
+                k.modifiers.alt,
+                k.modifiers.shift,
+                k.modifiers.platform,
+            ) {
+                self.paste(&Paste, window, cx);
                 cx.stop_propagation();
+                return;
             }
-            return;
+            if zenterm_view_api::platform::is_text_input_char_modifier(
+                k.modifiers.control,
+                k.modifiers.alt,
+                k.modifiers.platform,
+            ) {
+                let handled = match k.key.as_str() {
+                    "escape" => {
+                        self.search.close();
+                        true
+                    }
+                    "enter" => {
+                        let m = if k.modifiers.shift {
+                            self.search.prev_match()
+                        } else {
+                            self.search.next_match()
+                        };
+                        self.reveal(m);
+                        true
+                    }
+                    "backspace" => {
+                        self.search.backspace(&self.io.terminal().lock());
+                        self.reveal(self.search.current_match());
+                        true
+                    }
+                    _ => false,
+                };
+                if handled {
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+                return;
+            }
         }
         let modes = {
             let t = self.io.terminal().lock();
@@ -1412,7 +1459,10 @@ impl TermBlockView {
         let Some((row, col, right)) = self.render.cell_at(ev.position) else {
             return;
         };
-        let link = if ev.modifiers.platform {
+        let link = if zenterm_view_api::platform::is_link_open_modifier(
+            ev.modifiers.control,
+            ev.modifiers.platform,
+        ) {
             self.io.terminal().lock().hyperlink_at(row, col)
         } else {
             None
@@ -1486,7 +1536,11 @@ impl TermBlockView {
             }
             return;
         }
-        self.update_hover(ev.position, ev.modifiers.platform, cx);
+        self.update_hover(
+            ev.position,
+            zenterm_view_api::platform::is_link_open_modifier(ev.modifiers.control, ev.modifiers.platform),
+            cx,
+        );
     }
 
     pub(crate) fn mouse_up(&mut self, ev: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -1522,7 +1576,11 @@ impl TermBlockView {
         cx: &mut Context<Self>,
     ) {
         let pos = window.mouse_position();
-        self.update_hover(pos, ev.modifiers.platform, cx);
+        self.update_hover(
+            pos,
+            zenterm_view_api::platform::is_link_open_modifier(ev.modifiers.control, ev.modifiers.platform),
+            cx,
+        );
     }
 
     /// Cmd-hover over an OSC 8 link: underline it and show its URL.

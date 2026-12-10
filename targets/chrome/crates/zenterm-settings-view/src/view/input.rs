@@ -62,20 +62,21 @@ impl LineBuffer {
             .map_or(self.caret, |c| self.caret + c.len_utf8())
     }
 
-    /// Apply a named key (`"left"`, `"backspace"`, …) with the platform modifier state.
-    /// `typed` is the character the key produced, if any.
-    pub fn key(&mut self, key: &str, typed: Option<&str>, cmd: bool, ctrl: bool) -> KeyOutcome {
+    /// Apply a named key (`"left"`, `"backspace"`, …). `primary` is `true` when the
+    /// platform's primary editing modifier is held (`Cmd` on macOS, `Ctrl` elsewhere);
+    /// `allow_text` is `true` when modifiers allow inserting printable characters (AltGr-safe).
+    pub fn key(&mut self, key: &str, typed: Option<&str>, primary: bool, allow_text: bool) -> KeyOutcome {
         match key {
-            "enter" => return KeyOutcome::Commit,
+            "enter" | "return" => return KeyOutcome::Commit,
             "escape" => return KeyOutcome::Cancel,
             "tab" => return KeyOutcome::Next,
-            "left" if cmd => self.caret = 0,
-            "right" if cmd => self.caret = self.text.len(),
+            "left" if primary => self.caret = 0,
+            "right" if primary => self.caret = self.text.len(),
             "home" => self.caret = 0,
             "end" => self.caret = self.text.len(),
             "left" => self.caret = self.prev(),
             "right" => self.caret = self.next(),
-            "backspace" if cmd => {
+            "backspace" if primary => {
                 self.text.drain(..self.caret);
                 self.caret = 0;
             }
@@ -89,7 +90,7 @@ impl LineBuffer {
                 self.text.drain(self.caret..n);
             }
             _ => match typed {
-                Some(t) if !cmd && !ctrl && !t.is_empty() => self.insert(t),
+                Some(t) if allow_text && !t.is_empty() => self.insert(t),
                 _ => return KeyOutcome::Ignored,
             },
         }
@@ -104,13 +105,13 @@ mod tests {
     #[test]
     fn editing_keys() {
         let mut b = LineBuffer::new("ab");
-        assert_eq!(b.key("x", Some("é"), false, false), KeyOutcome::Edited);
+        assert_eq!(b.key("x", Some("é"), false, true), KeyOutcome::Edited);
         assert_eq!(b.text(), "abé");
-        b.key("left", None, false, false);
-        b.key("left", None, false, false);
-        b.key("backspace", None, false, false);
+        b.key("left", None, false, true);
+        b.key("left", None, false, true);
+        b.key("backspace", None, false, true);
         assert_eq!(b.split(), ("", "bé"));
-        b.key("delete", None, false, false);
+        b.key("delete", None, false, true);
         assert_eq!(b.text(), "é");
         b.key("right", None, true, false);
         b.insert("1\n2");
@@ -118,12 +119,13 @@ mod tests {
         b.key("backspace", None, true, false);
         assert_eq!(b.text(), "");
         assert_eq!(
-            b.key("c", Some("c"), false, true),
+            b.key("c", Some("c"), false, false),
             KeyOutcome::Ignored,
             "ctrl chords are not text"
         );
-        assert_eq!(b.key("enter", None, false, false), KeyOutcome::Commit);
-        assert_eq!(b.key("tab", None, false, false), KeyOutcome::Next);
-        assert_eq!(b.key("escape", None, false, false), KeyOutcome::Cancel);
+        assert_eq!(b.key("enter", None, false, true), KeyOutcome::Commit);
+        assert_eq!(b.key("return", None, false, true), KeyOutcome::Commit);
+        assert_eq!(b.key("tab", None, false, true), KeyOutcome::Next);
+        assert_eq!(b.key("escape", None, false, true), KeyOutcome::Cancel);
     }
 }

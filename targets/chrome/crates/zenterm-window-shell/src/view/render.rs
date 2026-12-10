@@ -12,10 +12,12 @@ use crate::window::{
     ZoomWindow,
 };
 use gpui::{
-    AnyElement, Context, IntoElement, MouseButton, ParentElement, Render, Styled, Window, div, prelude::*, px,
+    AnyElement, Context, IntoElement, MouseButton, ParentElement, Render, Styled, Window, deferred, div,
+    prelude::*, px,
 };
 use std::time::Instant;
 use zenterm_two_layer_tabbar::TabBarEvent;
+use zenterm_view_api::platform::shortcut_hint;
 use zenterm_view_api::{ThemeMode, ToastKind, view_kind};
 
 impl Render for WindowShell {
@@ -27,6 +29,7 @@ impl Render for WindowShell {
         let canvas = self.render_canvas(cw, ch, window, cx);
         let rail = self.render_rail(cx);
         let menu = self.render_context_menu(cx);
+        let app_menu = self.render_app_menu(cx);
         let broadcast_banner = self.render_broadcast_banner(cx);
         let open_picker = self.render_open_picker(cx);
         let palette = self.render_palette(cx);
@@ -80,12 +83,18 @@ impl Render for WindowShell {
             .on_action(cx.listener(|_, _: &ToggleFullScreen, window, _cx| window.toggle_fullscreen()))
             .on_action(cx.listener(|_, _: &Minimize, window, _cx| window.minimize_window()))
             .on_action(cx.listener(|_, _: &ZoomWindow, window, _cx| window.zoom_window()))
-            .on_action(cx.listener(|this, _: &EditCopy, window, cx| this.forward_edit("cmd-c", window, cx)))
-            .on_action(cx.listener(|this, _: &EditPaste, window, cx| this.forward_edit("cmd-v", window, cx)))
-            .on_action(
-                cx.listener(|this, _: &EditSelectAll, window, cx| this.forward_edit("cmd-a", window, cx)),
-            )
-            .on_action(cx.listener(|this, _: &EditFind, window, cx| this.forward_edit("cmd-f", window, cx)))
+            .on_action(cx.listener(|this, _: &EditCopy, window, cx| {
+                this.forward_edit(shortcut_hint("cmd-c", "ctrl-shift-c"), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &EditPaste, window, cx| {
+                this.forward_edit(shortcut_hint("cmd-v", "ctrl-shift-v"), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &EditSelectAll, window, cx| {
+                this.forward_edit(shortcut_hint("cmd-a", "ctrl-shift-a"), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &EditFind, window, cx| {
+                this.forward_edit(shortcut_hint("cmd-f", "ctrl-shift-f"), window, cx)
+            }))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(None, window, cx)))
             .child(self.tabbar.clone())
             .children(broadcast_banner)
@@ -99,6 +108,7 @@ impl Render for WindowShell {
                     .child(rail),
             )
             .children(menu)
+            .children(app_menu)
             .children(open_picker)
             .children(palette)
             .children(auth_modal)
@@ -280,7 +290,7 @@ impl WindowShell {
                             .text_size(px(t.typography.ui_size_small))
                             .text_color(c.text)
                             .child("Open Folder…")
-                            .child(div().text_color(c.text_muted).child("⇧⌘O"))
+                            .child(div().text_color(c.text_muted).child(shortcut_hint("⇧⌘O", "Ctrl+Shift+O")))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.bar_event(TabBarEvent::OpenFolder, window, cx)
                             })),
@@ -301,12 +311,217 @@ impl WindowShell {
                             .text_size(px(t.typography.ui_size_small))
                             .text_color(c.text)
                             .child("Quick Connect SSH…")
-                            .child(div().text_color(c.text_muted).child("⇧⌘K"))
+                            .child(div().text_color(c.text_muted).child(shortcut_hint("⇧⌘K", "Ctrl+Shift+K")))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.open_command_palette(window, cx)),
                             ),
                     ),
             )
             .into_any_element()
+    }
+
+    /// Compact floating dropdown application menu triggered by the non-macOS Row-1 `≡` button.
+    fn render_app_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.app_menu_open {
+            return None;
+        }
+        let t = &self.tokens;
+        let c = &self.colors;
+        let s = &t.spacing;
+        let hover = !self.style.ignore_hover;
+        let row_h = s.lg + s.sm;
+        let radius = t.geometry.tab_radius;
+        let text_color = c.text;
+        let muted = c.text_muted;
+        let hover_bg = c.hover;
+        let small = t.typography.ui_size_small;
+        let divider = || {
+            div()
+                .my(px(s.xs))
+                .h(px(t.geometry.hairline))
+                .bg(c.hairline)
+                .into_any_element()
+        };
+        let item = |id: &'static str,
+                    label: &'static str,
+                    hint: Option<&'static str>,
+                    active: bool,
+                    action: Box<dyn Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static>|
+         -> AnyElement {
+            let display = if active {
+                format!("✓ {label}")
+            } else {
+                label.to_owned()
+            };
+            div()
+                .id(id)
+                .h(px(row_h))
+                .px(px(s.sm))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(s.md))
+                .rounded(px(radius))
+                .cursor_pointer()
+                .text_color(text_color)
+                .when(hover, |d| d.hover(move |d| d.bg(hover_bg)))
+                .child(display)
+                .when_some(hint, |d, h| {
+                    d.child(div().text_size(px(small)).text_color(muted).child(h))
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.app_menu_open = false;
+                    action(this, window, cx);
+                    cx.notify();
+                }))
+                .into_any_element()
+        };
+        let entries: Vec<AnyElement> = vec![
+            item(
+                "app-menu-open",
+                "Open Folder / Host…",
+                Some("Ctrl+Shift+O"),
+                false,
+                Box::new(|this, window, cx| this.bar_event(TabBarEvent::OpenFolder, window, cx)),
+            ),
+            item(
+                "app-menu-new-tab",
+                "New Terminal Tab",
+                Some("Ctrl+Shift+T"),
+                false,
+                Box::new(|this, window, cx| this.bar_event(TabBarEvent::NewTermTab, window, cx)),
+            ),
+            item(
+                "app-menu-new-wt",
+                "New Worktree Tab",
+                Some("Ctrl+Alt+T"),
+                false,
+                Box::new(|this, window, cx| this.bar_event(TabBarEvent::NewWorktreeTab, window, cx)),
+            ),
+            divider(),
+            item(
+                "app-menu-split-r",
+                "Split Right",
+                Some("Ctrl+Shift+D"),
+                false,
+                Box::new(|this, window, cx| this.split(false, window, cx)),
+            ),
+            item(
+                "app-menu-split-d",
+                "Split Down",
+                Some("Ctrl+Alt+D"),
+                false,
+                Box::new(|this, window, cx| this.split(true, window, cx)),
+            ),
+            item(
+                "app-menu-balance",
+                "Balance Panes",
+                Some("Ctrl+Alt+E"),
+                false,
+                Box::new(|this, window, cx| this.balance_panes(None, window, cx)),
+            ),
+            item(
+                "app-menu-broadcast",
+                "Toggle Broadcast Input",
+                None,
+                self.active_broadcast_count() > 0,
+                Box::new(|this, window, cx| this.toggle_broadcast_active_tab(window, cx)),
+            ),
+            divider(),
+            item(
+                "app-menu-rail",
+                "Toggle Widget Rail",
+                Some("Ctrl+Shift+\\"),
+                false,
+                Box::new(|this, _window, cx| this.toggle_rail(cx)),
+            ),
+            item(
+                "app-menu-fullscreen",
+                "Full Screen",
+                Some("F11"),
+                false,
+                Box::new(|_this, window, _cx| window.toggle_fullscreen()),
+            ),
+            item(
+                "app-menu-theme-system",
+                "Theme: System",
+                None,
+                self.theme_override.is_none(),
+                Box::new(|this, window, cx| this.set_theme(None, window, cx)),
+            ),
+            item(
+                "app-menu-theme-dark",
+                "Theme: Dark",
+                None,
+                self.theme_override == Some(ThemeMode::Dark),
+                Box::new(|this, window, cx| this.set_theme(Some(ThemeMode::Dark), window, cx)),
+            ),
+            item(
+                "app-menu-theme-light",
+                "Theme: Light",
+                None,
+                self.theme_override == Some(ThemeMode::Light),
+                Box::new(|this, window, cx| this.set_theme(Some(ThemeMode::Light), window, cx)),
+            ),
+            divider(),
+            item(
+                "app-menu-settings",
+                "Settings…",
+                Some("Ctrl+,"),
+                false,
+                Box::new(|this, window, cx| this.open_settings(None, window, cx)),
+            ),
+            item(
+                "app-menu-quit",
+                "Quit Zenterm",
+                Some("Ctrl+Shift+Q"),
+                false,
+                Box::new(|_this, _window, cx| cx.quit()),
+            ),
+        ];
+        Some(
+            deferred(
+                div()
+                    .id("app-menu-backdrop")
+                    .absolute()
+                    .inset_0()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.app_menu_open = false;
+                            cx.notify();
+                        }),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|this, _, _, cx| {
+                            this.app_menu_open = false;
+                            cx.notify();
+                        }),
+                    )
+                    .child(
+                        div()
+                            .id("app-menu-panel")
+                            .absolute()
+                            .top(px(34.0))
+                            .left(px(6.0))
+                            .w(px(268.0))
+                            .p(px(s.xs))
+                            .flex()
+                            .flex_col()
+                            .rounded(px(s.sm + s.xxs))
+                            .bg(c.elevated)
+                            .border_1()
+                            .border_color(c.hairline_strong)
+                            .shadow(elevation(c, s.xs, s.lg))
+                            .text_size(px(t.typography.ui_size))
+                            .occlude()
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .children(entries),
+                    ),
+            )
+            .with_priority(2)
+            .into_any_element(),
+        )
     }
 }

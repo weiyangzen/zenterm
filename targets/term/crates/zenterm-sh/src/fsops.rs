@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::io::{self, Read, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -45,13 +46,17 @@ impl Entry {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| path.to_string_lossy().into_owned());
+        #[cfg(unix)]
+        let (mode, mtime) = (md.permissions().mode() & 0o7777, md.mtime());
+        #[cfg(not(unix))]
+        let (mode, mtime) = (0u32, system_time_to_unix_secs(md.modified().ok()));
         Ok(Entry {
             name,
             path: path.to_string_lossy().into_owned(),
             kind,
             size: md.len(),
-            mode: md.permissions().mode() & 0o7777,
-            mtime: md.mtime(),
+            mode,
+            mtime,
         })
     }
 
@@ -108,15 +113,19 @@ pub fn atomic_write(path: &Path, src: &mut dyn Read) -> io::Result<u64> {
     let name = path
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?;
+    #[cfg(unix)]
     let keep_mode = fs::metadata(path).ok().map(|m| m.permissions().mode());
     let (tmp, mut f) = create_temp(&dir, &name.to_string_lossy())?;
     let result = (|| {
         let n = io::copy(src, &mut f)?;
         f.flush()?;
+        #[cfg(unix)]
         if let Some(mode) = keep_mode {
             f.set_permissions(fs::Permissions::from_mode(mode))?;
         }
         f.sync_all()?;
+        // Close the file handle before renaming (required on Windows NTFS).
+        drop(f);
         fs::rename(&tmp, path)?;
         Ok(n)
     })();
@@ -153,9 +162,29 @@ pub fn append(path: &Path, src: &mut dyn Read) -> io::Result<u64> {
     Ok(n)
 }
 
+#[cfg(not(unix))]
+fn system_time_to_unix_secs(t: Option<std::time::SystemTime>) -> i64 {
+    let Some(t) = t else {
+        return 0;
+    };
+    match t.duration_since(std::time::UNIX_EPOCH) {
+        Ok(d) => i64::try_from(d.as_secs()).unwrap_or(i64::MAX),
+        Err(e) => -i64::try_from(e.duration().as_secs()).unwrap_or(i64::MAX),
+    }
+}
+
 /// Removes a file, a symlink, or (with `recursive`) a directory tree.
 pub fn remove(path: &Path, recursive: bool) -> io::Result<()> {
     let md = fs::symlink_metadata(path)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTypeExt;
+        if md.file_type().is_symlink_dir()
+            || (zenterm_secrets::win_sec::is_reparse_point(&md) && md.is_dir())
+        {
+            return fs::remove_dir(path);
+        }
+    }
     if md.is_dir() {
         if recursive {
             fs::remove_dir_all(path)
@@ -227,10 +256,12 @@ mod tests {
         let d = tempfile::tempdir().expect("tmp");
         let p = d.path().join("f");
         fs::write(&p, b"old").expect("w");
+        #[cfg(unix)]
         fs::set_permissions(&p, fs::Permissions::from_mode(0o600)).expect("chmod");
         let n = atomic_write(&p, &mut &b"new data"[..]).expect("write");
         assert_eq!(n, 8);
         assert_eq!(fs::read(&p).expect("r"), b"new data");
+        #[cfg(unix)]
         assert_eq!(fs::metadata(&p).expect("md").permissions().mode() & 0o777, 0o600);
         assert_eq!(list(d.path()).expect("list").len(), 1);
         append(&p, &mut &b"+"[..]).expect("append");

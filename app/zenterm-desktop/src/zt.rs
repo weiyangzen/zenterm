@@ -111,9 +111,10 @@ pub fn exec_tunnel_sync(conn_mgr: &crate::conn_mgr::ConnManager, req: &Value) ->
     conn_mgr.control_tunnel_by_ref(&action, &target).map_err(HostError::Other)
 }
 
-/// Argv for `zt run`: explicit `argv`, or `shell_cmd` run by `/bin/sh -c`.
+/// Argv for `zt run`: explicit `argv`, or `shell_cmd` run via the platform command shell.
 pub fn run_argv(req: &Value) -> Option<Vec<String>> {
     match req.get("shell_cmd").and_then(Value::as_str) {
+        Some(cmd) if cfg!(windows) => Some(vec!["cmd.exe".into(), "/C".into(), cmd.to_owned()]),
         Some(cmd) => Some(vec!["/bin/sh".into(), "-c".into(), cmd.to_owned()]),
         None => strings(req.get("argv")?),
     }

@@ -299,6 +299,16 @@ fn path_text(p: &Path) -> Result<String, ModelError> {
         })
 }
 
+fn same_worktree_path(a: &Path, b: &Path) -> bool {
+    let norm = |p: &Path| zenterm_view_api::platform::strip_verbatim_str(&p.to_string_lossy()).replace('\\', "/");
+    let (a, b) = (norm(a), norm(b));
+    if cfg!(windows) {
+        a.eq_ignore_ascii_case(&b)
+    } else {
+        a == b
+    }
+}
+
 /// The managed directory `<root>/.zenterm-worktrees`, which must be a real (non-symlink)
 /// directory that canonicalizes to itself. Created if missing when `create` is set; the
 /// flag in the result tells whether this call created it.
@@ -320,7 +330,7 @@ fn managed_dir(root: &Path, create: bool) -> Result<(PathBuf, bool), ModelError>
         Err(_) => return Err(unsafe_dir("is not accessible")),
     }
     match std::fs::canonicalize(&dir) {
-        Ok(c) if c == dir => Ok((dir, created)),
+        Ok(c) if zenterm_view_api::platform::strip_verbatim_path(&c) == dir => Ok((dir, created)),
         _ => Err(unsafe_dir("escapes the workspace root")),
     }
 }
@@ -367,7 +377,10 @@ fn remove_worktree(root: &Path, name: &str, wt: &Path, force: bool) -> Result<Op
         }
     }
     managed_dir(root, false)?;
-    if !git::registered_worktrees(root)?.iter().any(|p| p == wt) {
+    if !git::registered_worktrees(root)?
+        .iter()
+        .any(|p| same_worktree_path(p, wt))
+    {
         tracing::warn!(path = %wt.display(), "not a registered worktree; leaving it on disk");
         return Ok(None);
     }
@@ -436,7 +449,7 @@ mod tests {
     }
 
     fn canon(p: &Path) -> PathBuf {
-        p.canonicalize().unwrap()
+        zenterm_view_api::platform::strip_verbatim_path(&p.canonicalize().unwrap())
     }
 
     #[test]
@@ -577,15 +590,18 @@ mod tests {
             "rejected before touching disk"
         );
 
-        // A symlinked managed dir is refused (E-10).
-        let elsewhere = tempfile::tempdir().unwrap();
-        std::os::unix::fs::symlink(elsewhere.path(), r.path().join(".zenterm-worktrees")).unwrap();
-        let err = m.new_worktree_tab(&ws, "ok").unwrap_err();
-        assert!(matches!(
-            err.downcast_ref::<ModelError>(),
-            Some(ModelError::UnsafeWorktreePath { .. })
-        ));
-        assert_eq!(std::fs::read_dir(elsewhere.path()).unwrap().count(), 0);
+        #[cfg(unix)]
+        {
+            // A symlinked managed dir is refused (E-10).
+            let elsewhere = tempfile::tempdir().unwrap();
+            std::os::unix::fs::symlink(elsewhere.path(), r.path().join(".zenterm-worktrees")).unwrap();
+            let err = m.new_worktree_tab(&ws, "ok").unwrap_err();
+            assert!(matches!(
+                err.downcast_ref::<ModelError>(),
+                Some(ModelError::UnsafeWorktreePath { .. })
+            ));
+            assert_eq!(std::fs::read_dir(elsewhere.path()).unwrap().count(), 0);
+        }
     }
 
     #[test]

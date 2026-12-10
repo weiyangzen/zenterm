@@ -19,6 +19,7 @@ use gpui::{
     App, Context, DispatchPhase, EventEmitter, FocusHandle, Focusable, IntoElement, KeyDownEvent,
     MouseMoveEvent, MouseUpEvent, Render, Window, canvas, div, prelude::*, px,
 };
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 use strip::StripState;
 use text::TextCache;
@@ -67,6 +68,8 @@ pub struct TwoLayerTabBar {
     /// Committed-order geometry of the last frame (drop targets on release).
     l1_slots: Vec<TabGeom>,
     l2_slots: Vec<TabGeom>,
+    /// Optional callback triggered by the leading `≡` app-menu button on non-macOS platforms.
+    pub(super) on_app_menu: Option<Rc<dyn Fn(&mut Window, &mut App) + 'static>>,
 }
 
 impl EventEmitter<TabBarEvent> for TwoLayerTabBar {}
@@ -105,7 +108,14 @@ impl TwoLayerTabBar {
             hover_enabled: true,
             l1_slots: Vec::new(),
             l2_slots: Vec::new(),
+            on_app_menu: None,
         }
+    }
+
+    /// Register a callback invoked when the non-macOS leading `≡` app-menu button is clicked.
+    pub fn on_app_menu(mut self, callback: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_app_menu = Some(Rc::new(callback));
+        self
     }
 
     /// Replace the rendered snapshot (after the host applied an event or state changed).
@@ -265,7 +275,7 @@ impl TwoLayerTabBar {
         let m = &ks.modifiers;
         match ks.key.as_str() {
             "escape" => self.finish_rename_inner(false, false, cx),
-            "enter" => self.finish_rename_inner(true, false, cx),
+            "enter" | "return" => self.finish_rename_inner(true, false, cx),
             "backspace" => {
                 r.buffer.backspace();
                 r.error = None;

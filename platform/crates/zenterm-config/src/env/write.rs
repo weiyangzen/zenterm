@@ -1,8 +1,7 @@
 //! [`write_global`]: comment-preserving, atomic, owner-only rewrite of `[env]`.
 
-use std::fs::{self, DirBuilder, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -125,22 +124,47 @@ fn op_item(op: &EnvOp) -> Item {
 /// Writes `bytes` to a fresh `0600` temp file in `dir`, syncs it and renames it over `path`.
 pub(crate) fn atomic_write(dir: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
-    DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    }
+    #[cfg(windows)]
+    {
+        zenterm_secrets::fs_sec::ensure_private_dir(dir)?;
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        fs::create_dir_all(dir)?;
+    }
     let tmp: PathBuf = dir.join(format!(
         ".{SETTINGS_FILE}.{}.{}.tmp",
         std::process::id(),
         COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
     let result = (|| {
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&tmp)?;
-        // The umask can only remove bits, but be explicit about the final mode.
-        f.set_permissions(fs::Permissions::from_mode(0o600))?;
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&tmp)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // The umask can only remove bits, but be explicit about the final mode.
+            f.set_permissions(fs::Permissions::from_mode(0o600))?;
+        }
         f.write_all(bytes)?;
         f.sync_all()?;
+        // Release the handle before applying Windows ACLs or renaming over `path`.
+        drop(f);
+        #[cfg(windows)]
+        {
+            zenterm_secrets::fs_sec::set_private_file_permissions(&tmp)?;
+        }
         fs::rename(&tmp, path)
     })();
     if result.is_err() {
@@ -148,6 +172,7 @@ pub(crate) fn atomic_write(dir: &Path, path: &Path, bytes: &[u8]) -> io::Result<
     }
     result?;
     // Best effort: persist the rename itself.
+    #[cfg(unix)]
     if let Ok(d) = fs::File::open(dir) {
         let _ = d.sync_all();
     }
@@ -214,14 +239,19 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let dir = d.path().join("a/config");
         write_global(&dir, &layer(json!({"X": "1"}))).unwrap();
-        assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
-        assert_eq!(
-            fs::metadata(dir.join(SETTINGS_FILE))
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
-            0o600
-        );
+        assert!(dir.join(SETTINGS_FILE).is_file());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+            assert_eq!(
+                fs::metadata(dir.join(SETTINGS_FILE))
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o600
+            );
+        }
     }
 }

@@ -16,8 +16,71 @@ use gpui::{FontFallbacks, TextSystem};
 #[cfg(target_os = "macos")]
 pub const DEFAULT_MONO_FAMILY: &str = "Menlo";
 /// Default platform monospace family used when the configured primary font is missing.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+pub const DEFAULT_MONO_FAMILY: &str = "Cascadia Mono";
+/// Default platform monospace family used when the configured primary font is missing.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub const DEFAULT_MONO_FAMILY: &str = "DejaVu Sans Mono";
+
+#[cfg(target_os = "macos")]
+const PRIMARY_FALLBACKS: &[&str] = &[
+    DEFAULT_MONO_FAMILY,
+    "Menlo",
+    "SF Mono",
+    "Monaco",
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "monospace",
+];
+
+#[cfg(target_os = "windows")]
+const PRIMARY_FALLBACKS: &[&str] = &[
+    DEFAULT_MONO_FAMILY,
+    "Cascadia Mono",
+    "Consolas",
+    "Courier New",
+    "Menlo",
+    "CaskaydiaMono Nerd Font",
+    "JetBrainsMono Nerd Font",
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "monospace",
+];
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const PRIMARY_FALLBACKS: &[&str] = &[
+    DEFAULT_MONO_FAMILY,
+    "JetBrains Mono",
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "Noto Sans Mono",
+    "Menlo",
+    "JetBrainsMono Nerd Font",
+    "monospace",
+];
+
+#[cfg(target_os = "windows")]
+const PLATFORM_CASCADE_FALLBACKS: &[&str] = &[
+    "CaskaydiaMono Nerd Font",
+    "JetBrainsMono Nerd Font",
+    "Symbols Nerd Font Mono",
+    "Cascadia Mono",
+    "Consolas",
+    "Microsoft YaHei UI",
+    "Courier New",
+];
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const PLATFORM_CASCADE_FALLBACKS: &[&str] = &[
+    "JetBrainsMono Nerd Font",
+    "Symbols Nerd Font Mono",
+    "JetBrains Mono",
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "Noto Sans Mono",
+    "Noto Sans CJK SC",
+    "monospace",
+];
 
 /// Maximum number of auto-discovered fallback families appended after user-configured ones.
 const MAX_AUTO_FALLBACKS: usize = 8;
@@ -63,15 +126,7 @@ pub fn resolve_primary_family(installed: &[String], requested: &str) -> String {
     if installed.is_empty() {
         return DEFAULT_MONO_FAMILY.to_owned();
     }
-    for candidate in [
-        DEFAULT_MONO_FAMILY,
-        "Menlo",
-        "SF Mono",
-        "Monaco",
-        "DejaVu Sans Mono",
-        "Liberation Mono",
-        "monospace",
-    ] {
+    for candidate in PRIMARY_FALLBACKS {
         if let Some(exact) = installed.iter().find(|f| f.eq_ignore_ascii_case(candidate)) {
             return exact.clone();
         }
@@ -181,6 +236,16 @@ pub fn discover_nerd_fallbacks(installed: &[String], primary: &str, configured: 
         if seen.insert(key) {
             out.push(name);
             auto_added += 1;
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    for candidate in PLATFORM_CASCADE_FALLBACKS {
+        let key = candidate.to_ascii_lowercase();
+        if let Some(exact) = installed.iter().find(|f| f.eq_ignore_ascii_case(candidate))
+            && seen.insert(key)
+        {
+            out.push(exact.clone());
         }
     }
 

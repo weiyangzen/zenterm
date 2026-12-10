@@ -46,8 +46,10 @@ pub enum ShellKind {
     Bash,
     /// fish 3.x.
     Fish,
-    /// PowerShell 7+ (`pwsh`).
+    /// PowerShell 7+ (`pwsh`) or Windows PowerShell (`powershell.exe`).
     Pwsh,
+    /// Windows Command Prompt (`cmd.exe`); no rc integration script.
+    Cmd,
     /// Anything else; treated as a POSIX `sh` without integration.
     Other,
 }
@@ -60,6 +62,7 @@ impl ShellKind {
             ShellKind::Bash => "bash",
             ShellKind::Fish => "fish",
             ShellKind::Pwsh => "pwsh",
+            ShellKind::Cmd => "cmd",
             ShellKind::Other => "sh",
         }
     }
@@ -96,6 +99,8 @@ pub fn detect_shell(program: &str) -> ShellKind {
         ShellKind::Fish
     } else if is("pwsh") || is("powershell") {
         ShellKind::Pwsh
+    } else if is("cmd") {
+        ShellKind::Cmd
     } else {
         ShellKind::Other
     }
@@ -119,6 +124,8 @@ mod tests {
             ("pwsh-preview", ShellKind::Pwsh),
             (r"C:\Program Files\PowerShell\7\pwsh.exe", ShellKind::Pwsh),
             ("powershell.exe", ShellKind::Pwsh),
+            ("cmd", ShellKind::Cmd),
+            (r"C:\Windows\System32\cmd.exe", ShellKind::Cmd),
             ("/BIN/ZSH", ShellKind::Zsh),
             ("/bin/sh", ShellKind::Other),
             ("dash", ShellKind::Other),

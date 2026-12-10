@@ -15,6 +15,9 @@ thiserror = { workspace = true }
 parking_lot = { workspace = true }
 tracing = { workspace = true }
 
+[target.'cfg(windows)'.dependencies]
+zenterm-secrets = { path = "../zenterm-secrets", default-features = false }
+
 [dev-dependencies]
 tempfile = { workspace = true }
 

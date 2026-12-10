@@ -16,10 +16,12 @@
 //! * [`TerminalProcess`] abstracts over both so terminal views need not care
 //!   where the shell runs.
 //!
-//! The crate contains no `unsafe` code: the PTY plumbing comes from
-//! `portable-pty`, signals from `nix`, and process introspection from
-//! `libproc` (whose generic `pidinfo` is sized from the requested type).
-#![forbid(unsafe_code)]
+//! On macOS and Linux the crate enforces `#![forbid(unsafe_code)]`; on Windows
+//! small audited `unsafe` shims manage Win32 Job Objects for reliable process-tree
+//! teardown and query full executable image names via `QueryFullProcessImageNameW`.
+#![deny(unsafe_code)]
+#![cfg_attr(not(windows), forbid(unsafe_code))]
+#![deny(unsafe_op_in_unsafe_fn)]
 
 mod backend;
 #[cfg(feature = "ssh")]

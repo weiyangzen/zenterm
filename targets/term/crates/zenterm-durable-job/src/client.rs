@@ -1,14 +1,13 @@
 //! [`JobClient`] and [`JobStream`]: blocking clients of a [`JobServer`](crate::JobServer).
 
 use crate::error::{JobError, Result};
-use crate::sockfile::current_uid;
 use crate::wire::{Frame, FrameReader, Kind, ProcInfo, Request, Response, SpawnWire};
 use parking_lot::Mutex;
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use zenterm_core::{Job, MetaMap};
 use zenterm_pty::PtySize;
+use zenterm_rpc::{IpcStream, current_uid};
 
 /// Default time to wait for a reply from the server.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -72,15 +71,15 @@ impl SpawnRequest {
 }
 
 struct Conn {
-    stream: UnixStream,
+    stream: IpcStream,
     reader: FrameReader,
 }
 
 impl Conn {
     fn open(path: &Path) -> Result<Conn> {
-        let stream = UnixStream::connect(path)?;
+        let stream = IpcStream::connect(path)?;
         crate::sockfile::tune_buffers(&stream);
-        let peer = zenterm_rpc::peer_cred(&stream)?;
+        let peer = stream.peer_cred()?;
         let me = current_uid();
         if peer.uid != me {
             return Err(JobError::PeerUid {
@@ -440,7 +439,7 @@ impl JobStream {
 
 /// Ends a [`JobStream`] from another thread (see [`JobStream::closer`]).
 #[derive(Debug)]
-pub struct StreamCloser(UnixStream);
+pub struct StreamCloser(IpcStream);
 
 impl StreamCloser {
     /// Shuts the stream's connection down (idempotent). The job keeps running.

@@ -26,22 +26,30 @@ pub fn normalize_root(path: &Path, conn: &ConnectionRef) -> Result<String, Model
     };
     let raw = path.to_str().ok_or_else(|| invalid("not valid UTF-8"))?;
     check_text(raw).map_err(invalid)?;
-    if !path.is_absolute() {
-        return Err(invalid("path must be absolute"));
-    }
-    let canonical = if conn.is_local() {
+    let text = if conn.is_local() {
+        if !path.is_absolute() {
+            return Err(invalid("path must be absolute"));
+        }
         let c = std::fs::canonicalize(path).map_err(|_| invalid("folder does not exist"))?;
         if !c.is_dir() {
             return Err(invalid("not a directory"));
         }
-        c
+        zenterm_view_api::platform::strip_verbatim_path(&c)
+            .into_os_string()
+            .into_string()
+            .map_err(|_| invalid("canonical path is not valid UTF-8"))?
+    } else if raw.starts_with('/') {
+        // Remote POSIX paths start with `/` even when the local host is Windows; keep `/` separators.
+        lexical_normalize_posix(raw)
     } else {
+        if !path.is_absolute() {
+            return Err(invalid("path must be absolute"));
+        }
         lexical_normalize(path)
+            .into_os_string()
+            .into_string()
+            .map_err(|_| invalid("canonical path is not valid UTF-8"))?
     };
-    let text = canonical
-        .into_os_string()
-        .into_string()
-        .map_err(|_| invalid("canonical path is not valid UTF-8"))?;
     check_text(&text).map_err(invalid)?;
     Ok(text)
 }
@@ -52,7 +60,9 @@ pub fn root_still_valid(root: &str, conn: &ConnectionRef) -> bool {
     if !conn.is_local() {
         return true;
     }
-    std::fs::canonicalize(root).is_ok_and(|c| c.is_dir() && c.as_os_str() == root)
+    std::fs::canonicalize(root).is_ok_and(|c| {
+        c.is_dir() && zenterm_view_api::platform::strip_verbatim_path(&c).as_os_str() == root
+    })
 }
 
 fn check_text(text: &str) -> Result<(), &'static str> {
@@ -66,6 +76,25 @@ fn check_text(text: &str) -> Result<(), &'static str> {
         return Err("path contains control characters");
     }
     Ok(())
+}
+
+/// Resolve `.`, `..`, and duplicate `/` lexically with POSIX `/` separators (`/..` stays `/`).
+fn lexical_normalize_posix(raw: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for seg in raw.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    if parts.is_empty() {
+        "/".to_owned()
+    } else {
+        format!("/{}", parts.join("/"))
+    }
 }
 
 /// Resolve `.` and `..` components without touching the filesystem (`/..` stays `/`).
@@ -106,6 +135,7 @@ pub fn workspace_id(conn: &ConnectionRef, root: &str) -> WorkspaceId {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn local_paths_canonicalize_to_one_identity() {
         let d = tempfile::tempdir().unwrap();

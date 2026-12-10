@@ -17,10 +17,10 @@
 
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
-use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 use zenterm_core::{Job, MetaMap};
 use zenterm_pty::PtySize;
+use zenterm_rpc::IpcStream;
 
 /// Largest accepted frame payload (8 MiB).
 pub const MAX_FRAME_BYTES: usize = 8 * 1024 * 1024;
@@ -200,7 +200,7 @@ const COMPACT_AT: usize = 1024 * 1024;
 impl FrameReader {
     /// Returns the next frame, or `Ok(None)` if `deadline` passes first.
     /// `UnexpectedEof` once the peer has closed the connection.
-    pub fn next(&mut self, stream: &mut UnixStream, deadline: Instant) -> io::Result<Option<Frame>> {
+    pub fn next(&mut self, stream: &mut IpcStream, deadline: Instant) -> io::Result<Option<Frame>> {
         if self.chunk.is_empty() {
             self.chunk = vec![0u8; READ_CHUNK];
         }
@@ -478,7 +478,7 @@ mod tests {
 
     #[test]
     fn frame_reader_survives_split_frames_and_timeouts() {
-        let (mut a, mut b) = UnixStream::pair().unwrap();
+        let (mut a, mut b) = zenterm_rpc::ipc_pair().unwrap();
         let bytes = Frame {
             kind: Kind::Output,
             payload: b"hello".to_vec(),

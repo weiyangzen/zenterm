@@ -7,10 +7,11 @@ use crate::ui_state::{SavedBounds, UiState, display_bounds};
 use crate::view::WindowShell;
 use crate::{ShellDeps, WindowStyle};
 use anyhow::Context as _;
+#[cfg(target_os = "macos")]
+use gpui::{Menu, MenuItem, OsAction, SystemMenuType};
 use gpui::{
-    App, AppContext, Bounds, Global, KeyBinding, Menu, MenuItem, OsAction, Point, SystemMenuType,
-    TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions,
-    actions, point, px, size,
+    App, AppContext, Bounds, Global, KeyBinding, Point, TitlebarOptions, WindowBackgroundAppearance,
+    WindowBounds, WindowDecorations, WindowHandle, WindowKind, WindowOptions, actions, point, px, size,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -83,11 +84,14 @@ actions!(
 
 /// Canon §2: traffic lights are 12 px discs whose first centre sits at x = 20 px, vertically
 /// centred on the 34 px Layer-1 rail.
+#[allow(dead_code)]
 const TRAFFIC_LIGHT_FIRST_CENTER_X: f32 = 20.0;
 /// AppKit standard window buttons: 14 × 14 pt frames (measured on macOS 26 golden captures).
+#[allow(dead_code)]
 const TRAFFIC_LIGHT_FRAME: (f32, f32) = (14.0, 14.0);
 
 /// Where GPUI must place the close button's frame so the disc centres land on canon.
+#[allow(dead_code)]
 pub(crate) fn traffic_light_origin(tokens: &DesignTokens) -> Point<gpui::Pixels> {
     let cy = tokens.geometry.l1_height / 2.0;
     point(
@@ -110,7 +114,8 @@ fn install_menus(cx: &mut App) {
     cx.on_action(|_: &HideOthers, cx: &mut App| cx.hide_other_apps());
     cx.on_action(|_: &ShowAll, cx: &mut App| cx.unhide_other_apps());
     // Only chords outside the chrome grammar get key equivalents; everything else is
-    // routed by the shell through `route_keystroke` so the PTY keeps `Ctrl+*`.
+    // routed by the shell through `route_platform_chrome` so the PTY keeps bare `Ctrl+*`.
+    #[cfg(target_os = "macos")]
     cx.bind_keys([
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-h", Hide, None),
@@ -118,7 +123,14 @@ fn install_menus(cx: &mut App) {
         KeyBinding::new("ctrl-cmd-f", ToggleFullScreen, None),
         KeyBinding::new("cmd-\\", ToggleRail, None),
     ]);
+    #[cfg(not(target_os = "macos"))]
+    cx.bind_keys([
+        KeyBinding::new("ctrl-shift-q", Quit, None),
+        KeyBinding::new("f11", ToggleFullScreen, None),
+        KeyBinding::new("ctrl-shift-\\", ToggleRail, None),
+    ]);
     cx.bind_keys(settings_bindings());
+    #[cfg(target_os = "macos")]
     cx.set_menus(vec![
         Menu {
             name: "zenterm".into(),
@@ -220,18 +232,29 @@ pub(crate) fn window_options(
             cx,
         )),
     };
+    let traffic_light_position = if cfg!(target_os = "macos") {
+        Some(traffic_light_origin(tokens))
+    } else {
+        None
+    };
+    let window_decorations = if cfg!(target_os = "macos") {
+        None
+    } else {
+        Some(WindowDecorations::Client)
+    };
     WindowOptions {
         window_bounds: Some(bounds),
         titlebar: Some(TitlebarOptions {
             title: Some(style.title.clone().unwrap_or_else(|| "zenterm".into()).into()),
             appears_transparent: true,
-            traffic_light_position: Some(traffic_light_origin(tokens)),
+            traffic_light_position,
         }),
+        window_decorations,
         focus: true,
         show: true,
         kind: WindowKind::Normal,
         is_movable: true,
-        window_background: if style.opaque || !tokens.vibrancy.enabled {
+        window_background: if cfg!(target_os = "linux") || style.opaque || !tokens.vibrancy.enabled {
             WindowBackgroundAppearance::Opaque
         } else {
             WindowBackgroundAppearance::Blurred

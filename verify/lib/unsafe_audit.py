@@ -17,7 +17,16 @@ for pkg in meta["packages"]:
     if want and name not in want: continue
     n += 1
     man = pathlib.Path(pkg["manifest_path"]); crate = man.parent
-    if not re.search(r"\[lints\]\s*\n\s*workspace\s*=\s*true", man.read_text()):
+    man_txt = man.read_text()
+    if name in allow:
+        has_ws = re.search(r"\[lints\]\s*\n\s*workspace\s*=\s*true", man_txt)
+        has_deny = (
+            re.search(r"\[lints\.rust\][\s\S]*?unsafe_code\s*=\s*\"(deny|forbid)\"", man_txt)
+            and re.search(r"\[lints\.rust\][\s\S]*?unused_must_use\s*=\s*\"deny\"", man_txt)
+        )
+        if not (has_ws or has_deny):
+            errs.append(f"{name}: allowlisted Cargo.toml must inherit workspace lints or deny unsafe_code + unused_must_use")
+    elif not re.search(r"\[lints\]\s*\n\s*workspace\s*=\s*true", man_txt):
         errs.append(f"{name}: Cargo.toml lacks `[lints] workspace = true`")
     for t in pkg["targets"]:
         if not set(t["kind"]) & {"lib", "bin", "proc-macro"}: continue

@@ -1,7 +1,7 @@
 //! Multi-channel terminal backend factory: SSH (`RemoteOpener`), Serial, Telnet, and Mosh
 //! (`V15` §2.3 & §3.2, `DEC-12`, `DEC-14`).
 use crate::backend::{GridSize, PtyBackend};
-use crate::local::{LocalPty, ProcessBackend};
+use crate::local::{LocalPty, ProcessBackend, start_dir};
 use crate::session_log::{LoggingReader, TermLogWriter};
 use crate::shell::ShellKind;
 use std::io::{self, Read, Write};
@@ -120,13 +120,7 @@ pub fn open_channel_backend(
             Ok(Box::new(ProcessBackend::new(session, ShellKind::Bash)))
         }
         ConnectionRef::Mosh { user, host, port } => {
-            let cwd = spec
-                .cwd
-                .as_deref()
-                .map(PathBuf::from)
-                .filter(|p| p.is_dir())
-                .or_else(dirs::home_dir)
-                .unwrap_or_else(|| PathBuf::from("/"));
+            let cwd = start_dir(spec);
             let opts = MoshOptions {
                 user: user.clone(),
                 host: host.clone(),
@@ -156,9 +150,16 @@ pub fn open_channel_backend(
                 ))
             }
         }
-        ConnectionRef::Local | ConnectionRef::Wsl { .. } => Err(io::Error::new(
+        ConnectionRef::Wsl { distro } => {
+            let cwd = start_dir(spec);
+            let mut spawn =
+                SpawnSpec::wsl(distro, &["/bin/sh", "-lc", "exec \"${SHELL:-/bin/sh}\" -l"], cwd)?;
+            spawn.size = size.into();
+            Ok(Box::new(LocalPty::spawn(&spawn, ShellKind::Bash)?))
+        }
+        ConnectionRef::Local => Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            "local/wsl connections use the primary backend",
+            "local connections use the primary backend",
         )),
     }
 }

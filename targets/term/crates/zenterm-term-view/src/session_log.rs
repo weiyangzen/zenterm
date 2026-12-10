@@ -44,6 +44,10 @@ impl TermLogWriter {
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
         }
+        #[cfg(windows)]
+        {
+            zenterm_secrets::fs_sec::set_private_file_permissions(path)?;
+        }
         Ok(Self {
             inner: Arc::new(Mutex::new(file)),
             path: path.to_path_buf(),

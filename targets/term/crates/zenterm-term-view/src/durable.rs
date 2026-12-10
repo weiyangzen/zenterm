@@ -474,7 +474,7 @@ impl Write for DurableWriter {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(unix, test))]
 mod tests {
     use super::*;
     use zenterm_durable_job::{JobServer, JobServerConfig};

@@ -38,17 +38,39 @@ pub fn os_reduce_motion() -> bool {
 }
 
 fn query_os_reduce_motion() -> bool {
-    if !cfg!(target_os = "macos") {
-        return false;
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("/usr/bin/defaults")
+            .args(["read", "com.apple.universalaccess", "reduceMotion"])
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "1")
     }
-    std::process::Command::new("/usr/bin/defaults")
-        .args(["read", "com.apple.universalaccess", "reduceMotion"])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "1")
+    #[cfg(windows)]
+    {
+        zenterm_secrets::win_sec::reduce_motion_enabled()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::var("GTK_ENABLE_ANIMATIONS").ok().as_deref() == Some("0") {
+            return true;
+        }
+        std::process::Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", "enable-animations"])
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "false")
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    {
+        false
+    }
 }
 
 /// Tokens with Reduce Motion applied (durations collapse through `Motion::effective`).

@@ -3,8 +3,11 @@
 use crate::env::{base_env_overrides, scrubbed_env_vars};
 use crate::procinfo::process_name;
 use crate::{PtySize, SpawnSpec};
+#[cfg(unix)]
 use nix::errno::Errno;
+#[cfg(unix)]
 use nix::sys::signal::{Signal, kill, killpg};
+#[cfg(unix)]
 use nix::unistd::Pid;
 use portable_pty::{Child, CommandBuilder, MasterPty, native_pty_system};
 use std::io::{self, Read, Write};
@@ -12,6 +15,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 /// How long [`Pty::kill`] waits after `SIGHUP` before escalating to `SIGKILL`.
+#[cfg(unix)]
 const KILL_GRACE: Duration = Duration::from_millis(250);
 /// How long [`Pty::kill`] waits for the reap after `SIGKILL` before handing
 /// the child to a background reaper.
@@ -37,6 +41,8 @@ pub struct Pty {
     reader: Option<Box<dyn Read + Send>>,
     writer: Option<Box<dyn Write + Send>>,
     pid: u32,
+    #[cfg(windows)]
+    job: Option<win::WinJob>,
 }
 
 impl std::fmt::Debug for Pty {
@@ -89,6 +95,8 @@ impl Pty {
         // Close our copy of the slave so reads hit EOF once the child side closes.
         drop(pair.slave);
         let pid = child.process_id().unwrap_or(0);
+        #[cfg(windows)]
+        let job = win::WinJob::for_pid(pid);
         let reader = pair.master.try_clone_reader().map_err(to_io)?;
         let writer = pair.master.take_writer().map_err(to_io)?;
         tracing::debug!(pid, program = %spec.program, "pty spawned");
@@ -99,6 +107,8 @@ impl Pty {
             reader: Some(reader),
             writer: Some(writer),
             pid,
+            #[cfg(windows)]
+            job,
         })
     }
 
@@ -200,36 +210,59 @@ impl Pty {
             return Ok(());
         }
         self.drain_untaken_reader();
-        let leader = to_pid(self.pid);
-        signal_ignoring_gone(kill(leader, Signal::SIGHUP))?;
-        if let Some(fg) = self.foreground_pid().filter(|&fg| fg != self.pid) {
-            signal_ignoring_gone(killpg(to_pid(fg), Signal::SIGHUP))?;
+        #[cfg(unix)]
+        {
+            let leader = to_pid(self.pid);
+            signal_ignoring_gone(kill(leader, Signal::SIGHUP))?;
+            if let Some(fg) = self.foreground_pid().filter(|&fg| fg != self.pid) {
+                signal_ignoring_gone(killpg(to_pid(fg), Signal::SIGHUP))?;
+            }
+            if self.wait_gone(self.pid, KILL_GRACE)? {
+                return Ok(());
+            }
+            tracing::debug!(pid = self.pid, "child ignored SIGHUP; sending SIGKILL");
+            let _ = killpg(leader, Signal::SIGKILL);
+            signal_ignoring_gone(kill(leader, Signal::SIGKILL))?;
+            if self.wait_gone(self.pid, KILL_WAIT)? {
+                return Ok(());
+            }
+            tracing::warn!(
+                pid = self.pid,
+                "child not reaped after SIGKILL; reaping in background"
+            );
+            if let Some(child) = self.child.take() {
+                reap_in_background(child, Arc::clone(&self.status), self.pid);
+            }
+            Ok(())
         }
-        if self.wait_gone(leader, KILL_GRACE)? {
-            return Ok(());
+        #[cfg(windows)]
+        {
+            if let Some(job) = self.job.as_ref() {
+                job.terminate(1);
+            }
+            if let Some(child) = self.child.as_mut() {
+                let _ = child.kill();
+            }
+            if self.wait_gone(self.pid, KILL_WAIT)? {
+                return Ok(());
+            }
+            tracing::warn!(
+                pid = self.pid,
+                "child not reaped after terminate; reaping in background"
+            );
+            if let Some(child) = self.child.take() {
+                reap_in_background(child, Arc::clone(&self.status), self.pid);
+            }
+            Ok(())
         }
-        tracing::debug!(pid = self.pid, "child ignored SIGHUP; sending SIGKILL");
-        let _ = killpg(leader, Signal::SIGKILL);
-        signal_ignoring_gone(kill(leader, Signal::SIGKILL))?;
-        if self.wait_gone(leader, KILL_WAIT)? {
-            return Ok(());
-        }
-        tracing::warn!(
-            pid = self.pid,
-            "child not reaped after SIGKILL; reaping in background"
-        );
-        if let Some(child) = self.child.take() {
-            reap_in_background(child, Arc::clone(&self.status), leader);
-        }
-        Ok(())
     }
 
     /// Polls for up to `limit` until the child has exited (or, when an
     /// [`ExitWatcher`] owns it, disappeared). Returns whether it is gone.
-    fn wait_gone(&mut self, leader: Pid, limit: Duration) -> io::Result<bool> {
+    fn wait_gone(&mut self, pid: u32, limit: Duration) -> io::Result<bool> {
         let deadline = Instant::now() + limit;
         loop {
-            if self.try_wait()?.is_some() || (self.child.is_none() && !process_alive(leader)) {
+            if self.try_wait()?.is_some() || (self.child.is_none() && !process_alive(pid)) {
                 return Ok(true);
             }
             if Instant::now() >= deadline {
@@ -265,10 +298,18 @@ impl Drop for Pty {
         if self.status.get().is_some() || self.pid == 0 {
             return;
         }
-        let leader = to_pid(self.pid);
-        let _ = kill(leader, Signal::SIGHUP);
+        #[cfg(unix)]
+        {
+            let _ = kill(to_pid(self.pid), Signal::SIGHUP);
+        }
+        #[cfg(windows)]
+        {
+            if let Some(job) = self.job.take() {
+                job.terminate(1);
+            }
+        }
         if let Some(child) = self.child.take() {
-            reap_in_background(child, Arc::clone(&self.status), leader);
+            reap_in_background(child, Arc::clone(&self.status), self.pid);
         }
     }
 }
@@ -303,8 +344,7 @@ impl ExitWatcher {
 impl Drop for ExitWatcher {
     fn drop(&mut self) {
         if let Some(child) = self.child.take() {
-            let pid = child.process_id().map(to_pid);
-            if let Some(pid) = pid.filter(|_| self.status.get().is_none()) {
+            if let Some(pid) = child.process_id().filter(|_| self.status.get().is_none()) {
                 reap_in_background(child, Arc::clone(&self.status), pid);
             }
         }
@@ -312,8 +352,9 @@ impl Drop for ExitWatcher {
 }
 
 /// Waits for a hung-up child off-thread so it never lingers as a zombie,
-/// escalating to `SIGKILL` if it outlives [`DROP_GRACE`].
-fn reap_in_background(mut child: BoxedChild, status: Arc<OnceLock<i32>>, leader: Pid) {
+/// escalating to forced termination if it outlives [`DROP_GRACE`].
+#[cfg_attr(not(unix), allow(unused_variables))]
+fn reap_in_background(mut child: BoxedChild, status: Arc<OnceLock<i32>>, pid: u32) {
     let spawned = std::thread::Builder::new()
         .name("zt-pty-reaper".into())
         .spawn(move || {
@@ -328,8 +369,16 @@ fn reap_in_background(mut child: BoxedChild, status: Arc<OnceLock<i32>>, leader:
                     Err(_) => return,
                 }
             }
-            let _ = killpg(leader, Signal::SIGKILL);
-            let _ = kill(leader, Signal::SIGKILL);
+            #[cfg(unix)]
+            {
+                let leader = to_pid(pid);
+                let _ = killpg(leader, Signal::SIGKILL);
+                let _ = kill(leader, Signal::SIGKILL);
+            }
+            #[cfg(windows)]
+            {
+                let _ = child.kill();
+            }
             if let Ok(st) = child.wait() {
                 let _ = status.set(exit_code(&st));
             }
@@ -339,18 +388,142 @@ fn reap_in_background(mut child: BoxedChild, status: Arc<OnceLock<i32>>, leader:
     }
 }
 
+#[cfg(unix)]
 fn to_pid(pid: u32) -> Pid {
     Pid::from_raw(i32::try_from(pid).unwrap_or(i32::MAX))
 }
 
-fn process_alive(pid: Pid) -> bool {
-    !matches!(kill(pid, None), Err(Errno::ESRCH))
+#[cfg(unix)]
+fn process_alive(pid: u32) -> bool {
+    !matches!(kill(to_pid(pid), None), Err(Errno::ESRCH))
 }
 
+#[cfg(windows)]
+fn process_alive(pid: u32) -> bool {
+    win::process_alive(pid)
+}
+
+#[cfg(unix)]
 fn signal_ignoring_gone(r: nix::Result<()>) -> io::Result<()> {
     match r {
         Ok(()) | Err(Errno::ESRCH) => Ok(()),
         Err(e) => Err(e.into()),
+    }
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod win {
+    use std::ptr::null;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
+    };
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
+        PROCESS_TERMINATE,
+    };
+
+    const STILL_ACTIVE: u32 = 259;
+
+    struct OwnedHandle(HANDLE);
+    impl Drop for OwnedHandle {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: self.0 is an owned Win32 kernel handle opened in this module.
+                unsafe {
+                    CloseHandle(self.0);
+                }
+            }
+        }
+    }
+
+    pub(super) struct WinJob(HANDLE);
+
+    // SAFETY: Win32 Job Object kernel handles may be transferred and signaled across threads.
+    unsafe impl Send for WinJob {}
+    // SAFETY: Win32 Job Object operations (TerminateJobObject) are kernel-synchronized.
+    unsafe impl Sync for WinJob {}
+
+    impl WinJob {
+        pub(super) fn for_pid(pid: u32) -> Option<Self> {
+            if pid == 0 {
+                return None;
+            }
+            // SAFETY: creating an unnamed Win32 Job Object with default security attributes.
+            let raw = unsafe { CreateJobObjectW(null(), null()) };
+            if raw.is_null() {
+                return None;
+            }
+            let job = Self(raw);
+            // SAFETY: JOBOBJECT_EXTENDED_LIMIT_INFORMATION is a plain Win32 POD struct.
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+            info.BasicLimitInformation.LimitFlags =
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+            let info_len = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
+            // SAFETY: job.0 is a valid Job Object handle and info is initialized for info_len bytes.
+            let configured = unsafe {
+                SetInformationJobObject(
+                    job.0,
+                    JobObjectExtendedLimitInformation,
+                    (&raw const info).cast(),
+                    info_len,
+                )
+            };
+            if configured == 0 {
+                tracing::debug!(pid, "failed to configure win32 job object limits");
+                return None;
+            }
+            // SAFETY: OpenProcess returns null on error or an owned handle guarded by `_proc`.
+            let proc_raw = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid) };
+            if proc_raw.is_null() {
+                return None;
+            }
+            let proc_handle = OwnedHandle(proc_raw);
+            // SAFETY: both job.0 and proc_handle.0 are valid handles with required rights.
+            let assigned = unsafe { AssignProcessToJobObject(job.0, proc_handle.0) };
+            if assigned == 0 {
+                tracing::debug!(pid, "failed to assign PTY child to win32 job object");
+                return None;
+            }
+            Some(job)
+        }
+
+        pub(super) fn terminate(&self, exit_code: u32) {
+            // SAFETY: self.0 is a valid owned Win32 Job Object handle.
+            unsafe {
+                TerminateJobObject(self.0, exit_code);
+            }
+        }
+    }
+
+    impl Drop for WinJob {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: self.0 is exclusively owned by this WinJob.
+                unsafe {
+                    CloseHandle(self.0);
+                }
+            }
+        }
+    }
+
+    pub(super) fn process_alive(pid: u32) -> bool {
+        if pid == 0 {
+            return false;
+        }
+        // SAFETY: OpenProcess returns null when pid does not exist or access is denied.
+        let raw = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if raw.is_null() {
+            return false;
+        }
+        let handle = OwnedHandle(raw);
+        let mut code: u32 = 0;
+        // SAFETY: handle.0 is valid with PROCESS_QUERY_LIMITED_INFORMATION and code is writable.
+        let ok = unsafe { GetExitCodeProcess(handle.0, &mut code) };
+        ok != 0 && code == STILL_ACTIVE
     }
 }
 
@@ -370,14 +543,44 @@ fn exit_code(st: &portable_pty::ExitStatus) -> i32 {
 }
 
 /// Recovers the signal number from a `strsignal(3)` description
-/// (`"Killed: 9"` on macOS, `"Killed"` on glibc).
+/// (`"Killed: 9"` on macOS, `"Killed"` on glibc, or locale-varied numeric/`SIG*` forms).
 fn signal_number(desc: &str) -> Option<i32> {
-    if let Some((_, n)) = desc.rsplit_once(": ")
-        && let Ok(n) = n.trim().parse::<i32>()
+    let trimmed = desc.trim();
+    if let Some((_, n)) = trimmed.rsplit_once(':')
+        && let Ok(n) = n.trim().trim_end_matches(')').parse::<i32>()
+        && n > 0
     {
         return Some(n);
     }
-    let n = match desc.trim() {
+    if let Some(last) = trimmed.split_whitespace().last()
+        && last
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, '(' | ')' | '#' | ':'))
+    {
+        let digits = last.trim_matches(|c: char| !c.is_ascii_digit());
+        if let Ok(n) = digits.parse::<i32>()
+            && n > 0
+        {
+            return Some(n);
+        }
+    }
+    let upper = trimmed.to_ascii_uppercase();
+    for (name, num) in [
+        ("SIGHUP", 1),
+        ("SIGINT", 2),
+        ("SIGQUIT", 3),
+        ("SIGABRT", 6),
+        ("SIGKILL", 9),
+        ("SIGSEGV", 11),
+        ("SIGPIPE", 13),
+        ("SIGALRM", 14),
+        ("SIGTERM", 15),
+    ] {
+        if upper.contains(name) {
+            return Some(num);
+        }
+    }
+    let n = match trimmed {
         "Hangup" => 1,
         "Interrupt" => 2,
         "Quit" => 3,
@@ -395,6 +598,7 @@ fn signal_number(desc: &str) -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::sync::mpsc;
 
     fn spec(program: &str, args: &[&str], cwd: &std::path::Path) -> SpawnSpec {
@@ -408,6 +612,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     fn collect(mut r: Box<dyn Read + Send>, needle: &str, timeout: Duration) -> String {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
@@ -431,6 +636,7 @@ mod tests {
         String::from_utf8_lossy(&acc).into_owned()
     }
 
+    #[cfg(unix)]
     #[test]
     fn env_is_scrubbed_and_extended() {
         let d = tempfile::tempdir().unwrap();
@@ -445,6 +651,7 @@ mod tests {
         assert!(out.contains("T=zenterm M=unset X=a b"), "{out}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn env_remove_runs_after_base_and_before_env() {
         let d = tempfile::tempdir().unwrap();
@@ -465,6 +672,7 @@ mod tests {
         assert!(out.contains("H=gone C=gone Y=back"), "{out}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn exit_code_is_reported_via_watcher_and_try_wait() {
         let d = tempfile::tempdir().unwrap();
@@ -480,6 +688,7 @@ mod tests {
         p.kill().unwrap(); // idempotent after exit
     }
 
+    #[cfg(unix)]
     #[test]
     fn kill_escalates_past_ignored_sighup() {
         let d = tempfile::tempdir().unwrap();
@@ -497,6 +706,7 @@ mod tests {
         assert_eq!(p.try_wait().unwrap(), Some(128 + 9));
     }
 
+    #[cfg(unix)]
     #[test]
     fn writer_round_trip_and_take_once() {
         let d = tempfile::tempdir().unwrap();

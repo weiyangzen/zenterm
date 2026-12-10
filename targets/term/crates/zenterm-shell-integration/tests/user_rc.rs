@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! The integration must load the user's own startup files first, leave their
 //! state intact, and still report through OSC 16162 afterwards.
 

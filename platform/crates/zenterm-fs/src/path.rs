@@ -92,7 +92,12 @@ fn libc_eloop() -> i32 {
     libc::ELOOP
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn libc_eloop() -> i32 {
+    1921 // ERROR_CANT_RESOLVE_FILENAME
+}
+
+#[cfg(not(any(unix, windows)))]
 fn libc_eloop() -> i32 {
     -1
 }

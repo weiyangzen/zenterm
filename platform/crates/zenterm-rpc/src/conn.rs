@@ -2,7 +2,6 @@
 
 use std::io;
 use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,6 +12,7 @@ use crate::frame::{Frame, RpcError, read_frame_body, read_frame_len, write_frame
 use crate::peer::PeerCred;
 use crate::router::CallCtx;
 use crate::server::{ConnEntry, OUTBOUND_QUEUE, Shared};
+use crate::transport::IpcStream;
 
 /// Once a frame header has arrived, its body must follow within this time.
 const BODY_READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -29,7 +29,7 @@ pub(crate) const METHOD_UNSUBSCRIBE: &str = "rpc.unsubscribe";
 
 /// Registers the connection and starts its reader and writer threads.
 pub(crate) fn spawn(
-    stream: UnixStream,
+    stream: IpcStream,
     cred: PeerCred,
     conn_id: u64,
     shared: &Arc<Shared>,
@@ -75,7 +75,7 @@ pub(crate) fn spawn(
 }
 
 fn reader_loop(
-    mut stream: UnixStream,
+    mut stream: IpcStream,
     tx: crossbeam_channel::Sender<Frame>,
     ctx: CallCtx,
     shared: Arc<Shared>,
@@ -184,7 +184,7 @@ fn subscribe(params: Value, conn_id: u64, shared: &Shared, add: bool) -> Result<
     }
 }
 
-fn writer_loop(mut stream: UnixStream, rx: crossbeam_channel::Receiver<Frame>) {
+fn writer_loop(mut stream: IpcStream, rx: crossbeam_channel::Receiver<Frame>) {
     for frame in rx {
         match write_frame(&mut stream, &frame) {
             Ok(()) => {}

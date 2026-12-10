@@ -248,7 +248,19 @@ impl KnownHosts {
             opts.mode(0o600);
         }
         let mut file = opts.open(path)?;
-        let len = file.metadata()?.len();
+        let meta = file.metadata()?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if meta.permissions().mode() & 0o777 != 0o600 {
+                file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+            }
+        }
+        #[cfg(windows)]
+        {
+            zenterm_secrets::fs_sec::set_private_file_permissions(path)?;
+        }
+        let len = meta.len();
         let mut buf = String::with_capacity(line.len() + 1);
         if len > 0 {
             let mut last = [0u8; 1];
@@ -282,14 +294,21 @@ fn validate_host_for_append(host: &str) -> std::io::Result<()> {
 }
 
 fn create_private_dir_all(dir: &Path) -> std::io::Result<()> {
-    let mut b = std::fs::DirBuilder::new();
-    b.recursive(true);
-    #[cfg(unix)]
+    #[cfg(windows)]
     {
-        use std::os::unix::fs::DirBuilderExt;
-        b.mode(0o700);
+        zenterm_secrets::fs_sec::ensure_private_dir(dir)
     }
-    b.create(dir)
+    #[cfg(not(windows))]
+    {
+        let mut b = std::fs::DirBuilder::new();
+        b.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            b.mode(0o700);
+        }
+        b.create(dir)
+    }
 }
 
 #[cfg(test)]

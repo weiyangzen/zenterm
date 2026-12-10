@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Black-box tests of the public local-PTY surface: spawn, size, cwd,
 //! foreground-job tracking, resize, kill and exit status. Every blocking read
 //! runs on a helper thread and is bounded by a deadline.

@@ -14,9 +14,14 @@ path = "src/main.rs"
 [dependencies]
 zenterm-rpc = { workspace = true }
 zenterm-config = { workspace = true }
+zenterm-view-api = { workspace = true }
 zenterm-shell-integration = { path = "../zenterm-shell-integration" }
 zenterm-durable-job = { path = "../zenterm-durable-job" }
 serde_json = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+zenterm-secrets = { workspace = true }
+dirs = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

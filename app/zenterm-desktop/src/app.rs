@@ -407,9 +407,25 @@ pub fn open_shell(
     Ok(handle)
 }
 
-/// The folder a first run opens: the launch directory, or `$HOME` from Finder (cwd `/`).
+/// The folder a first run opens: the launch directory, or `$HOME` when launched from `/` (Finder)
+/// or Windows `System32` (desktop shortcut default).
 pub fn launch_dir() -> Option<PathBuf> {
-    std::env::current_dir().ok().filter(|d| d.as_os_str() != "/").or_else(dirs::home_dir)
+    std::env::current_dir()
+        .ok()
+        .filter(|d| {
+            if d.as_os_str() == "/" {
+                return false;
+            }
+            #[cfg(windows)]
+            {
+                let low = d.to_string_lossy().to_ascii_lowercase();
+                if low.ends_with(r"\windows\system32") || low.ends_with(r"\windows\syswow64") {
+                    return false;
+                }
+            }
+            true
+        })
+        .or_else(dirs::home_dir)
 }
 
 /// Start the daemon on a helper thread (overlapping GPUI start-up); the returned closure

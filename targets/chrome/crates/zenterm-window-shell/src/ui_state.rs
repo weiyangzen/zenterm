@@ -165,6 +165,9 @@ impl UiState {
             let mut f = o.open(&tmp)?;
             f.write_all(text.as_bytes())?;
             f.sync_all()?;
+            drop(f);
+            #[cfg(windows)]
+            zenterm_secrets::fs_sec::set_private_file_permissions(&tmp)?;
             std::fs::rename(&tmp, path)
         };
         let r = write();

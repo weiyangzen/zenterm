@@ -56,7 +56,7 @@ pub fn prepare_with(shell: ShellKind, runtime_dir: &Path, opts: PrepareOptions) 
         "TERM_PROGRAM_VERSION".to_owned(),
         env!("CARGO_PKG_VERSION").to_owned(),
     ));
-    if shell == ShellKind::Other {
+    if matches!(shell, ShellKind::Other | ShellKind::Cmd) {
         return Ok(ShellLaunch {
             args: Vec::new(),
             env,
@@ -106,14 +106,13 @@ pub fn prepare_with(shell: ShellKind, runtime_dir: &Path, opts: PrepareOptions) 
                 args.push("-Login".to_owned());
             }
             let source = format!(". {}", quote_arg(shell, &path_string(&rc)?));
-            args.extend([
-                "-NoLogo".to_owned(),
-                "-NoExit".to_owned(),
-                "-Command".to_owned(),
-                source,
-            ]);
+            args.extend(["-NoLogo".to_owned(), "-NoExit".to_owned()]);
+            if cfg!(windows) {
+                args.extend(["-ExecutionPolicy".to_owned(), "Bypass".to_owned()]);
+            }
+            args.extend(["-Command".to_owned(), source]);
         }
-        ShellKind::Other => {}
+        ShellKind::Cmd | ShellKind::Other => {}
     }
     tracing::debug!(shell = shell.name(), dir = %dir.display(), "prepared shell integration");
     Ok(ShellLaunch { args, env })
@@ -131,35 +130,42 @@ fn path_string(p: &Path) -> io::Result<String> {
 /// Create `dir` if needed and make sure it is a real (non-symlink) directory,
 /// owned by us, with mode `0700`.
 fn ensure_private_dir(dir: &Path) -> io::Result<()> {
-    match fs::symlink_metadata(dir) {
-        Ok(_) => {}
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            fs::create_dir_all(dir)?;
-        }
-        Err(e) => return Err(e),
-    }
-    let meta = fs::symlink_metadata(dir)?;
-    if !meta.file_type().is_dir() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("not a directory (or a symlink): {}", dir.display()),
-        ));
-    }
-    #[cfg(unix)]
+    #[cfg(windows)]
     {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        let me = rustix::process::geteuid().as_raw();
-        if meta.uid() != me {
+        zenterm_secrets::fs_sec::ensure_private_dir(dir)
+    }
+    #[cfg(not(windows))]
+    {
+        match fs::symlink_metadata(dir) {
+            Ok(_) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                fs::create_dir_all(dir)?;
+            }
+            Err(e) => return Err(e),
+        }
+        let meta = fs::symlink_metadata(dir)?;
+        if !meta.file_type().is_dir() {
             return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                format!("{} is owned by uid {}, not {me}", dir.display(), meta.uid()),
+                io::ErrorKind::InvalidInput,
+                format!("not a directory (or a symlink): {}", dir.display()),
             ));
         }
-        if meta.mode() & 0o777 != 0o700 {
-            fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            let me = rustix::process::geteuid().as_raw();
+            if meta.uid() != me {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    format!("{} is owned by uid {}, not {me}", dir.display(), meta.uid()),
+                ));
+            }
+            if meta.mode() & 0o777 != 0o700 {
+                fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+            }
         }
+        Ok(())
     }
-    Ok(())
 }
 
 /// Atomically write `text` to `path` as an owner-only (`0600`) file.
@@ -181,6 +187,10 @@ fn write_private(path: &Path, text: &str) -> io::Result<()> {
         }
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
+        // Close the file handle before renaming (required on Windows NTFS).
+        drop(f);
+        #[cfg(windows)]
+        zenterm_secrets::fs_sec::set_private_file_permissions(&tmp)?;
         fs::rename(&tmp, path)
     })();
     if result.is_err() {
@@ -246,10 +256,18 @@ mod tests {
         assert!(f.args[1].ends_with("zenterm.fish'"));
 
         let p = prepare_with(ShellKind::Pwsh, rt, PrepareOptions { login: false }).unwrap();
-        assert_eq!(&p.args[..3], ["-NoLogo", "-NoExit", "-Command"]);
-        assert!(p.args[3].starts_with(". '") && p.args[3].ends_with("zenterm.ps1'"));
-        let p = prepare_with(ShellKind::Pwsh, rt, PrepareOptions { login: true }).unwrap();
-        assert_eq!(p.args[0], "-Login");
+        if cfg!(windows) {
+            assert_eq!(
+                &p.args[..5],
+                ["-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass", "-Command"]
+            );
+            assert!(p.args[5].starts_with(". '") && p.args[5].ends_with("zenterm.ps1'"));
+        } else {
+            assert_eq!(&p.args[..3], ["-NoLogo", "-NoExit", "-Command"]);
+            assert!(p.args[3].starts_with(". '") && p.args[3].ends_with("zenterm.ps1'"));
+            let p = prepare_with(ShellKind::Pwsh, rt, PrepareOptions { login: true }).unwrap();
+            assert_eq!(p.args[0], "-Login");
+        }
     }
 
     #[test]

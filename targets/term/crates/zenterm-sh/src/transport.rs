@@ -201,10 +201,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn fake_daemon(router: Router) -> FakeDaemon {
-        let dir = tempfile::Builder::new()
-            .prefix("zt")
-            .tempdir_in("/tmp")
-            .expect("tempdir");
+        let dir = tempfile::Builder::new().prefix("zt").tempdir().expect("tempdir");
         let sock = dir.path().join("s.sock");
         let published = Arc::new(Mutex::new(Vec::new()));
         let p = Arc::clone(&published);

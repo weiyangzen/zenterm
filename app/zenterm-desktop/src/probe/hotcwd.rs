@@ -35,7 +35,21 @@ fn backend(lb: Arc<Loopback>) -> BackendFactory {
         }
         let env = [(local::ENV_BLOCK.to_owned(), spec.block_id.to_string())];
         let proc = lb.rt.block_on(zenterm_pty::RemoteSession::open(&lb.conn, size.into(), &env))?;
-        Ok(Box::new(ProcessBackend::new(proc, ShellKind::Zsh)) as Box<dyn PtyBackend>)
+        let shell_kind = if cfg!(target_os = "macos") {
+            ShellKind::Zsh
+        } else if cfg!(windows) {
+            ShellKind::Pwsh
+        } else {
+            let sh = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into());
+            if sh.ends_with("zsh") {
+                ShellKind::Zsh
+            } else if sh.ends_with("fish") {
+                ShellKind::Fish
+            } else {
+                ShellKind::Bash
+            }
+        };
+        Ok(Box::new(ProcessBackend::new(proc, shell_kind)) as Box<dyn PtyBackend>)
     })
 }
 
@@ -58,7 +72,13 @@ async fn rounds(
     for i in 0..ROUNDS {
         let name = format!("{tag}-hot-{i}");
         std::fs::create_dir(tmp.path().join(&name))?;
-        let (cmd, t0) = (format!("cd '{}'\r", tmp.path().join(&name).display()), Instant::now());
+        let target_dir = tmp.path().join(&name);
+        let cmd = if cfg!(windows) {
+            format!("Set-Location -LiteralPath '{}'\r", target_dir.display())
+        } else {
+            format!("cd '{}'\r", target_dir.display())
+        };
+        let t0 = Instant::now();
         term.update(cx, |t, cx| t.write_input(cmd.into_bytes(), cx))?;
         let synced = until(cx, 5_000, |cx| {
             let (lc, lp) = files.read(cx).controller().model().location();
@@ -184,7 +204,8 @@ impl server::Handler for Peer {
 fn start(known_hosts: &Path) -> anyhow::Result<Loopback> {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
     let mut seed = [0u8; 32];
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut seed)?;
+    seed[..16].copy_from_slice(uuid::Uuid::new_v4().as_bytes());
+    seed[16..].copy_from_slice(uuid::Uuid::new_v4().as_bytes());
     let key = PrivateKey::from(Ed25519Keypair::from_seed(&seed));
     let password: String = seed[..16].iter().map(|b| format!("{b:02x}")).collect();
     let listener = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))?;
@@ -210,7 +231,9 @@ fn start(known_hosts: &Path) -> anyhow::Result<Loopback> {
     let target = SshTarget {
         host: "loopback".into(),
         hostname: "127.0.0.1".into(),
-        user: std::env::var("USER").unwrap_or_else(|_| "zenterm".into()),
+        user: std::env::var("USER")
+            .or_else(|_| std::env::var("USERNAME"))
+            .unwrap_or_else(|_| "zenterm".into()),
         port,
         identity_files: vec![],
     };

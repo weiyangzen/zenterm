@@ -13,11 +13,14 @@ pub fn label(alias: Option<&str>, root: &str) -> String {
     if let Some(a) = alias.map(str::trim).filter(|a| !a.is_empty()) {
         return a.to_owned();
     }
-    let trimmed = root.trim_end_matches('/');
-    match trimmed.rsplit('/').next() {
-        Some(base) if !base.is_empty() => base.to_owned(),
-        _ if root.is_empty() => "/".to_owned(),
-        _ => root.to_owned(),
+    if root.is_empty() {
+        return "/".to_owned();
+    }
+    let trimmed = root.trim_end_matches(['/', '\\']);
+    if trimmed.is_empty() {
+        root.to_owned()
+    } else {
+        zenterm_view_api::platform::path_basename(root).to_owned()
     }
 }
 
@@ -59,7 +62,7 @@ pub fn middle_ellipsis(s: &str, max: usize) -> String {
     // Tail: the last path component(s) that fit in ~2/3 of the budget.
     let tail_budget = (budget * 2).div_ceil(3);
     let mut tail_start = chars.len() - tail_budget;
-    if let Some(p) = chars[tail_start..].iter().position(|&c| c == '/') {
+    if let Some(p) = chars[tail_start..].iter().position(|&c| matches!(c, '/' | '\\')) {
         // Only snap to the separator if it leaves a non-trivial tail.
         if chars.len() - (tail_start + p) > 3 {
             tail_start += p;
@@ -67,7 +70,7 @@ pub fn middle_ellipsis(s: &str, max: usize) -> String {
     }
     let head_budget = budget - (chars.len() - tail_start);
     let mut head_end = head_budget;
-    if let Some(p) = chars[..head_budget].iter().rposition(|&c| c == '/')
+    if let Some(p) = chars[..head_budget].iter().rposition(|&c| matches!(c, '/' | '\\'))
         && p > 0
     {
         head_end = p + 1;
@@ -81,11 +84,7 @@ pub fn middle_ellipsis(s: &str, max: usize) -> String {
 /// CWD chip text: `$HOME` contracted to `~`, then middle-ellipsized to
 /// [`CWD_CHIP_MAX_CHARS`].
 pub fn cwd_chip_text(cwd: &str, home: Option<&str>) -> String {
-    let contracted = match home.map(|h| h.trim_end_matches('/')).filter(|h| !h.is_empty()) {
-        Some(h) if cwd == h => "~".to_owned(),
-        Some(h) if cwd.starts_with(h) && cwd[h.len()..].starts_with('/') => format!("~{}", &cwd[h.len()..]),
-        _ => cwd.to_owned(),
-    };
+    let contracted = zenterm_view_api::platform::tildify_path(cwd, home);
     middle_ellipsis(&contracted, CWD_CHIP_MAX_CHARS)
 }
 
@@ -170,10 +169,14 @@ impl RenameBuffer {
         self.pristine
     }
 
-    /// Insert typed text. Returns `false` (and changes nothing) when a modifier other than
-    /// Shift is held or the text contains a control character; insertion stops at the cap.
+    /// Insert typed text. Returns `false` (and changes nothing) when disallowed modifiers
+    /// (bare Ctrl or Super/Cmd; AltGr `Ctrl+Alt` is permitted) are held or the text contains
+    /// a control character; insertion stops at the cap.
     pub fn insert(&mut self, typed: &str, ctrl: bool, alt: bool, super_key: bool) -> bool {
-        if ctrl || alt || super_key || typed.is_empty() || typed.chars().any(char::is_control) {
+        if !zenterm_view_api::platform::is_text_input_char_modifier(ctrl, alt, super_key)
+            || typed.is_empty()
+            || typed.chars().any(char::is_control)
+        {
             return false;
         }
         if self.pristine {
@@ -278,11 +281,14 @@ mod tests {
         let mut b = RenameBuffer::new("zenterm");
         assert!(b.is_pristine());
         assert!(!b.insert("x", true, false, false), "ctrl rejected");
-        assert!(!b.insert("x", false, true, false), "alt rejected");
+        assert!(!b.insert("x", false, false, true), "super rejected");
         assert!(!b.insert("\u{7}", false, false, false), "control char rejected");
         assert_eq!(b.text(), "zenterm");
         assert!(b.insert("a", false, false, false));
         assert_eq!(b.text(), "a", "typing replaces the selection");
+        assert!(b.insert("@", true, true, false), "AltGr allowed");
+        assert_eq!(b.text(), "a@");
+        b.backspace();
         b.backspace();
         assert_eq!(b.text(), "");
         for _ in 0..100 {

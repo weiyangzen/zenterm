@@ -8,21 +8,75 @@
 use std::process::ExitCode;
 
 use anyhow::Context;
+#[cfg(unix)]
 use nix::sys::signal::{SigSet, Signal};
 use zenterm_config::paths;
 use zenterm_srv::logging::{self, LOG_FILE, SecretRegistry};
 use zenterm_srv::{Server, ServerConfig, StartOptions, expected_uid_from_env};
 
-fn main() -> ExitCode {
-    // Block the termination signals before any thread exists so every thread inherits the
-    // mask and the main thread can receive them synchronously with `sigwait`.
-    let mut signals = SigSet::empty();
-    signals.add(Signal::SIGTERM);
-    signals.add(Signal::SIGINT);
-    if let Err(e) = signals.thread_block() {
-        eprintln!("zenterm-srv: cannot block termination signals: {e}");
-        return ExitCode::FAILURE;
+#[cfg(unix)]
+struct SignalWaiter(SigSet);
+
+#[cfg(unix)]
+impl SignalWaiter {
+    fn prepare() -> Result<Self, String> {
+        // Block the termination signals before any thread exists so every thread inherits the
+        // mask and the main thread can receive them synchronously with `sigwait`.
+        let mut signals = SigSet::empty();
+        signals.add(Signal::SIGTERM);
+        signals.add(Signal::SIGINT);
+        signals.thread_block().map_err(|e| e.to_string())?;
+        Ok(Self(signals))
     }
+
+    fn wait(&self) -> anyhow::Result<String> {
+        let signal = self.0.wait().context("wait for termination signal")?;
+        Ok(signal.to_string())
+    }
+}
+
+#[cfg(windows)]
+struct SignalWaiter;
+
+#[cfg(windows)]
+impl SignalWaiter {
+    fn prepare() -> Result<Self, String> {
+        Ok(Self)
+    }
+
+    fn wait(&self) -> anyhow::Result<String> {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .context("build Ctrl-C signal runtime")?;
+        rt.block_on(tokio::signal::ctrl_c())
+            .context("wait for Ctrl-C signal")?;
+        Ok("ctrl_c".to_owned())
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+struct SignalWaiter;
+
+#[cfg(not(any(unix, windows)))]
+impl SignalWaiter {
+    fn prepare() -> Result<Self, String> {
+        Ok(Self)
+    }
+
+    fn wait(&self) -> anyhow::Result<String> {
+        anyhow::bail!("termination signals are unsupported on this platform")
+    }
+}
+
+fn main() -> ExitCode {
+    let signals = match SignalWaiter::prepare() {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("zenterm-srv: cannot block termination signals: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
 
     let registry = SecretRegistry::new();
     match run(&signals, &registry) {
@@ -36,7 +90,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(signals: &SigSet, registry: &SecretRegistry) -> anyhow::Result<()> {
+fn run(signals: &SignalWaiter, registry: &SecretRegistry) -> anyhow::Result<()> {
     let data_dir = paths::data_dir();
     paths::ensure_private_dir(&data_dir)
         .with_context(|| format!("create data dir {}", data_dir.display()))?;
@@ -49,7 +103,7 @@ fn run(signals: &SigSet, registry: &SecretRegistry) -> anyhow::Result<()> {
     };
     let server = Server::start_with(ServerConfig::from_env(), opts)?;
 
-    let signal = signals.wait().context("wait for termination signal")?;
+    let signal = signals.wait()?;
     tracing::info!(signal = %signal, "termination signal received; shutting down");
     server.shutdown();
     Ok(())

@@ -2,9 +2,8 @@
 //! secrets whose workspace or tab no longer exists. Holds account names only, never values.
 
 use std::collections::BTreeSet;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -63,24 +62,7 @@ impl SecretIndex {
             accounts: accounts.clone(),
         })
         .map_err(io::Error::other)?;
-        let dir = self.path.parent().unwrap_or(Path::new("."));
-        let tmp = dir.join(format!(".{INDEX_FILE}.{}.tmp", std::process::id()));
-        let result = (|| {
-            let _ = fs::remove_file(&tmp);
-            let mut f = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(&tmp)?;
-            f.set_permissions(fs::Permissions::from_mode(0o600))?;
-            f.write_all(&bytes)?;
-            f.sync_all()?;
-            fs::rename(&tmp, &self.path)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&tmp);
-        }
-        result
+        zenterm_secrets::fs_sec::write_private_atomic(&self.path, &bytes)
     }
 }
 
@@ -96,12 +78,16 @@ mod tests {
         let set = BTreeSet::from(["global/A".to_owned(), "ws:w/B".to_owned()]);
         idx.save(&set).unwrap();
         assert_eq!(idx.load(), set);
-        let mode = fs::metadata(d.path().join(INDEX_FILE))
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777;
-        assert_eq!(mode, 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(d.path().join(INDEX_FILE))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
         fs::write(d.path().join(INDEX_FILE), "not json").unwrap();
         assert!(idx.load().is_empty());
     }

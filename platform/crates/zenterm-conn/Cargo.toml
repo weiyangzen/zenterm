@@ -24,6 +24,9 @@ serde = { workspace = true }
 serial2 = "0.2.39"
 sha1 = "0.10.6"
 
+[target.'cfg(windows)'.dependencies]
+zenterm-secrets = { path = "../zenterm-secrets", default-features = false }
+
 [dev-dependencies]
 tempfile = { workspace = true }
 

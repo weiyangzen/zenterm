@@ -9,7 +9,7 @@ use crate::wire::Frame;
 use parking_lot::{Condvar, Mutex};
 use std::collections::VecDeque;
 use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
+use zenterm_rpc::IpcStream;
 
 /// Queued-but-unsent bytes after which a lagging client is dropped.
 pub(crate) const LAG_LIMIT_BYTES: usize = 16 * 1024 * 1024;
@@ -26,12 +26,12 @@ pub(crate) struct Outbox {
     queue: Mutex<Queue>,
     ready: Condvar,
     /// Clone of the connection, used only to force it closed.
-    stream: UnixStream,
+    stream: IpcStream,
 }
 
 impl Outbox {
     /// A queue for the connection `stream` (a clone; used for [`abort`](Self::abort)).
-    pub fn new(stream: UnixStream) -> Self {
+    pub fn new(stream: IpcStream) -> Self {
         Self {
             queue: Mutex::new(Queue::default()),
             ready: Condvar::new(),
@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn fifo_then_none_after_close() {
-        let (a, _b) = UnixStream::pair().unwrap();
+        let (a, _b) = zenterm_rpc::ipc_pair().unwrap();
         let o = Outbox::new(a);
         assert!(o.push(out(1)));
         assert!(o.push_live(out(2)));
@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn live_output_respects_lag_budget() {
-        let (a, _b) = UnixStream::pair().unwrap();
+        let (a, _b) = zenterm_rpc::ipc_pair().unwrap();
         let o = Outbox::new(a);
         assert!(o.push_live(out(LAG_LIMIT_BYTES)));
         assert!(!o.push_live(out(1)), "over budget");
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn pop_wakes_on_push_from_another_thread() {
-        let (a, _b) = UnixStream::pair().unwrap();
+        let (a, _b) = zenterm_rpc::ipc_pair().unwrap();
         let o = std::sync::Arc::new(Outbox::new(a));
         let o2 = std::sync::Arc::clone(&o);
         let t = std::thread::spawn(move || o2.pop().map(|f| f.payload));
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn abort_discards_and_shuts_down_socket() {
-        let (a, mut b) = UnixStream::pair().unwrap();
+        let (a, mut b) = zenterm_rpc::ipc_pair().unwrap();
         let o = Outbox::new(a);
         o.push(out(8));
         o.abort();

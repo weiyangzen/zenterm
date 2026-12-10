@@ -1,0 +1,112 @@
+
+=== [golden_dark] rc=143 ===
+ZT_GOLDEN_READY
+=== [golden_light] rc=143 ===
+ZT_GOLDEN_READY
+--- normal_bash UDS & zt check ---
+/tmp/tmp.I4ONeq3xsa:
+total 40
+drwx------  5 sansha sansha  4096 Dec 10 12:39 .
+drwxrwxrwt 28 root   root   20480 Dec 10 12:39 ..
+drwx------  2 sansha sansha  4096 Dec 10 12:39 config
+drwx------  2 sansha sansha  4096 Dec 10 12:39 data
+drwx------  3 sansha sansha  4096 Dec 10 12:39 run
+
+/tmp/tmp.ug7bp2I8tj:
+total 36
+drwx------  4 sansha sansha  4096 Dec 10 12:39 .
+drwxrwxrwt 28 root   root   20480 Dec 10 12:39 ..
+drwx------  2 sansha sansha  4096 Dec 10 12:39 dconf
+drwx------  2 sansha sansha  4096 Dec 10 12:39 zenterm
+
+/tmp/tmp.ug7bp2I8tj/zenterm:
+total 240
+drwx------ 2 sansha sansha   4096 Dec 10 12:39 .
+drwx------ 4 sansha sansha   4096 Dec 10 12:39 ..
+-rw------- 1 sansha sansha   4096 Dec 10 12:39 jobs.db
+-rw------- 1 sansha sansha  32768 Dec 10 12:39 jobs.db-shm
+-rw------- 1 sansha sansha 197792 Dec 10 12:39 jobs.db-wal
+srw------- 1 sansha sansha      0 Dec 10 12:39 jobs.sock
+--- sock perms ---
+600 /tmp/tmp.I4ONeq3xsa/run/srv.sock
+600 /tmp/tmp.ug7bp2I8tj/zenterm/jobs.sock
+600 /tmp/zenterm-1000/jobs.sock
+--- zt --version ---
+zenterm-sh (zt) 1.6.1 (8df585560663)
+--- zt layout tree ---
+{"ok":true,"tab_id":"tab-01a261ae4679733d85645f4c6b3f86ef","viewport":{"x":4.0,"y":4.0,"w":1230.0,"h":701.0},"layout":{"bounds":{"x":4.0,"y":4.0,"w":1230.0,"h":701.0},"gap":4.0,"focused":"blk-01a261ae467a7103a89813682b7b6922","root":{"node_id":0,"kind":"leaf","block_id":"blk-01a261ae467a7103a89813682b7b6922","rect":{"x":4.0,"y":4.0,"w":1230.0,"h":701.0},"grid_size":{"cols":150,"rows":41}}}}
+
+WID=4194305
+WM_CLASS(STRING) = "dev.zenterm", "dev.zenterm"
+_MOTIF_WM_HINTS(_MOTIF_WM_HINTS) = 0x2, 0x0, 0x1, 0x0, 0x0
+_NET_WM_NAME(UTF8_STRING) = "zenterm — zenterm"
+GEOM=2x44 1278x773
+    PID   RSS    VSZ COMMAND
+3378238 231804 9358540 zenterm-desktop
+TCP_UDP_HITS= []
+=== [normal_bash] rc=143 ===
+ZT_FIRST_FRAME
+ZT_STARTUP_DETAIL main_to_run_ms=59.8 server_ready_ms=59.8 window_open_ms=115.6 first_frame_ms=116.0
+=== [probe_security] rc=0 ===
+ZT_SECURITY_CASES=107
+ZT_SECURITY_FAILURES=0
+ZT_SECURITY_DETAIL vt=27 osc16162=15 paste=8 cd=15 link=10 vfs=10 markdown=14 svg=8
+=== [probe_hotcwd] rc=0 ===
+ZT_HOTCWD_LOCAL_MS=17
+ZT_HOTCWD_SSH_MS=5
+ZT_FOCUS_STEAL=0
+ZT_HOTCWD_DETAIL local_ms=[17, 4, 4, 5, 5] ssh_ms=[5, 5, 5, 5, 5]
+=== [probe_ime] rc=0 ===
+ZT_IME_COMMIT=你好
+=== [probe_latency] rc=0 ===
+ZT_P95_US=8265
+ZT_PROCESS_P95_US=86
+ZT_REFRESH_US=16000
+ZT_LATENCY_DETAIL us key_to_paint p50=7901.4 p95=8265.3 p99=8333.0 max=48926.0 n=240 key_to_ready p50=61.0 p95=86.1 p99=95.6 max=1004.8 n=240
+=== [probe_flood] rc=0 ===
+ZT_FLOOD_MS=1165
+ZT_FLOOD_MIBS=85.9
+ZT_FLOOD_RAW_PTY_MIBS=469.8
+ZT_FLOOD_DETAIL bytes=104857658 parsed_ms=1158 painted_ms=1165 mib_per_s=86
+=== [wayland_weston] ===
+wayland.out:
+wayland.err tail:
+
+thread 'main' (3380671) panicked at /home/sansha/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-0.2.2/src/platform/linux/wayland/client.rs:503:25:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+=== [dbus_secret_service_oo7] ===
+bus=unix:path=/tmp/dbus-HSvd963T1U,guid=a218bdca6242d380861168e96b1b0e04
+org.freedesktop.impl.portal.Secret                 - -               -      (activatable) -                  -       -
+org.freedesktop.secrets                      3380850 gnome-keyring-d sansha :1.0          session-1499.scope 1499    -
+dbus-daemon[3380841]: [session uid=1000 pid=3380841] Activating service name='org.gnome.keyring.SystemPrompter' requested by ':1.0' (uid=1000 pid=3380850 comm="gnome-keyring-daemon --unlock --components=secrets" label="unconfined")
+
+(gcr-prompter:3380866): Gtk-WARNING **: 12:39:33.385: cannot open display: 
+dbus-daemon[3380841]: [session uid=1000 pid=3380841] Activated service 'org.gnome.keyring.SystemPrompter' failed: Process org.gnome.keyring.SystemPrompter exited with status 1
+secret-tool: Object does not exist at path “/org/freedesktop/secrets/collection/login”
+
+=== [x11 font list] ===
+DejaVu Sans
+DejaVu Sans Mono
+DejaVu Serif
+Liberation Mono
+Liberation Sans
+Liberation Sans Narrow
+Liberation Serif
+Noto Sans CJK HK
+Noto Sans CJK JP
+Noto Sans CJK KR
+Noto Sans CJK SC
+Noto Sans CJK TC
+Noto Sans Mono CJK HK
+Noto Sans Mono CJK JP
+Noto Sans Mono CJK KR
+Noto Sans Mono CJK SC
+Noto Sans Mono CJK TC
+Noto Serif CJK HK
+Noto Serif CJK JP
+Noto Serif CJK KR
+-rw-rw-r-- 1 sansha sansha 141K Dec 10 12:37 /tmp/linux_r1_live/golden_dark.png
+-rw-rw-r-- 1 sansha sansha 141K Dec 10 12:38 /tmp/linux_r1_live/golden_light.png
+-rw-rw-r-- 1 sansha sansha  26K Dec 10 12:39 /tmp/linux_r1_live/normal_app_menu.png
+-rw-rw-r-- 1 sansha sansha  26K Dec 10 12:39 /tmp/linux_r1_live/normal_bash.png

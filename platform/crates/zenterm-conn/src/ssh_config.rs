@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use zenterm_view_api::ConnectionRef;
+use zenterm_view_api::platform::strip_verbatim_str;
 
 /// Maximum recursive `Include` depth before stopping cleanly.
 pub const MAX_INCLUDE_DEPTH: usize = 8;
@@ -425,7 +426,10 @@ impl ParseAccum {
 }
 
 fn resolve_include_paths(base_dir: &Path, pattern: &str) -> Vec<PathBuf> {
-    let expanded = if let Some(rest) = pattern.strip_prefix("~/") {
+    let expanded = if let Some(rest) = pattern
+        .strip_prefix("~/")
+        .or_else(|| pattern.strip_prefix(r"~\"))
+    {
         dirs::home_dir()
             .map(|h| h.join(rest))
             .unwrap_or_else(|| PathBuf::from(pattern))
@@ -437,7 +441,7 @@ fn resolve_include_paths(base_dir: &Path, pattern: &str) -> Vec<PathBuf> {
             base_dir.join(p)
         }
     };
-    let pat_str = expanded.to_string_lossy();
+    let pat_str = strip_verbatim_str(&expanded.to_string_lossy());
     let mut paths: Vec<PathBuf> = match glob::glob(&pat_str) {
         Ok(entries) => entries.filter_map(Result::ok).filter(|p| p.is_file()).collect(),
         Err(_) => Vec::new(),
@@ -614,7 +618,7 @@ fn expand_tokens(s: &str, alias: &str, hostname: &str, remote_user: &str, port: 
     let home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
     let mut out = String::with_capacity(s.len());
     let rest = match (s.strip_prefix('~'), &home) {
-        (Some(r), Some(h)) if r.is_empty() || r.starts_with('/') => {
+        (Some(r), Some(h)) if r.is_empty() || r.starts_with('/') || r.starts_with('\\') => {
             out.push_str(h);
             r
         }
@@ -666,7 +670,7 @@ mod tests {
             ("10.0.0.5", "alice", 2222)
         );
         assert_eq!(t.identity_files.len(), 2, "IdentityFile accumulates");
-        assert!(t.identity_files[0].to_string_lossy().ends_with(".ssh/id_prod"));
+        assert!(t.identity_files[0].ends_with(Path::new(".ssh").join("id_prod")));
         assert!(!t.identity_files[0].to_string_lossy().starts_with('~'));
         let o = parse_ssh_config(cfg, "other");
         assert_eq!(

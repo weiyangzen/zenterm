@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Real zsh and bash, launched with `prepare()` output through a PTY, must
 //! emit OSC 7 + OSC 16162 ready/running/exit/meta + OSC 133 A/B/C/D.
 

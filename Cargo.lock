@@ -9276,6 +9276,7 @@ dependencies = [
  "crossbeam-channel",
  "dirs 6.0.0",
  "notify",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "tempfile",
@@ -9283,6 +9284,7 @@ dependencies = [
  "toml 1.2.3+spec-1.1.0",
  "toml_edit 0.25.21+spec-1.1.0",
  "tracing",
+ "zenterm-secrets",
  "zenterm-view-api",
 ]
 
@@ -9306,6 +9308,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "zenterm-secrets",
  "zenterm-view-api",
 ]
 
@@ -9375,6 +9378,7 @@ dependencies = [
 name = "zenterm-durable-job"
 version = "1.6.1"
 dependencies = [
+ "dirs 6.0.0",
  "nix 0.31.4",
  "parking_lot",
  "serde",
@@ -9386,6 +9390,7 @@ dependencies = [
  "zenterm-core",
  "zenterm-pty",
  "zenterm-rpc",
+ "zenterm-secrets",
  "zenterm-store",
 ]
 
@@ -9465,6 +9470,7 @@ version = "1.6.1"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
+ "dirs 6.0.0",
  "futures",
  "gpui",
  "image",
@@ -9540,6 +9546,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "windows-sys 0.61.2",
  "zenterm-conn",
 ]
 
@@ -9552,9 +9559,12 @@ dependencies = [
  "parking_lot",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "windows-sys 0.61.2",
+ "zenterm-secrets",
  "zenterm-wps",
 ]
 
@@ -9562,10 +9572,16 @@ dependencies = [
 name = "zenterm-secrets"
 version = "1.6.1"
 dependencies = [
+ "async-io",
+ "oo7",
  "parking_lot",
+ "rustix 1.1.6",
  "secrecy",
  "security-framework",
+ "tempfile",
  "thiserror 2.0.21",
+ "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]
@@ -9573,6 +9589,7 @@ name = "zenterm-settings-view"
 version = "1.6.1"
 dependencies = [
  "anyhow",
+ "dirs 6.0.0",
  "gpui",
  "serde_json",
  "tempfile",
@@ -9580,6 +9597,7 @@ dependencies = [
  "zenterm-config",
  "zenterm-core",
  "zenterm-rpc",
+ "zenterm-secrets",
  "zenterm-view-api",
 ]
 
@@ -9587,12 +9605,15 @@ dependencies = [
 name = "zenterm-sh"
 version = "1.6.1"
 dependencies = [
+ "dirs 6.0.0",
  "serde_json",
  "tempfile",
  "zenterm-config",
  "zenterm-durable-job",
  "zenterm-rpc",
+ "zenterm-secrets",
  "zenterm-shell-integration",
+ "zenterm-view-api",
 ]
 
 [[package]]
@@ -9605,6 +9626,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tracing",
+ "zenterm-secrets",
 ]
 
 [[package]]
@@ -9634,6 +9656,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
  "tracing",
  "tracing-subscriber",
  "uuid",
@@ -9661,6 +9684,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "zenterm-core",
+ "zenterm-secrets",
 ]
 
 [[package]]
@@ -9673,6 +9697,7 @@ dependencies = [
  "crossbeam-channel",
  "dirs 6.0.0",
  "futures",
+ "getrandom 0.3.4",
  "gpui",
  "parking_lot",
  "serde_json",
@@ -9684,6 +9709,7 @@ dependencies = [
  "zenterm-conn",
  "zenterm-durable-job",
  "zenterm-pty",
+ "zenterm-secrets",
  "zenterm-shell-integration",
  "zenterm-view-api",
  "zenterm-vt",
@@ -9757,6 +9783,7 @@ name = "zenterm-window-shell"
 version = "1.6.1"
 dependencies = [
  "anyhow",
+ "dirs 6.0.0",
  "gpui",
  "serde_json",
  "tempfile",

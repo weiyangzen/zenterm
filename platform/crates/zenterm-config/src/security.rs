@@ -59,6 +59,7 @@ pub fn read_pty_inject(dir: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
@@ -83,6 +84,7 @@ mod tests {
             "comments and other keys survive: {text}"
         );
         assert!(read_pty_inject(d.path()));
+        #[cfg(unix)]
         assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
 
         write_pty_inject(d.path(), false).unwrap();

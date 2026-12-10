@@ -339,7 +339,8 @@ fn utf8(p: &Path) -> Result<String> {
 
 /// Canonical absolute path of an existing file or directory.
 pub(crate) fn existing_path(p: &str) -> Result<String> {
-    let c = std::fs::canonicalize(p).map_err(|e| CliError::io(p, e))?;
+    let raw = std::fs::canonicalize(p).map_err(|e| CliError::io(p, e))?;
+    let c = zenterm_view_api::platform::strip_verbatim_path(&raw);
     utf8(&c)
 }
 
@@ -356,7 +357,8 @@ fn maybe_new_path(p: &str) -> Result<String> {
         Some(d) if !d.as_os_str().is_empty() => d.to_path_buf(),
         _ => PathBuf::from("."),
     };
-    let dir = std::fs::canonicalize(&parent).map_err(|e| CliError::io(format!("{}", parent.display()), e))?;
+    let raw = std::fs::canonicalize(&parent).map_err(|e| CliError::io(format!("{}", parent.display()), e))?;
+    let dir = zenterm_view_api::platform::strip_verbatim_path(&raw);
     utf8(&dir.join(name))
 }
 
@@ -716,7 +718,7 @@ mod tests {
         let v = published(&VIEW, &[dir]).expect("view dir");
         assert_eq!(v["verb"], "view");
         assert_eq!(v["kind"], "dir");
-        assert!(v["path"].as_str().is_some_and(|p| p.starts_with('/')));
+        assert!(v["path"].as_str().is_some_and(|p| Path::new(p).is_absolute()));
         let v = published(&VIEW, &["https://example.com/x", "-m"]).expect("url");
         assert_eq!(
             (v["url"].as_str(), v["magnify"].as_bool()),
@@ -733,7 +735,11 @@ mod tests {
         let d = tempfile::tempdir().expect("tmp");
         let p = d.path().join("new.txt");
         let v = published(&EDIT, &[p.to_str().expect("utf8")]).expect("edit");
-        assert!(v["path"].as_str().is_some_and(|s| s.ends_with("/new.txt")));
+        assert!(
+            v["path"]
+                .as_str()
+                .is_some_and(|s| s.ends_with("/new.txt") || s.ends_with("\\new.txt"))
+        );
         let nodir = d.path().join("no/such.txt");
         assert!(published(&EDIT, &[nodir.to_str().expect("utf8")]).is_err());
         assert!(published(&EDIT, &[d.path().to_str().expect("utf8")]).is_err());

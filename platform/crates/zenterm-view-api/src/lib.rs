@@ -12,6 +12,7 @@ pub mod chrome;
 pub mod conn;
 pub mod cwd;
 pub mod ids;
+pub mod platform;
 pub mod tokens;
 
 #[cfg(feature = "gpui")]

@@ -465,6 +465,16 @@ impl Render for ProcessesView {
         let n = self.rows.len();
         let sheet = self.confirm_sheet(cx);
         let host_badge = self.bus.as_ref().map(|b| b.resolve().connection.short_label());
+        let (term_label, term_sig) = if cfg!(windows) {
+            let sig = if Sig::Term.is_supported() {
+                Sig::Term
+            } else {
+                Sig::Kill
+            };
+            ("End", sig)
+        } else {
+            ("Terminate", Sig::Term)
+        };
         let header = |label: &'static str, w: Option<f32>| {
             let d = div().text_right().child(label);
             match w {
@@ -511,8 +521,8 @@ impl Render for ProcessesView {
                     })
                     .child(div().flex_1())
                     .child(
-                        small_button("sig-term", "Terminate", &st, has_sel).when(has_sel, |b| {
-                            b.on_click(cx.listener(|v, _, _, cx| v.request_signal(Sig::Term, cx)))
+                        small_button("sig-term", term_label, &st, has_sel).when(has_sel, |b| {
+                            b.on_click(cx.listener(move |v, _, _, cx| v.request_signal(term_sig, cx)))
                         }),
                     )
                     .child(small_button("sig-kill", "Kill", &st, has_sel).when(has_sel, |b| {

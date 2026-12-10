@@ -39,9 +39,11 @@ pub use vault_tables::{
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     use zenterm_core::{AccentToken, ConnectionRef, Workspace};
 
+    #[cfg(unix)]
     fn mode(p: &std::path::Path) -> u32 {
         std::fs::metadata(p).unwrap().permissions().mode() & 0o777
     }
@@ -61,11 +63,15 @@ mod tests {
             let s = Store::open(&db).unwrap();
             assert_eq!(s.path(), Some(db.as_path()));
             s.put_workspace(&w).unwrap();
-            assert_eq!(mode(&db), 0o600);
-            assert_eq!(mode(db.parent().unwrap()), 0o700);
+            #[cfg(unix)]
+            {
+                assert_eq!(mode(&db), 0o600);
+                assert_eq!(mode(db.parent().unwrap()), 0o700);
+            }
             for suffix in secure_fs::SIDECARS {
                 let p = secure_fs::sidecar_path(&db, suffix);
                 assert!(p.exists(), "{suffix} exists in WAL mode");
+                #[cfg(unix)]
                 assert_eq!(mode(&p), 0o600, "{suffix}");
             }
             s.checkpoint().unwrap();
@@ -88,6 +94,7 @@ mod tests {
         .unwrap();
     }
 
+    #[cfg(unix)]
     #[test]
     fn umask_independent_modes_on_preexisting_loose_db() {
         let d = tempfile::tempdir().unwrap();
@@ -100,6 +107,7 @@ mod tests {
         assert_eq!(mode(&db), 0o600);
     }
 
+    #[cfg(unix)]
     #[test]
     fn symlinked_parent_dir_is_resolved_but_symlinked_db_refused() {
         let d = tempfile::tempdir().unwrap();

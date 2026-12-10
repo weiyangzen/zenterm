@@ -170,7 +170,7 @@
 
 ## 5. 3-Round Grill Revision Log (`192.168.50.41`)
 
-- **rev 0 (2026-12-11)**: Initial blueprint drafted from macOS `v1.6.1` (`8df585560663`) + full 29-crate audit. Note: user request item 4 typo ("fix linux v1.6.1 的 blueprint") is normalized to revising this Windows `v1.6.1` blueprint (propagating any shared cross-platform contract fix back to `LINUX_V161_PORT_BLUEPRINT.md`).
+- **rev 0 (2026-12-11)**: Initial blueprint drafted from macOS `v1.6.1` (`8df585560663`) + full 29-crate audit. Note: user request item 4 typo ("fix linux v1.6.1 的 blueprint") is normalized to revising this Windows `v1.6.1` blueprint (propagating any shared cross-platform contract fix back to `LINUX_V161_PORT_BLUEPRINT.md`). Shared non-macOS UI fixes from Linux R1–R3 (`GR1-1`..`GR1-3`, `write_private_export_atomic`, `GR2-1` 640 px stacked Command Palette & 540 px Auth/MITM modal, `GR2-2` Settings `Paste bash` placeholder height + border, `GR2-3` narrow Files pane `Following` pill cap & filename ellipsis, `GR3-1` Command Palette `w_full()` Taffy/GPUI `flex_col` ellipsis width fix, `GR3-2` Files `Name` column `min_w(120 px)`) are pre-applied in shared workspace views prior to Windows Round 1.
 - **rev 1 (Round 1)**: _Pending execution on `192.168.50.41` (blocked on `publickey`-only OpenSSH config until operator authorizes key or password auth)._
 - **rev 2 (Round 2)**: _Pending execution on `192.168.50.41`._
 - **rev 3 (Round 3)**: _Pending execution on `192.168.50.41`._

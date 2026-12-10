@@ -19,14 +19,29 @@ const OP_W: f32 = 104.0;
 const ROW_H: f32 = 32.0;
 const FIELD_H: f32 = 26.0;
 const MENU_W: f32 = 236.0;
-const NO_KEYCHAIN: &str = "Secrets need a system keychain, which zenterm 1.1 only has on macOS. Use a plain variable, or keep the value in your shell profile.";
+#[cfg(target_os = "linux")]
+const NO_KEYCHAIN: &str = "Secrets are stored in the OS keychain (macOS Keychain / Linux Secret Service / Windows Credential Manager), which is currently unavailable. Ensure an unlocked Secret Service daemon (e.g. gnome-keyring or KWallet) is running, or use a plain variable.";
+#[cfg(not(target_os = "linux"))]
+const NO_KEYCHAIN: &str = "Secrets are stored in the OS keychain (macOS Keychain / Linux Secret Service / Windows Credential Manager), which is currently unavailable. Use a plain variable, or keep the value in your shell profile.";
 
 fn op_hint(op: RowOp) -> &'static str {
     match op {
         RowOp::Set => "Replace the value; ${NAME} expands",
         RowOp::Unset => "Remove it from the environment",
-        RowOp::Prepend => "Add paths in front, ':'-separated",
-        RowOp::Append => "Add paths at the end, ':'-separated",
+        RowOp::Prepend => {
+            if cfg!(windows) {
+                "Add paths in front, ';'-separated"
+            } else {
+                "Add paths in front, ':'-separated"
+            }
+        }
+        RowOp::Append => {
+            if cfg!(windows) {
+                "Add paths at the end, ';'-separated"
+            } else {
+                "Add paths at the end, ':'-separated"
+            }
+        }
     }
 }
 
@@ -332,7 +347,13 @@ impl SettingsView {
                 (None, op) if row.value.is_empty() => div()
                     .text_color(st.muted)
                     .child(match op {
-                        RowOp::Prepend | RowOp::Append => "/path/one:/path/two",
+                        RowOp::Prepend | RowOp::Append => {
+                            if cfg!(windows) {
+                                r"C:\path\one;C:\path\two"
+                            } else {
+                                "/path/one:/path/two"
+                            }
+                        }
                         _ => "value",
                     })
                     .into_any_element(),

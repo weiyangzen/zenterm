@@ -80,7 +80,12 @@ fn term_run_ssh_open_terminals() {
     assert_eq!((run.view.as_str(), run.cwd.as_deref()), (view_kind::TERM, Some("/tmp")));
     assert_eq!(run.meta[META_ARGV], json!(["cargo", "test"]));
     let sh = open(json!({"verb": "run", "shell_cmd": "make -j8"}));
-    assert_eq!(sh.meta[META_ARGV], json!(["/bin/sh", "-c", "make -j8"]));
+    let expected_sh = if cfg!(windows) {
+        json!(["cmd.exe", "/C", "make -j8"])
+    } else {
+        json!(["/bin/sh", "-c", "make -j8"])
+    };
+    assert_eq!(sh.meta[META_ARGV], expected_sh);
     let ssh = open(json!({"verb": "ssh", "host": "prod-1", "user": "deploy", "port": 2222}));
     assert_eq!(ssh.meta[META_ARGV], json!(["ssh", "-p", "2222", "deploy@prod-1"]));
     assert!(open(json!({"verb": "term"})).meta.is_empty());

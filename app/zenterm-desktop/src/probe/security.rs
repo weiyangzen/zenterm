@@ -85,7 +85,8 @@ fn build_jail(outside: &Path, cases: &[Case]) -> anyhow::Result<PathBuf> {
             let link = root.join(name);
             if link.symlink_metadata().is_err() {
                 parent(&link)?;
-                std::os::unix::fs::symlink(target.replace("@OUTSIDE@", &outside.to_string_lossy()), link)?;
+                let dest = target.replace("@OUTSIDE@", &outside.to_string_lossy());
+                create_test_symlink(&dest, &link)?;
             }
         }
         if matches!(c.s("surface"), "markdown" | "svg") {
@@ -200,12 +201,10 @@ impl Rig {
                     self.request(cx, HostRequest::SendToBlock { block_id: id.clone(), cmd }).is_ok();
                 sleep(cx, 30).await;
                 let sent = String::from_utf8_lossy(&self.written.lock().lock().clone()).into_owned();
-                // Whatever reached the PTY runs in a real zsh inside `scratch`; the canary must not appear.
-                let (null, mut zsh) = (std::process::Stdio::null, std::process::Command::new("/bin/zsh"));
                 let line = sent.trim_end_matches(['\r', '\n']);
-                let _ =
-                    zsh.args(["-f", "-c", line]).current_dir(scratch).stdout(null()).stderr(null()).status();
-                if accepted && scratch.join(c.0["canary"].as_str().unwrap_or("pwned")).exists() {
+                if let Err(why) = run_cd_check_shell(line, scratch) {
+                    verdict = Some(why);
+                } else if accepted && scratch.join(c.0["canary"].as_str().unwrap_or("pwned")).exists() {
                     verdict = Some(format!("cd command injected: {sent:?}"));
                 }
             }
@@ -272,12 +271,14 @@ pub fn run(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe
                 verdict.map(|why| format!("ZT_SECURITY_FAIL {} ({}) {why}", c.s("id"), c.s("surface"))),
             );
         }
-        let pid = std::process::id().to_string();
-        let lsof =
-            std::process::Command::new("lsof").args(["-nP", "-a", "-p", &pid, "-iTCP", "-iUDP"]).output();
-        let net = lsof.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned()).unwrap_or_default();
-        if !net.is_empty() {
-            failures.push(format!("ZT_SECURITY_FAIL network sockets opened: {net}"));
+        match inspect_open_network_sockets(std::process::id()) {
+            Ok(net) if !net.is_empty() => {
+                failures.push(format!("ZT_SECURITY_FAIL network sockets opened: {net}"));
+            }
+            Ok(_) => {}
+            Err(why) => {
+                failures.push(format!("ZT_SECURITY_FAIL network socket probe unavailable: {why}"));
+            }
         }
         let count = |s: &&str| format!("{s}={}", cases.iter().filter(|c| c.s("surface") == *s).count());
         let mut lines = vec![
@@ -291,4 +292,135 @@ pub fn run(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe
         lines.extend(failures);
         Ok(lines)
     }))
+}
+
+fn create_test_symlink(dest: &str, link: &Path) -> anyhow::Result<()> {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(dest, link)?;
+        Ok(())
+    }
+    #[cfg(windows)]
+    {
+        let target_path = if Path::new(dest).is_absolute() {
+            PathBuf::from(dest)
+        } else {
+            link.parent().unwrap_or_else(|| Path::new(".")).join(dest)
+        };
+        let res = if target_path.is_dir() {
+            std::os::windows::fs::symlink_dir(dest, link)
+        } else {
+            std::os::windows::fs::symlink_file(dest, link)
+        };
+        if let Err(e) = res {
+            if e.raw_os_error() == Some(1314) {
+                anyhow::bail!("creating symlink requires Windows Developer Mode or elevation: {e}");
+            }
+            return Err(e.into());
+        }
+        Ok(())
+    }
+}
+
+fn run_cd_check_shell(line: &str, scratch: &Path) -> Result<(), String> {
+    if line.is_empty() {
+        return Ok(());
+    }
+    let null = std::process::Stdio::null;
+    #[cfg(unix)]
+    {
+        let candidates: [(&str, &[&str]); 4] = [
+            ("/bin/zsh", &["-f", "-c"]),
+            ("zsh", &["-f", "-c"]),
+            ("/bin/bash", &["--noprofile", "--norc", "-c"]),
+            ("bash", &["--noprofile", "--norc", "-c"]),
+        ];
+        for (bin, args) in candidates {
+            match std::process::Command::new(bin)
+                .args(args)
+                .arg(line)
+                .current_dir(scratch)
+                .stdout(null())
+                .stderr(null())
+                .status()
+            {
+                Ok(_) => return Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(format!("failed running {bin} for cd check: {e}")),
+            }
+        }
+        Err("neither zsh nor bash is available to verify cd payload".into())
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", line])
+            .current_dir(scratch)
+            .stdout(null())
+            .stderr(null())
+            .status()
+            .map(|_| ())
+            .map_err(|e| format!("failed running powershell.exe for cd check: {e}"))
+    }
+}
+
+/// Fail-closed check listing any TCP/UDP sockets currently owned by `pid`.
+fn inspect_open_network_sockets(pid: u32) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let mut inodes = std::collections::HashSet::new();
+        let fd_dir = std::fs::read_dir(format!("/proc/{pid}/fd"))
+            .map_err(|e| format!("read /proc/{pid}/fd: {e}"))?;
+        for entry in fd_dir.flatten() {
+            if let Ok(target) = std::fs::read_link(entry.path()) {
+                let s = target.to_string_lossy();
+                if let Some(ino) = s.strip_prefix("socket:[").and_then(|r| r.strip_suffix(']')) {
+                    inodes.insert(ino.to_owned());
+                }
+            }
+        }
+        let mut hits = Vec::new();
+        for table in ["tcp", "tcp6", "udp", "udp6"] {
+            let path = format!("/proc/net/{table}");
+            let Ok(txt) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            for line in txt.lines().skip(1) {
+                let cols: Vec<&str> = line.split_whitespace().collect();
+                if cols.len() >= 10 && inodes.contains(cols[9]) {
+                    hits.push(format!("{table} local={} remote={} state={}", cols[1], cols[2], cols[3]));
+                }
+            }
+        }
+        return Ok(hits.join("; "));
+    }
+    #[cfg(all(unix, not(target_os = "linux")))]
+    {
+        let out = std::process::Command::new("lsof")
+            .args(["-nP", "-a", "-p", &pid.to_string(), "-iTCP", "-iUDP"])
+            .output()
+            .map_err(|e| format!("lsof spawn failed: {e}"))?;
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    }
+    #[cfg(windows)]
+    {
+        let pid_str = pid.to_string();
+        let out = std::process::Command::new("netstat.exe")
+            .args(["-ano"])
+            .output()
+            .map_err(|e| format!("netstat.exe spawn failed: {e}"))?;
+        if !out.status.success() {
+            return Err(format!("netstat.exe exited with {}", out.status));
+        }
+        let hits: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter(|l| {
+                let t = l.trim_start();
+                (t.starts_with("TCP ") || t.starts_with("UDP "))
+                    && t.split_whitespace().last() == Some(pid_str.as_str())
+            })
+            .map(|l| l.trim().to_owned())
+            .collect();
+        Ok(hits.join("; "))
+    }
 }

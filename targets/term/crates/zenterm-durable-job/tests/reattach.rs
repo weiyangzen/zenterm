@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! End-to-end tests: a real job server on a temp socket, real PTY children.
 //! Every blocking call is bounded (client timeouts, explicit deadlines, and a
 //! per-test watchdog that aborts the process instead of hanging CI).

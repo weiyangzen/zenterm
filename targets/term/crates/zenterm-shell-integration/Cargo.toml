@@ -12,6 +12,9 @@ tracing = { workspace = true }
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1", default-features = false, features = ["std", "process"] }
 
+[target.'cfg(windows)'.dependencies]
+zenterm-secrets = { workspace = true }
+
 [dev-dependencies]
 base64 = "0.22"
 portable-pty = "0.9"

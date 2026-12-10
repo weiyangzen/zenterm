@@ -133,7 +133,9 @@ impl ChromeMetrics {
 
     /// L1 leading inset for the current window state.
     pub fn l1_inset(&self, fullscreen: bool) -> f32 {
-        if fullscreen {
+        if !cfg!(target_os = "macos") {
+            8.0
+        } else if fullscreen {
             self.inset_fullscreen
         } else {
             self.inset_traffic
@@ -164,8 +166,13 @@ mod tests {
         assert_eq!(m.l2.row_h, 30.0);
         assert_eq!((m.l1.tab_h, m.l1.tab_top), (26.0, 4.0));
         assert_eq!((m.l2.tab_h, m.l2.tab_top), (24.0, 3.0));
-        assert_eq!(m.l1_inset(false), 78.0);
-        assert_eq!(m.l1_inset(true), 12.0);
+        if cfg!(target_os = "macos") {
+            assert_eq!(m.l1_inset(false), 78.0);
+            assert_eq!(m.l1_inset(true), 12.0);
+        } else {
+            assert_eq!(m.l1_inset(false), 8.0);
+            assert_eq!(m.l1_inset(true), 8.0);
+        }
         assert_eq!((m.radius, m.flare, m.gap), (6.0, 6.0, 2.0));
     }
 

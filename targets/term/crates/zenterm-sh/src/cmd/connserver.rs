@@ -65,9 +65,23 @@ fn path_param(params: &Value) -> std::result::Result<&Path, RpcError> {
     params
         .get("path")
         .and_then(Value::as_str)
-        .filter(|p| p.starts_with('/'))
+        .filter(|p| Path::new(p).is_absolute())
         .map(Path::new)
         .ok_or_else(|| RpcError::invalid_params("\"path\" must be an absolute path"))
+}
+
+fn dirs_home() -> Option<String> {
+    #[cfg(windows)]
+    {
+        std::env::var("USERPROFILE")
+            .ok()
+            .filter(|v| !v.is_empty())
+            .or_else(|| dirs::home_dir().map(|p| p.to_string_lossy().into_owned()))
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
 }
 
 fn fs_err(e: io::Error) -> RpcError {
@@ -82,7 +96,7 @@ fn dispatch(method: &str, params: &Value) -> std::result::Result<Value, RpcError
             "git": GIT_HASH,
             "os": std::env::consts::OS,
             "arch": std::env::consts::ARCH,
-            "home": std::env::var("HOME").ok(),
+            "home": std::env::var("HOME").ok().filter(|v| !v.is_empty()).or_else(dirs_home),
             "pid": std::process::id(),
         })),
         "srv.ping" => Ok(json!({ "pong": true })),
