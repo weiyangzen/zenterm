@@ -137,10 +137,17 @@ impl Pty {
     /// Process-group id of the terminal's foreground job (`tcgetpgrp` on the
     /// master). Equals the pid of the job's group leader.
     pub fn foreground_pid(&self) -> Option<u32> {
-        self.master
-            .process_group_leader()
-            .and_then(|p| u32::try_from(p).ok())
-            .filter(|&p| p > 0)
+        #[cfg(unix)]
+        {
+            self.master
+                .process_group_leader()
+                .and_then(|p| u32::try_from(p).ok())
+                .filter(|&p| p > 0)
+        }
+        #[cfg(not(unix))]
+        {
+            (self.pid > 0 && process_alive(self.pid)).then_some(self.pid)
+        }
     }
 
     /// Command name of the foreground job (e.g. `"vim"`, `"claude"`, `"zsh"`).

@@ -54,6 +54,7 @@ fn default_unix_locale() -> &'static str {
 /// UTF-8 locale has to be supplied).
 #[cfg_attr(not(unix), allow(unused_variables))]
 pub fn base_env_overrides(inherited: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut v = vec![
         ("TERM".to_owned(), "xterm-256color".to_owned()),
         ("COLORTERM".to_owned(), "truecolor".to_owned()),

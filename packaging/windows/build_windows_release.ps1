@@ -28,12 +28,14 @@ try {
             }
         }
     }
-    try {
-        $env:ZENTERM_GIT_HASH = (git rev-parse --short HEAD 2>$null).Trim()
-    } catch {
-        $env:ZENTERM_GIT_HASH = "unknown"
+    if (-not $env:ZENTERM_GIT_HASH) {
+        try {
+            $env:ZENTERM_GIT_HASH = (git rev-parse --short HEAD 2>$null).Trim()
+        } catch {
+            $env:ZENTERM_GIT_HASH = "unknown"
+        }
+        if (-not $env:ZENTERM_GIT_HASH) { $env:ZENTERM_GIT_HASH = "unknown" }
     }
-    if (-not $env:ZENTERM_GIT_HASH) { $env:ZENTERM_GIT_HASH = "unknown" }
 
     cargo build --release -p zenterm-desktop -p zenterm-sh -p zenterm-durable-job
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCODE" }
