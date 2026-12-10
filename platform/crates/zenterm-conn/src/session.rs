@@ -788,7 +788,38 @@ async fn authenticate_agent(handle: &mut Handle<ClientHandler>, user: &str) -> R
     Ok(false)
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+async fn authenticate_agent(handle: &mut Handle<ClientHandler>, user: &str) -> Result<bool, ConnError> {
+    let pipe = std::env::var("SSH_AUTH_SOCK")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| r"\\.\pipe\openssh-ssh-agent".into());
+    let mut agent = russh::keys::agent::client::AgentClient::connect_named_pipe(&pipe)
+        .await
+        .map_err(|e| ConnError::Agent(e.to_string()))?;
+    let identities = agent
+        .request_identities()
+        .await
+        .map_err(|e| ConnError::Agent(e.to_string()))?;
+    let hash = rsa_hash(handle).await?;
+    for id in identities {
+        let key = id.public_key().into_owned();
+        // FIDO2/SK keys (`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`)
+        // pass `None` for hash_alg and are signed directly by the agent/security key.
+        let hash_alg = key.algorithm().is_rsa().then_some(hash).flatten();
+        match handle
+            .authenticate_publickey_with(user, key, hash_alg, &mut agent)
+            .await
+        {
+            Ok(r) if r.success() => return Ok(true),
+            Ok(_) => {}
+            Err(e) => tracing::debug!(error = %e, "agent identity failed"),
+        }
+    }
+    Ok(false)
+}
+
+#[cfg(not(any(unix, windows)))]
 async fn authenticate_agent(_handle: &mut Handle<ClientHandler>, _user: &str) -> Result<bool, ConnError> {
     Err(ConnError::Unsupported(
         "ssh agent authentication on this platform".into(),

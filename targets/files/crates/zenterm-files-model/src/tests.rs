@@ -57,10 +57,12 @@ impl Fixture {
         Self { _dir: dir, root }
     }
     fn p(&self, rel: &str) -> String {
-        if rel.is_empty() {
-            return self.root.to_string_lossy().into_owned();
-        }
-        self.root.join(rel).to_string_lossy().into_owned()
+        let raw = if rel.is_empty() {
+            self.root.to_string_lossy().into_owned()
+        } else {
+            self.root.join(rel).to_string_lossy().into_owned()
+        };
+        crate::path::normalize_location(&raw).unwrap_or(raw)
     }
 }
 

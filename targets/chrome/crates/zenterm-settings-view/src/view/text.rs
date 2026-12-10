@@ -97,18 +97,19 @@ impl TextBuffer {
             .map_or(end, |(i, _)| start + i)
     }
 
-    /// Apply a named key. `Enter` inserts a newline; `Cmd+Enter` asks to commit (import);
-    /// `Escape` cancels (leave the box).
-    pub fn key(&mut self, key: &str, typed: Option<&str>, cmd: bool, ctrl: bool) -> KeyOutcome {
+    /// Apply a named key. `Enter` inserts a newline; `Cmd+Enter` (macOS) / `Ctrl+Enter`
+    /// (Linux, Windows) asks to commit (import); `Escape` cancels (leave the box).
+    /// `allow_text` is `true` when modifiers permit printable text insertion (AltGr-safe).
+    pub fn key(&mut self, key: &str, typed: Option<&str>, primary: bool, allow_text: bool) -> KeyOutcome {
         match key {
-            "enter" if cmd => return KeyOutcome::Commit,
+            "enter" | "return" if primary => return KeyOutcome::Commit,
             "escape" => return KeyOutcome::Cancel,
-            "enter" => self.insert("\n"),
+            "enter" | "return" => self.insert("\n"),
             "tab" => self.insert("\t"),
-            "left" if cmd => self.caret = self.line_start(),
-            "right" if cmd => self.caret = self.line_end(),
-            "up" if cmd => self.caret = 0,
-            "down" if cmd => self.caret = self.text.len(),
+            "left" if primary => self.caret = self.line_start(),
+            "right" if primary => self.caret = self.line_end(),
+            "up" if primary => self.caret = 0,
+            "down" if primary => self.caret = self.text.len(),
             "home" => self.caret = self.line_start(),
             "end" => self.caret = self.line_end(),
             "left" => self.caret = self.prev(),
@@ -128,7 +129,7 @@ impl TextBuffer {
                     }
                 };
             }
-            "backspace" if cmd => {
+            "backspace" if primary => {
                 let start = self.line_start();
                 self.text.drain(start..self.caret);
                 self.caret = start;
@@ -143,7 +144,7 @@ impl TextBuffer {
                 self.text.drain(self.caret..n);
             }
             _ => match typed {
-                Some(t) if !cmd && !ctrl && !t.is_empty() => self.insert(t),
+                Some(t) if allow_text && !t.is_empty() => self.insert(t),
                 _ => return KeyOutcome::Ignored,
             },
         }
@@ -161,25 +162,26 @@ mod tests {
         b.insert("export A=1\r\nexport B=2\rC=3\u{7}");
         assert_eq!(b.text(), "export A=1\nexport B=2\nC=3");
         assert_eq!(b.caret_pos(), (2, 3));
-        b.key("up", None, false, false);
+        b.key("up", None, false, true);
         assert_eq!(b.caret_pos(), (1, 3));
         b.key("backspace", None, true, false);
         assert_eq!(b.text(), "export A=1\nort B=2\nC=3");
-        b.key("x", Some("exp"), false, false);
+        b.key("x", Some("exp"), false, true);
         assert_eq!(b.text(), "export A=1\nexport B=2\nC=3");
-        b.key("end", None, false, false);
-        assert_eq!(b.key("enter", None, false, false), KeyOutcome::Edited);
-        b.key("x", Some("D=4"), false, false);
+        b.key("end", None, false, true);
+        assert_eq!(b.key("enter", None, false, true), KeyOutcome::Edited);
+        b.key("x", Some("D=4"), false, true);
         assert_eq!(b.text(), "export A=1\nexport B=2\nD=4\nC=3");
-        b.key("down", None, false, false);
+        b.key("down", None, false, true);
         assert_eq!(b.caret_pos(), (3, 3));
-        b.key("down", None, false, false);
+        b.key("down", None, false, true);
         assert_eq!(b.caret_pos(), (3, 3), "last line: to the end");
         b.key("up", None, true, false);
         assert_eq!(b.caret_pos(), (0, 0));
         assert_eq!(b.key("enter", None, true, false), KeyOutcome::Commit);
-        assert_eq!(b.key("escape", None, false, false), KeyOutcome::Cancel);
-        assert_eq!(b.key("c", Some("c"), false, true), KeyOutcome::Ignored);
+        assert_eq!(b.key("return", None, true, false), KeyOutcome::Commit);
+        assert_eq!(b.key("escape", None, false, true), KeyOutcome::Cancel);
+        assert_eq!(b.key("c", Some("c"), false, false), KeyOutcome::Ignored);
         b.clear();
         assert!(b.is_empty());
     }

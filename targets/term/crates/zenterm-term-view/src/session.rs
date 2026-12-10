@@ -117,14 +117,7 @@ pub fn format_dropped_paths(paths: &[std::path::PathBuf], shell: ShellKind) -> S
 
 /// `~`-abbreviate `path` under `home`.
 pub fn tilde(path: &str, home: Option<&str>) -> String {
-    match home {
-        Some(h) if !h.is_empty() && h != "/" => match path.strip_prefix(h) {
-            Some("") => "~".to_owned(),
-            Some(rest) if rest.starts_with('/') => format!("~{rest}"),
-            _ => path.to_owned(),
-        },
-        _ => path.to_owned(),
-    }
+    zenterm_view_api::platform::tildify_path(path, home)
 }
 
 /// Per-pane shell/session state.
@@ -467,7 +460,7 @@ impl TermSession {
             .or_else(|| {
                 self.cwd
                     .as_deref()
-                    .map(|c| c.rsplit('/').find(|s| !s.is_empty()).unwrap_or("/").to_owned())
+                    .map(|c| zenterm_view_api::platform::path_basename(c).to_owned())
             })
             .unwrap_or_else(|| "terminal".into());
         let status = match self.state {

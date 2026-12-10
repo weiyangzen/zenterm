@@ -9,12 +9,14 @@ build = "build.rs"
 
 [dependencies]
 anyhow = { workspace = true }
+dirs = { workspace = true }
 gpui = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 zenterm-config = { workspace = true }
 zenterm-core = { workspace = true }
 zenterm-rpc = { workspace = true }
+zenterm-secrets = { workspace = true }
 zenterm-view-api = { workspace = true, features = ["gpui"] }
 
 [dev-dependencies]

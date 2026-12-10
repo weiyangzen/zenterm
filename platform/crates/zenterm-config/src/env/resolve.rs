@@ -160,7 +160,8 @@ pub fn resolve(
                             parts.insert(0, cur);
                         }
                     }
-                    (Some(parts.join(":")), tainted)
+                    let sep = if cfg!(windows) { ";" } else { ":" };
+                    (Some(parts.join(sep)), tainted)
                 }
                 EnvOp::Secret => match secret(kind, name) {
                     Some(v) => (Some(v), true),
@@ -198,12 +199,19 @@ pub fn resolve(
     }
 }
 
-/// `~` or a leading `~/` becomes `home`.
+/// `~` or a leading `~/` (or `~\`) becomes `home`.
 fn expand_tilde(item: &str, home: &str) -> String {
     if item == "~" {
         home.to_owned()
-    } else if let Some(rest) = item.strip_prefix("~/") {
-        format!("{}/{rest}", home.trim_end_matches('/'))
+    } else if let Some(rest) = item.strip_prefix("~/").or_else(|| item.strip_prefix(r"~\")) {
+        let sep = if home.contains('\\') || item.starts_with(r"~\") {
+            '\\'
+        } else {
+            '/'
+        };
+        let base = home.trim_end_matches(['/', '\\']);
+        let rest = rest.trim_start_matches(['/', '\\']);
+        format!("{base}{sep}{rest}")
     } else {
         item.to_owned()
     }
@@ -298,7 +306,8 @@ mod tests {
             Path::new("/h"),
         );
         assert!(get(&r, "AUTH").secret && get(&r, "TOK").secret);
-        assert_eq!(get(&r, "TOK").value.as_deref(), Some("s3cr3t:x"));
+        let expected_tok = if cfg!(windows) { "s3cr3t;x" } else { "s3cr3t:x" };
+        assert_eq!(get(&r, "TOK").value.as_deref(), Some(expected_tok));
         assert!(!format!("{r:?}").contains("s3cr3t"), "Debug masks secrets");
         let r = resolve(
             &none,

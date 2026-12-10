@@ -30,14 +30,30 @@ pub fn wsl_list_distros() -> Result<Vec<String>, ConnError> {
     if !cfg!(windows) {
         return Err(ConnError::Unsupported("WSL is only available on Windows".into()));
     }
-    let out = Command::new("wsl.exe").args(["--list", "--quiet"]).output()?;
-    // wsl.exe prints UTF-16LE.
+    let mut cmd = Command::new("wsl.exe");
+    cmd.args(["--list", "--quiet"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW: prevent flashing a console host window.
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output()?;
+    if !out.status.success() {
+        return Err(std::io::Error::other(format!(
+            "wsl.exe --list --quiet exited with status {}",
+            out.status
+        ))
+        .into());
+    }
+    // wsl.exe prints UTF-16LE (frequently prefixed with BOM U+FEFF).
     let units: Vec<u16> = out
         .stdout
         .chunks_exact(2)
         .map(|c| u16::from_le_bytes([c[0], c[1]]))
         .collect();
-    Ok(String::from_utf16_lossy(&units)
+    let units = units.strip_prefix(&[0xFEFF]).unwrap_or(&units);
+    Ok(String::from_utf16_lossy(units)
         .lines()
         .map(|l| l.trim().trim_matches('\0').to_owned())
         .filter(|l| !l.is_empty())

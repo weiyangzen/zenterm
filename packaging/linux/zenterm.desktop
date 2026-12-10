@@ -6,4 +6,4 @@ Exec=zenterm-desktop
 Icon=zenterm
 Terminal=false
 Categories=System;TerminalEmulator;Development;
-StartupWMClass=zenterm
+StartupWMClass=dev.zenterm

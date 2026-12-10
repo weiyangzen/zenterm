@@ -6,7 +6,9 @@
 //! `0700` directory holding `0644` files written atomically; any failure exits
 //! non-zero so `zenterm-conn` can detect a broken remote install.
 
+#[cfg(any(unix, test))]
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -47,11 +49,24 @@ fn script(name: &str) -> Result<(&'static str, &'static str)> {
 /// `$XDG_DATA_HOME/zenterm/shell`, else `~/.local/share/zenterm/shell`.
 fn default_dir() -> Result<PathBuf> {
     let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let base = match env("XDG_DATA_HOME").filter(|p| p.is_absolute()) {
-        Some(d) => d,
-        None => env("HOME")
-            .ok_or_else(|| CliError::Invalid("rcfiles: HOME is not set; pass --dir".into()))?
-            .join(".local/share"),
+    let base = if let Some(d) = env("XDG_DATA_HOME").filter(|p| p.is_absolute()) {
+        d
+    } else if let Some(home) = env("HOME") {
+        home.join(".local/share")
+    } else {
+        #[cfg(windows)]
+        {
+            env("LOCALAPPDATA")
+                .or_else(|| env("USERPROFILE").map(|h| h.join("AppData").join("Local")))
+                .or_else(dirs::data_local_dir)
+                .ok_or_else(|| {
+                    CliError::Invalid("rcfiles: LOCALAPPDATA/USERPROFILE is not set; pass --dir".into())
+                })?
+        }
+        #[cfg(not(windows))]
+        {
+            return Err(CliError::Invalid("rcfiles: HOME is not set; pass --dir".into()));
+        }
     };
     Ok(base.join("zenterm").join("shell"))
 }
@@ -65,7 +80,11 @@ fn install(dir: &Path) -> Result<Vec<PathBuf>> {
         let (canonical, text) = script(name)?;
         let path = dir.join(shellint::file_name(canonical));
         fsops::atomic_write(&path, &mut text.as_bytes())
-            .and_then(|_| fs::set_permissions(&path, fs::Permissions::from_mode(0o644)))
+            .and_then(|_| {
+                #[cfg(unix)]
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o644))?;
+                Ok(())
+            })
             .map_err(|e| CliError::io(format!("write {}", path.display()), e))?;
         written.push(path);
     }
@@ -122,9 +141,12 @@ mod tests {
         let dir = d.path().join("zenterm/shell");
         let written = install(&dir).expect("install");
         assert_eq!(written.len(), shellint::SHELLS.len());
+        #[cfg(unix)]
         let mode = |p: &Path| fs::metadata(p).expect("md").permissions().mode() & 0o777;
+        #[cfg(unix)]
         assert_eq!(mode(&dir), 0o700);
         for p in &written {
+            #[cfg(unix)]
             assert_eq!(mode(p), 0o644, "{}", p.display());
             assert!(fs::read_to_string(p).expect("read").contains("16162"));
         }

@@ -121,8 +121,8 @@ fn run_worker(shared: &Shared, rx: &Receiver<Request>) {
 }
 
 fn git(dir: &str, args: &[&str]) -> Option<Vec<u8>> {
-    let out = Command::new("git")
-        .arg("-c")
+    let mut cmd = Command::new("git");
+    cmd.arg("-c")
         .arg("core.fsmonitor=false")
         .arg("-C")
         .arg(dir)
@@ -132,9 +132,14 @@ fn git(dir: &str, args: &[&str]) -> Option<Vec<u8>> {
         .env_remove("GIT_WORK_TREE")
         .env_remove("GIT_INDEX_FILE")
         .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let out = cmd.output().ok()?;
     out.status.success().then_some(out.stdout)
 }
 
@@ -142,7 +147,7 @@ fn git(dir: &str, args: &[&str]) -> Option<Vec<u8>> {
 fn status_badges(dir: &str) -> Option<BTreeMap<String, char>> {
     let prefix = git(dir, &["rev-parse", "--show-prefix"])?;
     let prefix = String::from_utf8_lossy(&prefix)
-        .trim_end_matches('\n')
+        .trim_end_matches(['\r', '\n'])
         .to_string();
     let status = git(
         dir,

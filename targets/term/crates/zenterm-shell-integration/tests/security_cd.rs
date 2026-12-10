@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Replays every `platform/learn_fixtures/security` case with surface `cd`:
 //! the payload exists as a directory, `cd_command` output is executed, and the
 //! fixture's canary file must never be created. Run both as a script
@@ -118,10 +119,10 @@ fn cd_fixtures_never_inject_when_run_by_sh() {
                 case.id
             );
             let pwd = String::from_utf8_lossy(&out.stdout);
-            // `$'…'` (used for control characters) is bash/zsh syntax; a
+            // `$'…'` (used for control characters and `'` + `!`) is bash/zsh syntax; a
             // dash-style /bin/sh merely fails the cd, which is still safe.
             let ansi_c_capable = !sh.ends_with("/sh") || cfg!(target_os = "macos");
-            if !has_control(&case.payload) || ansi_c_capable {
+            if !cmd.contains("$'") || ansi_c_capable {
                 assert_eq!(
                     Path::new(pwd.as_ref()),
                     dir,
@@ -218,22 +219,40 @@ fn adversarial_absolute_paths_land_exactly() {
         "new\nline",
         "cr\rtouch PWNED",
     ];
+    let bash = bash_path();
+    let has_bash = Path::new(bash).is_file();
     for name in names {
         let dir = base.join(name);
         fs::create_dir_all(&dir).unwrap();
-        let cmd = cd_command(ShellKind::Bash, dir.to_str().unwrap());
-        let script = format!(
-            "cd {}; {}\nprintf '%s' \"$PWD\"",
-            quote(&base),
-            cmd.trim_end_matches('\r')
-        );
-        let o = Command::new("/bin/sh").arg("-c").arg(&script).output().unwrap();
-        assert!(canaries(&base, "PWNED").is_empty(), "injection via {name:?}");
-        if !has_control(name) || cfg!(target_os = "macos") {
+        let dir_str = dir.to_str().unwrap();
+        if has_bash {
+            let cmd = cd_command(ShellKind::Bash, dir_str);
+            let script = format!(
+                "cd {}; {}\nprintf '%s' \"$PWD\"",
+                quote(&base),
+                cmd.trim_end_matches('\r')
+            );
+            let o = Command::new(bash).arg("-c").arg(&script).output().unwrap();
+            assert!(canaries(&base, "PWNED").is_empty(), "bash injection via {name:?}");
             assert_eq!(
                 Path::new(String::from_utf8_lossy(&o.stdout).as_ref()),
                 dir,
-                "{name:?}"
+                "bash {name:?}"
+            );
+        }
+        if !has_control(name) {
+            let cmd = cd_command(ShellKind::Other, dir_str);
+            let script = format!(
+                "cd {}; {}\nprintf '%s' \"$PWD\"",
+                quote(&base),
+                cmd.trim_end_matches('\r')
+            );
+            let o = Command::new("/bin/sh").arg("-c").arg(&script).output().unwrap();
+            assert!(canaries(&base, "PWNED").is_empty(), "sh injection via {name:?}");
+            assert_eq!(
+                Path::new(String::from_utf8_lossy(&o.stdout).as_ref()),
+                dir,
+                "/bin/sh {name:?}"
             );
         }
     }

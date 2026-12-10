@@ -1,18 +1,54 @@
 [package]
 name = "zenterm-secrets"
-description = "Secret storage (macOS Keychain, in-memory for tests) built on secrecy::SecretString, plus log redaction helpers."
+description = "Secret storage (macOS Keychain, Linux Secret Service via oo7, Windows Credential Manager, in-memory for tests) built on secrecy::SecretString, plus private filesystem ACL and log redaction helpers."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = ["linux-secret-service"]
+linux-secret-service = ["dep:oo7", "dep:async-io"]
+
 [dependencies]
 secrecy = { workspace = true }
 thiserror = { workspace = true }
 parking_lot = { workspace = true }
+zeroize = "1"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1", default-features = false, features = ["std", "process"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = { version = "3.7", default-features = false }
 
-[lints]
-workspace = true
+[target.'cfg(target_os = "linux")'.dependencies]
+oo7 = { version = "0.5", default-features = false, features = ["async-std", "native_crypto"], optional = true }
+async-io = { version = "2", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Security_Credentials",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+# Allowlisted in verify/lib/unsafe_allowlist.txt for Windows CredMan & ACL FFI only.
+# On macOS and Linux, src/lib.rs upgrades this to `#![forbid(unsafe_code)]`.
+[lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "allow"
+unused_must_use = "deny"
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+print_stderr = "allow"

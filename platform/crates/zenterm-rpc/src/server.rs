@@ -1,25 +1,21 @@
-//! The Unix-domain-socket RPC server.
+//! The local zero-TCP RPC server (`UnixListener` on Unix, owner-SID Named Pipe on Windows).
 
 use std::collections::HashMap;
-use std::io::{self, Write};
+use std::io;
 use std::net::Shutdown;
-use std::os::fd::AsFd;
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use nix::errno::Errno;
-use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use parking_lot::Mutex;
 
 use crate::conn;
 use crate::frame::Frame;
-use crate::peer::{current_uid, peer_cred};
+use crate::peer::current_uid;
 use crate::router::Router;
-use crate::sockfile::{self, FileIdent};
+use crate::transport::{DEFAULT_PIPE_BUF_BYTES, IpcListener, IpcStream, IpcWake};
 
 /// Maximum simultaneously served connections; extra connections are closed.
 pub(crate) const MAX_CONNECTIONS: usize = 256;
@@ -32,8 +28,8 @@ const ERROR_BACKOFF: Duration = Duration::from_millis(50);
 pub(crate) struct ConnEntry {
     pub(crate) tx: crossbeam_channel::Sender<Frame>,
     pub(crate) patterns: Vec<String>,
-    /// Clone of the socket, used only to force-close on shutdown.
-    pub(crate) stream: UnixStream,
+    /// Clone of the IPC stream, used only to force-close on shutdown.
+    pub(crate) stream: IpcStream,
 }
 
 /// State shared by the accept thread, connection threads and [`EventSink`]s.
@@ -50,9 +46,8 @@ pub(crate) struct Shared {
 /// A bound, serving RPC endpoint. Dropping it is equivalent to [`RpcServer::shutdown`].
 pub struct RpcServer {
     path: PathBuf,
-    ident: FileIdent,
     shared: Arc<Shared>,
-    wake: UnixStream,
+    wake: IpcWake,
     accept: Option<JoinHandle<()>>,
 }
 
@@ -67,37 +62,19 @@ impl std::fmt::Debug for RpcServer {
 }
 
 impl RpcServer {
-    /// Binds `path`, serving only peers running as the current effective UID.
-    ///
-    /// The parent directory is created and forced to `0700`; an existing
-    /// non-socket file is never replaced; a stale (dead) socket is removed; the
-    /// socket file is `0600`.
+    /// Binds `path`, serving only peers running as the current user.
     pub fn bind(path: &Path, router: Router) -> io::Result<RpcServer> {
         Self::bind_with_expected_uid(path, router, current_uid())
     }
 
-    /// Like [`RpcServer::bind`] but only serves peers whose UID is `expected_uid`
+    /// Like [`RpcServer::bind`] but only serves peers whose UID matches `expected_uid`
     /// (test hook for exercising the rejection path).
-    pub fn bind_with_expected_uid(path: &Path, router: Router, expected_uid: u32) -> io::Result<RpcServer> {
-        let parent = path.parent().unwrap_or_else(|| Path::new(""));
-        sockfile::prepare_private_dir(parent)?;
-        sockfile::clear_stale_socket(path)?;
-
-        let listener = UnixListener::bind(path)?;
-        let ident = FileIdent::of(path)?;
-        let setup = || -> io::Result<_> {
-            sockfile::restrict_socket(path)?;
-            listener.set_nonblocking(true)?;
-            UnixStream::pair()
-        };
-        let (wake, wake_rx) = match setup() {
-            Ok(pair) => pair,
-            Err(e) => {
-                sockfile::remove_if_ours(path, ident);
-                return Err(e);
-            }
-        };
-
+    pub fn bind_with_expected_uid(
+        path: &Path,
+        router: Router,
+        expected_uid: u32,
+    ) -> io::Result<RpcServer> {
+        let (listener, wake) = IpcListener::bind(path, DEFAULT_PIPE_BUF_BYTES)?;
         let shared = Arc::new(Shared {
             conns: Mutex::new(HashMap::new()),
             router,
@@ -110,30 +87,22 @@ impl RpcServer {
         let thread_shared = Arc::clone(&shared);
         let accept = std::thread::Builder::new()
             .name("zt-rpc-accept".into())
-            .spawn(move || accept_loop(listener, wake_rx, thread_shared));
-        let accept = match accept {
-            Ok(h) => h,
-            Err(e) => {
-                sockfile::remove_if_ours(path, ident);
-                return Err(e);
-            }
-        };
+            .spawn(move || accept_loop(listener, thread_shared))?;
         tracing::info!(path = %path.display(), expected_uid, "rpc server listening");
         Ok(RpcServer {
             path: path.to_path_buf(),
-            ident,
             shared,
             wake,
             accept: Some(accept),
         })
     }
 
-    /// Path of the bound socket.
+    /// Path of the bound socket (or logical pipe key on Windows).
     pub fn path(&self) -> &Path {
         &self.path
     }
 
-    /// Connections closed because the peer UID did not match (or could not be read).
+    /// Connections closed because the peer credential did not match (or could not be read).
     pub fn rejected_connections(&self) -> u64 {
         self.shared.rejected.load(Ordering::Relaxed)
     }
@@ -155,7 +124,7 @@ impl RpcServer {
         }
     }
 
-    /// Stops accepting, closes every connection and removes the socket file.
+    /// Stops accepting, closes every connection and removes the endpoint.
     pub fn shutdown(mut self) {
         self.stop();
     }
@@ -165,7 +134,7 @@ impl RpcServer {
             return;
         };
         self.shared.stop.store(true, Ordering::SeqCst);
-        if let Err(e) = (&self.wake).write_all(&[1]) {
+        if let Err(e) = self.wake.wake() {
             tracing::warn!(error = %e, "failed to wake rpc accept loop");
         }
         if accept.join().is_err() {
@@ -174,7 +143,6 @@ impl RpcServer {
         for (_, c) in self.shared.conns.lock().drain() {
             let _ = c.stream.shutdown(Shutdown::Both);
         }
-        sockfile::remove_if_ours(&self.path, self.ident);
         tracing::info!(path = %self.path.display(), "rpc server stopped");
     }
 }
@@ -202,7 +170,6 @@ impl std::fmt::Debug for EventSink {
 
 impl EventSink {
     /// Queues `Frame::Event { topic, data }` for each matching subscriber.
-    /// Never blocks: a subscriber whose queue is full misses the event.
     pub fn publish(&self, topic: &str, data: serde_json::Value) {
         let Some(shared) = self.shared.upgrade() else {
             return;
@@ -227,43 +194,29 @@ impl EventSink {
     }
 }
 
-fn accept_loop(listener: UnixListener, wake_rx: UnixStream, shared: Arc<Shared>) {
-    let flags = PollFlags::POLLIN;
+fn accept_loop(mut listener: IpcListener, shared: Arc<Shared>) {
     while !shared.stop.load(Ordering::SeqCst) {
-        let mut fds = [
-            PollFd::new(listener.as_fd(), flags),
-            PollFd::new(wake_rx.as_fd(), flags),
-        ];
-        match poll(&mut fds, PollTimeout::NONE) {
-            Ok(_) => {}
-            Err(Errno::EINTR) => continue,
-            Err(e) => {
-                tracing::warn!(error = %e, "rpc poll failed");
-                std::thread::sleep(ERROR_BACKOFF);
-                continue;
-            }
-        }
-        if shared.stop.load(Ordering::SeqCst) {
-            break;
-        }
-        loop {
-            match listener.accept() {
-                Ok((stream, _)) => admit(stream, &shared),
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(e) => {
-                    tracing::warn!(error = %e, "rpc accept failed");
-                    std::thread::sleep(ERROR_BACKOFF);
+        match listener.accept_wait(None) {
+            Ok(Some(stream)) => {
+                if shared.stop.load(Ordering::SeqCst) {
+                    let _ = stream.shutdown(Shutdown::Both);
                     break;
                 }
+                admit(stream, &shared);
+            }
+            Ok(None) => {}
+            Err(e) => {
+                tracing::warn!(error = %e, "rpc accept failed");
+                std::thread::sleep(ERROR_BACKOFF);
             }
         }
     }
+    listener.cleanup();
 }
 
 /// Authenticates a freshly accepted stream and hands it to a connection thread.
-fn admit(stream: UnixStream, shared: &Arc<Shared>) {
-    match peer_cred(&stream) {
+fn admit(stream: IpcStream, shared: &Arc<Shared>) {
+    match stream.peer_cred() {
         Ok(cred) if cred.uid == shared.expected_uid => {
             if shared.conns.lock().len() >= MAX_CONNECTIONS {
                 tracing::warn!(max = MAX_CONNECTIONS, "rpc connection limit reached; closing");
@@ -288,5 +241,4 @@ fn admit(stream: UnixStream, shared: &Arc<Shared>) {
             tracing::warn!(error = %e, "rejected rpc connection: peer credentials unavailable");
         }
     }
-    // Rejected streams are dropped (closed) here.
 }

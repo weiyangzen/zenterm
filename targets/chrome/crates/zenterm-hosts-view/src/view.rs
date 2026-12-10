@@ -499,7 +499,12 @@ impl HostsView {
             return;
         }
         let k = &ev.keystroke;
-        let cmd = k.modifiers.platform && !k.modifiers.control;
+        let mods = &k.modifiers;
+        let primary = zenterm_view_api::platform::is_primary_edit_modifier(
+            mods.control,
+            mods.alt,
+            mods.platform,
+        );
         let is_port = matches!(
             self.active_input,
             Some(
@@ -508,6 +513,10 @@ impl HostsView {
                     | InputTarget::TunnelBindPort
                     | InputTarget::TunnelTargetPort
             )
+        );
+        let is_secret = matches!(
+            self.active_input,
+            Some(InputTarget::IdentSecret | InputTarget::KeygenPassphrase | InputTarget::SyncPassphrase)
         );
         match k.key.as_str() {
             "escape" => {
@@ -524,7 +533,7 @@ impl HostsView {
             }
             "backspace" => {
                 if let Some(buf) = self.active_field_mut() {
-                    if cmd {
+                    if primary {
                         buf.clear();
                     } else {
                         buf.pop();
@@ -546,7 +555,14 @@ impl HostsView {
                     cx.notify();
                 }
             }
-            "v" if cmd || (k.modifiers.control && k.modifiers.shift) => {
+            key if zenterm_view_api::platform::is_input_paste(
+                key,
+                mods.control,
+                mods.alt,
+                mods.shift,
+                mods.platform,
+            ) =>
+            {
                 if let Some(item) = cx.read_from_clipboard()
                     && let Some(text) = item.text()
                     && let Some(buf) = self.active_field_mut()
@@ -561,10 +577,24 @@ impl HostsView {
                     cx.notify();
                 }
             }
+            key if primary && key.eq_ignore_ascii_case("c") => {
+                if !is_secret
+                    && let Some(buf) = self.active_field_mut()
+                    && !buf.is_empty()
+                {
+                    cx.write_to_clipboard(ClipboardItem::new_string(buf.clone()));
+                }
+                cx.stop_propagation();
+            }
+            key if primary && key.eq_ignore_ascii_case("a") => {
+                cx.stop_propagation();
+            }
             _ => {
-                if !k.modifiers.platform
-                    && !k.modifiers.control
-                    && let Some(ch) = &k.key_char
+                if zenterm_view_api::platform::is_text_input_char_modifier(
+                    mods.control,
+                    mods.alt,
+                    mods.platform,
+                ) && let Some(ch) = &k.key_char
                 {
                     let clean: String = ch
                         .chars()
@@ -877,7 +907,13 @@ impl HostsView {
                         },
                         &draft.hostname,
                         if draft.protocol == HostProtocol::Serial {
-                            "/dev/cu.usbserial"
+                            if cfg!(target_os = "macos") {
+                                "/dev/cu.usbserial"
+                            } else if cfg!(windows) {
+                                "COM3"
+                            } else {
+                                "/dev/ttyUSB0"
+                            }
                         } else {
                             "10.0.1.10"
                         },

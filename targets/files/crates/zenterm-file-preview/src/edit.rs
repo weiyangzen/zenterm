@@ -190,6 +190,7 @@ impl EditBuffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     use zenterm_fs::LocalVfs;
 
@@ -263,6 +264,7 @@ mod tests {
         assert_eq!(b.save(), Err(FsError::Conflict));
     }
 
+    #[cfg(unix)]
     #[test]
     fn readonly_refuses() {
         let (_d, p, vfs) = setup(b"x");
@@ -276,6 +278,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "x");
     }
 
+    #[cfg(unix)]
     #[test]
     fn symlink_is_readonly() {
         let (d, p, vfs) = setup(b"target");

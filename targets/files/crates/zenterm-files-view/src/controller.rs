@@ -266,7 +266,7 @@ impl FilesController {
                 label: self.term_label(),
             },
             FollowState::AutoPinnedFile { file } => Pill::Pinned {
-                file: Some(file.rsplit('/').next().unwrap_or(file).to_string()),
+                file: Some(zenterm_view_api::platform::path_basename(file).to_string()),
             },
             FollowState::ManualPinned => Pill::Pinned { file: None },
         }

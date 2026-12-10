@@ -19,11 +19,22 @@ function Global:__ZentermSiShouldLoad {
     return $true
 }
 
+if ($env:ZENTERM_REPORT_TOKEN) {
+    $Global:__ZentermReportToken = [string]$env:ZENTERM_REPORT_TOKEN
+    Remove-Item Env:ZENTERM_REPORT_TOKEN -ErrorAction SilentlyContinue
+    $Global:__ZentermEnv0 = @{}
+    foreach ($entry in [System.Environment]::GetEnvironmentVariables().GetEnumerator()) {
+        $Global:__ZentermEnv0[[string]$entry.Key] = [string]$entry.Value
+    }
+    $Global:__ZentermEnvSig = $null
+}
+
 if (__ZentermSiShouldLoad) {
     $Global:__ZentermSiLoaded = $true
     $Global:__ZentermCmdActive = $false
     $Global:__ZentermEsc = [char]0x1b
     $Global:__ZentermBel = [char]0x07
+    try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch {}
 
     # Percent-encode the UTF-8 bytes of $s, keeping only A-Za-z0-9/._~-
     function Global:__ZentermUrlEncode([string]$s) {
@@ -40,10 +51,10 @@ if (__ZentermSiShouldLoad) {
         $sb.ToString()
     }
 
-    # JSON-escape $s (truncated to 4096 chars); control characters (C0, DEL,
+    # JSON-escape $s (truncated to $maxLen chars); control characters (C0, DEL,
     # C1) become \uXXXX so the OSC payload can never contain BEL/ESC.
-    function Global:__ZentermJson([string]$s) {
-        if ($s.Length -gt 4096) { $s = $s.Substring(0, 4096) }
+    function Global:__ZentermJson([string]$s, [int]$maxLen = 4096) {
+        if ($s.Length -gt $maxLen) { $s = $s.Substring(0, $maxLen) }
         $sb = [System.Text.StringBuilder]::new()
         foreach ($ch in $s.ToCharArray()) {
             $n = [int]$ch
@@ -68,6 +79,55 @@ if (__ZentermSiShouldLoad) {
         "$Global:__ZentermEsc]7;file://$hostName$path$Global:__ZentermBel"
     }
 
+    function Global:__ZentermEnvClass([string]$name) {
+        if ($name -imatch '^(ZENTERM_|TERM|COLORTERM$|PWD$|OLDPWD$|SHLVL$|^_$|COLUMNS$|LINES$|DYLD_|LD_|ZDOTDIR$)') {
+            return 1
+        }
+        if ($name -imatch '(token|secret|password|passwd|credential|api_key|private)') {
+            return 2
+        }
+        return 0
+    }
+
+    function Global:__ZentermEnvReportOsc {
+        if (-not $Global:__ZentermReportToken -or $null -eq $Global:__ZentermEnv0) { return '' }
+        $cur = @{}
+        foreach ($entry in [System.Environment]::GetEnvironmentVariables().GetEnumerator()) {
+            $cur[[string]$entry.Key] = [string]$entry.Value
+        }
+        $sets = [System.Collections.Generic.List[string]]::new()
+        $unsets = [System.Collections.Generic.List[string]]::new()
+        $skipped = 0
+        foreach ($k in ($cur.Keys | Sort-Object)) {
+            if ($Global:__ZentermEnv0.ContainsKey($k) -and $Global:__ZentermEnv0[$k] -ceq $cur[$k]) {
+                continue
+            }
+            $cls = __ZentermEnvClass $k
+            if ($cls -eq 1) { continue }
+            if ($cls -eq 2) { $skipped++; continue }
+            $ek = __ZentermJson $k 4096
+            $ev = __ZentermJson $cur[$k] 65536
+            [void]$sets.Add("`"$ek`":`"$ev`"")
+        }
+        foreach ($k in ($Global:__ZentermEnv0.Keys | Sort-Object)) {
+            if ($cur.ContainsKey($k)) { continue }
+            $cls = __ZentermEnvClass $k
+            if ($cls -eq 1) { continue }
+            if ($cls -eq 2) { $skipped++; continue }
+            $ek = __ZentermJson $k 4096
+            [void]$unsets.Add("`"$ek`"")
+        }
+        $setStr = $sets -join ','
+        $unsetStr = $unsets -join ','
+        $sig = "$setStr|$unsetStr|$skipped"
+        if ($sig -ceq $Global:__ZentermEnvSig) { return '' }
+        $Global:__ZentermEnvSig = $sig
+        $json = "{`"set`":{$setStr},`"unset`":[$unsetStr],`"skipped`":$skipped}"
+        $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($json))
+        if ($b64.Length -gt 60000) { return '' }
+        "$Global:__ZentermEsc]16162;E;$Global:__ZentermReportToken;$b64$Global:__ZentermBel"
+    }
+
     $Global:__ZentermOrigPrompt = $function:prompt
     function Global:prompt {
         # Capture the status of the last command before anything else runs.
@@ -81,6 +141,7 @@ if (__ZentermSiShouldLoad) {
             $code = if ($ok) { 0 } elseif ($lastExit -is [int] -and $lastExit -ne 0) { $lastExit } else { 1 }
             $out += "$e]133;D;$code$a$e]16162;exit;{`"code`":$code}$a"
         }
+        $out += __ZentermEnvReportOsc
         $out += __ZentermCwdOsc
         $out += "$e]16162;ready$a$e]133;A$a"
         $global:LASTEXITCODE = $lastExit

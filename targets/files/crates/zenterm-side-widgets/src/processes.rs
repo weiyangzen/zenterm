@@ -34,6 +34,10 @@ impl Sig {
     pub fn destructive(self) -> bool {
         matches!(self, Sig::Term | Sig::Kill | Sig::Interrupt | Sig::Hangup)
     }
+    /// Whether this operating system's `sysinfo` backend supports delivering this signal.
+    pub fn is_supported(self) -> bool {
+        sysinfo::SUPPORTED_SIGNALS.contains(&self.to_sysinfo())
+    }
     fn to_sysinfo(self) -> sysinfo::Signal {
         match self {
             Sig::Term => sysinfo::Signal::Term,
@@ -70,7 +74,9 @@ pub enum SignalError {
     Gone { pid: u32 },
     /// Refused: init, kernel or this app itself.
     Protected { pid: u32 },
-    /// The OS refused (permissions, unsupported signal).
+    /// The signal is not supported on this operating system.
+    Unsupported { signal: &'static str },
+    /// The OS refused (e.g. insufficient permissions).
     Failed { pid: u32 },
 }
 
@@ -83,6 +89,9 @@ impl fmt::Display for SignalError {
             }
             SignalError::Gone { pid } => write!(f, "process {pid} already exited"),
             SignalError::Protected { pid } => write!(f, "refusing to signal protected process {pid}"),
+            SignalError::Unsupported { signal } => {
+                write!(f, "signal {signal} is not supported on this platform")
+            }
             SignalError::Failed { pid } => write!(f, "the system refused to signal {pid}"),
         }
     }
@@ -137,7 +146,10 @@ impl ProcessProbe for SysinfoProbe {
     fn send(&mut self, pid: u32, sig: Sig) -> Result<bool, SignalError> {
         let p = sysinfo::Pid::from_u32(pid);
         match self.sys.process(p) {
-            Some(proc_) => Ok(proc_.kill_with(sig.to_sysinfo()).unwrap_or(false)),
+            Some(proc_) => match proc_.kill_with(sig.to_sysinfo()) {
+                Some(ok) => Ok(ok),
+                None => Err(SignalError::Unsupported { signal: sig.name() }),
+            },
             None => Err(SignalError::Gone { pid }),
         }
     }
@@ -168,7 +180,7 @@ pub struct SignalFlow {
 impl SignalFlow {
     /// Record a request for `row`. Never sends. Protected pids are refused up front.
     pub fn request(&mut self, row: &ProcRow, sig: Sig) -> Result<&PendingSignal, SignalError> {
-        if row.pid <= 1 || row.pid == std::process::id() {
+        if row.pid <= 1 || (cfg!(windows) && row.pid == 4) || row.pid == std::process::id() {
             return Err(SignalError::Protected { pid: row.pid });
         }
         Ok(self.pending.insert(PendingSignal {
@@ -275,6 +287,16 @@ mod tests {
         ));
         let me = row(std::process::id(), "zenterm", 0);
         assert!(flow.request(&me, Sig::Term).is_err());
+        #[cfg(windows)]
+        assert_eq!(
+            flow.request(&row(4, "System", 0), Sig::Kill),
+            Err(SignalError::Protected { pid: 4 })
+        );
+        assert!(
+            SignalError::Unsupported { signal: "SIGTERM" }
+                .to_string()
+                .contains("SIGTERM")
+        );
     }
 
     #[test]

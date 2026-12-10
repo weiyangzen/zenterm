@@ -10,6 +10,7 @@
 //!   deadline kills it. A timeout is reported as "may need reconciliation", never success.
 use std::ffi::OsStr;
 use std::io::{self, Read};
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -24,7 +25,32 @@ pub const GIT_TIMEOUT: Duration = Duration::from_secs(15);
 pub const GIT_OUTPUT_CAP: usize = 256 * 1024;
 
 /// Environment variables passed through to git (everything else is cleared).
+#[cfg(not(windows))]
 const ENV_ALLOWLIST: &[&str] = &["PATH", "HOME", "USER", "LOGNAME", "TMPDIR"];
+
+/// Environment variables passed through to git on Windows (everything else is cleared).
+#[cfg(windows)]
+const ENV_ALLOWLIST: &[&str] = &[
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "TMPDIR",
+    "SYSTEMROOT",
+    "SystemRoot",
+    "WINDIR",
+    "USERPROFILE",
+    "TEMP",
+    "TMP",
+    "PATHEXT",
+    "COMSPEC",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "PROGRAMFILES",
+    "ProgramFiles",
+];
 
 /// A git invocation failure.
 #[derive(Debug, thiserror::Error)]
@@ -121,8 +147,15 @@ fn join_utf8(h: Drain, op: &'static str) -> Result<String, GitError> {
 pub(crate) fn run_bounded(mut cmd: Command, op: &'static str, timeout: Duration) -> Result<Output, GitError> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0);
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    cmd.process_group(0);
+    #[cfg(windows)]
+    {
+        // CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+        const DETACHED_FLAGS: u32 = 0x0000_0200 | 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(&mut cmd, DETACHED_FLAGS);
+    }
     let mut child = cmd.spawn().map_err(|source| GitError::Spawn { op, source })?;
     let over = Arc::new(AtomicBool::new(false));
     let (Some(out), Some(err)) = (child.stdout.take(), child.stderr.take()) else {
@@ -180,7 +213,7 @@ fn git(dir: &Path, op: &'static str, args: &[&OsStr]) -> Result<Output, GitError
     }
     cmd.env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_GLOBAL", if cfg!(windows) { "NUL" } else { "/dev/null" })
         .env("LC_ALL", "C")
         .arg("-C")
         .arg(dir)
@@ -348,6 +381,7 @@ pub(crate) fn ensure_excluded(root: &Path, entry: &str) -> Result<(), GitError> 
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn timeout_kills_the_child() {
         let mut cmd = Command::new("sleep");
@@ -358,6 +392,7 @@ mod tests {
         assert!(t.elapsed() < Duration::from_secs(3));
     }
 
+    #[cfg(unix)]
     #[test]
     fn output_flood_is_capped_and_killed() {
         let cmd = Command::new("yes");
@@ -365,6 +400,7 @@ mod tests {
         assert!(matches!(r, Err(GitError::OutputTooLarge { op: "yes" })), "{r:?}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn exit_codes_and_output_are_captured() {
         let mut cmd = Command::new("git");

@@ -23,7 +23,13 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 parking_lot = { workspace = true }
 thread-priority = "3.1"
-nix = { version = "0.31", default-features = false, features = ["user", "signal", "poll", "socket"] }
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.31", default-features = false, features = ["signal"] }
+
+[target.'cfg(windows)'.dependencies]
+zenterm-secrets = { workspace = true }
+dirs = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

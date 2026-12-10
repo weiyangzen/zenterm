@@ -30,7 +30,10 @@ mod view;
 
 pub use events::{Applied, TabBarEvent, TabHit, apply_event, route_to_events};
 pub use geometry::{TabGeom, layout_tabs};
-pub use keys::{ChromeRoute, KeyChord, L1Action, L2Action, PaneAction, bindings, chord_for, route_keystroke};
+pub use keys::{
+    ChromeRoute, KeyChord, L1Action, L2Action, PaneAction, bindings, chord_for, route_keystroke,
+    route_non_macos_chord, route_platform_chrome,
+};
 pub use labels::{RenameError, label};
 pub use metrics::ChromeMetrics;
 pub use snapshot::{L1Card, L2Item, L2Kind, LiveState, TabBarSnapshot, TabStatus};

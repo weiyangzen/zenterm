@@ -233,7 +233,7 @@ impl SettingsView {
     pub(super) fn paste_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) {
         let ks = &ev.keystroke;
         let m = &ks.modifiers;
-        if m.platform && ks.key == "v" {
+        if zenterm_view_api::platform::is_input_paste(&ks.key, m.control, m.alt, m.shift, m.platform) {
             if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
                 self.paste.insert(&text);
                 self.paste_status = None;
@@ -242,10 +242,20 @@ impl SettingsView {
             cx.stop_propagation();
             return;
         }
-        match self
-            .paste
-            .key(&ks.key, ks.key_char.as_deref(), m.platform, m.control)
-        {
+        let primary = zenterm_view_api::platform::is_primary_edit_modifier(m.control, m.alt, m.platform);
+        let allow_text = zenterm_view_api::platform::is_text_input_char_modifier(m.control, m.alt, m.platform);
+        if primary && ks.key.eq_ignore_ascii_case("c") {
+            if !self.paste.is_empty() {
+                cx.write_to_clipboard(ClipboardItem::new_string(self.paste.text().to_owned()));
+            }
+            cx.stop_propagation();
+            return;
+        }
+        if primary && ks.key.eq_ignore_ascii_case("a") {
+            cx.stop_propagation();
+            return;
+        }
+        match self.paste.key(&ks.key, ks.key_char.as_deref(), primary, allow_text) {
             KeyOutcome::Edited => {
                 self.paste_status = None;
                 cx.notify();
@@ -275,11 +285,17 @@ impl SettingsView {
         let text = self.paste.text().to_owned();
         let lines: Vec<&str> = text.split('\n').collect();
         let (caret_line, caret_col) = self.paste.caret_pos();
-        let visible = lines.len().clamp(MIN_LINES, MAX_LINES);
+        let showing_placeholder = text.is_empty() && !focused;
+        let line_count = if showing_placeholder {
+            PLACEHOLDER.split('\n').count()
+        } else {
+            lines.len()
+        };
+        let visible = line_count.clamp(MIN_LINES, MAX_LINES);
         let bad: Vec<(usize, Severity)> = lints.iter().map(|l| (l.line, l.severity)).collect();
         let worst = |n: usize| bad.iter().filter(|(l, _)| *l == n).map(|(_, s)| *s).min();
         let mut body = div().flex().flex_col().min_w_0();
-        if text.is_empty() && !focused {
+        if showing_placeholder {
             body = body.child(
                 div().text_color(st.muted).whitespace_normal().children(
                     PLACEHOLDER
@@ -333,7 +349,7 @@ impl SettingsView {
             .id("paste-box")
             .debug_selector(|| "settings-paste-box".to_owned())
             .w_full()
-            .h(px(visible as f32 * LINE_H + 2.0 * s.sm))
+            .h(px(visible as f32 * LINE_H + 2.0 * s.sm + 2.0))
             .overflow_y_scroll()
             .p(px(s.sm))
             .rounded(px(RADIUS_MD))
@@ -390,7 +406,9 @@ impl SettingsView {
                 .font_weight(st.medium())
                 .whitespace_nowrap()
                 .child(label)
-                .child(div().ml(px(s.sm)).text_color(st.muted).child("⌘↩"));
+                .child(div().ml(px(s.sm)).text_color(st.muted).child(
+                    zenterm_view_api::platform::shortcut_hint("⌘↩", "Ctrl+Enter"),
+                ));
             if n > 0 {
                 b.bg(st.accent)
                     .text_color(gpui::white())

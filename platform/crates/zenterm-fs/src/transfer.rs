@@ -240,11 +240,18 @@ fn spawn_job(job: Arc<TransferJob>) {
         .expect("spawn transfer worker");
 }
 
+fn is_windows_backslash_path(base: &str) -> bool {
+    let b = base.as_bytes();
+    let has_drive = b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':';
+    !base.starts_with('/') && base.contains('\\') && (has_drive || base.starts_with(r"\\"))
+}
+
 fn join_dst(base: &str, name: &str) -> String {
-    if base.ends_with('/') {
+    let sep = if is_windows_backslash_path(base) { '\\' } else { '/' };
+    if base.ends_with(sep) {
         format!("{base}{name}")
     } else {
-        format!("{base}/{name}")
+        format!("{base}{sep}{name}")
     }
 }
 

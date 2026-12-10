@@ -318,6 +318,134 @@ pub fn chord_for(route: &ChromeRoute) -> Option<KeyChord> {
     table().iter().find(|(_, r)| r == route).map(|(c, _)| c.clone())
 }
 
+/// Map a digit key (or US-layout Shift+digit symbol when `allow_shifted` is set) to `0..=8`.
+fn digit_slot(key: &str, allow_shifted: bool) -> Option<usize> {
+    match key {
+        "1" => Some(0),
+        "2" => Some(1),
+        "3" => Some(2),
+        "4" => Some(3),
+        "5" => Some(4),
+        "6" => Some(5),
+        "7" => Some(6),
+        "8" => Some(7),
+        "9" => Some(8),
+        "!" if allow_shifted => Some(0),
+        "@" if allow_shifted => Some(1),
+        "#" if allow_shifted => Some(2),
+        "$" if allow_shifted => Some(3),
+        "%" if allow_shifted => Some(4),
+        "^" if allow_shifted => Some(5),
+        "&" if allow_shifted => Some(6),
+        "*" if allow_shifted => Some(7),
+        "(" if allow_shifted => Some(8),
+        _ => None,
+    }
+}
+
+/// Collision-free Linux and Windows chrome shortcut router.
+///
+/// Bare `Ctrl+<letter>` (and bare `Ctrl+\`) ALWAYS returns `None` to preserve terminal
+/// supremacy. `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Ctrl+PageDown`, and `Ctrl+PageUp` switch
+/// Layer-2 pages. `Super`/`Win` chords without `Ctrl` still fall back to [`route_chrome`].
+pub fn route_non_macos_chord(
+    key: &str,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+    platform: bool,
+) -> Option<ChromeRoute> {
+    use ChromeRoute::{L1, L2, Pane};
+    let lower = key.to_ascii_lowercase();
+    let k = match lower.as_str() {
+        "arrowleft" => "left",
+        "arrowright" => "right",
+        "arrowup" => "up",
+        "arrowdown" => "down",
+        "return" => "enter",
+        "page_up" => "pageup",
+        "page_down" => "pagedown",
+        other => other,
+    };
+    if ctrl && !alt && !platform {
+        match (k, shift) {
+            ("tab", false) | ("pagedown", false) => return Some(L2(L2Action::Next)),
+            ("tab", true) | ("pageup", false) => return Some(L2(L2Action::Prev)),
+            _ => {}
+        }
+    }
+    if alt && !ctrl && !shift && !platform {
+        return digit_slot(k, false).map(|i| L2(L2Action::Jump(i)));
+    }
+    if alt && shift && !ctrl && !platform {
+        return digit_slot(k, true).map(|i| L1(L1Action::Jump(i)));
+    }
+    if ctrl && shift && !alt && !platform {
+        return match k {
+            "o" => Some(L1(L1Action::OpenFolder)),
+            "t" => Some(L2(L2Action::NewTermTab)),
+            "w" => Some(L2(L2Action::CloseActive)),
+            "left" => Some(L2(L2Action::MoveLeft)),
+            "right" => Some(L2(L2Action::MoveRight)),
+            "d" => Some(Pane(PaneAction::SplitRight)),
+            "m" | "enter" => Some(Pane(PaneAction::Magnify)),
+            "e" => Some(Pane(PaneAction::OpenFiles)),
+            "f" => Some(Pane(PaneAction::Search)),
+            "up" => Some(Pane(PaneAction::PromptPrev)),
+            "down" => Some(Pane(PaneAction::PromptNext)),
+            "]" | "}" => Some(Pane(PaneAction::FocusNext)),
+            "[" | "{" => Some(Pane(PaneAction::FocusPrev)),
+            "k" | "p" => Some(Pane(PaneAction::CommandPalette)),
+            _ => None,
+        };
+    }
+    if ctrl && alt && !shift && !platform {
+        return match k {
+            "[" => Some(L1(L1Action::Prev)),
+            "]" => Some(L1(L1Action::Next)),
+            "w" => Some(L1(L1Action::Close)),
+            "t" => Some(L2(L2Action::NewWorktreeTab)),
+            "d" => Some(Pane(PaneAction::SplitDown)),
+            "e" => Some(Pane(PaneAction::Balance)),
+            "left" => Some(Pane(PaneAction::FocusDir(PaneDir::Left))),
+            "right" => Some(Pane(PaneAction::FocusDir(PaneDir::Right))),
+            "up" => Some(Pane(PaneAction::FocusDir(PaneDir::Up))),
+            "down" => Some(Pane(PaneAction::FocusDir(PaneDir::Down))),
+            _ => None,
+        };
+    }
+    if ctrl && alt && shift && !platform {
+        return match k {
+            "left" => Some(L1(L1Action::MoveLeft)),
+            "right" => Some(L1(L1Action::MoveRight)),
+            "w" => Some(L2(L2Action::ClosePage)),
+            _ => None,
+        };
+    }
+    if platform && !ctrl {
+        return match route_chrome(&KeyChord::new(platform, alt, ctrl, shift, key)) {
+            ChromeRoute::Terminal => None,
+            route => Some(route),
+        };
+    }
+    None
+}
+
+/// Route a GPUI keystroke using the active OS's chrome shortcut grammar.
+///
+/// Returns `None` when unbound (deliver to the focused terminal / block).
+pub fn route_platform_chrome(k: &gpui::Keystroke) -> Option<ChromeRoute> {
+    let m = &k.modifiers;
+    if cfg!(target_os = "macos") {
+        match route_chrome(&KeyChord::new(m.platform, m.alt, m.control, m.shift, &k.key)) {
+            ChromeRoute::Terminal => None,
+            route => Some(route),
+        }
+    } else {
+        route_non_macos_chord(&k.key, m.control, m.alt, m.shift, m.platform)
+    }
+}
+
 /// Process-wide binding table (built once; routing a keystroke never allocates a table).
 fn table() -> &'static [(KeyChord, ChromeRoute)] {
     static TABLE: std::sync::OnceLock<Vec<(KeyChord, ChromeRoute)>> = std::sync::OnceLock::new();
@@ -520,5 +648,84 @@ mod tests {
     fn labels_read_like_macos_menus() {
         assert_eq!(k(true, true, false, true, "left").label(), "⌥⇧⌘←");
         assert_eq!(k(true, false, false, false, "t").label(), "⌘T");
+    }
+
+    #[test]
+    fn non_macos_bare_ctrl_never_stolen() {
+        for key in [
+            "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s",
+            "t", "u", "v", "w", "x", "y", "z", "\\", "[", "]",
+        ] {
+            assert_eq!(
+                route_non_macos_chord(key, true, false, false, false),
+                None,
+                "bare Ctrl+{key} must stay with the terminal"
+            );
+        }
+        // Terminal clipboard chords pass through.
+        assert_eq!(route_non_macos_chord("c", true, false, true, false), None);
+        assert_eq!(route_non_macos_chord("v", true, false, true, false), None);
+    }
+
+    #[test]
+    fn non_macos_routes_and_uniqueness() {
+        use ChromeRoute::{L1, L2, Pane};
+        let cases: &[((&str, bool, bool, bool, bool), ChromeRoute)] = &[
+            (("tab", true, false, false, false), L2(L2Action::Next)),
+            (("tab", true, false, true, false), L2(L2Action::Prev)),
+            (("pagedown", true, false, false, false), L2(L2Action::Next)),
+            (("pageup", true, false, false, false), L2(L2Action::Prev)),
+            (("1", false, true, false, false), L2(L2Action::Jump(0))),
+            (("9", false, true, false, false), L2(L2Action::Jump(8))),
+            (("1", false, true, true, false), L1(L1Action::Jump(0))),
+            (("!", false, true, true, false), L1(L1Action::Jump(0))),
+            (("(", false, true, true, false), L1(L1Action::Jump(8))),
+            (("o", true, false, true, false), L1(L1Action::OpenFolder)),
+            (("t", true, false, true, false), L2(L2Action::NewTermTab)),
+            (("w", true, false, true, false), L2(L2Action::CloseActive)),
+            (("left", true, false, true, false), L2(L2Action::MoveLeft)),
+            (("right", true, false, true, false), L2(L2Action::MoveRight)),
+            (("d", true, false, true, false), Pane(PaneAction::SplitRight)),
+            (("m", true, false, true, false), Pane(PaneAction::Magnify)),
+            (("enter", true, false, true, false), Pane(PaneAction::Magnify)),
+            (("return", true, false, true, false), Pane(PaneAction::Magnify)),
+            (("e", true, false, true, false), Pane(PaneAction::OpenFiles)),
+            (("f", true, false, true, false), Pane(PaneAction::Search)),
+            (("up", true, false, true, false), Pane(PaneAction::PromptPrev)),
+            (("down", true, false, true, false), Pane(PaneAction::PromptNext)),
+            (("]", true, false, true, false), Pane(PaneAction::FocusNext)),
+            (("}", true, false, true, false), Pane(PaneAction::FocusNext)),
+            (("[", true, false, true, false), Pane(PaneAction::FocusPrev)),
+            (("{", true, false, true, false), Pane(PaneAction::FocusPrev)),
+            (("k", true, false, true, false), Pane(PaneAction::CommandPalette)),
+            (("p", true, false, true, false), Pane(PaneAction::CommandPalette)),
+            (("[", true, true, false, false), L1(L1Action::Prev)),
+            (("]", true, true, false, false), L1(L1Action::Next)),
+            (("w", true, true, false, false), L1(L1Action::Close)),
+            (("t", true, true, false, false), L2(L2Action::NewWorktreeTab)),
+            (("d", true, true, false, false), Pane(PaneAction::SplitDown)),
+            (("e", true, true, false, false), Pane(PaneAction::Balance)),
+            (("left", true, true, false, false), Pane(PaneAction::FocusDir(PaneDir::Left))),
+            (("right", true, true, false, false), Pane(PaneAction::FocusDir(PaneDir::Right))),
+            (("up", true, true, false, false), Pane(PaneAction::FocusDir(PaneDir::Up))),
+            (("down", true, true, false, false), Pane(PaneAction::FocusDir(PaneDir::Down))),
+            (("left", true, true, true, false), L1(L1Action::MoveLeft)),
+            (("right", true, true, true, false), L1(L1Action::MoveRight)),
+            (("w", true, true, true, false), L2(L2Action::ClosePage)),
+            // Super fallback stays active when Ctrl is not held.
+            (("t", false, false, false, true), L2(L2Action::NewTermTab)),
+        ];
+        let mut seen = std::collections::HashSet::new();
+        for &((key, ctrl, alt, shift, platform), ref expected) in cases {
+            assert!(
+                seen.insert((key, ctrl, alt, shift, platform)),
+                "duplicate chord ({key}, {ctrl}, {alt}, {shift}, {platform})"
+            );
+            assert_eq!(
+                route_non_macos_chord(key, ctrl, alt, shift, platform).as_ref(),
+                Some(expected),
+                "chord ({key}, {ctrl}, {alt}, {shift}, {platform})"
+            );
+        }
     }
 }

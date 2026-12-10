@@ -2,13 +2,13 @@
 
 use std::collections::VecDeque;
 use std::io::{self, Read};
-use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 use crate::frame::{Frame, RpcError, check_len, decode_body, write_frame};
+use crate::transport::IpcStream;
 
 /// Timeout used by [`RpcClient::call`].
 pub const DEFAULT_CALL_TIMEOUT: Duration = Duration::from_secs(60);
@@ -43,7 +43,7 @@ pub enum ClientError {
 /// simply discarded.
 #[derive(Debug)]
 pub struct RpcClient {
-    stream: UnixStream,
+    stream: IpcStream,
     rbuf: Vec<u8>,
     next_id: u64,
     events: VecDeque<(String, Value)>,
@@ -53,7 +53,7 @@ pub struct RpcClient {
 impl RpcClient {
     /// Connects to the server socket at `path`.
     pub fn connect(path: &Path) -> io::Result<RpcClient> {
-        let stream = UnixStream::connect(path)?;
+        let stream = IpcStream::connect(path)?;
         Ok(RpcClient {
             stream,
             rbuf: Vec::new(),

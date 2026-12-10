@@ -56,12 +56,7 @@ pub(crate) fn elevation(c: &Colors, y: f32, blur: f32) -> Vec<BoxShadow> {
 
 /// Contract `$HOME` to `~` for display.
 pub(crate) fn tildify(path: &str, home: Option<&str>) -> String {
-    match home {
-        Some(h) if !h.is_empty() && (path == h || path.starts_with(&format!("{h}/"))) => {
-            format!("~{}", &path[h.len()..])
-        }
-        _ => path.to_owned(),
-    }
+    zenterm_view_api::platform::tildify_path(path, home)
 }
 
 impl WindowShell {
@@ -210,7 +205,11 @@ impl WindowShell {
                         .text_color(c.text_secondary)
                         .text_size(px(ty.ui_size_small - 1.0))
                         .child("Zoomed")
-                        .child(div().text_color(c.text_muted).child("⌘M")),
+                        .child(
+                            div()
+                                .text_color(c.text_muted)
+                                .child(zenterm_view_api::platform::shortcut_hint("⌘M", "Ctrl+Shift+M")),
+                        ),
                 )
             });
 

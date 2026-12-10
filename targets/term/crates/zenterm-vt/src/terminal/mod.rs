@@ -222,9 +222,10 @@ impl Terminal {
 
     fn resize_once(&mut self, rows: u16, cols: u16) {
         let size = TermSize::new(rows, cols);
+        let snapshot = self.prompts.before_resize(&self.term);
         self.term.resize(size);
         self.dirty.resize(size.rows);
-        self.prompts.on_resize(&self.term);
+        self.prompts.on_resize(&self.term, snapshot);
     }
 
     /// Visible row text (`0` = top of the viewport), trailing spaces trimmed. Out-of-range rows

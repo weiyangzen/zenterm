@@ -9,7 +9,10 @@
 //! launching terminal does not hang it up), prints the child pid and exits.
 #![forbid(unsafe_code)]
 
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
@@ -67,12 +70,21 @@ fn parse(mut argv: impl Iterator<Item = String>) -> Result<Option<Args>, String>
 fn detach() -> Result<u32, String> {
     let exe = std::env::current_exe().map_err(|e| format!("cannot locate self: {e}"))?;
     let args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--detach").collect();
-    let child = Command::new(exe)
-        .args(args)
+    let mut cmd = Command::new(exe);
+    cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    cmd.process_group(0);
+    #[cfg(windows)]
+    {
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+    }
+    let child = cmd
         .spawn()
         .map_err(|e| format!("cannot start detached holder: {e}"))?;
     Ok(child.id())

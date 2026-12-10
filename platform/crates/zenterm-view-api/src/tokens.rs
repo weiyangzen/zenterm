@@ -381,14 +381,18 @@ fn typography() -> Typography {
     Typography {
         ui_family: if cfg!(target_os = "macos") {
             ".SystemUIFont".into()
+        } else if cfg!(target_os = "windows") {
+            "Segoe UI".into()
         } else {
-            "Inter".into()
+            "Ubuntu".into()
         },
         ui_size: 13.0,
         ui_size_small: 12.0,
         ui_weight_active: 500,
         mono_family: if cfg!(target_os = "macos") {
             "Menlo".into()
+        } else if cfg!(target_os = "windows") {
+            "Cascadia Mono".into()
         } else {
             "DejaVu Sans Mono".into()
         },

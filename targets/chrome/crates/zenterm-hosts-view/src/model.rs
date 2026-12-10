@@ -692,12 +692,8 @@ impl HostsModel {
         if !out.is_empty() {
             out.push('\n');
         }
-        std::fs::write(&self.known_hosts_path, out).map_err(|e| e.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&self.known_hosts_path, std::fs::Permissions::from_mode(0o600));
-        }
+        zenterm_secrets::fs_sec::write_private_atomic(&self.known_hosts_path, out.as_bytes())
+            .map_err(|e| e.to_string())?;
         self.refresh();
         Ok(())
     }
@@ -716,12 +712,7 @@ impl HostsModel {
             None => self.vault.export_ztvault(passphrase, sec),
         }
         .map_err(|e| e.to_string())?;
-        std::fs::write(path, &bytes).map_err(|e| e.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
-        }
+        zenterm_secrets::fs_sec::write_private_export_atomic(path, &bytes).map_err(|e| e.to_string())?;
         self.last_status = Some(format!("Exported {} bytes to {}", bytes.len(), path.display()));
         Ok(bytes.len())
     }

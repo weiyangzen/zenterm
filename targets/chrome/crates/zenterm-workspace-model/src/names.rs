@@ -39,8 +39,22 @@ pub enum WorktreeNameError {
     GitRefFormat,
 }
 
+fn is_windows_reserved_device_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name);
+    stem.eq_ignore_ascii_case("CON")
+        || stem.eq_ignore_ascii_case("PRN")
+        || stem.eq_ignore_ascii_case("AUX")
+        || stem.eq_ignore_ascii_case("NUL")
+        || matches!(
+            stem.as_bytes(),
+            [b'C' | b'c', b'O' | b'o', b'M' | b'm', b'1'..=b'9']
+                | [b'L' | b'l', b'P' | b'p', b'T' | b't', b'1'..=b'9']
+        )
+}
+
 /// Validate a worktree name: `^[A-Za-z0-9._-]{1,48}$`, no `..`, no leading `-` or `.`,
-/// not `*.lock`, not ending in `.`, and not `HEAD`.
+/// not `*.lock`, not ending in `.` or space, not `HEAD` (case-insensitive), and not a
+/// Windows reserved device name.
 ///
 /// The name doubles as the branch name and as the directory name under
 /// `<root>/.zenterm-worktrees/`, so these rules close both option injection and
@@ -67,7 +81,11 @@ pub fn validate_worktree_name(name: &str) -> Result<(), WorktreeNameError> {
     if name.starts_with('.') {
         return Err(WorktreeNameError::LeadingDot);
     }
-    if name == "HEAD" || name.ends_with(".lock") || name.ends_with('.') {
+    if name.eq_ignore_ascii_case("HEAD")
+        || name.ends_with(".lock")
+        || name.ends_with(['.', ' '])
+        || is_windows_reserved_device_name(name)
+    {
         return Err(WorktreeNameError::Reserved);
     }
     Ok(())
@@ -155,10 +173,24 @@ mod tests {
             (".", LeadingDot),
             ("x.lock", Reserved),
             ("HEAD", Reserved),
+            ("head", Reserved),
+            ("Head", Reserved),
+            ("CON", Reserved),
+            ("con.txt", Reserved),
+            ("PRN", Reserved),
+            ("AUX", Reserved),
+            ("nul", Reserved),
+            ("COM1", Reserved),
+            ("com9.dev", Reserved),
+            ("LPT1", Reserved),
+            ("lpt9", Reserved),
             ("trail.", Reserved),
         ];
         for (name, want) in cases {
             assert_eq!(validate_worktree_name(name), Err(*want), "{name:?}");
+        }
+        for ok in ["console", "com0", "com10", "lpt0", "lpt10"] {
+            assert_eq!(validate_worktree_name(ok), Ok(()), "{ok:?}");
         }
     }
 

@@ -250,7 +250,10 @@ impl ConnManager {
 
     fn known_hosts_file(&self) -> PathBuf {
         self.known_hosts_path.lock().clone().unwrap_or_else(|| {
-            dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")).join(".ssh/known_hosts")
+            dirs::home_dir()
+                .unwrap_or_else(default_fallback_dir)
+                .join(".ssh")
+                .join("known_hosts")
         })
     }
 
@@ -388,8 +391,7 @@ impl ConnManager {
     }
 
     fn build_hop(&self, eff: &EffectiveHost) -> SshHop {
-        let user =
-            eff.username.clone().unwrap_or_else(|| std::env::var("USER").unwrap_or_else(|_| "root".into()));
+        let user = eff.username.clone().unwrap_or_else(default_os_user);
         let mut id_files = Vec::new();
         if let Some(ident) = &eff.identity
             && let Some(kp) = &ident.key_path
@@ -452,7 +454,10 @@ impl ConnManager {
         let ConnectionRef::Ssh { user, host, port } = cref else {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "not an SSH connection"));
         };
-        let cfg_path = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")).join(".ssh/config");
+        let cfg_path = dirs::home_dir()
+            .unwrap_or_else(default_fallback_dir)
+            .join(".ssh")
+            .join("config");
         let resolved = load_ssh_config_full(&cfg_path, host).ok();
         if let Some(r) = &resolved
             && r.proxy_command.is_some()
@@ -464,7 +469,7 @@ impl ConnManager {
         let mut target = resolved.as_ref().map(|r| r.target.clone()).unwrap_or_else(|| SshTarget {
             host: host.clone(),
             hostname: host.clone(),
-            user: std::env::var("USER").unwrap_or_else(|_| "root".into()),
+            user: default_os_user(),
             port: 22,
             identity_files: Vec::new(),
         });
@@ -556,12 +561,15 @@ impl ConnManager {
             if spec.meta.get("ssh:use_system_ssh").and_then(|v| v.as_bool()) == Some(true)
                 && let ConnectionRef::Ssh { user, host, port } = cref
             {
-                let cfg_path = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")).join(".ssh/config");
+                let cfg_path = dirs::home_dir()
+                    .unwrap_or_else(default_fallback_dir)
+                    .join(".ssh")
+                    .join("config");
                 let resolved = load_ssh_config_full(&cfg_path, host).ok();
                 let mut target = resolved.as_ref().map(|r| r.target.clone()).unwrap_or_else(|| SshTarget {
                     host: host.clone(),
                     hostname: host.clone(),
-                    user: std::env::var("USER").unwrap_or_else(|_| "root".into()),
+                    user: default_os_user(),
                     port: 22,
                     identity_files: Vec::new(),
                 });
@@ -575,7 +583,7 @@ impl ConnManager {
                 let pc = resolved.as_ref().and_then(|r| r.proxy_command.as_deref());
                 let argv =
                     system_ssh_command(&target, pj, pc).map_err(|e| io::Error::other(e.to_string()))?;
-                let cwd = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
+                let cwd = dirs::home_dir().unwrap_or_else(default_fallback_dir);
                 let mut spawn = SpawnSpec::new(argv[0].clone(), argv[1..].to_vec(), cwd);
                 spawn.size = size.into();
                 let pty = Pty::spawn(&spawn)?;
@@ -740,6 +748,20 @@ impl PassphraseAuthPrompt for UiPassphrasePrompt {
             InteractiveResponse::Secret(s) => Some(SecretString::from(s)),
             _ => None,
         }
+    }
+}
+
+fn default_os_user() -> String {
+    std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .unwrap_or_else(|_| "root".into())
+}
+
+fn default_fallback_dir() -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(r"C:\")
+    } else {
+        PathBuf::from("/")
     }
 }
 

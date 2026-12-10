@@ -118,7 +118,13 @@ impl FilesView {
                 .get("files:right_path")
                 .and_then(|v| v.as_str())
                 .map(str::to_owned)
-                .unwrap_or_else(|| "/".into());
+                .unwrap_or_else(|| {
+                    if cfg!(windows) && right_conn.is_local() {
+                        crate::hot_link::home_dir()
+                    } else {
+                        "/".into()
+                    }
+                });
             Some(zenterm_files_model::DualPaneModel::new_deferred(
                 std::sync::Arc::clone(&vfs_shared),
                 left_conn,
@@ -242,10 +248,7 @@ impl FilesView {
         self.dual_endpoint_picker = None;
         if let Some(d) = &mut self.dual {
             let default_path = if conn.is_local() {
-                std::env::var("HOME")
-                    .ok()
-                    .filter(|h| !h.is_empty())
-                    .unwrap_or_else(|| "/".into())
+                crate::hot_link::home_dir()
             } else {
                 "/".into()
             };
@@ -268,10 +271,7 @@ impl FilesView {
             self.transfer_watch.clear();
         } else {
             let (conn, path) = self.ctl.model().location().clone();
-            let local_home = std::env::var("HOME")
-                .ok()
-                .filter(|h| !h.is_empty())
-                .unwrap_or_else(|| "/".into());
+            let local_home = crate::hot_link::home_dir();
             let (l_conn, l_path, r_conn, r_path) = if conn.is_local() {
                 (conn, path.clone(), zenterm_view_api::ConnectionRef::Local, path)
             } else {
@@ -351,7 +351,10 @@ impl FilesView {
         side: zenterm_files_model::PaneSide,
         cx: &mut Context<Self>,
     ) {
-        if let Some(entry) = self.dual.as_ref().and_then(|d| d.side(side).selected_entry()) {
+        if let Some(pane) = self.dual.as_ref().map(|d| d.side(side))
+            && !(cfg!(windows) && pane.connection.is_local())
+            && let Some(entry) = pane.selected_entry()
+        {
             self.chmod_modal = Some(crate::dual_ui::ChmodModal::new(
                 Some(side),
                 entry.path.clone(),
@@ -381,7 +384,16 @@ impl FilesView {
                         let _ = this.update(cx, |v, cx| {
                             match res {
                                 Ok(()) => v.spawn_dual_refresh(side, cx),
-                                Err(e) => tracing::warn!(error = %e, "dual chmod failed"),
+                                Err(e) => {
+                                    tracing::warn!(error = %e, "dual chmod failed");
+                                    v.host_request(
+                                        HostRequest::Notify(Toast {
+                                            kind: ToastKind::Error,
+                                            message: format!("chmod failed: {e}"),
+                                        }),
+                                        cx,
+                                    );
+                                }
                             }
                             cx.notify();
                         });
@@ -648,50 +660,86 @@ impl FilesView {
     }
 
     fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        use zenterm_view_api::platform::{
+            is_input_paste, is_primary_edit_modifier, is_text_input_char_modifier,
+        };
         let ks = &ev.keystroke;
         let m = ks.modifiers;
         let fx = if self.ctl.filter_open() {
+            if is_input_paste(&ks.key, m.control, m.alt, m.shift, m.platform) {
+                let clean: String = cx
+                    .read_from_clipboard()
+                    .and_then(|c| c.text())
+                    .map(|t| t.chars().filter(|c| !c.is_control()).collect())
+                    .unwrap_or_default();
+                if clean.is_empty() {
+                    vec![]
+                } else {
+                    let q = format!("{}{clean}", self.ctl.filter());
+                    self.ctl.set_filter(&q)
+                }
+            } else {
+                match ks.key.as_str() {
+                    "escape" => self.ctl.close_filter(),
+                    "enter" => self
+                        .ctl
+                        .selected()
+                        .map(|i| self.ctl.activate(i))
+                        .unwrap_or_default(),
+                    "up" => self.ctl.move_selection(-1),
+                    "down" => self.ctl.move_selection(1),
+                    "backspace" => {
+                        let mut q = self.ctl.filter().to_string();
+                        if q.pop().is_none() {
+                            self.ctl.close_filter()
+                        } else {
+                            self.ctl.set_filter(&q)
+                        }
+                    }
+                    _ => match ks.key_char.as_deref() {
+                        Some(ch)
+                            if is_text_input_char_modifier(m.control, m.alt, m.platform)
+                                && !ch.chars().any(char::is_control) =>
+                        {
+                            let q = format!("{}{ch}", self.ctl.filter());
+                            self.ctl.set_filter(&q)
+                        }
+                        _ => return,
+                    },
+                }
+            }
+        } else {
+            let primary = is_primary_edit_modifier(m.control, m.alt, m.platform);
+            let alt_only = !cfg!(target_os = "macos") && m.alt && !m.control && !m.platform;
+            let no_nav_mod = if cfg!(target_os = "macos") {
+                !m.platform
+            } else {
+                !m.platform && !m.control && !m.alt
+            };
             match ks.key.as_str() {
-                "escape" => self.ctl.close_filter(),
+                "/" if no_nav_mod || (m.control && m.alt && !m.platform) => self.ctl.open_filter(),
+                "f" if (cfg!(target_os = "macos") && m.platform) || primary => self.ctl.open_filter(),
+                "up" | "k" if no_nav_mod => self.ctl.move_selection(-1),
+                "down" | "j" if no_nav_mod => self.ctl.move_selection(1),
                 "enter" => self
                     .ctl
                     .selected()
                     .map(|i| self.ctl.activate(i))
                     .unwrap_or_default(),
-                "up" => self.ctl.move_selection(-1),
-                "down" => self.ctl.move_selection(1),
-                "backspace" => {
-                    let mut q = self.ctl.filter().to_string();
-                    if q.pop().is_none() {
-                        self.ctl.close_filter()
-                    } else {
-                        self.ctl.set_filter(&q)
-                    }
-                }
-                _ => match ks.key_char.as_deref() {
-                    Some(ch) if !m.platform && !m.control && !ch.chars().any(char::is_control) => {
-                        let q = format!("{}{ch}", self.ctl.filter());
-                        self.ctl.set_filter(&q)
-                    }
-                    _ => return,
-                },
-            }
-        } else {
-            match (ks.key.as_str(), m.platform) {
-                ("/", false) => self.ctl.open_filter(),
-                ("f", true) => self.ctl.open_filter(),
-                ("up", false) | ("k", false) => self.ctl.move_selection(-1),
-                ("down", false) | ("j", false) => self.ctl.move_selection(1),
-                ("enter", _) | ("right", false) => self
+                "right" if no_nav_mod => self
                     .ctl
                     .selected()
                     .map(|i| self.ctl.activate(i))
                     .unwrap_or_default(),
-                ("backspace", false) | ("left", false) | ("up", true) => self.ctl.go_up(),
-                ("[", true) => self.ctl.back(),
-                ("]", true) => self.ctl.forward(),
-                (".", true) => self.ctl.toggle_hidden(),
-                ("escape", false) if self.preview.is_some() => self.ctl.close_preview(),
+                "backspace" | "left" if no_nav_mod => self.ctl.go_up(),
+                "up" if (cfg!(target_os = "macos") && m.platform) || alt_only => self.ctl.go_up(),
+                "[" if cfg!(target_os = "macos") && m.platform => self.ctl.back(),
+                "left" if alt_only => self.ctl.back(),
+                "]" if cfg!(target_os = "macos") && m.platform => self.ctl.forward(),
+                "right" if alt_only => self.ctl.forward(),
+                "." if (cfg!(target_os = "macos") && m.platform) || primary => self.ctl.toggle_hidden(),
+                "h" if !cfg!(target_os = "macos") && primary => self.ctl.toggle_hidden(),
+                "escape" if no_nav_mod && self.preview.is_some() => self.ctl.close_preview(),
                 _ => return,
             }
         };
@@ -715,11 +763,22 @@ impl FilesView {
             .font(th.ui_font(FontWeight::MEDIUM))
             .whitespace_nowrap();
         match self.header_pill(cx) {
-            Pill::Following { label } => div().child(
-                base.bg(th.success_bg)
+            Pill::Following { label } => div().min_w(px(0.0)).flex_shrink().child(
+                base.flex_shrink()
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .bg(th.success_bg)
                     .text_color(th.pill_on_success)
                     .child(dot(6.0, th.success))
-                    .child(format!("Following {label}")),
+                    .child(
+                        div()
+                            .max_w(px(112.0))
+                            .min_w(px(0.0))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(format!("Following {label}")),
+                    ),
             ),
             Pill::Pinned { file } => div()
                 .flex()
@@ -750,11 +809,15 @@ impl FilesView {
         let crumbs = self.ctl.breadcrumbs();
         let n = crumbs.len();
         let conn = self.ctl.model().location().0.short_label();
-        // Collapse long paths: root, …, last three.
+        // Collapse long paths: keep root, …, and the last two segments (or all when <= 4,
+        // or <= 5 on macOS where SF Pro metrics are narrower) so the active folder is not clipped
+        // beside `>_ cd here` and `⇄ Dual`.
+        let max_full = if cfg!(target_os = "macos") { 5 } else { 4 };
+        let keep_tail = if cfg!(target_os = "macos") { 3 } else { 2 };
         let shown: Vec<(usize, String, String)> = crumbs
             .into_iter()
             .enumerate()
-            .filter(|(i, _)| n <= 5 || *i == 0 || *i + 3 >= n)
+            .filter(|(i, _)| n <= max_full || *i == 0 || *i + keep_tail >= n)
             .map(|(i, (l, p))| (i, if i == 0 { conn.clone() } else { l }, p))
             .collect();
         let mut row = div()
@@ -808,9 +871,10 @@ impl FilesView {
             .flex()
             .flex_none()
             .items_center()
-            .gap(th.space(2))
+            .gap(th.space(1) + px(2.0))
             .h(px(36.0))
-            .px(th.space(2))
+            .px(th.space(1) + px(2.0))
+            .overflow_hidden()
             .bg(th.header)
             .border_b_1()
             .border_color(th.hairline_strong)
@@ -821,7 +885,7 @@ impl FilesView {
                     .gap(px(2.0))
                     .child(
                         icon_button("back", "←", th, model.can_back())
-                            .tip("Back  ⌘[", th)
+                            .tip(zenterm_view_api::platform::shortcut_hint("Back  ⌘[", "Back  Alt+←"), th)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 let fx = this.ctl.back();
                                 this.apply(fx, window, cx);
@@ -829,19 +893,33 @@ impl FilesView {
                     )
                     .child(
                         icon_button("fwd", "→", th, model.can_forward())
-                            .tip("Forward  ⌘]", th)
+                            .tip(
+                                zenterm_view_api::platform::shortcut_hint("Forward  ⌘]", "Forward  Alt+→"),
+                                th,
+                            )
                             .on_click(cx.listener(|this, _, window, cx| {
                                 let fx = this.ctl.forward();
                                 this.apply(fx, window, cx);
                             })),
                     )
                     .child(
-                        icon_button("up", "↑", th, model.location().1 != "/")
-                            .tip("Enclosing folder  ⌘↑", th)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                let fx = this.ctl.go_up();
-                                this.apply(fx, window, cx);
-                            })),
+                        icon_button(
+                            "up",
+                            "↑",
+                            th,
+                            !zenterm_files_model::path::is_root_location(&model.location().1),
+                        )
+                        .tip(
+                            zenterm_view_api::platform::shortcut_hint(
+                                "Enclosing folder  ⌘↑",
+                                "Enclosing folder  Alt+↑",
+                            ),
+                            th,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            let fx = this.ctl.go_up();
+                            this.apply(fx, window, cx);
+                        })),
                     ),
             )
             .child(self.pill(cx))
@@ -958,17 +1036,19 @@ impl FilesView {
             .font(th.ui_font(FontWeight::MEDIUM))
             .border_b_1()
             .border_color(th.hairline)
-            .child(div().w(px(16.0)))
-            .child(div().flex_1().child(col("col-name", "Name", SortKey::Name, cx)))
-            .child(div().w(px(16.0)))
+            .overflow_hidden()
+            .child(div().flex_none().w(px(16.0)))
+            .child(div().flex_1().min_w(px(120.0)).child(col("col-name", "Name", SortKey::Name, cx)))
+            .child(div().flex_none().w(px(16.0)))
             .child(
                 div()
+                    .flex_none()
                     .w(px(72.0))
                     .flex()
                     .justify_end()
                     .child(col("col-size", "Size", SortKey::Size, cx)),
             )
-            .child(div().w(px(104.0)).flex().justify_end().child(col(
+            .child(div().flex_none().w(px(104.0)).flex().justify_end().child(col(
                 "col-mod",
                 "Modified",
                 SortKey::Modified,
@@ -977,6 +1057,7 @@ impl FilesView {
             .when(wide, |d| {
                 d.child(
                     div()
+                        .flex_none()
                         .w(px(96.0))
                         .pl(th.space(3))
                         .child(col("col-kind", "Kind", SortKey::Kind, cx)),
@@ -1013,22 +1094,25 @@ impl FilesView {
             .mx(th.space(1))
             .px(th.space(2))
             .gap(th.space(2))
+            .overflow_hidden()
             .rounded(px(RADIUS_SM))
             .when(r.selected, |d| {
                 d.bg(if focused { th.accent_bg } else { th.selected })
             })
             .when(!r.selected, |d| d.hover_bg(th))
-            .child(icon(r.glyph, th))
+            .child(div().flex_none().child(icon(r.glyph, th)))
             .child(
                 div()
                     .flex_1()
-                    .min_w(px(0.0))
+                    .min_w(px(120.0))
                     .flex()
                     .items_center()
                     .gap(th.space(1))
                     .overflow_hidden()
                     .child(
                         div()
+                            .flex_1()
+                            .min_w(px(0.0))
                             .whitespace_nowrap()
                             .overflow_hidden()
                             .text_ellipsis()
@@ -1036,14 +1120,15 @@ impl FilesView {
                             .when(r.is_dir, |d| d.font_weight(FontWeight::MEDIUM))
                             .child(r.name.clone()),
                     )
-                    .when(r.is_symlink, |d| d.child(div().text_color(th.muted).child("↗"))),
+                    .when(r.is_symlink, |d| d.child(div().flex_none().text_color(th.muted).child("↗"))),
             )
-            .child(match r.badge {
+            .child(div().flex_none().child(match r.badge {
                 Some(c) => Self::badge(c, th),
                 None => div().w(px(16.0)),
-            })
+            }))
             .child(
                 div()
+                    .flex_none()
                     .w(px(72.0))
                     .text_right()
                     .whitespace_nowrap()
@@ -1053,6 +1138,7 @@ impl FilesView {
             )
             .child(
                 div()
+                    .flex_none()
                     .w(px(104.0))
                     .text_right()
                     .whitespace_nowrap()
@@ -1063,6 +1149,7 @@ impl FilesView {
             .when(wide, |d| {
                 d.child(
                     div()
+                        .flex_none()
                         .w(px(96.0))
                         .pl(th.space(3))
                         .whitespace_nowrap()

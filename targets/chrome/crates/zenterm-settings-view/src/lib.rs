@@ -65,7 +65,7 @@ impl Default for SettingsOptions {
     fn default() -> Self {
         Self {
             config_dir: zenterm_config::paths::config_dir(),
-            home: std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
+            home: dirs::home_dir().unwrap_or_default(),
             about: about::AboutInfo::current(),
             eager: false,
             pointer_effects: true,

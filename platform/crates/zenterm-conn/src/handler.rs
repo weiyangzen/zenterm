@@ -301,7 +301,31 @@ async fn bridge_agent(channel: Channel<Msg>, reply: ChannelOpenHandle) {
     }
 }
 
-#[cfg(not(unix))]
+/// Pipe a server-initiated agent channel to the local Windows OpenSSH agent named pipe
+/// (`SSH_AUTH_SOCK`, defaulting to `\\.\pipe\openssh-ssh-agent`).
+#[cfg(windows)]
+async fn bridge_agent(channel: Channel<Msg>, reply: ChannelOpenHandle) {
+    let pipe = std::env::var_os("SSH_AUTH_SOCK")
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| std::ffi::OsString::from(r"\\.\pipe\openssh-ssh-agent"));
+    match tokio::net::windows::named_pipe::ClientOptions::new().open(&pipe) {
+        Ok(mut agent) => {
+            reply.accept().await;
+            tokio::spawn(async move {
+                let mut stream = channel.into_stream();
+                if let Err(e) = tokio::io::copy_bidirectional(&mut stream, &mut agent).await {
+                    tracing::debug!(error = %e, "agent forwarding channel ended");
+                }
+            });
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "local ssh agent unreachable");
+            reply.reject(ChannelOpenFailure::ConnectFailed).await;
+        }
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
 async fn bridge_agent(_channel: Channel<Msg>, reply: ChannelOpenHandle) {
     reply.reject(ChannelOpenFailure::ConnectFailed).await;
 }

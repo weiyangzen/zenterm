@@ -52,7 +52,13 @@ fn os_hidden(m: &Metadata) -> bool {
     m.st_flags() & libc::UF_HIDDEN != 0
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn os_hidden(m: &Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    (m.file_attributes() & 0x2) != 0
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn os_hidden(_m: &Metadata) -> bool {
     false
 }
@@ -102,7 +108,23 @@ fn open_nofollow(opts: &mut OpenOptions) -> &mut OpenOptions {
         use std::os::unix::fs::OpenOptionsExt;
         opts.custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_FLAG_OPEN_REPARSE_POINT: open the link itself rather than following it.
+        opts.custom_flags(0x0020_0000);
+    }
     opts
+}
+
+#[cfg(windows)]
+fn reject_opened_reparse(file: &File) -> Result<(), FsError> {
+    use std::os::windows::fs::MetadataExt;
+    // FILE_ATTRIBUTE_REPARSE_POINT (0x0400).
+    if (file.metadata()?.file_attributes() & 0x0400) != 0 {
+        return Err(FsError::SymlinkEscape);
+    }
+    Ok(())
 }
 
 /// Create the temp file exclusively next to the target.
@@ -119,8 +141,14 @@ fn create_temp(dir: &Path, name: &str, existing_mode: Option<u32>) -> Result<(Fi
             // private and receive the original mode below.
             opts.mode(if existing_mode.is_some() { 0o600 } else { 0o666 });
         }
+        #[cfg(not(unix))]
+        let _ = existing_mode;
         match opts.open(&tmp) {
-            Ok(f) => return Ok((f, tmp)),
+            Ok(f) => {
+                #[cfg(windows)]
+                reject_opened_reparse(&f)?;
+                return Ok((f, tmp));
+            }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e.into()),
         }
@@ -227,7 +255,10 @@ impl LocalVfs {
         }
         let mut opts = OpenOptions::new();
         opts.read(true);
-        Ok(open_nofollow(&mut opts).open(&target)?)
+        let file = open_nofollow(&mut opts).open(&target)?;
+        #[cfg(windows)]
+        reject_opened_reparse(&file)?;
+        Ok(file)
     }
 }
 
@@ -368,6 +399,15 @@ impl Vfs for LocalVfs {
         if meta.is_dir() {
             Ok(fs::remove_dir_all(&p)?)
         } else {
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                // Directory symlinks and NTFS junctions carry FILE_ATTRIBUTE_DIRECTORY (0x10)
+                // and must be removed with `remove_dir` rather than `remove_file`.
+                if (meta.file_attributes() & 0x10) != 0 {
+                    return Ok(fs::remove_dir(&p)?);
+                }
+            }
             Ok(fs::remove_file(&p)?)
         }
     }

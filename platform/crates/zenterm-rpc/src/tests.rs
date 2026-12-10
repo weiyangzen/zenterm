@@ -1,8 +1,6 @@
 //! End-to-end server/client tests over real Unix sockets.
 
 use std::io::{Read, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -46,15 +44,19 @@ fn wait_until(mut f: impl FnMut() -> bool) -> bool {
 fn permissions_dispatch_and_shutdown() {
     let d = tempfile::tempdir().unwrap();
     let srv = RpcServer::bind(&sock(&d), router()).unwrap();
-    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode(srv.path()), 0o600);
-    assert_eq!(mode(srv.path().parent().unwrap()), 0o700);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(srv.path()), 0o600);
+        assert_eq!(mode(srv.path().parent().unwrap()), 0o700);
+    }
 
     let mut c = RpcClient::connect(srv.path()).unwrap();
     assert_eq!(c.call("srv.ping", json!({})).unwrap(), json!({"pong": true}));
     let v = c.call("term.run", json!({"x": 1})).unwrap();
     assert_eq!(v["m"], "term.run");
-    assert_eq!(v["uid"], json!(nix::unistd::geteuid().as_raw()));
+    assert_eq!(v["uid"], json!(current_uid()));
     match c.call("nope.nothing", json!({})) {
         Err(ClientError::Rpc(e)) => assert_eq!(e.code, RpcError::METHOD_NOT_FOUND),
         other => panic!("unexpected {other:?}"),
@@ -72,9 +74,11 @@ fn drop_also_cleans_up() {
     let d = tempfile::tempdir().unwrap();
     {
         let _srv = RpcServer::bind(&sock(&d), router()).unwrap();
+        #[cfg(unix)]
         assert!(sock(&d).exists());
     }
     assert!(!sock(&d).exists());
+    assert!(RpcClient::connect(&sock(&d)).is_err());
 }
 
 #[test]
@@ -84,10 +88,13 @@ fn second_bind_on_live_socket_fails_and_stale_is_replaced() {
     let e = RpcServer::bind(&sock(&d), router()).unwrap_err();
     assert_eq!(e.kind(), std::io::ErrorKind::AddrInUse);
     drop(srv);
-    // Leave a dead socket file behind, then rebind over it.
-    let l = std::os::unix::net::UnixListener::bind(sock(&d)).unwrap();
-    drop(l);
-    assert!(sock(&d).exists());
+    #[cfg(unix)]
+    {
+        // Leave a dead socket file behind, then rebind over it.
+        let l = std::os::unix::net::UnixListener::bind(sock(&d)).unwrap();
+        drop(l);
+        assert!(sock(&d).exists());
+    }
     let srv = RpcServer::bind(&sock(&d), router()).unwrap();
     let mut c = RpcClient::connect(srv.path()).unwrap();
     assert!(c.call("srv.ping", json!({})).is_ok());
@@ -106,7 +113,7 @@ fn refuses_non_socket() {
 #[test]
 fn foreign_uid_rejected_and_counted() {
     let d = tempfile::tempdir().unwrap();
-    let me = nix::unistd::geteuid().as_raw();
+    let me = current_uid();
     let srv = RpcServer::bind_with_expected_uid(&sock(&d), router(), me.wrapping_add(4242)).unwrap();
     let mut c = RpcClient::connect(srv.path()).unwrap();
     assert!(
@@ -123,19 +130,19 @@ fn hostile_frames_close_connection_but_server_survives() {
     let srv = RpcServer::bind(&sock(&d), router()).unwrap();
     let mut buf = [0u8; 16];
 
-    let mut raw = UnixStream::connect(srv.path()).unwrap();
+    let mut raw = IpcStream::connect(srv.path()).unwrap();
     raw.write_all(&u32::MAX.to_be_bytes()).unwrap();
     raw.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
     assert_eq!(raw.read(&mut buf).unwrap_or(0), 0);
 
-    let mut raw = UnixStream::connect(srv.path()).unwrap();
+    let mut raw = IpcStream::connect(srv.path()).unwrap();
     raw.write_all(&5u32.to_be_bytes()).unwrap();
     raw.write_all(b"{{{{{").unwrap();
     raw.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
     assert_eq!(raw.read(&mut buf).unwrap_or(0), 0);
 
     // Valid JSON but not a Frame.
-    let mut raw = UnixStream::connect(srv.path()).unwrap();
+    let mut raw = IpcStream::connect(srv.path()).unwrap();
     raw.write_all(&2u32.to_be_bytes()).unwrap();
     raw.write_all(b"[]").unwrap();
     raw.set_read_timeout(Some(Duration::from_secs(2))).unwrap();

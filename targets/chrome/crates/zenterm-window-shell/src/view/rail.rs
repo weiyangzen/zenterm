@@ -34,7 +34,14 @@ impl WindowShell {
         if self.rail_collapsed {
             return base
                 .justify_end()
-                .child(self.rail_toggle(Icon::ChevronLeft, "Show widgets  ⌘\\", cx))
+                .child(self.rail_toggle(
+                    Icon::ChevronLeft,
+                    zenterm_view_api::platform::shortcut_hint(
+                        "Show widgets  ⌘\\",
+                        "Show widgets  Ctrl+Shift+\\",
+                    ),
+                    cx,
+                ))
                 .into_any_element();
         }
         let focused_kind = self
@@ -62,7 +69,14 @@ impl WindowShell {
                     .my(px(s.xxs))
                     .bg(c.hairline),
             )
-            .child(self.rail_toggle(Icon::ChevronRight, "Hide widgets  ⌘\\", cx))
+            .child(self.rail_toggle(
+                Icon::ChevronRight,
+                zenterm_view_api::platform::shortcut_hint(
+                    "Hide widgets  ⌘\\",
+                    "Hide widgets  Ctrl+Shift+\\",
+                ),
+                cx,
+            ))
             .into_any_element()
     }
 

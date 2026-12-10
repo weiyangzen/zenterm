@@ -105,12 +105,14 @@ pub enum PaneKey {
 
 /// Classify `k` for the pane, or `None` to let it continue to bindings / text input.
 ///
-/// See [`classify`]; the Linux clipboard chords apply on Linux builds only.
+/// See [`classify`]; the non-macOS `Ctrl` / `Ctrl+Shift` pane chords apply on Linux and Windows.
 pub fn pane_key(k: &Keystroke, modes: KeyModes) -> Option<PaneKey> {
-    classify(k, modes, cfg!(target_os = "linux"))
+    classify(k, modes, !cfg!(target_os = "macos"))
 }
 
-/// [`pane_key`] with the platform made explicit (`linux` enables `Ctrl+Shift+C/V`).
+/// [`pane_key`] with the platform made explicit (`non_macos` enables `Ctrl+Shift+C/V`,
+/// `Ctrl+Shift+Up/Down`, and `Ctrl+=`/`Ctrl++`/`Ctrl+-`/`Ctrl+0` while leaving bare
+/// `Ctrl+<letter>` sequences untouched for the PTY).
 ///
 /// * `Cmd` chords: `⌘←/→` line start/end, `⌘⌫` kill to line start, `⌘⌦` kill to line end,
 ///   `⌘↑/↓` prompt jumps, `⌘Home/End` scrollback, `⌘=`/`⌘+`/`⌘-`/`⌘0` zoom. Every other
@@ -118,7 +120,7 @@ pub fn pane_key(k: &Keystroke, modes: KeyModes) -> Option<PaneKey> {
 /// * `⌥←/→/⌫/⌦`: word motions and deletes, whether or not Option is Meta.
 /// * `⇧↩`: LF (kitty `CSI 13;2u` under disambiguation); `⇧Home/End`: scrollback.
 /// * Everything else: [`encode_keystroke`].
-pub fn classify(k: &Keystroke, modes: KeyModes, linux: bool) -> Option<PaneKey> {
+pub fn classify(k: &Keystroke, modes: KeyModes, non_macos: bool) -> Option<PaneKey> {
     let m = &k.modifiers;
     let key = k.key.as_str();
     let only_cmd = m.platform && !m.control && !m.alt && !m.shift && !m.function;
@@ -168,12 +170,27 @@ pub fn classify(k: &Keystroke, modes: KeyModes, linux: bool) -> Option<PaneKey> 
             _ => {}
         }
     }
-    if linux && m.control && m.shift && !m.alt {
-        if key.eq_ignore_ascii_case("c") {
-            return Some(PaneKey::Copy);
+    if non_macos && m.control && !m.alt && !m.platform {
+        if key == "+" || key == "=" {
+            return Some(PaneKey::Zoom(Zoom::In));
         }
-        if key.eq_ignore_ascii_case("v") {
-            return Some(PaneKey::Paste);
+        if m.shift {
+            if key.eq_ignore_ascii_case("c") {
+                return Some(PaneKey::Copy);
+            }
+            if key.eq_ignore_ascii_case("v") {
+                return Some(PaneKey::Paste);
+            }
+            if key == "up" {
+                return Some(PaneKey::Prompt(PromptDir::Prev));
+            }
+            if key == "down" {
+                return Some(PaneKey::Prompt(PromptDir::Next));
+            }
+        } else if key == "-" {
+            return Some(PaneKey::Zoom(Zoom::Out));
+        } else if key == "0" {
+            return Some(PaneKey::Zoom(Zoom::Reset));
         }
     }
     encode_keystroke(k, modes.app_cursor, modes.option_as_meta).map(PaneKey::Bytes)
@@ -402,9 +419,34 @@ mod tests {
             bytes(&[0x03]),
             "plain Ctrl+C is SIGINT"
         );
+        assert_eq!(classify(&ks("ctrl-="), m, true), Some(PaneKey::Zoom(Zoom::In)));
+        assert_eq!(classify(&ks("ctrl-shift-="), m, true), Some(PaneKey::Zoom(Zoom::In)));
+        assert_eq!(classify(&ks("ctrl-+"), m, true), Some(PaneKey::Zoom(Zoom::In)));
+        assert_eq!(classify(&ks("ctrl--"), m, true), Some(PaneKey::Zoom(Zoom::Out)));
+        assert_eq!(classify(&ks("ctrl-0"), m, true), Some(PaneKey::Zoom(Zoom::Reset)));
+        assert_eq!(classify(&ks("ctrl-shift-up"), m, true), Some(PaneKey::Prompt(PromptDir::Prev)));
+        assert_eq!(classify(&ks("ctrl-shift-down"), m, true), Some(PaneKey::Prompt(PromptDir::Next)));
+        for (chord, expected) in [
+            ("ctrl-c", 0x03u8),
+            ("ctrl-d", 0x04),
+            ("ctrl-w", 0x17),
+            ("ctrl-k", 0x0b),
+            ("ctrl-a", 0x01),
+            ("ctrl-e", 0x05),
+            ("ctrl-r", 0x12),
+            ("ctrl-l", 0x0c),
+            ("ctrl-z", 0x1a),
+            ("ctrl-\\", 0x1c),
+        ] {
+            assert_eq!(
+                classify(&ks(chord), m, true),
+                bytes(&[expected]),
+                "{chord} must keep reaching the PTY"
+            );
+        }
         assert_eq!(
             pane_key(&ks("ctrl-shift-c"), m) == Some(PaneKey::Copy),
-            cfg!(target_os = "linux")
+            !cfg!(target_os = "macos")
         );
     }
 

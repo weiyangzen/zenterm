@@ -118,6 +118,7 @@ impl FilesView {
             PaneSide::Right => "← Copy",
         };
         let has_sel = pane.selected_entry().is_some();
+        let can_chmod = has_sel && !(cfg!(windows) && pane.connection.is_local());
         let conn_label = pane.connection.short_label();
         let mut rows = div()
             .id(SharedString::from(format!("dual-scroll-{side_tag}")))
@@ -261,7 +262,7 @@ impl FilesView {
                     },
                     "↑",
                     th,
-                    pane.path != "/",
+                    !zenterm_files_model::path::is_root_location(&pane.path),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.dual_go_up(side, cx);
@@ -275,9 +276,9 @@ impl FilesView {
                     },
                     "chmod",
                     th,
-                    has_sel,
+                    can_chmod,
                 )
-                .when(has_sel, |b| {
+                .when(can_chmod, |b| {
                     b.on_click(cx.listener(move |this, _, _, cx| {
                         this.open_chmod_for_dual(side, cx);
                     }))

@@ -41,12 +41,13 @@ pub fn quote_arg(shell: ShellKind, s: &str) -> String {
         ShellKind::Other => posix_quote(s),
         ShellKind::Fish => fish_quote(s),
         ShellKind::Pwsh => pwsh_quote(s),
+        ShellKind::Cmd => cmd_quote(s),
     }
 }
 
 /// The text to type into `shell` to change its directory to `path`, ending in
 /// `\r` (Enter). The path is always passed as one quoted word after `--`
-/// (`-LiteralPath` for pwsh), so it can neither inject commands nor be taken
+/// (`-LiteralPath` for pwsh, `/d` for cmd), so it can neither inject commands nor be taken
 /// for an option. Returns an empty string (type nothing) when the path cannot
 /// be expressed safely; see the module docs.
 pub fn cd_command(shell: ShellKind, path: &str) -> String {
@@ -55,11 +56,35 @@ pub fn cd_command(shell: ShellKind, path: &str) -> String {
     }
     match shell {
         ShellKind::Other if path.chars().any(char::is_control) => String::new(),
+        ShellKind::Cmd
+            if path
+                .chars()
+                .any(|c| c.is_control() || matches!(c, '"' | '%' | '!' | '^' | '&' | '|' | '<' | '>')) =>
+        {
+            String::new()
+        }
         ShellKind::Zsh | ShellKind::Bash | ShellKind::Other | ShellKind::Fish => {
             format!("cd -- {}\r", quote_arg(shell, path))
         }
         ShellKind::Pwsh => format!("Set-Location -LiteralPath {}\r", quote_arg(shell, path)),
+        ShellKind::Cmd => format!("cd /d \"{}\"\r", path),
     }
+}
+
+/// cmd.exe double-quoting with internal `"` doubled. Control characters and
+/// expansion metacharacters (`%`, `!`) have no uniform escape inside cmd lines,
+/// so [`cd_command`] refuses paths containing them.
+fn cmd_quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        if c == '"' {
+            out.push('"');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
 }
 
 fn needs_ansi_c(s: &str) -> bool {

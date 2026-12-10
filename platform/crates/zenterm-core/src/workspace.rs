@@ -93,8 +93,8 @@ impl Workspace {
             return alias;
         }
         self.root_path
-            .trim_end_matches('/')
-            .rsplit('/')
+            .trim_end_matches(['/', '\\'])
+            .rsplit(['/', '\\'])
             .next()
             .filter(|s| !s.is_empty())
             .unwrap_or(&self.root_path)

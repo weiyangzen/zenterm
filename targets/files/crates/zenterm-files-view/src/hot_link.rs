@@ -55,7 +55,7 @@ pub fn doorbell(bus: &Arc<HotCwdBus>) -> std::io::Result<UnboundedReceiver<()>> 
     let weak = Arc::downgrade(bus);
     std::thread::Builder::new()
         .name("zt-files-hot".into())
-        .stack_size(64 * 1024)
+        .stack_size(256 * 1024)
         .spawn(move || {
             loop {
                 match rx.recv_timeout(DOORBELL_IDLE) {
@@ -88,9 +88,12 @@ pub fn doorbell(bus: &Arc<HotCwdBus>) -> std::io::Result<UnboundedReceiver<()>> 
     Ok(bell)
 }
 
-/// `$HOME` for a mirror bus's level-5 fallback.
-fn home_dir() -> String {
-    std::env::var("HOME").unwrap_or_else(|_| "/".into())
+/// Home directory fallback (with any Windows verbatim prefix stripped).
+pub(crate) fn home_dir() -> String {
+    dirs::home_dir()
+        .map(|p| zenterm_view_api::platform::strip_verbatim_str(&p.to_string_lossy()))
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| if cfg!(windows) { "C:/".into() } else { "/".into() })
 }
 
 /// A private bus that already resolves to `initial`.

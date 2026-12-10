@@ -134,7 +134,9 @@ impl WindowShell {
                                         .child(icon(Icon::Folder, 15.0, c.text))
                                         .child("Open Local Folder…"),
                                 )
-                                .child(div().text_color(c.text_muted).child("⇧⌘O"))
+                                .child(div().text_color(c.text_muted).child(
+                                    zenterm_view_api::platform::shortcut_hint("⇧⌘O", "Ctrl+Shift+O"),
+                                ))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.open_picker = false;
                                     this.pick_folder(window, cx);
@@ -159,7 +161,9 @@ impl WindowShell {
                                         .child(icon(Icon::Server, 15.0, c.ring))
                                         .child("Quick Connect SSH / Host…"),
                                 )
-                                .child(div().text_color(c.text_muted).child("⇧⌘K"))
+                                .child(div().text_color(c.text_muted).child(
+                                    zenterm_view_api::platform::shortcut_hint("⇧⌘K", "Ctrl+Shift+K"),
+                                ))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.open_picker = false;
                                     this.open_command_palette(window, cx);
@@ -221,8 +225,10 @@ impl WindowShell {
                     c.text_secondary
                 }
             };
+            let has_subtitle = !item.subtitle.is_empty();
             div()
                 .id(("palette-row", ix))
+                .w_full()
                 .px(px(s.sm))
                 .py(px(s.xs + 2.0))
                 .rounded(px(t.geometry.tab_radius))
@@ -231,37 +237,51 @@ impl WindowShell {
                 .when(!is_sel && hover, |d| d.hover(|d| d.bg(c.hover)))
                 .flex()
                 .items_center()
-                .justify_between()
                 .gap(px(s.sm))
+                .min_w_0()
+                .overflow_hidden()
                 .child(
                     div()
-                        .flex()
-                        .items_center()
-                        .gap(px(s.sm))
-                        .min_w_0()
-                        .child(
-                            div()
-                                .px(px(5.0))
-                                .py(px(1.0))
-                                .rounded(px(3.0))
-                                .bg(c.header)
-                                .text_size(px(10.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(badge_color)
-                                .child(item.category.badge()),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(t.typography.ui_size))
-                                .text_color(c.text)
-                                .child(item.title),
-                        ),
+                        .flex_none()
+                        .px(px(5.0))
+                        .py(px(1.0))
+                        .rounded(px(3.0))
+                        .bg(c.header)
+                        .text_size(px(10.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(badge_color)
+                        .child(item.category.badge()),
                 )
                 .child(
                     div()
-                        .text_size(px(t.typography.ui_size_small))
-                        .text_color(c.text_muted)
-                        .child(item.subtitle),
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(1.0))
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .w_full()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .text_size(px(t.typography.ui_size))
+                                .text_color(c.text)
+                                .child(item.title),
+                        )
+                        .when(has_subtitle, |d| {
+                            d.child(
+                                div()
+                                    .w_full()
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .text_size(px(t.typography.ui_size_small))
+                                    .text_color(c.text_muted)
+                                    .child(item.subtitle),
+                            )
+                        }),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.execute_palette_action(action.clone(), window, cx);
@@ -291,8 +311,9 @@ impl WindowShell {
                 .child(
                     div()
                         .id("command-palette-card")
-                        .w(px(560.0))
-                        .max_h(px(460.0))
+                        .w(px(640.0))
+                        .max_h(px(480.0))
+                        .overflow_hidden()
                         .p(px(s.sm))
                         .rounded(px(s.sm + s.xxs))
                         .bg(c.elevated)
@@ -315,8 +336,16 @@ impl WindowShell {
                                 .flex()
                                 .items_center()
                                 .justify_between()
+                                .gap(px(s.sm))
+                                .min_w_0()
+                                .overflow_hidden()
                                 .child(
                                     div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .text_ellipsis()
                                         .font_family(t.typography.mono_family.clone())
                                         .text_size(px(t.typography.ui_size))
                                         .text_color(if query_empty { c.text_muted } else { c.text })
@@ -324,6 +353,8 @@ impl WindowShell {
                                 )
                                 .child(
                                     div()
+                                        .flex_none()
+                                        .whitespace_nowrap()
                                         .text_size(px(11.0))
                                         .text_color(c.text_muted)
                                         .child("↵ run · esc close"),
@@ -331,6 +362,8 @@ impl WindowShell {
                         )
                         .child(
                             div()
+                                .w_full()
+                                .min_w_0()
                                 .flex()
                                 .flex_col()
                                 .gap(px(2.0))
@@ -635,7 +668,8 @@ impl WindowShell {
                 .child(
                     div()
                         .id("auth-modal-card")
-                        .w(px(480.0))
+                        .w(px(540.0))
+                        .overflow_hidden()
                         .p(px(s.lg))
                         .rounded(px(s.sm + s.xxs))
                         .bg(c.elevated)

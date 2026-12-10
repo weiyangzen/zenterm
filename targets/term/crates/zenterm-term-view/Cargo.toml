@@ -21,11 +21,15 @@ base64 = "0.22"
 crossbeam-channel = { workspace = true }
 dirs = { workspace = true }
 futures = "0.3"
+getrandom = "0.3"
 parking_lot = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 smallvec = "1.15"
 unicode-width = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+zenterm-secrets = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

@@ -24,14 +24,22 @@ fn valid_token(s: &str) -> bool {
 /// Locate `mosh` on `PATH`, returning an actionable install hint if absent.
 pub fn find_mosh_binary() -> Result<PathBuf, ConnError> {
     let path_env = std::env::var_os("PATH").unwrap_or_default();
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let primary_name = format!("mosh{suffix}");
     for dir in std::env::split_paths(&path_env) {
-        let cand = dir.join("mosh");
-        if cand.is_file() {
-            return Ok(cand);
+        let primary = dir.join(&primary_name);
+        if primary.is_file() {
+            return Ok(primary);
+        }
+        if !suffix.is_empty() {
+            let fallback = dir.join("mosh");
+            if fallback.is_file() {
+                return Ok(fallback);
+            }
         }
     }
     Err(ConnError::Unsupported(
-        "mosh is not installed on PATH (install via `brew install mosh` on macOS or `apt install mosh` on Linux)".into(),
+        "mosh is not installed on PATH (install via `brew install mosh` on macOS, `apt install mosh` on Linux, or run inside WSL2 on Windows)".into(),
     ))
 }
 

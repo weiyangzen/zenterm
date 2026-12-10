@@ -608,7 +608,7 @@ impl SettingsView {
             }
             return;
         }
-        if m.platform && ks.key == "v" {
+        if zenterm_view_api::platform::is_input_paste(&ks.key, m.control, m.alt, m.shift, m.platform) {
             if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text())
                 && let Some(e) = self.edit.as_mut()
             {
@@ -618,8 +618,28 @@ impl SettingsView {
             cx.stop_propagation();
             return;
         }
+        let primary = zenterm_view_api::platform::is_primary_edit_modifier(m.control, m.alt, m.platform);
+        let allow_text = zenterm_view_api::platform::is_text_input_char_modifier(m.control, m.alt, m.platform);
+        if primary && ks.key.eq_ignore_ascii_case("c") {
+            if let Some(e) = self.edit.as_ref() {
+                let is_secret = e.field == Field::Value
+                    && self
+                        .editor()
+                        .and_then(|ed| ed.rows().get(e.row))
+                        .is_some_and(|r| r.secret);
+                if !is_secret && !e.buf.text().is_empty() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(e.buf.text().to_owned()));
+                }
+            }
+            cx.stop_propagation();
+            return;
+        }
+        if primary && ks.key.eq_ignore_ascii_case("a") {
+            cx.stop_propagation();
+            return;
+        }
         let Some(e) = self.edit.as_mut() else { return };
-        match e.buf.key(&ks.key, ks.key_char.as_deref(), m.platform, m.control) {
+        match e.buf.key(&ks.key, ks.key_char.as_deref(), primary, allow_text) {
             KeyOutcome::Edited => cx.notify(),
             KeyOutcome::Commit => self.commit_edit(cx),
             KeyOutcome::Cancel => {

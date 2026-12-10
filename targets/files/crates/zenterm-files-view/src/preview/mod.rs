@@ -113,7 +113,11 @@ impl PreviewPane {
     }
     /// File name.
     pub fn file_name(&self) -> &str {
-        self.path.rsplit('/').next().unwrap_or(&self.path)
+        if self.path.is_empty() {
+            ""
+        } else {
+            zenterm_view_api::platform::path_basename(&self.path)
+        }
     }
     /// Unsaved edits exist.
     pub fn is_dirty(&self) -> bool {
@@ -203,7 +207,8 @@ impl PreviewPane {
     /// Leave quick-edit (refused while dirty).
     pub fn stop_edit(&mut self, cx: &mut Context<Self>) {
         if self.is_dirty() {
-            self.status = Some(("Unsaved changes — ⌘S to save".into(), true));
+            let hint = zenterm_view_api::platform::shortcut_hint("⌘S", "Ctrl+S");
+            self.status = Some((format!("Unsaved changes — {hint} to save"), true));
         } else {
             self.editor = None;
             self.status = None;
@@ -212,16 +217,32 @@ impl PreviewPane {
     }
 
     fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        use zenterm_view_api::platform::{is_input_paste, is_primary_edit_modifier};
         let ks = &ev.keystroke;
-        if ks.modifiers.platform && ks.key == "s" {
+        let m = ks.modifiers;
+        if is_primary_edit_modifier(m.control, m.alt, m.platform) && ks.key == "s" {
             self.save(cx);
             cx.stop_propagation();
             return;
         }
         if self.editor.is_none() {
-            if ks.key == "e" && !ks.modifiers.platform && self.start_edit(window, cx) {
+            let no_mod = if cfg!(target_os = "macos") {
+                !m.platform
+            } else {
+                !m.platform && !m.control && !m.alt
+            };
+            if ks.key == "e" && no_mod && self.start_edit(window, cx) {
                 cx.stop_propagation();
             }
+            return;
+        }
+        if is_input_paste(&ks.key, m.control, m.alt, m.shift, m.platform) {
+            if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text())
+                && !text.is_empty()
+            {
+                self.edit(cx, |q| q.insert(&text));
+            }
+            cx.stop_propagation();
             return;
         }
         let handled = match ks.key.as_str() {
@@ -335,7 +356,7 @@ impl PreviewPane {
             .when(editing, |d| {
                 d.child(
                     button("save", "Save", th, dirty)
-                        .child(keycap("⌘S", th))
+                        .child(keycap(zenterm_view_api::platform::shortcut_hint("⌘S", "Ctrl+S"), th))
                         .when(dirty, |b| b.on_click(cx.listener(|this, _, _, cx| this.save(cx)))),
                 )
                 .child(

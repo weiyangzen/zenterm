@@ -68,10 +68,14 @@ impl SettingsView {
             };
             seg.on_click(cx.listener(move |this, _, window, cx| this.choose_theme(mode, window, cx)))
         });
-        let caption = match current {
-            None => "Follows the macOS appearance.",
-            Some(ThemeMode::Light) => "Always light.",
-            Some(ThemeMode::Dark) => "Always dark.",
+        let caption: gpui::SharedString = match current {
+            None => format!(
+                "Follows the {} appearance.",
+                zenterm_view_api::platform::os_display_name()
+            )
+            .into(),
+            Some(ThemeMode::Light) => "Always light.".into(),
+            Some(ThemeMode::Dark) => "Always dark.".into(),
         };
         st.card()
             .child(

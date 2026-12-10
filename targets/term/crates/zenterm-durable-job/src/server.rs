@@ -5,16 +5,12 @@ use crate::error::{JobError, Result};
 use crate::job::LiveJob;
 use crate::outbox::Outbox;
 use crate::ring::DEFAULT_RING_BYTES;
-use crate::sockfile::{self, FileIdent, current_uid};
+use crate::sockfile::{SOCKET_BUFFER_BYTES, tune_buffers};
 use crate::wire::{ErrorCode, Frame, Kind, Request, Response, SpawnWire, WRITE_BATCH_BYTES};
-use nix::errno::Errno;
-use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::io::{BufReader, Write};
 use std::net::Shutdown;
-use std::os::fd::AsFd;
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -22,6 +18,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use zenterm_core::{BlockId, ConnectionRef, Job, JobStatus, new_id, now_ms};
 use zenterm_pty::SpawnSpec;
+use zenterm_rpc::{IpcListener, IpcStream, IpcWake, current_uid};
 use zenterm_store::{Store, StoreError};
 
 /// Exit code recorded for jobs whose holder process vanished without
@@ -30,16 +27,56 @@ pub const LOST_EXIT_CODE: i32 = -1;
 /// How long shutdown waits for each killed job's exit to be recorded.
 const SHUTDOWN_EXIT_WAIT: Duration = Duration::from_secs(3);
 const IDLE_POLL: Duration = Duration::from_millis(200);
+const ACCEPT_WAIT: Duration = Duration::from_secs(1);
 const ACCEPT_ERROR_BACKOFF: Duration = Duration::from_millis(50);
 
-/// The socket path used when none is configured: `$ZENTERM_JOBS_SOCK`, else
-/// `<temp dir>/zenterm-<uid>/jobs.sock`.
+/// The socket path used when none is configured: `$ZENTERM_JOBS_SOCK`, else a
+/// per-user runtime/temp path on Unix or `%LOCALAPPDATA%\zenterm\jobs.sock` on Windows.
 pub fn default_socket_path() -> PathBuf {
-    match std::env::var_os("ZENTERM_JOBS_SOCK") {
-        Some(p) if !p.is_empty() => PathBuf::from(p),
-        _ => std::env::temp_dir()
-            .join(format!("zenterm-{}", current_uid()))
-            .join("jobs.sock"),
+    if let Some(p) = std::env::var_os("ZENTERM_JOBS_SOCK")
+        && !p.is_empty()
+    {
+        return PathBuf::from(p);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        const MAX_UNIX_SOCK_BYTES: usize = 100;
+        let uid = current_uid();
+        #[cfg(target_os = "linux")]
+        if let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR")
+            && !runtime_dir.is_empty()
+        {
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            let dir = PathBuf::from(runtime_dir);
+            if dir.is_absolute()
+                && let Ok(meta) = std::fs::symlink_metadata(&dir)
+                && !meta.file_type().is_symlink()
+                && meta.is_dir()
+                && meta.uid() == uid
+                && meta.permissions().mode() & 0o777 == 0o700
+            {
+                let candidate = dir.join("zenterm").join("jobs.sock");
+                if candidate.as_os_str().as_bytes().len() <= MAX_UNIX_SOCK_BYTES {
+                    return candidate;
+                }
+            }
+        }
+        let candidate = std::env::temp_dir()
+            .join(format!("zenterm-{uid}"))
+            .join("jobs.sock");
+        if candidate.as_os_str().as_bytes().len() <= MAX_UNIX_SOCK_BYTES {
+            candidate
+        } else {
+            PathBuf::from(format!("/tmp/zt-{uid}/jobs.sock"))
+        }
+    }
+    #[cfg(windows)]
+    {
+        dirs::data_local_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("zenterm")
+            .join("jobs.sock")
     }
 }
 
@@ -78,8 +115,8 @@ struct Inner {
     next_conn: AtomicU64,
     rejected: AtomicU64,
     stop: AtomicBool,
-    /// Write end of the wake-up pair that interrupts the accept loop's poll.
-    wake: UnixStream,
+    /// Wake handle that interrupts the accept loop wait.
+    wake: IpcWake,
     expected_uid: u32,
 }
 
@@ -102,7 +139,7 @@ impl ShutdownHandle {
     /// records their exits, closes all connections and returns.
     pub fn shutdown(&self) {
         if !self.inner.stop.swap(true, Ordering::SeqCst)
-            && let Err(e) = (&self.inner.wake).write_all(&[1])
+            && let Err(e) = self.inner.wake.wake()
         {
             tracing::warn!(error = %e, "could not wake the job server");
         }
@@ -119,10 +156,7 @@ impl ShutdownHandle {
 /// ```
 pub struct JobServer {
     inner: Arc<Inner>,
-    listener: UnixListener,
-    /// Read end of the shutdown wake-up pair, polled next to the listener.
-    wake_rx: UnixStream,
-    ident: FileIdent,
+    listener: IpcListener,
     idle_exit: Option<Duration>,
 }
 
@@ -154,21 +188,9 @@ impl JobServer {
     /// gone are marked `Exited { code: LOST_EXIT_CODE }` with `meta.lost = true`.
     pub fn bind_with_store(config: JobServerConfig, store: Arc<Store>) -> Result<JobServer> {
         reconcile_orphans(&store)?;
-        let (listener, ident) = sockfile::bind_private(&config.socket_path)?;
-        let setup = || -> std::io::Result<_> {
-            listener.set_nonblocking(true)?;
-            UnixStream::pair()
-        };
-        let (wake, wake_rx) = match setup() {
-            Ok(pair) => pair,
-            Err(e) => {
-                sockfile::remove_if_ours(&config.socket_path, ident);
-                return Err(e.into());
-            }
-        };
+        let (listener, wake) = IpcListener::bind(&config.socket_path, SOCKET_BUFFER_BYTES as u32)?;
         tracing::info!(socket = %config.socket_path.display(), "job server listening");
         Ok(JobServer {
-            wake_rx,
             inner: Arc::new(Inner {
                 wake,
                 socket_path: config.socket_path,
@@ -182,7 +204,6 @@ impl JobServer {
                 expected_uid: current_uid(),
             }),
             listener,
-            ident,
             idle_exit: config.idle_exit,
         })
     }
@@ -211,58 +232,28 @@ impl JobServer {
 
     /// Serves until shut down (or idle, see [`JobServerConfig::idle_exit`]),
     /// then kills remaining jobs, closes connections and removes the socket.
-    pub fn run(self) -> Result<()> {
+    pub fn run(mut self) -> Result<()> {
         if let Some(idle) = self.idle_exit {
             let handle = self.shutdown_handle();
             std::thread::Builder::new()
                 .name("zt-jobs-idle".into())
                 .spawn(move || idle_monitor(handle, idle))?;
         }
-        let flags = PollFlags::POLLIN;
         while !self.inner.stop.load(Ordering::SeqCst) {
-            let mut fds = [
-                PollFd::new(self.listener.as_fd(), flags),
-                PollFd::new(self.wake_rx.as_fd(), flags),
-            ];
-            match poll(&mut fds, PollTimeout::NONE) {
-                Ok(_) | Err(Errno::EINTR) => {}
-                Err(e) => {
-                    tracing::warn!(error = %e, "job server poll failed");
-                    std::thread::sleep(ACCEPT_ERROR_BACKOFF);
-                    continue;
-                }
-            }
-            if self.inner.stop.load(Ordering::SeqCst) {
-                break;
-            }
-            self.accept_pending();
-        }
-        self.finish();
-        Ok(())
-    }
-
-    /// Accepts every queued connection on the non-blocking listener.
-    fn accept_pending(&self) {
-        loop {
-            match self.listener.accept() {
-                Ok((stream, _)) => {
-                    // Accepted sockets may inherit O_NONBLOCK (BSD semantics).
-                    if let Err(e) = stream.set_nonblocking(false) {
-                        tracing::warn!(error = %e, "could not configure job connection");
-                        continue;
-                    }
-                    crate::sockfile::tune_buffers(&stream);
+            match self.listener.accept_wait(Some(ACCEPT_WAIT)) {
+                Ok(Some(stream)) => {
+                    tune_buffers(&stream);
                     self.admit(stream);
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return,
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Ok(None) => {}
                 Err(e) => {
                     tracing::warn!(error = %e, "job server accept failed");
                     std::thread::sleep(ACCEPT_ERROR_BACKOFF);
-                    return;
                 }
             }
         }
+        self.finish();
+        Ok(())
     }
 
     /// Runs [`run`](Self::run) on a background thread.
@@ -279,8 +270,8 @@ impl JobServer {
         })
     }
 
-    fn admit(&self, stream: UnixStream) {
-        match zenterm_rpc::peer_cred(&stream) {
+    fn admit(&self, stream: IpcStream) {
+        match stream.peer_cred() {
             Ok(c) if c.uid == self.inner.expected_uid => {}
             Ok(c) => {
                 self.inner.rejected.fetch_add(1, Ordering::Relaxed);
@@ -303,7 +294,7 @@ impl JobServer {
         }
     }
 
-    fn finish(&self) {
+    fn finish(&mut self) {
         let live: Vec<Arc<LiveJob>> = self.inner.jobs.lock().values().cloned().collect();
         for job in &live {
             if job.exit_code().is_none() {
@@ -316,7 +307,7 @@ impl JobServer {
         for (_, outbox) in self.inner.conns.lock().drain() {
             outbox.abort();
         }
-        sockfile::remove_if_ours(&self.inner.socket_path, self.ident);
+        self.listener.cleanup();
         tracing::info!(socket = %self.inner.socket_path.display(), "job server stopped");
     }
 }
@@ -387,7 +378,7 @@ fn idle_monitor(handle: ShutdownHandle, idle: Duration) {
 }
 
 /// Serves one authenticated connection until it closes.
-fn serve_connection(inner: &Arc<Inner>, stream: UnixStream, conn_id: u64) {
+fn serve_connection(inner: &Arc<Inner>, stream: IpcStream, conn_id: u64) {
     crate::job::raise_thread_priority();
     let (outbox, mut write_half) = match (stream.try_clone(), stream.try_clone()) {
         (Ok(a), Ok(b)) => (Arc::new(Outbox::new(a)), b),
@@ -622,6 +613,7 @@ fn reconcile_orphans(store: &Store) -> Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
 fn process_exists(pid: u32) -> bool {
     let Ok(raw) = i32::try_from(pid) else {
         return false;
@@ -630,6 +622,11 @@ fn process_exists(pid: u32) -> bool {
         nix::sys::signal::kill(nix::unistd::Pid::from_raw(raw), None),
         Err(nix::errno::Errno::ESRCH)
     )
+}
+
+#[cfg(windows)]
+fn process_exists(pid: u32) -> bool {
+    zenterm_secrets::win_sec::process_exists(pid)
 }
 
 #[cfg(test)]
@@ -655,6 +652,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn orphans_are_marked_lost_but_live_holders_are_kept() {
         let store = Store::open_in_memory().unwrap();
@@ -698,11 +696,16 @@ mod tests {
     fn default_socket_path_is_per_user() {
         let p = default_socket_path();
         if std::env::var_os("ZENTERM_JOBS_SOCK").is_none() {
-            assert!(
-                p.to_string_lossy()
-                    .contains(&format!("zenterm-{}", current_uid()))
-            );
-            assert!(p.ends_with("jobs.sock"));
+            assert!(p.ends_with("jobs.sock"), "{}", p.display());
+            #[cfg(target_os = "macos")]
+            {
+                let uid = current_uid();
+                let s = p.to_string_lossy();
+                assert!(
+                    s.contains(&format!("zenterm-{uid}")) || s.contains(&format!("zt-{uid}")),
+                    "{s}"
+                );
+            }
         }
     }
 }

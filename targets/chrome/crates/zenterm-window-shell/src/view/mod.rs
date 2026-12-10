@@ -12,7 +12,7 @@ mod render;
 
 use crate::geometry::{chrome_height, drop_preview, pane_area, rail_width};
 use crate::host::{MountedBlocks, Shared, ShellHost};
-use crate::keys::{KeyPlan, cycle_target, neighbor, plan_chord, plan_route};
+use crate::keys::{KeyPlan, cycle_target, neighbor, plan_route};
 use crate::motion::{RectTween, SLOW_MS};
 use crate::mount::mount;
 use crate::state::{CloseBlock, ShellCore};
@@ -35,7 +35,7 @@ use zenterm_secrets::SecretStore;
 use zenterm_settings_view::model::{LayerRef, ScopeKind, SettingsContext, indicator_tooltip};
 use zenterm_two_layer_tabbar::{
     Applied, ChromeRoute, LiveState, TabBarEvent, TabBarSnapshot, TabHit, TabStatus, TwoLayerTabBar,
-    apply_event, chord_from_keystroke,
+    apply_event, route_platform_chrome,
 };
 use zenterm_vault::{
     HostProtocol, TemplatePaneSpec, VaultSnapshot, VaultStore, WorkspaceTemplate, resolve_host,
@@ -153,6 +153,8 @@ pub struct WindowShell {
     on_layer_closed: Option<Arc<dyn Fn() + Send + Sync>>,
     /// The TAB / PAGE context menu, if open.
     pub(crate) context_menu: Option<ContextMenu>,
+    /// Compact non-macOS dropdown application menu anchored below the Row-1 `≡` button.
+    pub(crate) app_menu_open: bool,
     /// Shared Vault store for `⇧⌘K` Quick Connect, Hosts connect, and Workspace Templates (`V15`).
     vault: Option<Arc<VaultStore>>,
     /// Open Quick Connect / Command Palette overlay (`⇧⌘K`).
@@ -252,14 +254,28 @@ impl WindowShell {
             shared: shared.clone(),
             bus: core.bus().clone(),
         });
-        let vibrancy = !deps.style.opaque;
+        let vibrancy = !cfg!(target_os = "linux") && !deps.style.opaque;
         let hover = !deps.style.ignore_hover;
-        let tabbar = cx.new(|cx| {
-            let mut bar = TwoLayerTabBar::new(tokens.clone(), TabBarSnapshot::default(), window, cx);
-            bar.set_vibrancy(vibrancy, cx);
-            bar.set_hover_enabled(hover, cx);
-            bar
-        });
+        let tabbar = {
+            #[cfg(not(target_os = "macos"))]
+            let shell_weak = cx.entity().downgrade();
+            cx.new(|cx| {
+                let mut bar = TwoLayerTabBar::new(tokens.clone(), TabBarSnapshot::default(), window, cx);
+                #[cfg(not(target_os = "macos"))]
+                {
+                    bar = bar.on_app_menu(move |_window, cx| {
+                        let _ = shell_weak.update(cx, |this, cx| {
+                            this.app_menu_open = !this.app_menu_open;
+                            this.context_menu = None;
+                            cx.notify();
+                        });
+                    });
+                }
+                bar.set_vibrancy(vibrancy, cx);
+                bar.set_hover_enabled(hover, cx);
+                bar
+            })
+        };
         let sub = cx.subscribe_in(&tabbar, window, |this, _bar, ev: &TabBarEvent, window, cx| {
             this.on_bar_event(ev, window, cx);
         });
@@ -285,7 +301,7 @@ impl WindowShell {
                 home: deps
                     .home
                     .clone()
-                    .or_else(|| std::env::var("HOME").ok())
+                    .or_else(|| dirs::home_dir().map(|p| p.to_string_lossy().into_owned()))
                     .map(PathBuf::from)
                     .unwrap_or_default(),
             }),
@@ -322,6 +338,7 @@ impl WindowShell {
             env,
             on_layer_closed: deps.on_layer_closed,
             context_menu: None,
+            app_menu_open: false,
             vault: deps.vault,
             palette: None,
             auth_modal: None,
@@ -945,7 +962,12 @@ impl WindowShell {
     fn on_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.auth_modal.is_some() {
             cx.stop_propagation();
-            let cmd = ev.keystroke.modifiers.platform && !ev.keystroke.modifiers.control;
+            let mods = &ev.keystroke.modifiers;
+            let primary = zenterm_view_api::platform::is_primary_edit_modifier(
+                mods.control,
+                mods.alt,
+                mods.platform,
+            );
             match ev.keystroke.key.as_str() {
                 "escape" => {
                     self.resolve_auth_modal(false, cx);
@@ -960,14 +982,21 @@ impl WindowShell {
                 }
                 "backspace" => {
                     if let Some(m) = &mut self.auth_modal {
-                        if cmd {
+                        if primary {
                             m.clear_active();
                         } else {
                             m.pop_char();
                         }
                     }
                 }
-                "v" if cmd || (ev.keystroke.modifiers.control && ev.keystroke.modifiers.shift) => {
+                key if zenterm_view_api::platform::is_input_paste(
+                    key,
+                    mods.control,
+                    mods.alt,
+                    mods.shift,
+                    mods.platform,
+                ) =>
+                {
                     if let Some(item) = cx.read_from_clipboard()
                         && let Some(text) = item.text()
                         && let Some(m) = &mut self.auth_modal
@@ -985,9 +1014,11 @@ impl WindowShell {
                     }
                 }
                 _ => {
-                    if !ev.keystroke.modifiers.platform
-                        && !ev.keystroke.modifiers.control
-                        && let Some(ch) = &ev.keystroke.key_char
+                    if zenterm_view_api::platform::is_text_input_char_modifier(
+                        mods.control,
+                        mods.alt,
+                        mods.platform,
+                    ) && let Some(ch) = &ev.keystroke.key_char
                         && let Some(m) = &mut self.auth_modal
                     {
                         m.push_str(ch);
@@ -998,15 +1029,20 @@ impl WindowShell {
             return;
         }
         if self.palette.is_some() {
-            let chord = chord_from_keystroke(&ev.keystroke);
-            if plan_chord(&chord, self.pane_count(), self.has_overlay()) == KeyPlan::CommandPalette {
+            let route = route_platform_chrome(&ev.keystroke).unwrap_or(ChromeRoute::Terminal);
+            if plan_route(route, self.pane_count(), self.has_overlay()) == KeyPlan::CommandPalette {
                 self.palette = None;
                 cx.stop_propagation();
                 cx.notify();
                 return;
             }
             cx.stop_propagation();
-            let cmd = ev.keystroke.modifiers.platform && !ev.keystroke.modifiers.control;
+            let mods = &ev.keystroke.modifiers;
+            let primary = zenterm_view_api::platform::is_primary_edit_modifier(
+                mods.control,
+                mods.alt,
+                mods.platform,
+            );
             match ev.keystroke.key.as_str() {
                 "escape" => self.palette = None,
                 "up" | "arrowup" => {
@@ -1026,14 +1062,21 @@ impl WindowShell {
                 }
                 "backspace" => {
                     if let Some(p) = &mut self.palette {
-                        if cmd {
+                        if primary {
                             p.clear_query();
                         } else {
                             p.pop_char();
                         }
                     }
                 }
-                "v" if cmd || (ev.keystroke.modifiers.control && ev.keystroke.modifiers.shift) => {
+                key if zenterm_view_api::platform::is_input_paste(
+                    key,
+                    mods.control,
+                    mods.alt,
+                    mods.shift,
+                    mods.platform,
+                ) =>
+                {
                     if let Some(item) = cx.read_from_clipboard()
                         && let Some(text) = item.text()
                         && let Some(p) = &mut self.palette
@@ -1050,15 +1093,27 @@ impl WindowShell {
                         }
                     }
                 }
-                "k" if cmd => {
+                key if primary && key.eq_ignore_ascii_case("c") => {
+                    if let Some(p) = &self.palette
+                        && !p.query.is_empty()
+                    {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(p.query.clone()));
+                    }
+                }
+                key if primary && key.eq_ignore_ascii_case("a") => {
+                    // Single-line palette query has no partial selection range; swallow primary+A.
+                }
+                key if primary && key.eq_ignore_ascii_case("k") => {
                     if let Some(p) = &mut self.palette {
                         p.clear_query();
                     }
                 }
                 _ => {
-                    if !ev.keystroke.modifiers.platform
-                        && !ev.keystroke.modifiers.control
-                        && let Some(ch) = &ev.keystroke.key_char
+                    if zenterm_view_api::platform::is_text_input_char_modifier(
+                        mods.control,
+                        mods.alt,
+                        mods.platform,
+                    ) && let Some(ch) = &ev.keystroke.key_char
                         && let Some(p) = &mut self.palette
                     {
                         p.push_str(ch);
@@ -1082,6 +1137,12 @@ impl WindowShell {
                 return;
             }
         }
+        if self.app_menu_open && ev.keystroke.key == "escape" {
+            self.app_menu_open = false;
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         if self.context_menu.is_some() && ev.keystroke.key == "escape" {
             self.context_menu = None;
             cx.stop_propagation();
@@ -1093,8 +1154,8 @@ impl WindowShell {
             cx.stop_propagation();
             return;
         }
-        let chord = chord_from_keystroke(&ev.keystroke);
-        let plan = plan_chord(&chord, self.pane_count(), self.has_overlay());
+        let route = route_platform_chrome(&ev.keystroke).unwrap_or(ChromeRoute::Terminal);
+        let plan = plan_route(route, self.pane_count(), self.has_overlay());
         if plan == KeyPlan::PassThrough {
             return;
         }

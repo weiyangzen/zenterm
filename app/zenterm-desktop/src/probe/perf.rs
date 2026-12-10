@@ -24,13 +24,34 @@ const FLOOD_BYTES: usize = 100 * 1024 * 1024;
 const FLOOD_DONE: &str = "zt-flood-done";
 const FLOOD_END: &str = "\x1b[0m\r\n\x1b]16162;zt;{\"verb\":\"notify\",\"body\":\"zt-flood-done\"}\x07";
 
-/// A backend factory running `script` (`/bin/sh -c`) on a local PTY, noting when it spawned.
-fn sh(script: String, started: Arc<Mutex<Option<Instant>>>) -> BackendFactory {
+/// A backend factory running `argv` on a local PTY, noting when it spawned.
+fn spawn_argv(argv: Vec<String>, started: Arc<Mutex<Option<Instant>>>) -> BackendFactory {
     Arc::new(move |spec: &BlockSpec, size: GridSize| {
         *started.lock() = Some(Instant::now());
-        let argv = ["/bin/sh".into(), "-c".into(), script.clone()];
         Ok(Box::new(local::spawn_command(spec, &argv, size)?) as Box<dyn PtyBackend>)
     })
+}
+
+fn echo_argv() -> Vec<String> {
+    if cfg!(windows) {
+        let exe = std::env::current_exe()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| "zenterm-desktop.exe".into());
+        vec![exe, "--probe-echo".into()]
+    } else {
+        vec!["/bin/sh".into(), "-c".into(), "stty raw -echo; exec cat".into()]
+    }
+}
+
+fn cat_argv(file: &std::path::Path) -> Vec<String> {
+    if cfg!(windows) {
+        let exe = std::env::current_exe()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| "zenterm-desktop.exe".into());
+        vec![exe, "--probe-cat".into(), file.to_string_lossy().into_owned()]
+    } else {
+        vec!["/bin/sh".into(), "-c".into(), format!("stty raw -echo; exec cat '{}'", file.display())]
+    }
 }
 
 /// When `term` first painted a frame covering `bytes` parsed output bytes, polled every
@@ -50,7 +71,7 @@ async fn painted(
 /// (`ZT_PROCESS_P95_US`) and the median display-link interval (`ZT_REFRESH_US`): GPUI
 /// paints on the display link, so key → paint = processing + the wait for the next frame.
 pub fn latency(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Probe> {
-    let backend = sh("stty raw -echo; exec cat".into(), Arc::default());
+    let backend = spawn_argv(echo_argv(), Arc::default());
     let (handle, hub) = (open_terms(cx, server, hub, backend)?, hub.clone());
     Ok(cx.spawn(async move |cx| {
         let term = first_term(cx, &hub).await?;
@@ -108,12 +129,12 @@ pub fn flood(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pro
     let total_bytes = data.len() as u64;
     std::fs::write(&file, data)?;
     let started = Arc::new(Mutex::new(None));
-    let script = format!("stty raw -echo; exec cat '{}'", file.display());
+    let argv = cat_argv(&file);
     let parsed = Rc::new(Cell::new(None::<Instant>));
     let p = parsed.clone();
     let factory = TermViewFactory::default().with_options(crate::app::quiet_opts());
     let factory =
-        factory.with_backend(sh(script.clone(), started.clone())).with_zt_handler(move |_, req, _, _| {
+        factory.with_backend(spawn_argv(argv.clone(), started.clone())).with_zt_handler(move |_, req, _, _| {
             if req["body"].as_str() == Some(FLOOD_DONE) {
                 p.set(Some(Instant::now()));
             }
@@ -130,7 +151,7 @@ pub fn flood(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pro
         let since = |t: Instant| (t - t0).as_secs_f64() * 1e3;
         let (parse, total) = (parsed.get().map_or(0.0, since), since(shown));
         let rate = FLOOD_BYTES as f64 / 1048576.0 / (total / 1e3);
-        let raw = raw_pty_mibs(script).await?;
+        let raw = raw_pty_mibs(argv).await?;
         let detail = format!("bytes={read} parsed_ms={parse:.0} painted_ms={total:.0} mib_per_s={rate:.0}");
         Ok(vec![
             format!("ZT_FLOOD_MS={total:.0}"),
@@ -143,14 +164,14 @@ pub fn flood(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pro
 
 /// The PTY ceiling measured in the same run: `script` on a fresh PTY, its output read in
 /// 64 KiB chunks and discarded (no parsing) — MiB/s from spawn to EOF.
-async fn raw_pty_mibs(script: String) -> anyhow::Result<f64> {
+async fn raw_pty_mibs(argv: Vec<String>) -> anyhow::Result<f64> {
     let (tx, rx) = futures::channel::oneshot::channel();
     std::thread::spawn(move || {
         let run = || -> anyhow::Result<f64> {
             let spec = BlockSpec::new(zenterm_view_api::BlockId::new("flood-raw"), view_kind::TERM);
             let size = GridSize { rows: 40, cols: 120, ..GridSize::default() };
             let t0 = Instant::now();
-            let mut p = local::spawn_command(&spec, &["/bin/sh".into(), "-c".into(), script], size)?;
+            let mut p = local::spawn_command(&spec, &argv, size)?;
             let mut r = p.take_reader().ok_or_else(|| anyhow::anyhow!("no PTY reader"))?;
             let (mut buf, mut n) = (vec![0u8; 64 * 1024], 0u64);
             while let Ok(k @ 1..) = r.read(&mut buf) {
@@ -216,7 +237,11 @@ pub fn stress(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pr
     let (handle, hub) = (open_terms(cx, server, hub, fake(prompt, |_| ()))?, hub.clone());
     Ok(cx.spawn(async move |cx| {
         let _dir = dir;
-        let (next_tab, next_ws) = (Keystroke::parse("cmd-shift-]")?, Keystroke::parse("cmd-alt-]")?);
+        let (next_tab, next_ws) = if cfg!(target_os = "macos") {
+            (Keystroke::parse("cmd-shift-]")?, Keystroke::parse("cmd-alt-]")?)
+        } else {
+            (Keystroke::parse("ctrl-tab")?, Keystroke::parse("ctrl-alt-]")?)
+        };
         let (mut frames, mut work) = (Vec::new(), Vec::new());
         let (mut step, mut measure_from) = (0usize, None);
         let mut last = next_frame(cx, handle).await?;

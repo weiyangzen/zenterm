@@ -17,6 +17,7 @@ anyhow = { workspace = true }
 tracing = { workspace = true }
 parking_lot = { workspace = true }
 crossbeam-channel = { workspace = true }
+dirs = { workspace = true }
 futures = "0.3"
 image = { version = "0.25.10", default-features = false }
 smallvec = "1.15"

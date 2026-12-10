@@ -1,5 +1,6 @@
 //! In-process embedding: start a server, talk to it over its socket, shut it down.
 
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
@@ -17,6 +18,7 @@ fn config(dir: &std::path::Path) -> ServerConfig {
     }
 }
 
+#[cfg(unix)]
 fn mode(p: &std::path::Path) -> u32 {
     std::fs::metadata(p).expect("metadata").permissions().mode() & 0o777
 }
@@ -27,9 +29,12 @@ fn serves_core_methods_and_events_then_shuts_down() {
     let cfg = config(dir.path());
     let server = Server::start(cfg.clone()).expect("start");
     assert_eq!(server.socket_path(), cfg.socket_path.as_path());
-    assert_eq!(mode(&cfg.socket_path), 0o600);
-    assert_eq!(mode(&dir.path().join("run")), 0o700);
-    assert_eq!(mode(&cfg.db_path), 0o600);
+    #[cfg(unix)]
+    {
+        assert_eq!(mode(&cfg.socket_path), 0o600);
+        assert_eq!(mode(&dir.path().join("run")), 0o700);
+        assert_eq!(mode(&cfg.db_path), 0o600);
+    }
 
     // Leaves can extend the router after start.
     server

@@ -219,6 +219,10 @@ impl PaletteState {
         } else {
             "Start Broadcast Input (All Panes in Tab)"
         };
+        let open_folder_subtitle = format!(
+            "Add a new Layer-1 workspace from a local directory {}",
+            zenterm_view_api::platform::shortcut_hint("(⇧⌘O)", "(Ctrl+Shift+O)")
+        );
         let builtins = [
             (
                 "Open Hosts Vault",
@@ -247,7 +251,7 @@ impl PaletteState {
             ),
             (
                 "Open Local Folder Workspace…",
-                "Add a new Layer-1 workspace from a local directory (⇧⌘O)",
+                open_folder_subtitle.as_str(),
                 PaletteAction::OpenFolder,
             ),
             (
@@ -282,7 +286,7 @@ pub fn normalize_quick_connect(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.contains("://") || trimmed == "local" {
         trimmed.to_string()
-    } else if trimmed.starts_with("/dev/") || trimmed.to_ascii_uppercase().starts_with("COM") {
+    } else if trimmed.starts_with("/dev/") || zenterm_view_api::platform::is_windows_serial_port(trimmed) {
         format!("serial://{trimmed}?baud=115200")
     } else {
         format!("ssh://{trimmed}")
@@ -484,6 +488,8 @@ mod tests {
                 baud: 115_200,
             }
         );
+        assert_eq!(normalize_quick_connect("compute-1"), "ssh://compute-1");
+        assert_eq!(normalize_quick_connect("COM3"), "serial://COM3?baud=115200");
     }
 
     #[test]

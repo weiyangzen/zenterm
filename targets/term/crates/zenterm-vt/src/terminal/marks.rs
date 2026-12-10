@@ -17,6 +17,7 @@ use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::TermMode;
 use alacritty_terminal::term::cell::Cell;
 
+use super::text;
 use crate::types::PromptMark;
 
 /// Most marks retained (oldest dropped first).
@@ -27,8 +28,27 @@ struct Mark {
     /// `scrolled + line` at record time.
     abs: i64,
     kind: PromptMark,
-    /// Cell-buffer address of the marked row (identity for re-resolution after resize).
+    /// Cell-buffer address of the marked row (identity for row-only resizes and scroll tracking).
     row: usize,
+}
+
+#[derive(Debug)]
+struct MarkSnapshot {
+    old_line: i32,
+    text: String,
+}
+
+/// Primary-grid positions and row text captured right before [`alacritty_terminal::Term::resize`].
+///
+/// Column resizes may reallocate every row's `Vec<Cell>`, allowing the system allocator (notably
+/// glibc `malloc`) to reuse a freed row buffer address for a completely different row (pointer
+/// ABA). Capturing trimmed text lets [`PromptIndex::on_resize`] verify matches by content instead
+/// of trusting raw addresses across column changes.
+#[derive(Debug)]
+pub(crate) struct ResizeSnapshot {
+    old_cols: usize,
+    old_history: i32,
+    entries: Vec<MarkSnapshot>,
 }
 
 /// See the module docs.
@@ -39,12 +59,58 @@ pub(crate) struct PromptIndex {
     scrolled: i64,
     /// Row identity of the primary screen's top line at the last check.
     sentinel: Option<usize>,
+    /// Last observed column width of the primary grid (used if a resize occurs on alt screen).
+    primary_cols: usize,
     /// A resize happened while the alternate screen was active.
     needs_resolve: bool,
 }
 
 fn row_id(grid: &Grid<Cell>, line: i32) -> usize {
     std::ptr::from_ref(&grid[Line(line)][Column(0)]).addr()
+}
+
+fn trimmed_row_text(grid: &Grid<Cell>, line: i32, buf: &mut String) -> String {
+    buf.clear();
+    text::row_text(grid, Line(line), buf, None);
+    buf.trim_end_matches(' ').to_owned()
+}
+
+fn prefix_reflow_match(old: &str, cand: &str, old_cols: usize, new_cols: usize) -> bool {
+    if cand.is_empty() || old.is_empty() {
+        return false;
+    }
+    if new_cols < old_cols {
+        let min_chars = new_cols.saturating_sub(1).max(1);
+        old.starts_with(cand) && cand.chars().count() >= min_chars
+    } else {
+        let min_chars = old_cols.saturating_sub(1).max(1);
+        cand.starts_with(old) && old.chars().count() >= min_chars
+    }
+}
+
+fn pick_nearest_line(
+    min_line: i32,
+    top: i32,
+    bottom: i32,
+    expected: i32,
+    preferred: Option<i32>,
+    row_texts: &[String],
+    mut predicate: impl FnMut(&str) -> bool,
+) -> Option<i32> {
+    let mut best: Option<(u32, bool, i32)> = None;
+    for line in min_line..bottom {
+        let cand = &row_texts[(line - top) as usize];
+        if !predicate(cand) {
+            continue;
+        }
+        let dist = line.abs_diff(expected);
+        let not_preferred = preferred != Some(line);
+        let key = (dist, not_preferred, line);
+        if best.is_none_or(|cur| key < cur) {
+            best = Some(key);
+        }
+    }
+    best.map(|(_, _, line)| line)
 }
 
 fn on_primary<T>(term: &Term<T>) -> bool {
@@ -68,10 +134,11 @@ impl PromptIndex {
             return;
         }
         if self.needs_resolve {
-            self.resolve(term);
+            self.resolve(term, None);
             return;
         }
         let grid = term.grid();
+        self.primary_cols = grid.columns();
         let top = row_id(grid, 0);
         let Some(sentinel) = self.sentinel.replace(top) else {
             return;
@@ -106,6 +173,7 @@ impl PromptIndex {
             return;
         }
         let grid = term.grid();
+        self.primary_cols = grid.columns();
         if self.sentinel.is_none() || self.marks.is_empty() {
             self.sentinel = Some(row_id(grid, 0));
         }
@@ -124,35 +192,131 @@ impl PromptIndex {
         });
     }
 
+    /// Snapshot primary-grid lines and trimmed text immediately before resizing `term`.
+    pub(crate) fn before_resize<T>(&self, term: &Term<T>) -> Option<ResizeSnapshot> {
+        if self.marks.is_empty() || !on_primary(term) || self.needs_resolve {
+            return None;
+        }
+        let grid = term.grid();
+        let old_cols = grid.columns();
+        let old_rows = grid.screen_lines() as i32;
+        let old_history = grid.history_size() as i32;
+        let top = -old_history;
+        let mut buf = String::with_capacity(old_cols);
+        let entries = self
+            .marks
+            .iter()
+            .map(|mark| {
+                let rel = mark.abs - self.scrolled;
+                let in_bounds = rel >= i64::from(top) && rel < i64::from(old_rows);
+                let old_line = i32::try_from(rel)
+                    .unwrap_or(if rel < 0 { top } else { old_rows - 1 })
+                    .clamp(top, old_rows - 1);
+                let text = if in_bounds {
+                    trimmed_row_text(grid, old_line, &mut buf)
+                } else {
+                    String::new()
+                };
+                MarkSnapshot { old_line, text }
+            })
+            .collect();
+        Some(ResizeSnapshot {
+            old_cols,
+            old_history,
+            entries,
+        })
+    }
+
     /// Re-anchor marks after a resize (reflow moves rows between lines).
-    pub(crate) fn on_resize<T>(&mut self, term: &Term<T>) {
+    pub(crate) fn on_resize<T>(&mut self, term: &Term<T>, snapshot: Option<ResizeSnapshot>) {
         if self.marks.is_empty() {
             return;
         }
         if on_primary(term) {
-            self.resolve(term);
+            self.resolve(term, snapshot);
         } else {
             self.needs_resolve = true;
         }
     }
 
-    fn resolve<T>(&mut self, term: &Term<T>) {
+    fn resolve<T>(&mut self, term: &Term<T>, snapshot: Option<ResizeSnapshot>) {
         self.needs_resolve = false;
         let grid = term.grid();
-        let top = -(grid.history_size() as i32);
+        let new_cols = grid.columns();
+        let new_history = grid.history_size() as i32;
+        let top = -new_history;
         let bottom = grid.screen_lines() as i32;
         let by_id: HashMap<usize, i32> = (top..bottom).map(|l| (row_id(grid, l), l)).collect();
         let scrolled = self.scrolled;
-        for mark in &mut self.marks {
-            let line = match by_id.get(&mark.row) {
-                Some(&line) => line,
-                // The row was reallocated (columns grew): keep the old line, clamped.
-                None => i32::try_from(mark.abs - scrolled)
-                    .unwrap_or(top)
-                    .clamp(top, bottom - 1),
-            };
-            mark.abs = scrolled + i64::from(line);
-            mark.row = row_id(grid, line);
+
+        match snapshot {
+            Some(snap) if snap.old_cols != new_cols && snap.entries.len() == self.marks.len() => {
+                // Columns changed: row Vec<Cell> buffers may have been reallocated with reused
+                // addresses, so anchor strictly by trimmed text rather than raw row pointers.
+                let mut buf = String::with_capacity(new_cols);
+                let row_texts: Vec<String> = (top..bottom)
+                    .map(|l| trimmed_row_text(grid, l, &mut buf))
+                    .collect();
+                let history_delta = snap.old_history - new_history;
+                let mut prev: Option<(i32, i32)> = None;
+                for (mark, entry) in self.marks.iter_mut().zip(&snap.entries) {
+                    let line = if let Some((prev_old, prev_new)) = prev.filter(|&(po, _)| po == entry.old_line) {
+                        let _ = prev_old;
+                        prev_new
+                    } else {
+                        let min_line = prev.map_or(top, |(_, pn)| (pn + 1).min(bottom - 1));
+                        let expected = entry
+                            .old_line
+                            .saturating_add(history_delta)
+                            .clamp(min_line, bottom - 1);
+                        let preferred = by_id.get(&mark.row).copied();
+                        if entry.text.is_empty() {
+                            expected
+                        } else {
+                            pick_nearest_line(min_line, top, bottom, expected, preferred, &row_texts, |c| {
+                                c == entry.text
+                            })
+                            .or_else(|| {
+                                pick_nearest_line(min_line, top, bottom, expected, preferred, &row_texts, |c| {
+                                    prefix_reflow_match(&entry.text, c, snap.old_cols, new_cols)
+                                })
+                            })
+                            .unwrap_or_else(|| entry.old_line.clamp(min_line, bottom - 1))
+                        }
+                    };
+                    prev = Some((entry.old_line, line));
+                    mark.abs = scrolled + i64::from(line);
+                    mark.row = row_id(grid, line);
+                }
+            }
+            Some(_) => {
+                // Row-only resize: alacritty rotates row allocations in place without reallocating.
+                for mark in &mut self.marks {
+                    let line = match by_id.get(&mark.row) {
+                        Some(&line) => line,
+                        None => i32::try_from(mark.abs - scrolled)
+                            .unwrap_or(top)
+                            .clamp(top, bottom - 1),
+                    };
+                    mark.abs = scrolled + i64::from(line);
+                    mark.row = row_id(grid, line);
+                }
+            }
+            None => {
+                // Resize occurred while the alternate screen was active (no primary snapshot).
+                // Only trust row buffer addresses if the primary column width stayed unchanged.
+                let trust_ids = self.primary_cols == new_cols;
+                for mark in &mut self.marks {
+                    let line = match trust_ids.then(|| by_id.get(&mark.row).copied()).flatten() {
+                        Some(line) => line,
+                        None => i32::try_from(mark.abs - scrolled)
+                            .unwrap_or(top)
+                            .clamp(top, bottom - 1),
+                    };
+                    mark.abs = scrolled + i64::from(line);
+                    mark.row = row_id(grid, line);
+                }
+            }
         }
         let mut last = i64::MIN;
         self.marks.retain(|m| {
@@ -160,6 +324,7 @@ impl PromptIndex {
             last = last.max(m.abs);
             keep
         });
+        self.primary_cols = new_cols;
         self.sentinel = Some(row_id(grid, 0));
     }
 

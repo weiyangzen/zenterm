@@ -33,7 +33,7 @@ pub fn rc_file_text(shell: ShellKind) -> &'static str {
         ShellKind::Bash => BASH_INTEGRATION,
         ShellKind::Fish => FISH_INTEGRATION,
         ShellKind::Pwsh => PWSH_INTEGRATION,
-        ShellKind::Other => "",
+        ShellKind::Cmd | ShellKind::Other => "",
     }
 }
 

@@ -13,19 +13,38 @@ ssh = ["dep:zenterm-conn", "dep:tokio"]
 
 [dependencies]
 portable-pty = "0.9"
-nix = { version = "0.31", default-features = false, features = ["signal"] }
 anyhow = { workspace = true }
 tracing = { workspace = true }
 zenterm-conn = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.31", default-features = false, features = ["signal"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 libproc = "0.15"
 libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
 tokio = { workspace = true }
 
-[lints]
-workspace = true
+# Allowlisted in verify/lib/unsafe_allowlist.txt for Windows Job Object and process-name shims only.
+# On macOS and Linux, src/lib.rs upgrades this to `#![forbid(unsafe_code)]`.
+[lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "allow"
+unused_must_use = "deny"
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+print_stderr = "allow"

@@ -17,7 +17,16 @@ toml = "1"
 # Comment-preserving rewrites of settings.toml (env::write_global).
 toml_edit = "0.25.21"
 serde_json = { workspace = true }
+notify = { version = "8", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
 notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1", default-features = false, features = ["std", "process"] }
+
+[target.'cfg(windows)'.dependencies]
+zenterm-secrets = { path = "../zenterm-secrets", default-features = false }
 
 [dev-dependencies]
 tempfile = { workspace = true }

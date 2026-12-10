@@ -39,12 +39,21 @@ pub const FILE: Command = Command {
     hidden: false,
 };
 
+fn has_windows_drive(p: &str) -> bool {
+    let b = p.as_bytes();
+    b.len() >= 2
+        && b[0].is_ascii_alphabetic()
+        && b[1] == b':'
+        && (b.len() == 2 || matches!(b[2], b'/' | b'\\'))
+}
+
 /// Resolves a plain path or a `zt://` URI on this host.
 fn resolve(arg: &str) -> Result<PathBuf> {
     let Some(rest) = arg.strip_prefix("zt://") else {
         return Ok(PathBuf::from(arg));
     };
     let (conn, path) = match rest.split_once('/') {
+        Some((c, p)) if has_windows_drive(p) => (c, p.to_owned()),
         Some((c, p)) => (c, format!("/{p}")),
         None => (rest, "/".to_owned()),
     };
@@ -187,6 +196,14 @@ mod tests {
             PathBuf::from("/etc/hosts")
         );
         assert_eq!(resolve("zt:///tmp").expect("empty conn"), PathBuf::from("/tmp"));
+        assert_eq!(
+            resolve("zt://local/C:/Users/dev").expect("win slash"),
+            PathBuf::from("C:/Users/dev")
+        );
+        assert_eq!(
+            resolve(r"zt://local/D:\work").expect("win backslash"),
+            PathBuf::from(r"D:\work")
+        );
         assert_eq!(resolve("rel/p").expect("plain"), PathBuf::from("rel/p"));
         assert!(resolve("zt://prod-box/etc").is_err());
     }

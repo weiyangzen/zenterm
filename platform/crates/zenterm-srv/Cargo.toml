@@ -34,7 +34,12 @@ parking_lot = { workspace = true }
 crossbeam-channel = { workspace = true }
 regex = { workspace = true }
 dirs = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
 nix = { version = "0.31", default-features = false, features = ["signal"] }
+
+[target.'cfg(windows)'.dependencies]
+tokio = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

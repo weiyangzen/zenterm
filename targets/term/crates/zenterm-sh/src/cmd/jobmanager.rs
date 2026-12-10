@@ -6,7 +6,10 @@
 //! `--db` says otherwise. `--detach` relaunches the holder in its own process
 //! group with null stdio, prints its pid and returns.
 
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command as Process, Stdio};
 use std::time::Duration;
@@ -81,12 +84,21 @@ fn config(m: &Matches) -> Result<JobServerConfig> {
 fn detach() -> Result<u32> {
     let exe = std::env::current_exe().map_err(|e| CliError::io("locate zt", e))?;
     let args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--detach").collect();
-    let child = Process::new(exe)
-        .args(args)
+    let mut cmd = Process::new(exe);
+    cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    cmd.process_group(0);
+    #[cfg(windows)]
+    {
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+    }
+    let child = cmd
         .spawn()
         .map_err(|e| CliError::io("start detached job holder", e))?;
     Ok(child.id())
@@ -155,10 +167,7 @@ mod tests {
 
     #[test]
     fn serves_and_exits_when_idle() {
-        let d = tempfile::Builder::new()
-            .prefix("ztj")
-            .tempdir_in("/tmp")
-            .expect("tmp");
+        let d = tempfile::Builder::new().prefix("ztj").tempdir().expect("tmp");
         let sock = d.path().join("j.sock");
         let db = d.path().join("j.db");
         let s = sock.to_str().expect("utf8");

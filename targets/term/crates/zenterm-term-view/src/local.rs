@@ -144,30 +144,74 @@ pub fn command_backend(
     })
 }
 
-/// The user's shell: `$SHELL`, else the platform default.
-pub fn user_shell() -> String {
-    std::env::var("SHELL")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| {
-            if cfg!(target_os = "macos") {
-                "/bin/zsh"
-            } else {
-                "/bin/bash"
+#[cfg(windows)]
+fn find_in_path(candidates: &[&str]) -> Option<String> {
+    let path_var = std::env::var_os("PATH")?;
+    for name in candidates {
+        for dir in std::env::split_paths(&path_var) {
+            let full = dir.join(name);
+            if full.is_file() {
+                return Some(full.to_string_lossy().into_owned());
             }
-            .into()
-        })
+        }
+    }
+    None
+}
+
+/// The user's shell: `$SHELL` (when usable on Unix) or PowerShell / `COMSPEC` on Windows.
+pub fn user_shell() -> String {
+    #[cfg(windows)]
+    {
+        if let Some(found) = find_in_path(&["pwsh.exe", "powershell.exe"]) {
+            return found;
+        }
+        if let Ok(comspec) = std::env::var("COMSPEC")
+            && !comspec.is_empty()
+        {
+            return comspec;
+        }
+        "cmd.exe".to_owned()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var("SHELL")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "/bin/zsh".to_owned())
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        if let Ok(shell) = std::env::var("SHELL")
+            && !shell.is_empty()
+        {
+            let p = Path::new(&shell);
+            if !p.is_absolute() || p.is_file() {
+                return shell;
+            }
+        }
+        if Path::new("/bin/bash").is_file() {
+            "/bin/bash".to_owned()
+        } else {
+            "/bin/sh".to_owned()
+        }
+    }
 }
 
 /// The directory a pane starts in: the spec's cwd when it is an existing directory, else
-/// `$HOME`, else `/`.
-fn start_dir(spec: &BlockSpec) -> PathBuf {
+/// the user's home directory, else the filesystem root (`C:\` on Windows, `/` on Unix).
+pub(crate) fn start_dir(spec: &BlockSpec) -> PathBuf {
     spec.cwd
         .as_deref()
         .map(PathBuf::from)
         .filter(|p| p.is_dir())
         .or_else(dirs::home_dir)
-        .unwrap_or_else(|| PathBuf::from("/"))
+        .unwrap_or_else(|| {
+            if cfg!(windows) {
+                PathBuf::from(r"C:\")
+            } else {
+                PathBuf::from("/")
+            }
+        })
 }
 
 /// The layered environment overrides that apply to a spawn of `spec`: `spec.env` minus
@@ -289,6 +333,7 @@ pub fn local_backend() -> BackendFactory {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::time::{Duration, Instant};
     use zenterm_view_api::view_kind;
 
@@ -310,12 +355,15 @@ mod tests {
         );
         assert!(s.cwd.is_dir(), "missing cwd falls back to an existing dir");
         assert_eq!((s.size.rows, s.size.cols), (30, 100));
-        use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(run.path().join("shell"))
-            .expect("dir")
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o700, "private run dir");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(run.path().join("shell"))
+                .expect("dir")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o700, "private run dir");
+        }
     }
 
     fn set(k: &str, v: &str) -> EnvOverride {
@@ -374,6 +422,7 @@ mod tests {
         assert_eq!(s.env.last().map(|(k, _)| k.as_str()), Some(ENV_SOCK));
     }
 
+    #[cfg(unix)]
     #[test]
     fn command_blocks_get_the_layered_env() {
         let run = tempfile::tempdir().expect("tempdir");
@@ -399,6 +448,7 @@ mod tests {
         b.kill();
     }
 
+    #[cfg(unix)]
     #[test]
     fn command_backend_runs_the_spec_command() {
         let run = tempfile::tempdir().expect("tempdir");
@@ -434,6 +484,7 @@ mod tests {
         p.kill();
     }
 
+    #[cfg(unix)]
     #[test]
     fn local_pty_round_trip() {
         let run = tempfile::tempdir().expect("tempdir");

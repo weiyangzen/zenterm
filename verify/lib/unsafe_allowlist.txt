@@ -1,4 +1,6 @@
 # crates permitted to contain `unsafe` (thin audited OS shims only). Every unsafe
 # block/fn/impl must be preceded by a `// SAFETY:` comment within 3 lines.
+# On macOS and Linux all three crates still enforce `#![forbid(unsafe_code)]`.
 zenterm-pty
 zenterm-secrets
+zenterm-rpc

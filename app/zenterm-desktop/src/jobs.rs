@@ -11,7 +11,7 @@ use zenterm_term_view::DurableJobs;
 use zenterm_view_api::BlockId;
 
 /// File name of the holder binary, shipped next to the app binary.
-pub const HOLDER_BIN: &str = "zenterm-jobd";
+pub const HOLDER_BIN: &str = if cfg!(windows) { "zenterm-jobd.exe" } else { "zenterm-jobd" };
 /// How long start-up waits for a freshly started holder to answer.
 const HOLDER_WAIT: Duration = Duration::from_secs(3);
 /// How often jobs of closed panes are reaped.
@@ -65,16 +65,22 @@ pub fn ensure_holder(jobs: &DurableJobs) -> bool {
 }
 
 fn start_holder(bin: &Path, socket: &Path) -> std::io::Result<()> {
-    let status = Command::new(bin)
-        .arg("--socket")
+    let mut cmd = Command::new(bin);
+    cmd.arg("--socket")
         .arg(socket)
         .arg("--idle-exit")
         .arg(HOLDER_IDLE_EXIT_SECS.to_string())
         .arg("--detach")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()?;
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+        cmd.creation_flags(0x0000_0008 | 0x0000_0200 | 0x0800_0000);
+    }
+    let status = cmd.status()?;
     if status.success() {
         Ok(())
     } else {

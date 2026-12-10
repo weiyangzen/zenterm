@@ -1,6 +1,6 @@
 [package]
 name = "zenterm-rpc"
-description = "Zero-TCP local RPC: 0600 Unix-domain socket, peer-UID verification, length-prefixed JSON frames, router and blocking client."
+description = "Zero-TCP local IPC: 0600 Unix-domain socket (Unix) or owner-SID Named Pipe (Windows), peer credential verification, length-prefixed JSON frames, router and blocking client."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,10 +14,35 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 parking_lot = { workspace = true }
 crossbeam-channel = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
 nix = { version = "0.31", default-features = false, features = ["socket", "user", "fs", "poll"] }
+
+[target.'cfg(windows)'.dependencies]
+zenterm-secrets = { path = "../zenterm-secrets", default-features = false }
+sha2 = { workspace = true }
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
+  "Win32_System_Pipes",
+  "Win32_System_Threading",
+] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
 
-[lints]
-workspace = true
+# Allowlisted in verify/lib/unsafe_allowlist.txt for Windows Named Pipe overlapped I/O only.
+# On macOS and Linux, src/lib.rs upgrades this to `#![forbid(unsafe_code)]`.
+[lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "allow"
+unused_must_use = "deny"
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+print_stderr = "allow"

@@ -11,7 +11,7 @@ pub const SHELLS: &[&str] = &["zsh", "bash", "fish", "pwsh"];
 /// with its canonical name, or `None` for an unsupported shell.
 pub fn rc_text(name: &str) -> Option<(&'static str, &'static str)> {
     match detect_shell(name) {
-        ShellKind::Other => None,
+        ShellKind::Other | ShellKind::Cmd => None,
         kind => Some((kind.name(), rc_file_text(kind))),
     }
 }
