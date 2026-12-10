@@ -275,6 +275,7 @@ mod imp {
     const CONNECT_WAIT_BUDGET: Duration = Duration::from_secs(5);
     static PAIR_SEQ: AtomicU64 = AtomicU64::new(0);
 
+    #[derive(Debug)]
     struct OwnedHandle(HANDLE);
     // SAFETY: Win32 kernel event and named-pipe handles are safe to transfer and share across
     // threads when overlapped I/O uses a distinct OVERLAPPED+event per operation.
@@ -781,7 +782,7 @@ mod imp {
                     Some(ERROR_IO_PENDING) => {
                         let handles = [ev.0, self.wake_ev.0];
                         let wait_ms = timeout.map_or(INFINITE, |d| {
-                            d.as_millis().min(u64::from(INFINITE - 1)) as u32
+                            d.as_millis().min(u128::from(INFINITE - 1)) as u32
                         });
                         // SAFETY: handles holds 2 valid Win32 event handles.
                         let w = unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, wait_ms) };
