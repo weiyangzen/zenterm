@@ -303,9 +303,16 @@ pub fn plan(req: &Value) -> Result<HostRequest, HostError> {
         "send" => Err(HostError::Refused("zt send is only permitted over authenticated local UDS".into())),
         verb @ ("view" | "edit") => {
             let path = text(req, "path", 4096).ok_or(HostError::Unsupported)?;
-            let mut spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), view_kind::PREVIEW);
-            spec.meta.insert(zenterm_files_view::META_FILE.into(), Value::String(path.clone()));
-            spec.meta.insert("edit".into(), Value::Bool(verb == "edit"));
+            let kind = if verb == "view" && Path::new(&path).is_dir() {
+                view_kind::FILES
+            } else {
+                view_kind::PREVIEW
+            };
+            let mut spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), kind);
+            if kind == view_kind::PREVIEW {
+                spec.meta.insert(zenterm_files_view::META_FILE.into(), Value::String(path.clone()));
+                spec.meta.insert("edit".into(), Value::Bool(verb == "edit"));
+            }
             spec.cwd = Some(path);
             open_request(req, spec)
         }

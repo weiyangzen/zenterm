@@ -153,13 +153,16 @@ impl WindowShell {
             .flex()
             .flex_1()
             .min_w_0()
+            .overflow_hidden()
             .items_center()
             .gap(px(s.xs + s.xxs))
             .when(!active, |d| d.opacity(c.inactive_header_opacity))
-            .child(icon(kind_icon, ty.ui_size_small, fg))
+            .child(div().flex_none().child(icon(kind_icon, ty.ui_size_small, fg)))
             .child(
                 div()
-                    .flex_shrink_0()
+                    .flex_shrink()
+                    .min_w_0()
+                    .truncate()
                     .text_color(fg)
                     .when(active, |d| d.font_weight(FontWeight::MEDIUM))
                     .child(title.clone()),

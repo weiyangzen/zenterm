@@ -12,6 +12,7 @@ VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 ARCH="$(uname -m)"
 while IFS= read -r kv; do export "$kv"; done < <(packaging/load_author_env.sh packaging/author.env)
 export ZENTERM_GIT_HASH="${ZENTERM_GIT_HASH:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"
+export ZT_GIT_HASH="${ZT_GIT_HASH:-$ZENTERM_GIT_HASH}"
 
 OUT="${ZT_RELEASE_OUT:-target/release-bundle-linux-$VERSION}"
 STAGE_NAME="zenterm-${VERSION}-${ARCH}-linux"

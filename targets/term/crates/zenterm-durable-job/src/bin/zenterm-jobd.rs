@@ -79,10 +79,10 @@ fn detach() -> Result<u32, String> {
     cmd.process_group(0);
     #[cfg(windows)]
     {
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        // DETACHED_PROCESS and CREATE_NO_WINDOW are mutually exclusive per Win32 CreateProcessW docs.
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+        cmd.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
     }
     let child = cmd
         .spawn()

@@ -43,7 +43,7 @@ impl Render for WindowShell {
             .relative()
             .flex()
             .flex_col()
-            .when(self.style.opaque, |d| d.bg(self.colors.window_bg))
+            .when(!cfg!(target_os = "macos") || self.style.opaque, |d| d.bg(self.colors.window_bg))
             .font_family(t.typography.ui_family.clone())
             .text_size(px(t.typography.ui_size))
             .text_color(self.colors.text)

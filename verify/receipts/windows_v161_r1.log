@@ -1,0 +1,2827 @@
+=== [W1.0] Environment ===
+VerifiedAndReputablePolicyState=0
+rustc: rustc 1.97.1 (8bab26f4f 2026-07-14)
+cargo: cargo 1.97.1 (c980f4866 2026-06-30)
+nasm:  NASM version 3.02 compiled on Jun 28 2026
+fxc:   C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\fxc.exe
+python: Python 3.14.6
+os: Microsoft Windows 11 专业版 Build=26300
+gpu: AMD Radeon 780M Graphics Driver=32.0.31021.5001
+gpu: NVIDIA Quadro P620 Driver=32.0.15.8278
+=== [W1.1] Version lock & blueprint & security audits ===
+version = "1.6.1"
+unsafe audit: 29 crate(s), 0 error(s); allowlist=['zenterm-pty', 'zenterm-rpc', 'zenterm-secrets']
+unsafe_audit_rc=0
+boundary check: 29 workspace crates, 0 violation(s)
+boundary_check_rc=0
+secret scan: 0 hit(s)
+secret_scan_rc=0
+=== [W1.2] Banned crate check ===
+ok: zero banned crates on x86_64-pc-windows-msvc
+=== [W1.3] Quick proc-macro2 smoke ===
+   Compiling proc-macro2 v1.0.107
+   Compiling serde_core v1.0.230
+   Compiling getrandom v0.4.3
+   Compiling serde v1.0.230
+   Compiling serde_json v1.0.157
+    Checking itoa v1.0.19
+    Checking cfg-if v1.0.5
+    Checking memchr v2.8.3
+   Compiling quote v1.0.47
+   Compiling zmij v1.0.23
+   Compiling thiserror v2.0.21
+   Compiling syn v3.0.10
+    Checking uuid v1.29.3
+   Compiling serde_derive v1.0.230
+   Compiling thiserror-impl v2.0.21
+    Checking zenterm-view-api v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-view-api)
+    Checking zenterm-core v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.49s
+smoke_check_rc=0
+=== [W1.4] cargo test --workspace --no-fail-fast ===
+warning: output filename collision at C:\Users\Panda\src\zenterm\target\debug\examples\golden.exe
+  |
+  = note: the example target `golden` in package `zenterm-settings-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-settings-view)` has the same output filename as the example target `golden` in package `zenterm-files-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-files-view)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at C:\Users\Panda\src\zenterm\target\debug\examples\golden.pdb
+  |
+  = note: the example target `golden` in package `zenterm-settings-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-settings-view)` has the same output filename as the example target `golden` in package `zenterm-files-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-files-view)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at C:\Users\Panda\src\zenterm\target\debug\examples\golden.exe
+  |
+  = note: the example target `golden` in package `zenterm-term-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-term-view)` has the same output filename as the example target `golden` in package `zenterm-settings-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-settings-view)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at C:\Users\Panda\src\zenterm\target\debug\examples\golden.pdb
+  |
+  = note: the example target `golden` in package `zenterm-term-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-term-view)` has the same output filename as the example target `golden` in package `zenterm-settings-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-settings-view)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at C:\Users\Panda\src\zenterm\target\debug\examples\golden.exe
+  |
+  = note: the example target `golden` in package `zenterm-window-shell v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-window-shell)` has the same output filename as the example target `golden` in package `zenterm-term-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-term-view)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at C:\Users\Panda\src\zenterm\target\debug\examples\golden.pdb
+  |
+  = note: the example target `golden` in package `zenterm-window-shell v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-window-shell)` has the same output filename as the example target `golden` in package `zenterm-term-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-term-view)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+   Compiling getrandom v0.4.3
+   Compiling serde_core v1.0.230
+   Compiling libm v0.2.16
+   Compiling typeid v1.0.3
+   Compiling erased-serde v0.4.11
+   Compiling num-traits v0.2.19
+   Compiling crossbeam-utils v0.8.23
+   Compiling syn v2.0.119
+   Compiling syn v3.0.10
+   Compiling parking_lot_core v0.9.12
+   Compiling serde_json v1.0.157
+   Compiling memchr v2.8.3
+   Compiling libc v0.2.191
+   Compiling zmij v1.0.23
+   Compiling bytes v1.12.2
+   Compiling stable_deref_trait v1.2.1
+   Compiling arrayvec v0.7.9
+   Compiling jobserver v0.1.35
+   Compiling version_check v0.9.5
+   Compiling tracing-core v0.1.36
+   Compiling simd-adler32 v0.3.10
+   Compiling parking v2.2.1
+   Compiling futures-sink v0.3.34
+   Compiling cc v1.13.0
+   Compiling parking_lot v0.12.5
+   Compiling futures-channel v0.3.34
+   Compiling atomic-waker v1.1.2
+   Compiling anyhow v1.0.105
+   Compiling winapi v0.3.9
+   Compiling futures-task v0.3.34
+   Compiling adler2 v2.0.1
+   Compiling concurrent-queue v2.5.0
+   Compiling serde v1.0.230
+   Compiling thiserror v1.0.69
+   Compiling crc32fast v1.5.6
+   Compiling mio v1.2.5
+   Compiling socket2 v0.6.5
+   Compiling miniz_oxide v0.9.1
+   Compiling windows-link v0.1.3
+   Compiling windows-link v0.101.0
+   Compiling event-listener v5.4.2
+   Compiling windows-sys v0.101.0
+   Compiling futures-lite v2.7.0
+   Compiling flate2 v1.1.11
+   Compiling either v1.19.0
+   Compiling event-listener-strategy v0.5.4
+   Compiling serde_fmt v1.1.0
+   Compiling bitflags v2.13.2
+   Compiling indexmap v2.14.2
+   Compiling generic-array v0.14.7
+   Compiling tempfile v3.27.0
+   Compiling windows-sys v0.61.2
+   Compiling value-bag-serde1 v1.14.1
+   Compiling value-bag v1.14.1
+   Compiling aho-corasick v1.1.5
+   Compiling crossbeam-epoch v0.9.21
+   Compiling unicase v2.10.0
+   Compiling regex-syntax v0.8.12
+   Compiling log v0.4.35
+   Compiling piper v0.2.5
+   Compiling base64 v0.22.1
+   Compiling synstructure v0.14.0
+   Compiling rustix v1.1.6
+   Compiling async-task v4.8.0
+   Compiling crossbeam-deque v0.8.8
+   Compiling async-channel v2.5.0
+   Compiling windows-result v0.3.4
+   Compiling errno v0.3.15
+   Compiling async-io v2.6.0
+   Compiling rayon-core v1.13.0
+   Compiling semver v1.0.28
+   Compiling bitflags v1.3.2
+   Compiling blocking v1.7.0
+   Compiling rustc_version v0.4.1
+   Compiling regex-automata v0.4.19
+   Compiling polling v3.12.0
+   Compiling num-integer v0.1.47
+   Compiling hybrid-array v0.4.15
+   Compiling getrandom v0.2.17
+   Compiling writeable v0.6.4
+   Compiling bytemuck v1.25.2
+   Compiling hashbrown v0.17.2
+   Compiling utf_types v1.0.0
+   Compiling zerocopy v0.8.66
+   Compiling litemap v0.8.3
+   Compiling utf8_iter v1.1.0
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling http v1.6.0
+   Compiling rustversion v1.0.23
+   Compiling icu_properties_data v2.4.0
+   Compiling object v0.39.1
+   Compiling dunce v1.0.5
+   Compiling icu_normalizer_data v2.4.0
+   Compiling digest v0.10.7
+   Compiling winapi-util v0.1.11
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling async-lock v3.5.0
+   Compiling windows-strings v0.4.2
+   Compiling untrusted v0.9.0
+   Compiling httparse v1.10.1
+   Compiling new_debug_unreachable v1.0.6
+   Compiling mime v0.3.18
+   Compiling digest v0.11.3
+   Compiling same-file v1.0.6
+   Compiling http-body v1.1.0
+   Compiling rayon v1.12.0
+   Compiling num-bigint v0.4.8
+   Compiling async-executor v1.14.1
+   Compiling mime_guess v2.0.5
+   Compiling ring v0.17.14
+   Compiling vswhom-sys v0.1.3
+   Compiling euclid v0.22.14
+   Compiling slotmap v1.1.1
+   Compiling miniz_oxide v0.8.9
+   Compiling bstr v1.14.0
+   Compiling windows_x86_64_msvc v0.53.1
+   Compiling try-lock v0.2.5
+   Compiling fnv v1.0.7
+   Compiling ryu v1.0.23
+   Compiling target-features v0.1.6
+   Compiling rustls v0.23.48
+   Compiling cpufeatures v0.2.17
+   Compiling rustc-hash v2.1.4
+   Compiling globset v0.4.22
+   Compiling ar_archive_writer v0.5.5
+   Compiling want v0.3.2
+   Compiling num-rational v0.4.2
+   Compiling walkdir v2.5.1
+   Compiling sha2 v0.11.3
+   Compiling async-process v2.5.0
+   Compiling itertools v0.14.0
+   Compiling core_maths v0.1.1
+   Compiling fdeflate v0.3.7
+   Compiling as-slice v0.2.1
+   Compiling weezl v0.1.12
+   Compiling getrandom v0.3.4
+   Compiling compression-core v0.4.34
+   Compiling winnow v1.0.5
+   Compiling float-cmp v0.9.0
+   Compiling quick-error v2.0.1
+   Compiling av-scenechange v0.14.1
+   Compiling percent-encoding v2.3.2
+   Compiling deflate64 v0.1.12
+   Compiling paste v1.0.15
+   Compiling built v0.8.1
+   Compiling ref-cast v1.0.27
+   Compiling tower-service v0.3.3
+   Compiling compression-codecs v0.4.49
+   Compiling psm v0.1.32
+   Compiling form_urlencoded v1.2.3
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling strict-num v0.1.1
+   Compiling aligned v0.4.3
+   Compiling ttf-parser v0.25.1
+   Compiling rust-embed-utils v8.14.0
+   Compiling sha2 v0.10.9
+   Compiling lyon_geom v1.0.20
+   Compiling encoding_rs v0.8.44
+   Compiling regex v1.13.2
+   Compiling serde_derive_internals v0.30.0
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling serde_spanned v1.1.3
+   Compiling schannel v0.1.30
+   Compiling home v0.5.12
+   Compiling no_std_io2 v0.9.4
+   Compiling nom v8.0.0
+   Compiling serde_json_lenient v0.2.4
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling color_quant v1.1.0
+   Compiling y4m v0.8.0
+   Compiling filetime v0.2.30
+   Compiling rav1e v0.8.1
+   Compiling pastey v0.1.1
+   Compiling mac v0.1.1
+   Compiling event-listener v2.5.3
+   Compiling arrayref v0.3.9
+   Compiling tiny-skia-path v0.11.4
+   Compiling async-channel v1.9.0
+   Compiling futf v0.1.5
+   Compiling toml v1.2.3+spec-1.1.0
+   Compiling bitstream-io v4.10.0
+   Compiling lyon_path v1.0.19
+   Compiling windows-targets v0.53.5
+   Compiling vswhom v0.1.0
+   Compiling async-compression v0.4.54
+   Compiling maybe-rayon v0.1.1
+   Compiling async-global-executor v2.4.1
+   Compiling stacker v0.1.25
+   Compiling async-fs v2.2.0
+   Compiling async-net v2.0.0
+   Compiling winreg v0.56.0
+   Compiling rgb v0.8.53
+   Compiling dirs-sys v0.3.7
+   Compiling kv-log-macro v1.0.7
+   Compiling windows-threading v0.1.0
+   Compiling windows-strings v0.3.1
+   Compiling kurbo v0.11.3
+   Compiling proc-macro-error-attr2 v2.0.0
+   Compiling sync_wrapper v1.0.2
+   Compiling siphasher v1.0.4
+   Compiling waker-fn v1.2.0
+   Compiling imgref v1.12.3
+   Compiling utf-8 v0.7.6
+   Compiling memmap2 v0.9.12
+   Compiling unicode-bidi-mirroring v0.4.0
+   Compiling simdutf8 v0.1.5
+   Compiling byteorder-lite v0.1.0
+   Compiling pin-utils v0.1.1
+   Compiling fastrand v1.9.0
+   Compiling heck v0.5.0
+   Compiling winsafe v0.0.19
+   Compiling unicode-properties v0.1.5
+   Compiling tower-layer v0.3.3
+   Compiling tinyvec v1.13.3
+   Compiling unicode-script v0.5.9
+   Compiling multiversion_no_op v1.0.0
+   Compiling simd_helpers v0.1.1
+   Compiling unicode-ccc v0.4.0
+   Compiling zune-core v0.5.4
+   Compiling core_detect v1.0.0
+   Compiling noop_proc_macro v0.3.0
+   Compiling dyn-clone v1.0.20
+   Compiling zune-jpeg v0.5.15
+   Compiling fontdb v0.23.0
+   Compiling rustybuzz v0.20.1
+   Compiling svgtypes v0.15.3
+   Compiling proc-macro-error2 v2.0.1
+   Compiling image-webp v0.2.5
+   Compiling futures-lite v1.13.0
+   Compiling async-std v1.13.2
+   Compiling loop9 v0.1.5
+   Compiling tendril v0.4.3
+   Compiling windows-registry v0.4.0
+   Compiling which v6.0.3
+   Compiling dirs v4.0.0
+   Compiling smol v2.0.2
+   Compiling embed-resource v3.0.12
+   Compiling rand_core v0.9.5
+   Compiling png v0.17.16
+   Compiling gpui_collections v0.2.2
+   Compiling http-body-util v0.1.5
+   Compiling simplecss v0.2.2
+   Compiling zune-inflate v0.2.54
+   Compiling avif-serialize v0.8.9
+   Compiling bit_field v0.10.4
+   Compiling pico-args v0.5.0
+   Compiling imagesize v0.13.0
+   Compiling ipnet v2.12.3
+   Compiling take-until v0.2.0
+   Compiling pxfm v0.1.30
+   Compiling fax v0.2.7
+   Compiling xmlwriter v0.1.0
+   Compiling unicode-vo v0.1.0
+   Compiling roxmltree v0.20.0
+   Compiling convert_case v0.4.0
+   Compiling zune-core v0.4.12
+   Compiling unicode-bidi v0.3.18
+   Compiling data-url v0.3.2
+   Compiling lebe v0.5.3
+   Compiling dtor-proc-macro v0.0.5
+   Compiling float_next_after v1.0.0
+   Compiling shlex v1.3.0
+   Compiling lyon_tessellation v1.0.23
+   Compiling usvg v0.45.1
+   Compiling zune-jpeg v0.4.21
+   Compiling gpui v0.2.2
+   Compiling tiny-skia v0.11.4
+   Compiling dtor v0.0.6
+   Compiling lyon_algorithms v1.0.22
+   Compiling gif v0.13.3
+   Compiling gif v0.14.2
+   Compiling png v0.18.1
+   Compiling qoi v0.4.1
+   Compiling nanorand v0.7.0
+   Compiling moxcms v0.8.1
+   Compiling crossbeam-queue v0.3.14
+   Compiling spin v0.9.9
+   Compiling static_assertions v1.1.0
+   Compiling ctor-proc-macro v0.0.6
+   Compiling sha1_smol v1.0.1
+   Compiling svg_fmt v0.4.5
+   Compiling atomic v0.5.3
+   Compiling pollster v0.2.5
+   Compiling grid v0.18.0
+   Compiling etagere v0.2.15
+   Compiling uuid v1.29.3
+   Compiling flume v0.11.1
+   Compiling taffy v0.9.0
+   Compiling ctor v0.4.3
+   Compiling resvg v0.45.1
+   Compiling lyon v1.0.19
+   Compiling gpui_sum_tree v0.2.2
+   Compiling windows-registry v0.5.3
+   Compiling inventory v0.3.25
+   Compiling num_cpus v1.17.0
+   Compiling raw-window-handle v0.6.2
+   Compiling seahash v4.1.0
+   Compiling tree-sitter-language v0.1.9
+   Compiling cpubits v0.1.1
+   Compiling base64ct v1.8.3
+   Compiling option-ext v0.2.0
+   Compiling windows-result v0.4.1
+   Compiling dirs-sys v0.5.0
+   Compiling windows-strings v0.5.1
+   Compiling dirs v6.0.0
+   Compiling ff v0.14.0
+   Compiling pem-rfc7468 v1.0.0
+   Compiling phc v0.6.1
+   Compiling windows-threading v0.2.1
+   Compiling base16ct v1.0.0
+   Compiling group v0.14.0
+   Compiling serial2 v0.2.39
+   Compiling password-hash v0.6.1
+   Compiling cmake v0.1.58
+   Compiling keccak v0.2.2
+   Compiling fs_extra v1.3.0
+   Compiling curve25519-dalek v5.1.0
+   Compiling byteorder v1.5.1
+   Compiling crossbeam-channel v0.5.17
+   Compiling aws-lc-rs v1.19.0
+   Compiling hex v0.4.3
+   Compiling hashbrown v0.14.5
+   Compiling jiff-core v1.1.0
+   Compiling serde_bytes v0.11.19
+   Compiling hex-literal v1.1.0
+   Compiling md5 v0.8.1
+   Compiling data-encoding v2.11.1
+   Compiling sha1 v0.10.7
+   Compiling hmac v0.12.1
+   Compiling glob v0.3.4
+   Compiling dashmap v6.2.1
+   Compiling vcpkg v0.2.15
+   Compiling pkg-config v0.3.34
+   Compiling hashlink v0.12.2
+   Compiling zeroize_derive v1.5.0
+   Compiling tracing-attributes v0.1.31
+   Compiling thiserror-impl v1.0.69
+   Compiling windows-interface v0.59.3
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_derive v1.0.230
+   Compiling futures-macro v0.3.34
+   Compiling zerofrom-derive v0.1.8
+   Compiling tokio-macros v2.7.2
+   Compiling yoke-derive v0.8.4
+   Compiling windows-implement v0.60.2
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling zerocopy-derive v0.8.66
+   Compiling zeroize v1.9.2
+   Compiling rustls-pki-types v1.16.0
+   Compiling tokio v1.54.1
+   Compiling futures-util v0.3.34
+   Compiling equator-macro v0.4.2
+   Compiling pin-project-internal v1.2.0
+   Compiling windows-core v0.61.2
+   Compiling rustls-webpki v0.103.17
+   Compiling ref-cast-impl v1.0.27
+   Compiling profiling-procmacros v1.0.18
+   Compiling arg_enum_proc_macro v0.3.4
+   Compiling tracing v0.1.44
+   Compiling thiserror v2.0.21
+   Compiling futures-executor v0.3.34
+   Compiling profiling v1.0.18
+   Compiling futures v0.3.34
+   Compiling rustls-native-certs v0.8.5
+   Compiling schemars_derive v1.2.3
+   Compiling rust-embed-impl v8.14.0
+   Compiling multiversion-macros v0.8.1
+   Compiling num-derive v0.4.2
+   Compiling equator v0.4.2
+   Compiling aligned-vec v0.6.4
+   Compiling tokio-util v0.7.20
+   Compiling v_frame v0.3.9
+   Compiling tower v0.5.3
+   Compiling av1-grain v0.2.5
+   Compiling tokio-socks v0.5.3
+   Compiling h2 v0.4.21
+   Compiling tokio-rustls v0.26.6
+   Compiling rust-embed v8.14.0
+   Compiling windows-future v0.2.1
+   Compiling windows-numerics v0.2.0
+   Compiling windows-collections v0.2.0
+   Compiling rustls-pemfile v2.2.0
+   Compiling windows v0.61.3
+   Compiling stacksafe-macro v0.1.4
+   Compiling derive_more v0.99.20
+   Compiling gpui_derive_refineable v0.2.2
+   Compiling strum_macros v0.27.2
+   Compiling zerofrom v0.1.8
+   Compiling yoke v0.8.4
+   Compiling zerovec v0.11.9
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling icu_locale_core v2.4.0
+   Compiling zerotrie v0.2.5
+   Compiling icu_collections v2.4.0
+   Compiling hyper v1.13.0
+   Compiling pin-project v1.2.0
+   Compiling icu_provider v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling hyper-util v0.1.21
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling hyper-rustls v0.27.10
+   Compiling async_zip v0.0.17
+   Compiling half v2.7.1
+   Compiling ppv-lite86 v0.2.21
+   Compiling url v2.5.9
+   Compiling serde_urlencoded v0.7.1
+   Compiling rand_chacha v0.9.0
+   Compiling tiff v0.11.3
+   Compiling ravif v0.13.0
+   Compiling zed-reqwest v0.12.15-zed
+   Compiling gpui_perf v0.2.2
+   Compiling zed-async-tar v0.5.0-zed
+   Compiling rand v0.9.5
+   Compiling gpui_refineable v0.2.2
+   Compiling multiversion v0.8.1
+   Compiling schemars v1.2.3
+   Compiling exr v1.74.3
+   Compiling postage v0.5.0
+   Compiling gpui_semantic_version v0.2.2
+   Compiling gpui_util_macros v0.2.2
+   Compiling stacksafe v0.1.4
+   Compiling gpui-macros v0.2.2
+   Compiling secrecy v0.10.3
+   Compiling gpui_util v0.2.2
+   Compiling zenterm-secrets v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-secrets)
+   Compiling block-padding v0.4.2
+   Compiling inout v0.2.6
+   Compiling cipher v0.5.2
+   Compiling universal-hash v0.6.1
+   Compiling polyval v0.7.3
+   Compiling ctr v0.10.1
+   Compiling ghash v0.6.0
+   Compiling aes v0.9.4
+   Compiling aead v0.6.1
+   Compiling hmac v0.13.0
+   Compiling aes-gcm v0.11.1
+   Compiling crypto-bigint v0.7.11
+   Compiling der v0.8.3
+   Compiling pbkdf2 v0.13.0
+   Compiling salsa20 v0.11.0
+   Compiling image v0.25.10
+   Compiling scrypt v0.12.0
+   Compiling cbc v0.2.1
+   Compiling windows-core v0.62.2
+   Compiling blake2 v0.11.0
+   Compiling windows-numerics v0.3.1
+   Compiling spki v0.8.1
+   Compiling pkcs5 v0.8.1
+   Compiling windows-future v0.3.2
+   Compiling windows-collections v0.3.2
+   Compiling pkcs8 v0.11.0
+   Compiling signature v3.0.0
+   Compiling windows v0.62.2
+   Compiling strum v0.27.2
+   Compiling argon2 v0.6.0
+   Compiling sec1 v0.8.1
+   Compiling hkdf v0.13.0
+   Compiling elliptic-curve v0.14.3
+   Compiling primefield v0.14.0
+   Compiling rfc6979 v0.6.0
+   Compiling chacha20 v0.10.2
+   Compiling wnaf v0.14.1
+   Compiling sponge-cursor v0.1.0
+   Compiling primeorder v0.14.0
+   Compiling ecdsa v0.17.0
+   Compiling aws-lc-sys v0.47.0
+   Compiling shake v0.1.0
+   Compiling ssh-encoding v0.4.0-rc.2
+   Compiling module-lattice v0.2.4
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling rand v0.10.4
+   Compiling crypto-primes v0.7.2
+   Compiling ed25519 v3.0.0
+   Compiling pkcs1 v0.8.0
+   Compiling blowfish v0.10.0
+   Compiling poly1305 v0.9.1
+   Compiling bcrypt-pbkdf v0.11.0
+   Compiling p521 v0.14.0
+   Compiling ssh-cipher v0.4.0-rc.0
+   Compiling rsa v0.10.0
+   Compiling p256 v0.14.0
+   Compiling gpui_http_client v0.2.2
+   Compiling p384 v0.14.0
+   Compiling ml-dsa v0.1.2
+   Compiling sha3 v0.12.0
+   Compiling ed25519-dalek v3.0.0
+   Compiling sha1 v0.11.0
+   Compiling kem v0.3.0
+   Compiling delegate v0.13.5
+   Compiling ssh-key v0.7.0-rc.13
+   Compiling ml-kem v0.3.4
+   Compiling num-bigint v0.5.1
+   Compiling russh-cryptovec v0.66.0
+   Compiling russh-util v0.66.0
+   Compiling jiff v1.1.0
+   Compiling enum_dispatch v0.3.13
+   Compiling libsqlite3-sys v0.39.1
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling fallible-iterator v0.3.0
+   Compiling lazy_static v1.5.1
+   Compiling zenterm-wps v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-wps)
+   Compiling notify-types v2.3.1
+   Compiling russh-sftp v4.0.0
+   Compiling toml_edit v0.25.21+spec-1.1.0
+   Compiling notify v8.2.2
+   Compiling zenterm-rpc v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-rpc)
+   Compiling cfg_aliases v0.1.1
+   Compiling nix v0.28.0
+   Compiling winreg v0.10.1
+   Compiling shared_library v0.1.9
+   Compiling filedescriptor v0.8.3
+   Compiling downcast-rs v1.2.1
+   Compiling shell-words v1.1.1
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling portable-pty v0.9.0
+   Compiling cursor-icon v1.2.0
+   Compiling vte v0.15.0
+   Compiling zenterm-shell-integration v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-shell-integration)
+   Compiling windows-targets v0.52.6
+   Compiling windows-sys v0.59.0
+   Compiling tree-sitter v0.25.10
+   Compiling miow v0.6.1
+   Compiling unicode-width v0.2.3
+   Compiling pageant v0.2.5
+   Compiling thread-priority v3.1.1
+   Compiling trash v5.4.0
+   Compiling alacritty_terminal v0.26.0
+   Compiling tree-sitter-cpp v0.23.4
+   Compiling tree-sitter-xml v0.7.0
+   Compiling tree-sitter-yaml v0.7.2
+   Compiling tree-sitter-python v0.25.0
+   Compiling rusqlite v0.41.1
+   Compiling tree-sitter-glsl v0.2.0
+   Compiling tree-sitter-css v0.25.0
+   Compiling tree-sitter-c v0.24.2
+   Compiling tree-sitter-erlang v0.22.0
+   Compiling tree-sitter-sequel v0.3.13
+   Compiling tree-sitter-rust v0.24.2
+   Compiling tree-sitter-php v0.25.2
+   Compiling tree-sitter-ruby v0.23.1
+   Compiling tree-sitter-elixir v0.3.5
+   Compiling tree-sitter-javascript v0.25.0
+   Compiling tree-sitter-gleam v1.0.0
+   Compiling tree-sitter-html v0.23.2
+   Compiling tree-sitter-scala v0.26.14
+   Compiling tree-sitter-ini v1.4.0
+   Compiling tree-sitter-objc v3.0.2
+   Compiling tree-sitter-go v0.25.0
+   Compiling tree-sitter-proto v0.6.1
+   Compiling tree-sitter-typescript v0.23.2
+   Compiling tree-sitter-nix v0.3.0
+   Compiling tree-sitter-ocaml v0.26.0
+   Compiling tree-sitter-zig v1.1.2
+   Compiling tree-sitter-cmake v0.7.6
+   Compiling tree-sitter-dart v0.3.0
+   Compiling tree-sitter-diff v0.1.0
+   Compiling tree-sitter-bash v0.25.1
+   Compiling tree-sitter-c-sharp v0.24.0
+   Compiling tree-sitter-toml-ng v0.7.0
+   Compiling tree-sitter-make v1.1.1
+   Compiling tree-sitter-json v0.24.8
+   Compiling tree-sitter-elm v5.9.4
+   Compiling tree-sitter-r v1.3.0
+   Compiling tree-sitter-java v0.23.5
+   Compiling tree-sitter-regex v0.25.0
+   Compiling tree-sitter-lua v0.5.0
+   Compiling pulldown-cmark v0.13.6
+   Compiling rtrb v0.3.6
+   Compiling streaming-iterator v0.1.9
+   Compiling csv-core v0.1.13
+   Compiling zenterm-settings-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-settings-view)
+   Compiling csv v1.4.0
+   Compiling tree-sitter-highlight v0.25.10
+   Compiling sharded-slab v0.1.7
+   Compiling matchers v0.2.0
+   Compiling tracing-log v0.2.0
+   Compiling nu-ansi-term v0.50.3
+   Compiling thread_local v1.1.10
+   Compiling ntapi v0.4.3
+   Compiling zenterm-sh v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-sh)
+   Compiling tracing-subscriber v0.3.23
+   Compiling sysinfo v0.37.2
+   Compiling russh v0.66.0
+   Compiling zenterm-view-api v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-view-api)
+   Compiling zenterm-core v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-core)
+   Compiling zenterm-cwd v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-cwd)
+   Compiling zenterm-config v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-config)
+   Compiling zenterm-layout v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-layout)
+   Compiling zenterm-store v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-store)
+   Compiling zenterm-vt v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-vt)
+   Compiling zenterm-vault v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-vault)
+   Compiling zenterm-workspace-model v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-workspace-model)
+   Compiling zenterm-two-layer-tabbar v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-two-layer-tabbar)
+   Compiling zenterm-conn v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-conn)
+   Compiling zenterm-window-shell v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-window-shell)
+   Compiling zenterm-pty v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-pty)
+   Compiling zenterm-fs v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-fs)
+   Compiling zenterm-srv v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-srv)
+   Compiling zenterm-side-widgets v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-side-widgets)
+   Compiling zenterm-hosts-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-hosts-view)
+   Compiling zenterm-durable-job v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-durable-job)
+   Compiling zenterm-file-preview v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-file-preview)
+   Compiling zenterm-files-model v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-files-model)
+   Compiling zenterm-term-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-term-view)
+   Compiling zenterm-files-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-files-view)
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_durable_job-1c4e6705347934a8.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_durable_job-1c4e6705347934a8.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_pty-88e25e6d7d1974d3.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_pty-88e25e6d7d1974d3.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-durable-job` (lib test) generated 1 warning
+warning: `zenterm-pty` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\examples\widgets.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\examples\widgets.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-side-widgets` (example "widgets") generated 1 warning
+   Compiling zenterm-desktop v1.6.1 (C:\Users\Panda\src\zenterm\app\zenterm-desktop)
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_jobd-87917b4f98f8eef4.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_jobd-87917b4f98f8eef4.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_jobd.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_jobd.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-durable-job` (bin "zenterm-jobd" test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_srv-8f2e2389cb998404.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_srv-8f2e2389cb998404.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-srv` (lib test) generated 1 warning
+warning: `zenterm-durable-job` (bin "zenterm-jobd") generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\loopback-b9d77adb8a13b4e7.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\loopback-b9d77adb8a13b4e7.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-conn` (test "loopback") generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_fs-17e3757498f0c8c3.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_fs-17e3757498f0c8c3.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-fs` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_srv.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_srv.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\in_process-6322f1c379f69da0.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\in_process-6322f1c379f69da0.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-srv` (test "in_process") generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_hosts_view-cd06dacb0e1d214c.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_hosts_view-cd06dacb0e1d214c.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\security_corpus-c03a108e492ac087.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\security_corpus-c03a108e492ac087.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-hosts-view` (lib test) generated 1 warning
+warning: `zenterm-srv` (bin "zenterm-srv") generated 1 warning
+warning: `zenterm-file-preview` (test "security_corpus") generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\v15_features-f7483c4b8b31d00a.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\v15_features-f7483c4b8b31d00a.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-conn` (test "v15_features") generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_side_widgets-a155cd2dfdb956c4.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_side_widgets-a155cd2dfdb956c4.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-side-widgets` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_files_view-0d2fd62bd89e708f.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_files_view-0d2fd62bd89e708f.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-files-view` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_sh-de122ef459d7a5dc.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_sh-de122ef459d7a5dc.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-sh` (bin "zenterm-sh" test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_files_model-a48fb351e520c6a4.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_files_model-a48fb351e520c6a4.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-files-model` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_term_view-e06b25e40d9046ae.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_term_view-e06b25e40d9046ae.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-term-view` (lib test) generated 1 warning
+error: linking with `link.exe` failed: exit code: 1104
+  |
+  = note: "C:\\Program Files (x86)\\Microsoft Visual Studio\\18\\BuildTools\\VC\\Tools\\MSVC\\14.51.36231\\bin\\HostX64\\x64\\link.exe" "/NOLOGO" "C:\\Users\\Panda\\src\\zenterm\\target\\debug\\examples\\rustcSD6eaR\\symbols.o" "<102 object files omitted>" "C:\\Users\\Panda\\src\\zenterm\\target\\debug\\deps/{libzenterm_term_view-f70ee73955b8ed22,libzenterm_shell_integration-34cabc203619d769,libzenterm_durable_job-c22ad702f6cf0c9a,libzenterm_store-866a41f8889d7931,librusqlite-89e5e8a45e4a650f,libhashlink-a1a76e42b9c3648a,liblibsqlite3_sys-9b71b61fe4117730,libfallible_streaming_iterator-3a93022f2f525099,libfallible_iterator-67a6c54f199be8e4,libzenterm_rpc-3b83e035b0530c47,libzenterm_wps-fe19288b3c66e1fc,libzenterm_core-9e2cba14335a4abb,libzenterm_pty-be41c35965feae16,libportable_pty-a4a79afaf7d89140,libshell_words-d76625f57bba08e6,libshared_library-f96d9ac759fe0ecb,liblazy_static-42a69d6542d8a8d6,libfiledescriptor-bf117f08cb002028,libwinreg-d4f5a4df6431d501,libdowncast_rs-0db4cdb1397a1b91,libzenterm_conn-7ad2dca0b25425f2,libglob-6c3ef6d1c3fdd764,libsha1-98dffe56460f8021,librussh_sftp-2a340c4841d2f354,libserde_bytes-de6f0cef15d9f111,libjiff-3be0939884a44ac3,libjiff_core-ad4058f01fcd8ebd,libdashmap-a04bcc4e9e0bee53,libhashbrown-6d49e81e9e2f4377,libserial2-ba9843624de0f25f,libhmac-4c93dc182835c96e,librussh-95732076a9b1da50,libpageant-a5a55e9f671ab30e,libmd5-9e5f9c19a9b2a11f,librussh_util-5f0e7637d061e2ec,libdata_encoding-804cf04945d6ed1f,libml_kem-eeb6a3518cd3548f,libkem-12d17ac5f38d34ae,libsha3-356eb4df5052fc5f,libnum_bigint-bf7317002d3dc7a2,librand-9bcd99a3a3ed3cef,libhex_literal-3cba4518e172b3f2,libaws_lc_rs-06cdbb25e7c8df7e,libaws_lc_sys-750dd956ffb9af50,libssh_key-bb043c8c1080af6f,libed25519_dalek-1420c2011b965eb8,libcurve25519_dalek-2816dcfd2873e451,libed25519-892d7beeb3d80ff1,libp521-ab8629fed62ff014,libp256-ca9fe55763f3e233,libsha1-3f9ae69431cd3bd5,libhex-e02ac444461e6c0b,libargon2-397967969373a143,libblake2-51e6df21c90b25c3,libpassword_hash-b108563c4c308ac3,libphc-07a02c6e0af0e53c,libp384-66cf3c66b466b35f,libprimeorder-01fb54881b89b4b9,libwnaf-df662184497a5d2b,libprimefield-e89a4de8d7102007,libecdsa-a43815ca1ea3a69f,librfc6979-d56dc4232059778b,libelliptic_curve-aa66073de2c9a276,libgroup-9bb0c398d1c2aba6,libff-a51e69a72066d9fe,libhkdf-8a5686627160af99,libml_dsa-98693b445aeb50a5,libshake-3ad1f1c6879db0b9,libsponge_cursor-99cc983a0fa3dd9d,libkeccak-df463ec063918d91,libmodule_lattice-dd11eba5710f2bc6,libbcrypt_pbkdf-f07d1980c712621b,libblowfish-8026c0f1dbd64cc8,libbyteorder-94c975b723fb1ed8,librsa-c121549030c5626b,libpkcs1-3c93a5e27561854a,libpkcs8-13878dd6056a577e,libpkcs5-073c8e67568ff2d8,libscrypt-25558858a0e4e394,libpbkdf2-bbe6df2f0925020d,libcbc-4670edf95d1b84aa,libspki-dba86ffd9172a53e,libhmac-d8662d191fd664ff,libcrypto_primes-16d511162358d8e9,libsignature-618526bc183e06dd,libssh_cipher-d5126531faa03cf7,libaes_gcm-0fd1ad2d901199e2,libctr-4e5e1a8242819b3d,libghash-192b39786af68ac8,libpolyval-537ff931b61b91a1,libpoly1305-b814d5c007a93a07,libuniversal_hash-a465d5a1bedb900e,libaead-dc8cac86bcad649e,libchacha20-ab12a17c4dd484e8,libaes-65db463f32a16b8c,libcipher-7211aa11041d307a,libinout-13ce5a6dc3f89610,libblock_padding-b5c6563d8f48b2da,libsec1-6240d61e38194afa,libder-c4fef978b9104f0b,libbase16ct-006a399d03450529,librussh_cryptovec-5c342fa52a370041,libssh_encoding-91a2b96a5a49ec0a,libcrypto_bigint-1f1434f25609a036,libcpubits-73440d149f4adea1,libpem_rfc7468-7ee47ad20df9064f,libbase64ct-5312b1869d27dbc9,libzenterm_vt-85381d02a68e1c0b,libthread_priority-31746947ed24616a,libwindows-2cb0bfd8f24dae3e,libwindows_core-0d4d7e5ace77a728,libwindows_strings-9c41e779ba9b7d18,libwindows_result-b12f24e58b6a5453,libzenterm_config-24aa35575cff97cb,libdirs-70c1df7ffab80867,libdirs_sys-10d90c2a3dfdaf1f,liboption_ext-b31737468e20d215,libzenterm_secrets-83263b4c2ebd37b1,libsecrecy-7be1caf770f0f210,libtoml-f763f2fcd5086a7e,libserde_spanned-d788c53c2907a9fa,libnotify-264e6b6d97941a2d,libnotify_types-697a0e378936b732,libtoml_edit-57ac11854c9e558e,libtoml_parser-0a06dd86106db16d,libwinnow-8eacf5ed4fa9f9bd,libtoml_writer-3dc560b0ae4925bc,libtoml_datetime-2ee34f9aa522b6ac,libalacritty_terminal-1c1e65075ec5f888,libmiow-9d429b3d3f33c82f,libwindows_sys-bf0f3aa666cd50f6,libwindows_targets-5c00d18065650f56,libvte-81429bbd53cadcd6,libcursor_icon-dab432a28dcfc795,libzenterm_cwd-82c62057370932dc,libcrossbeam_channel-c91d3e6ce2976b73,librtrb-ec649987e2fc1601,libzenterm_view_api-69a8b15848e3ea9f,libgpui-b9d3c5554bc1d8c5,librand-444ef89179d3a1f2,librand_chacha-342fe569b1359c00,libppv_lite86-3001e5e3f1067974,librand_core-c4577f1e190cd9ea,libgetrandom-7eb2a4e714d81570,libwindows_registry-14f5ecadc599dc60,libnum_cpus-0dae75bd4f173afc,libctor-314597fdbbe38f23,libdtor-ef46d9ba5c999e1e,libinventory-9e360b2818c20ad9,libresvg-7e7a76f814214865,libgif-defb810817860ee3,libzune_jpeg-4bc3cf23275bc6ce,libzune_core-518c4bff98917a1a,libusvg-3d3b557748af2b84,libunicode_bidi-047c6da64b8fa103,libunicode_vo-3d08f03206579594,libimagesize-64640a4e010aef61,libdata_url-76b2cbe511193f50,libxmlwriter-896ccb3e9aed7422,librustybuzz-a43d9ae13b677186,libunicode_bidi_mirroring-999dfa9fffffd3ff,libunicode_script-68e36a90e3e2cf78,libunicode_properties-168e57e16844aa29,libunicode_ccc-3381ff96d76f3cc8,libsimplecss-98c971c88fbbbaaf,libroxmltree-f8ba53466343ef3d,libsvgtypes-330858bd626effba,libkurbo-534457123bc35e67,libsiphasher-220ed50ce7a90840,libfontdb-aa6d6cb72aec102a,libmemmap2-e26b5d9c273be3f8,libtinyvec-adc9f7091103257b,libttf_parser-d5c12adb6caf7d14,libtiny_skia-f1159aaf7e4926c7,libpng-9f24f5e02b9863e7,libbitflags-9cfd8eaad6f303de,libtiny_skia_path-38976651b30075cb,libstrict_num-5f78daffd6925d72,libfloat_cmp-2ea2ae1a8ddf91b1,libarrayref-5fd7472ac48d8fee,libgpui_semantic_version-1307b8c69358fdc3,libstrum-cbcab30908751221,libseahash-8cfcb7c64e82d630,libraw_window_handle-3d243c9be97611d0,libuuid-7561f534fe0b8b9c,libsha1_smol-0d396114ea711309,libflume-c08051958f100080,libnanorand-ee4993792ec05e9c,libspin-deade7de636bbd6a,libwindows-54e39c0a2530f368,libwindows_future-75cc5029e95bf781,libwindows_collections-aecb51ec28abda6b,libwindows_numerics-2d8d28dad30abcae,libwindows_core-f0760161fdbb67a8,libwindows_strings-7c5cfcabadf2a918,liblyon-e89303a7700e8664,liblyon_tessellation-01b8f3c8d5ec3580,libfloat_next_after-dc5e1be6daf97dda,liblyon_algorithms-0b134197b6649455,liblyon_path-f4186cb1a5e0844c,liblyon_geom-099764ea624a9bd7,libetagere-1e5aa023e567cae2,libsvg_fmt-c7dcfaca6846a7ea,libeuclid-1144ec5ff3d1967f,libtaffy-df794633505264fa,libgrid-270bcc1ce367bab9,libgpui_sum_tree-b4c1610956b56953,libstacksafe-a3f0cc0e7fa3b851,libstacker-51de00e82cb3468a,libpsm-e391f8f49fa6be23,liblibc-47c25c8c301b362b,libgpui_refineable-fdab536daa9cf456,libimage-ed6fe7f854b756b4,libqoi-18a9a97f3f42164c,libmoxcms-a0e1a2b7161304e7,libpxfm-549323877efdd995,libimage_webp-d21cfdbf40e0181c,libtiff-65a96d961c09e3d1,libfax-01ddb6f1c2f31e9e,libpng-640f6da88f65848e,libfdeflate-e011f980e39fc26f,libexr-35a312cffa5faee2,libminiz_oxide-9ef61a8f8d6b116c,libzune_inflate-3fb46bb14dbd2c68,libmultiversion-7a2b14c421279b0f,libtarget_features-6b58b66f32d2321f,libbit_field-cf6596a6beed02e3,liblebe-9090f9903f793cc8,libhalf-a176afba9a37b51a,libzerocopy-63035b23b9fe567f,libzune_jpeg-ad2a8183af77d4a0,libzune_core-24b68858c4f8707b,libgif-85ac9ecc07b9c90e,libcolor_quant-269096f1d2107291,libweezl-835ca6ee8865123a,libbyteorder_lite-f3501da8f2d90c9e,libravif-85af72bef8af8b48,libloop9-fdf8440ad94370cf,libavif_serialize-2b9bef0d776c4edc,libquick_error-27756d7cbc9a1934,librgb-7b2dcd3c74fdf4d2,librav1e-c2b2cd8ef8643ac2,libprofiling-710ea07861c5c731,libav_scenechange-ab3c70804ef6e224,liby4m-544b975eaa0dba00,libaligned-a83bb19cdd51e57f,libas_slice-ad53765068b69aa5,libav1_grain-77d074b4a947bbf2,libnom-a3c12123a34d11da,libnum_rational-ffd82992ac9def8e,libnum_bigint-fab7ef705da9ff91,libnum_integer-0a96e2ca1706827e,libmaybe_rayon-d132683fc8d2f125,librayon-44ab1e0dffdd37e2,librayon_core-2fe699902b6d8946,libcrossbeam_deque-2d984110d5b63035,libcrossbeam_epoch-6791f1f858fa9a33,libv_frame-50e97e74de85e66c,libarrayvec-a8844f03f28b7917,libaligned_vec-007ddefdcfc32ed1,libequator-483577fe83be9e6a,libthiserror-bee5a4a004d97616,libbitstream_io-898a9bae866ce783,libimgref-f1cba472421ce836,libbytemuck-cd5b1af3e328c451,libnum_traits-763959ff6cab5e23,libgpui_http_client-eed3ebd333f2a984,libzed_async_tar-8e676c67adb2ae1f,libfiletime-01ec094812ef8b2c,libasync_std-00045ed8b649d3e6,libasync_global_executor-8b92484db54f61e4,libasync_channel-e72aa59cdec4a8ee,libevent_listener-f3c4ce2050c1c3b4,libpin_utils-573504eec22a4dca,libkv_log_macro-51a2c8cd77cbc975,libgpui_util-5293706926e350e9,librust_embed-2615968a88d42b3b,librust_embed_utils-c1472c00abae77c9,libwalkdir-3ec4c511f46176b9,libsame_file-b63e19e938c8330b,libwinapi_util-f1168051992f95a4,libsha2-8096c118a9ac46d3,libcpufeatures-8954cfa1b92e3e03,libdigest-7c0d61ccfabf7c4a,libconst_oid-16c8ad5d1474d75f,libcrypto_common-f277cdcc12bf56fb,libblock_buffer-7795b983c202c2a9,libhybrid_array-f8646ce4c20de5ba,libctutils-e34c0c80bb5ddc06,libcmov-89d4f0cd3462f2e5,libserde_json_lenient-12d106ec25299c48,libshlex-7d917b7d4251a84b,libwhich-59c5429a689a3f26,libwinsafe-dbe7a611ebd115ff,libhome-817099352cd9a95d,libdunce-3b9b51843a9b7d01,libdirs-48ace400b1671ee9,libdirs_sys-91927c00895cc50c,libwinapi-3e39bc13cddb1f6a,libtake_until-f3230f3df1a7ae5a,libschemars-253d387881ab0531,libdyn_clone-14b35fd5e82a3be6,libref_cast-6a74ab0642d5c68d,libtendril-e9f9ef2df22568fa,libutf8-90cfdd2877cabde3,libfutf-0d22686f16a3e5bd,libdebug_unreachable-5bc86f25a0cbe47f,libmac-92c188c3d9e8acef,libregex-d50cc5c3abc18f1d,libglobset-620f871689d17e2e,libregex_automata-a477186e1c1185ac,libregex_syntax-7c90fb743a495e1d,libbstr-bf4e231c743ce556,libaho_corasick-e4eb370072be9b1a,libfutures_lite-c76eb5043d4ab2f1,libfastrand-6974fcb8fbc0812f,libwaker_fn-6970c503a5228132,libsmol-0ecf1f794806e015,libasync_process-36a1487b1bc1bf02,libasync_net-489bf9709125ce18,libasync_io-0cd6a51d8ae734b9,libpolling-b5f9d3b40b176822,libwindows_sys-dff61ccdbf151b03,libwindows_link-011f6b050804d707,librustix-59b5a9235149f427,libbitflags-ce5e869c978f5cb4,liberrno-cffa5c2a56717cda,libasync_executor-94ab0d67cce26ed8,libasync_zip-38b8289e376bf05a,libpin_project-a6ea7212c801b221,libtempfile-46915f2fa38494e5,libgetrandom-887313d31e6e5ba0,librand_core-c3e4887d5cd3e6ce,libasync_fs-6d875522a2f4c4e6,libblocking-f0e995d7682424a1,libpiper-9ab54c43c2a76b81,libfutures_lite-775d9a39c882e7fd,libfastrand-42c2aa093983180e,libasync_task-dee1ebaf680f893a,libasync_channel-4d11b28ad22252ad,libconcurrent_queue-f7e2496f082a72ac,libcrossbeam_utils-9d4e7a6b594a44ad,libasync_lock-be8bbda13954655c,libevent_listener_strategy-5e4878ce05e9c1a5,libevent_listener-14150415c5a77122,libparking-4ee663f8c790335b,libzed_reqwest-c0daebb80aa10c28,libserde_urlencoded-6631c6080d54e423,libryu-e4428d07c4c0c5a6,libbase64-d5dcd9f04a88f6e8,librustls_pemfile-d8b7a93bc2d7de53,libwindows_registry-6576bb8d2febbdbb,libwindows_targets-785ff466e0cfcce3,libwindows_strings-a0646313e47f9b74,libwindows_result-17a494d47be81bec,libwindows_link-1dc870b9671c6e3c,libipnet-b3f6ace818c774e8,libtokio_socks-3a1a28f00db5383f,libthiserror-f65bad37695e7a15,libhyper_rustls-168799909528a228,librustls_native_certs-e330c4578b7f60d5,libschannel-c886a304a7d78f08,libtokio_rustls-6f3b5c5c37a27a63,librustls-44dab2157a488bfe,libwebpki-d68970aba383499b,libring-dd5be9147b526711,libgetrandom-afd4657c105ccd27,libuntrusted-3ea551509e924e0c,librustls_pki_types-5c38bfa06bed5ade,libzeroize-267788817965146e,libencoding_rs-ac9a0c5085f57507,libsimdutf8-42e18a5c64fc3e21,libcore_detect-5d586fd0dccf94cd,libmime_guess-611d0b6439d898ab,libunicase-f815456bfb0e88d4,libmime-5d6c5857f929cee3,libtower-9543e77eaf4305e1,libsync_wrapper-838e50f3f4997ac7,libtower_layer-2d668d8b448dd506,libhyper_util-7472c4c8d3ea9070,libtower_service-69f385da411146ab,libhyper-a51fa420dd0f9e36,libwant-d570cb1f267ee808,libtry_lock-acf5b12e567fa721,libhttparse-3ce1d89df8f880a3,libh2-63e7e8a9fd63208a,libtracing-66f937a75056c5ec,libtracing_core-25e95abcbe202917,libonce_cell-5b67412ee07d1e31,libfnv-dec023e9e77130e5,libatomic_waker-9243e582a2e16a5b,libtokio_util-7aea901a8086a9e4,libtokio-70b7d0ec76b67383,libsocket2-0a01f643f6a30346,libmio-075e81c5a7f73e8a,libwindows_sys-2065e34cc33afe85,libhttp_body_util-158b190bcb1bc49a,liblog-a5f22652b5b419d9,libvalue_bag-e16e7f8be52b36b9,libvalue_bag_serde1-1315c5a14f870d3e,libserde_fmt-20540f6bea3c88f3,liberased_serde-e6c0ed574e0972ec,libtypeid-e75cb1bb268b7152,libsha2-07d035dc70a3f5b0,libcpufeatures-fd680d65fd844270,libdigest-b473e075629bf9c0,libsubtle-1ff53356514ac710,libblock_buffer-63fad3ab6e8649fc,libcrypto_common-6d9c5e3a9efb6503,libgeneric_array-8eb781dc6b91b586,libtypenum-9fb705b77532fef2,libasync_compression-44013d31e320f29f,libcompression_codecs-1e59e02c3e2ecba4,libflate2-c2d804dbf16acbbf,libminiz_oxide-ad6bec9f67ed3b50,libsimd_adler32-abc2d8afa0ba3750,libcrc32fast-88308eaa28df94c6,libdeflate64-68c9dd4e56c9ae06,libcompression_core-eecb1e8f275082f6,liburl-d182520f7801efbd,libidna-978078b208235348,libidna_adapter-c37a6e054fbb9e18,libicu_properties-5facb4d6b7a9e28b,libicu_properties_data-4a2318af64671a8c,libicu_normalizer-b84fc0bf46cceec8,libicu_normalizer_data-2bb704ac2c293671,libicu_collections-a70f616415c385ca,libutf8_iter-cbb58bb0ac6ea6e9,libutf_types-0c621c7ab454c29a,libpotential_utf-73bb9c5689cef763,libicu_provider-8c48c3de94a1588a,libicu_locale_core-ce2eb88ead7531fb,libtinystr-f3e20ec0a8c5e909,liblitemap-42f7d7e6f88e41c9,libwriteable-ac70d0ee0e797ae9,libzerovec-f5958bb901c124bb,libzerotrie-cf09d51783172750,libyoke-399b8e99b5a6021c,libstable_deref_trait-316bc3dc29547d20,libzerofrom-e18d7400aafd6a20,libform_urlencoded-289d2ad5b2d01b8f,libpercent_encoding-89d7fa0bdfe6291c,libhttp_body-75754dc4d5ff0f01,libhttp-50a22d0fe4973f9b,libbytes-a562be5a02b47440,libslotmap-4c2c31c1a6a80246,libparking_lot-f15cdd864c01993e,libparking_lot_core-160aaf5f0d881fc7,libwindows_link-f543a2097a63a052,libcfg_if-efc60dcfcae4819a,libsmallvec-2f42d143be56016c,liblock_api-1ac0a0fbce5bccd4,libscopeguard-926888d888d69239,libitertools-a2afe08b15c8c1e4,libeither-96d0667412b5acad,libfutures-6e7a40ab757ce4dc,libfutures_executor-91db0c05b0dce755,libfutures_util-d9fed38891ddf8a3,libfutures_io-d066d2109851f5bf,libslab-db318075a0b27400,libfutures_channel-13941fee52c1d18b,libpin_project_lite-c382b518b5d63962,libfutures_sink-f4ad799090c8781e,libfutures_task-47c6cb05b1f15ba6,libfutures_core-7a6a7bf49d5d52de,libserde_json-16e5af927ba648db,libmemchr-dfb26a149460f23b,libitoa-ffc204a61246edef,libzmij-87b082945d6526ab,libgpui_collections-dc14f46e8d09d98c,librustc_hash-a878c96a29b632a2,libindexmap-5abbb79c63d2073e,libequivalent-08d30ae8a5f4c696,libhashbrown-b6c5f24ffdfb0f7f,libfoldhash-ddf029269078d193,libanyhow-e7d010cde687de72,libserde-7a159c3f3be68333,libserde_core-1b1f64158b601288,libunicode_width-82d640f7c50e59d9}.rlib" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-msvc\\lib/{libstd-*,libpanic_unwind-*,libcfg_if-*,libwindows_link-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libunwind-*,librustc_std_workspace_core-*,liballoc-*,libcore-*,libcompiler_builtins-*}.rlib" "C:\\Users\\Panda\\.cargo\\registry\\src\\index.crates.io-1949cf8c6b5b557f\\windows_x86_64_msvc-0.52.6\\lib\\windows.0.52.0.lib" "legacy_stdio_definitions.lib" "advapi32.lib" "kernel32.lib" "ktmw32.lib" "user32.lib" "advapi32.lib" "cfgmgr32.lib" "credui.lib" "gdi32.lib" "kernel32.lib" "msimg32.lib" "ole32.lib" "opengl32.lib" "secur32.lib" "shell32.lib" "synchronization.lib" "user32.lib" "winspool.lib" "ws2_32.lib" "C:\\Users\\Panda\\.cargo\\registry\\src\\index.crates.io-1949cf8c6b5b557f\\windows_x86_64_msvc-0.53.1\\lib\\windows.0.53.0.lib" "bcrypt.lib" "advapi32.lib" "kernel32.lib" "kernel32.lib" "kernel32.lib" "ntdll.lib" "userenv.lib" "ws2_32.lib" "dbghelp.lib" "/defaultlib:msvcrt" "/NXCOMPAT" "/LIBPATH:C:\\Users\\Panda\\src\\zenterm\\target\\debug\\build\\ring-9e56e9341c2c9d97\\out" "/LIBPATH:C:\\Users\\Panda\\src\\zenterm\\target\\debug\\build\\stacker-1718f0e6cb8a7711\\out" "/LIBPATH:C:\\Users\\Panda\\src\\zenterm\\target\\debug\\build\\psm-7b1d187c73dcb9ea\\out" "/LIBPATH:C:\\Users\\Panda\\src\\zenterm\\target\\debug\\build\\aws-lc-sys-38aec15df40afe04\\out" "/LIBPATH:C:\\Users\\Panda\\src\\zenterm\\target\\debug\\build\\libsqlite3-sys-44fdde13a45f98d6\\out" "/LIBPATH:C:\\Users\\Panda\\.cargo\\registry\\src\\index.crates.io-1949cf8c6b5b557f\\windows_x86_64_msvc-0.52.6\\lib" "/LIBPATH:C:\\Users\\Panda\\.cargo\\registry\\src\\index.crates.io-1949cf8c6b5b557f\\windows_x86_64_msvc-0.53.1\\lib" "/OUT:C:\\Users\\Panda\\src\\zenterm\\target\\debug\\examples\\golden.exe" "/OPT:REF,NOICF" "/DEBUG" "/PDBALTPATH:%_PDB%" "/NATVIS:<sysroot>\\lib\\rustlib\\etc\\intrinsic.natvis" "/NATVIS:<sysroot>\\lib\\rustlib\\etc\\liballoc.natvis" "/NATVIS:<sysroot>\\lib\\rustlib\\etc\\libcore.natvis" "/NATVIS:<sysroot>\\lib\\rustlib\\etc\\libstd.natvis" "/NATVIS:C:\\Users\\Panda\\src\\zenterm\\target\\debug\\examples\\rustcSD6eaR\\golden-0.natvis" "/NATVIS:C:\\Users\\Panda\\src\\zenterm\\target\\debug\\examples\\rustcSD6eaR\\golden-1.natvis" "/NATVIS:C:\\Users\\Panda\\src\\zenterm\\target\\debug\\examples\\rustcSD6eaR\\golden-2.natvis"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: LINK : fatal error LNK1104: 无法打开文件“C:\Users\Panda\src\zenterm\target\debug\examples\golden.exe”
+          
+
+error: could not compile `zenterm-term-view` (example "golden") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\examples\pty_flood.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\examples\pty_flood.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-term-view` (example "pty_flood") generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\examples\golden.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\examples\golden.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_file_preview-9a26656cce520406.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_file_preview-9a26656cce520406.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-files-view` (example "golden") generated 1 warning
+warning: `zenterm-file-preview` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_conn-f28910acd9d8c8fc.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_conn-f28910acd9d8c8fc.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-conn` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop-524c03fc765844d8.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop-524c03fc765844d8.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-desktop` (lib test) generated 1 warning
+workspace_test_rc=101
+=== [W1.5] Native MSVC + fxc.exe release build & zip bundle ===
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling getrandom v0.4.3
+   Compiling serde_core v1.0.230
+   Compiling tree-sitter-language v0.1.9
+   Compiling libm v0.2.16
+   Compiling typeid v1.0.3
+   Compiling erased-serde v0.4.11
+   Compiling crossbeam-utils v0.8.23
+   Compiling num-traits v0.2.19
+   Compiling stable_deref_trait v1.2.1
+   Compiling arrayvec v0.7.9
+   Compiling futures-sink v0.3.34
+   Compiling simd-adler32 v0.3.10
+   Compiling libc v0.2.191
+   Compiling parking v2.2.1
+   Compiling version_check v0.9.5
+   Compiling foldhash v0.2.0
+   Compiling futures-channel v0.3.34
+   Compiling jobserver v0.1.35
+   Compiling fastrand v2.5.0
+   Compiling atomic-waker v1.1.2
+   Compiling hashbrown v0.17.2
+   Compiling futures-task v0.3.34
+   Compiling adler2 v2.0.1
+   Compiling zmij v1.0.23
+   Compiling itoa v1.0.19
+   Compiling cc v1.13.0
+   Compiling crc32fast v1.5.6
+   Compiling scopeguard v1.2.0
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.5
+   Compiling equivalent v1.0.3
+   Compiling serde_json v1.0.157
+   Compiling miniz_oxide v0.9.1
+   Compiling windows-link v0.1.3
+   Compiling concurrent-queue v2.5.0
+   Compiling syn v2.0.119
+   Compiling syn v3.0.10
+   Compiling cpubits v0.1.1
+   Compiling windows-link v0.101.0
+   Compiling windows-sys v0.101.0
+   Compiling futures-lite v2.7.0
+   Compiling event-listener v5.4.2
+   Compiling windows-link v0.2.1
+   Compiling thiserror v2.0.21
+   Compiling flate2 v1.1.11
+   Compiling either v1.19.0
+   Compiling base64ct v1.8.3
+   Compiling event-listener-strategy v0.5.4
+   Compiling windows-sys v0.61.2
+   Compiling lock_api v0.4.14
+   Compiling aho-corasick v1.1.5
+   Compiling regex-syntax v0.8.12
+   Compiling serde v1.0.230
+   Compiling parking_lot_core v0.9.12
+   Compiling crossbeam-epoch v0.9.21
+   Compiling piper v0.2.5
+   Compiling tracing-core v0.1.36
+   Compiling unicase v2.10.0
+   Compiling async-task v4.8.0
+   Compiling crossbeam-deque v0.8.8
+   Compiling rustix v1.1.6
+   Compiling winapi v0.3.9
+   Compiling anyhow v1.0.105
+   Compiling async-channel v2.5.0
+   Compiling serde_fmt v1.1.0
+   Compiling bitflags v2.13.2
+   Compiling indexmap v2.14.2
+   Compiling windows-result v0.3.4
+   Compiling generic-array v0.14.7
+   Compiling async-io v2.6.0
+   Compiling errno v0.3.15
+   Compiling semver v1.0.28
+   Compiling rayon-core v1.13.0
+   Compiling typenum v1.20.1
+   Compiling thiserror v1.0.69
+   Compiling rustc_version v0.4.1
+   Compiling value-bag-serde1 v1.14.1
+   Compiling value-bag v1.14.1
+   Compiling blocking v1.7.0
+   Compiling ring v0.17.14
+   Compiling num-integer v0.1.47
+   Compiling getrandom v0.2.17
+   Compiling log v0.4.35
+   Compiling utf_types v1.0.0
+   Compiling regex-automata v0.4.19
+   Compiling litemap v0.8.3
+   Compiling zerocopy v0.8.66
+   Compiling bytemuck v1.25.2
+   Compiling hybrid-array v0.4.15
+   Compiling writeable v0.6.4
+   Compiling polling v3.12.0
+   Compiling utf8_iter v1.1.0
+   Compiling synstructure v0.14.0
+   Compiling http v1.6.0
+   Compiling target-features v0.1.6
+   Compiling rustversion v1.0.23
+   Compiling icu_properties_data v2.4.0
+   Compiling icu_normalizer_data v2.4.0
+   Compiling object v0.39.1
+   Compiling winapi-util v0.1.11
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling parking_lot v0.12.5
+   Compiling pem-rfc7468 v1.0.0
+   Compiling async-lock v3.5.0
+   Compiling windows-strings v0.4.2
+   Compiling zeroize_derive v1.5.0
+   Compiling windows-interface v0.59.3
+   Compiling windows-implement v0.60.2
+   Compiling tracing-attributes v0.1.31
+   Compiling thiserror-impl v1.0.69
+   Compiling equator-macro v0.4.2
+   Compiling zerocopy-derive v0.8.66
+   Compiling untrusted v0.9.0
+   Compiling futures-macro v0.3.34
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling zeroize v1.9.2
+   Compiling tokio-macros v2.7.2
+   Compiling serde_derive v1.0.230
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling thiserror-impl v2.0.21
+   Compiling futures-util v0.3.34
+   Compiling tokio v1.54.1
+   Compiling tracing v0.1.44
+   Compiling rustls-pki-types v1.16.0
+   Compiling block-padding v0.4.2
+   Compiling equator v0.4.2
+   Compiling inout v0.2.6
+   Compiling zerofrom v0.1.8
+   Compiling httparse v1.10.1
+   Compiling yoke v0.8.4
+   Compiling new_debug_unreachable v1.0.6
+   Compiling const-oid v0.10.3
+   Compiling aligned-vec v0.6.4
+   Compiling zerovec v0.11.9
+   Compiling zerotrie v0.2.5
+   Compiling digest v0.11.3
+   Compiling pin-project-internal v1.2.0
+   Compiling same-file v1.0.6
+   Compiling cipher v0.5.2
+   Compiling universal-hash v0.6.1
+   Compiling sha2 v0.11.3
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling icu_locale_core v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling http-body v1.1.0
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling rayon v1.12.0
+   Compiling num-bigint v0.4.8
+   Compiling vswhom-sys v0.1.3
+   Compiling async-executor v1.14.1
+   Compiling mime_guess v2.0.5
+   Compiling euclid v0.22.14
+   Compiling icu_provider v2.4.0
+   Compiling futures-executor v0.3.34
+   Compiling slotmap v1.1.1
+   Compiling miniz_oxide v0.8.9
+   Compiling bstr v1.14.0
+   Compiling rustls v0.23.48
+   Compiling windows_x86_64_msvc v0.53.1
+   Compiling ryu v1.0.23
+   Compiling cpufeatures v0.3.1
+   Compiling fnv v1.0.7
+   Compiling try-lock v0.2.5
+   Compiling want v0.3.2
+   Compiling globset v0.4.22
+   Compiling num-rational v0.4.2
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling futures v0.3.34
+   Compiling digest v0.10.7
+   Compiling rustls-webpki v0.103.17
+   Compiling walkdir v2.5.1
+   Compiling pin-project v1.2.0
+   Compiling polyval v0.7.3
+   Compiling tokio-util v0.7.20
+   Compiling ar_archive_writer v0.5.5
+   Compiling hmac v0.13.0
+   Compiling v_frame v0.3.9
+   Compiling windows-core v0.61.2
+   Compiling async-process v2.5.0
+   Compiling itertools v0.14.0
+   Compiling core_maths v0.1.1
+   Compiling fdeflate v0.3.7
+   Compiling as-slice v0.2.1
+   Compiling paste v1.0.15
+   Compiling getrandom v0.3.4
+   Compiling deflate64 v0.1.12
+   Compiling h2 v0.4.21
+   Compiling winnow v1.0.5
+   Compiling mime v0.3.18
+   Compiling ref-cast v1.0.27
+   Compiling base64 v0.22.1
+   Compiling weezl v0.1.12
+   Compiling built v0.8.1
+   Compiling percent-encoding v2.3.2
+   Compiling tower-service v0.3.3
+   Compiling quick-error v2.0.1
+   Compiling float-cmp v0.9.0
+   Compiling av-scenechange v0.14.1
+   Compiling compression-core v0.4.34
+   Compiling strict-num v0.1.1
+   Compiling form_urlencoded v1.2.3
+   Compiling compression-codecs v0.4.49
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling psm v0.1.32
+   Compiling aligned v0.4.3
+   Compiling ttf-parser v0.25.1
+   Compiling rav1e v0.8.1
+   Compiling idna_adapter v1.2.2
+   Compiling rust-embed-utils v8.14.0
+   Compiling ghash v0.6.0
+   Compiling lyon_geom v1.0.20
+   Compiling encoding_rs v0.8.44
+   Compiling aes v0.9.4
+   Compiling ctr v0.10.1
+   Compiling aead v0.6.1
+   Compiling regex v1.13.2
+   Compiling ref-cast-impl v1.0.27
+   Compiling arg_enum_proc_macro v0.3.4
+   Compiling profiling-procmacros v1.0.18
+   Compiling serde_derive_internals v0.30.0
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling serde_spanned v1.1.3
+   Compiling schannel v0.1.30
+   Compiling home v0.5.12
+   Compiling no_std_io2 v0.9.4
+   Compiling nom v8.0.0
+   Compiling cpufeatures v0.2.17
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling y4m v0.8.0
+   Compiling bitflags v1.3.2
+   Compiling color_quant v1.1.0
+   Compiling filetime v0.2.30
+   Compiling pastey v0.1.1
+   Compiling event-listener v2.5.3
+   Compiling mac v0.1.1
+   Compiling serde_json_lenient v0.2.4
+   Compiling arrayref v0.3.9
+   Compiling tiny-skia-path v0.11.4
+   Compiling async-channel v1.9.0
+   Compiling schemars_derive v1.2.3
+   Compiling futf v0.1.5
+   Compiling rustls-native-certs v0.8.5
+   Compiling toml v1.2.3+spec-1.1.0
+   Compiling bitstream-io v4.10.0
+   Compiling aes-gcm v0.11.1
+   Compiling profiling v1.0.18
+   Compiling lyon_path v1.0.19
+   Compiling rust-embed-impl v8.14.0
+   Compiling windows-targets v0.53.5
+   Compiling hyper v1.13.0
+   Compiling multiversion-macros v0.8.1
+   Compiling vswhom v0.1.0
+   Compiling idna v1.1.0
+   Compiling async-compression v0.4.54
+   Compiling half v2.7.1
+   Compiling maybe-rayon v0.1.1
+   Compiling async-global-executor v2.4.1
+   Compiling crypto-bigint v0.7.11
+   Compiling der v0.8.3
+   Compiling async-fs v2.2.0
+   Compiling dirs-sys v0.3.7
+   Compiling num-derive v0.4.2
+   Compiling async-net v2.0.0
+   Compiling winreg v0.56.0
+   Compiling rgb v0.8.53
+   Compiling kv-log-macro v1.0.7
+   Compiling hyper-util v0.1.21
+   Compiling stacker v0.1.25
+   Compiling proc-macro-error-attr2 v2.0.0
+   Compiling windows-strings v0.3.1
+   Compiling windows-threading v0.1.0
+   Compiling kurbo v0.11.3
+   Compiling sync_wrapper v1.0.2
+   Compiling noop_proc_macro v0.3.0
+   Compiling core_detect v1.0.0
+   Compiling tokio-rustls v0.26.6
+   Compiling tower-layer v0.3.3
+   Compiling unicode-ccc v0.4.0
+   Compiling zune-core v0.5.4
+   Compiling av1-grain v0.2.5
+   Compiling waker-fn v1.2.0
+   Compiling heck v0.5.0
+   Compiling rustc-hash v2.1.4
+   Compiling simd_helpers v0.1.1
+   Compiling utf-8 v0.7.6
+   Compiling pin-utils v0.1.1
+   Compiling multiversion_no_op v1.0.0
+   Compiling dyn-clone v1.0.20
+   Compiling imgref v1.12.3
+   Compiling unicode-properties v0.1.5
+   Compiling unicode-script v0.5.9
+   Compiling winsafe v0.0.19
+   Compiling fastrand v1.9.0
+   Compiling siphasher v1.0.4
+   Compiling memmap2 v0.9.12
+   Compiling tinyvec v1.13.3
+   Compiling unicode-bidi-mirroring v0.4.0
+   Compiling byteorder-lite v0.1.0
+   Compiling simdutf8 v0.1.5
+   Compiling rustybuzz v0.20.1
+   Compiling svgtypes v0.15.3
+   Compiling hyper-rustls v0.27.10
+   Compiling fontdb v0.23.0
+   Compiling image-webp v0.2.5
+   Compiling futures-lite v1.13.0
+   Compiling loop9 v0.1.5
+   Compiling gpui_collections v0.2.2
+   Compiling schemars v1.2.3
+   Compiling tendril v0.4.3
+   Compiling async-std v1.13.2
+   Compiling zune-jpeg v0.5.15
+   Compiling tower v0.5.3
+   Compiling proc-macro-error2 v2.0.1
+   Compiling windows-registry v0.4.0
+   Compiling windows-future v0.2.1
+   Compiling multiversion v0.8.1
+   Compiling smol v2.0.2
+   Compiling embed-resource v3.0.12
+   Compiling dirs v4.0.0
+   Compiling rust-embed v8.14.0
+   Compiling async_zip v0.0.17
+   Compiling url v2.5.9
+   Compiling rand_core v0.9.5
+   Compiling which v6.0.3
+   Compiling png v0.17.16
+   Compiling sha2 v0.10.9
+   Compiling serde_urlencoded v0.7.1
+   Compiling windows-collections v0.2.0
+   Compiling windows-numerics v0.2.0
+   Compiling ppv-lite86 v0.2.21
+   Compiling pbkdf2 v0.13.0
+   Compiling tokio-socks v0.5.3
+   Compiling http-body-util v0.1.5
+   Compiling rustls-pemfile v2.2.0
+   Compiling simplecss v0.2.2
+   Compiling tempfile v3.27.0
+   Compiling avif-serialize v0.8.9
+   Compiling zune-inflate v0.2.54
+   Compiling convert_case v0.4.0
+   Compiling zune-core v0.4.12
+   Compiling roxmltree v0.20.0
+   Compiling bit_field v0.10.4
+   Compiling fax v0.2.7
+   Compiling lebe v0.5.3
+   Compiling unicode-bidi v0.3.18
+   Compiling take-until v0.2.0
+   Compiling unicode-vo v0.1.0
+   Compiling pico-args v0.5.0
+   Compiling float_next_after v1.0.0
+   Compiling dtor-proc-macro v0.0.5
+   Compiling shlex v1.3.0
+   Compiling xmlwriter v0.1.0
+   Compiling dunce v1.0.5
+   Compiling pxfm v0.1.30
+   Compiling ipnet v2.12.3
+   Compiling imagesize v0.13.0
+   Compiling data-url v0.3.2
+   Compiling gpui_util v0.2.2
+   Compiling lyon_tessellation v1.0.23
+   Compiling exr v1.74.3
+   Compiling dtor v0.0.6
+   Compiling zed-reqwest v0.12.15-zed
+   Compiling usvg v0.45.1
+   Compiling tiff v0.11.3
+   Compiling derive_more v0.99.20
+   Compiling zune-jpeg v0.4.21
+   Compiling rand_chacha v0.9.0
+   Compiling ravif v0.13.0
+   Compiling tiny-skia v0.11.4
+   Compiling windows v0.61.3
+   Compiling zed-async-tar v0.5.0-zed
+   Compiling gpui_perf v0.2.2
+   Compiling gpui v0.2.2
+   Compiling stacksafe-macro v0.1.4
+   Compiling strum_macros v0.27.2
+   Compiling spki v0.8.1
+   Compiling lyon_algorithms v1.0.22
+   Compiling gif v0.13.3
+   Compiling gif v0.14.2
+   Compiling moxcms v0.8.1
+   Compiling png v0.18.1
+   Compiling salsa20 v0.11.0
+   Compiling gpui_derive_refineable v0.2.2
+   Compiling qoi v0.4.1
+   Compiling nanorand v0.7.0
+   Compiling spin v0.9.9
+   Compiling crossbeam-queue v0.3.14
+   Compiling grid v0.18.0
+   Compiling sha1_smol v1.0.1
+   Compiling static_assertions v1.1.0
+   Compiling svg_fmt v0.4.5
+   Compiling atomic v0.5.3
+   Compiling pollster v0.2.5
+   Compiling ctor-proc-macro v0.0.6
+   Compiling gpui_refineable v0.2.2
+   Compiling postage v0.5.0
+   Compiling etagere v0.2.15
+   Compiling taffy v0.9.0
+   Compiling uuid v1.29.3
+   Compiling flume v0.11.1
+   Compiling ctor v0.4.3
+   Compiling gpui_http_client v0.2.2
+   Compiling strum v0.27.2
+   Compiling scrypt v0.12.0
+   Compiling resvg v0.45.1
+   Compiling lyon v1.0.19
+   Compiling stacksafe v0.1.4
+   Compiling gpui_util_macros v0.2.2
+   Compiling rand v0.9.5
+   Compiling gpui-macros v0.2.2
+   Compiling gpui_sum_tree v0.2.2
+   Compiling gpui_semantic_version v0.2.2
+   Compiling cbc v0.2.1
+   Compiling windows-registry v0.5.3
+   Compiling seahash v4.1.0
+   Compiling num_cpus v1.17.0
+   Compiling inventory v0.3.25
+   Compiling raw-window-handle v0.6.2
+   Compiling pkcs5 v0.8.1
+   Compiling secrecy v0.10.3
+   Compiling ff v0.14.0
+   Compiling signature v3.0.0
+   Compiling zenterm-secrets v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-secrets)
+   Compiling windows-strings v0.5.1
+   Compiling windows-result v0.4.1
+   Compiling base16ct v1.0.0
+   Compiling group v0.14.0
+   Compiling windows-core v0.62.2
+   Compiling sec1 v0.8.1
+   Compiling image v0.25.10
+   Compiling pkcs8 v0.11.0
+   Compiling hkdf v0.13.0
+   Compiling primefield v0.14.0
+   Compiling windows-threading v0.2.1
+   Compiling wnaf v0.14.1
+   Compiling windows-future v0.3.2
+   Compiling windows-collections v0.3.2
+   Compiling windows-numerics v0.3.1
+   Compiling rfc6979 v0.6.0
+   Compiling elliptic-curve v0.14.3
+   Compiling chacha20 v0.10.2
+   Compiling sponge-cursor v0.1.0
+   Compiling phc v0.6.1
+   Compiling cmake v0.1.58
+   Compiling keccak v0.2.2
+   Compiling option-ext v0.2.0
+   Compiling fs_extra v1.3.0
+   Compiling dirs-sys v0.5.0
+   Compiling password-hash v0.6.1
+   Compiling windows v0.62.2
+   Compiling ecdsa v0.17.0
+   Compiling primeorder v0.14.0
+   Compiling blake2 v0.11.0
+   Compiling curve25519-dalek v5.1.0
+   Compiling byteorder v1.5.1
+   Compiling dirs v6.0.0
+   Compiling shake v0.1.0
+   Compiling aws-lc-sys v0.47.0
+   Compiling ssh-encoding v0.4.0-rc.2
+   Compiling module-lattice v0.2.4
+   Compiling argon2 v0.6.0
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling blowfish v0.10.0
+   Compiling rand v0.10.4
+   Compiling ed25519 v3.0.0
+   Compiling pkcs1 v0.8.0
+   Compiling crypto-primes v0.7.2
+   Compiling poly1305 v0.9.1
+   Compiling aws-lc-rs v1.19.0
+   Compiling bcrypt-pbkdf v0.11.0
+   Compiling ssh-cipher v0.4.0-rc.0
+   Compiling p521 v0.14.0
+   Compiling p384 v0.14.0
+   Compiling p256 v0.14.0
+   Compiling ml-dsa v0.1.2
+   Compiling sha3 v0.12.0
+   Compiling sha1 v0.11.0
+   Compiling kem v0.3.0
+   Compiling delegate v0.13.5
+   Compiling hashbrown v0.14.5
+   Compiling rsa v0.10.0
+   Compiling ed25519-dalek v3.0.0
+   Compiling vcpkg v0.2.15
+   Compiling pkg-config v0.3.34
+   Compiling hex v0.4.3
+   Compiling jiff-core v1.1.0
+   Compiling once_cell v1.21.4
+   Compiling dashmap v6.2.1
+   Compiling ml-kem v0.3.4
+   Compiling libsqlite3-sys v0.39.1
+   Compiling num-bigint v0.5.1
+   Compiling russh-cryptovec v0.66.0
+   Compiling enum_dispatch v0.3.13
+   Compiling russh-util v0.66.0
+   Compiling serde_bytes v0.11.19
+   Compiling crossbeam-channel v0.5.17
+   Compiling serial2 v0.2.39
+   Compiling hex-literal v1.1.0
+   Compiling jiff v1.1.0
+   Compiling ssh-key v0.7.0-rc.13
+   Compiling md5 v0.8.1
+   Compiling data-encoding v2.11.1
+   Compiling sha1 v0.10.7
+   Compiling hmac v0.12.1
+   Compiling glob v0.3.4
+   Compiling hashlink v0.12.2
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling fallible-iterator v0.3.0
+   Compiling lazy_static v1.5.1
+   Compiling cfg_aliases v0.1.1
+   Compiling zenterm-wps v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-wps)
+   Compiling nix v0.28.0
+   Compiling notify-types v2.3.1
+   Compiling winreg v0.10.1
+   Compiling notify v8.2.2
+   Compiling zenterm-rpc v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-rpc)
+   Compiling russh-sftp v4.0.0
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling toml_edit v0.25.21+spec-1.1.0
+   Compiling shared_library v0.1.9
+   Compiling filedescriptor v0.8.3
+   Compiling shell-words v1.1.1
+   Compiling downcast-rs v1.2.1
+   Compiling portable-pty v0.9.0
+   Compiling tree-sitter v0.25.10
+   Compiling windows-targets v0.52.6
+   Compiling tree-sitter-php v0.25.2
+   Compiling tree-sitter-zig v1.1.2
+   Compiling tree-sitter-html v0.23.2
+   Compiling tree-sitter-ruby v0.23.1
+   Compiling tree-sitter-ocaml v0.26.0
+   Compiling tree-sitter-sequel v0.3.13
+   Compiling tree-sitter-c-sharp v0.24.0
+   Compiling tree-sitter-objc v3.0.2
+   Compiling tree-sitter-c v0.24.2
+   Compiling tree-sitter-r v1.3.0
+   Compiling tree-sitter-glsl v0.2.0
+   Compiling tree-sitter-gleam v1.0.0
+   Compiling tree-sitter-ini v1.4.0
+   Compiling tree-sitter-python v0.25.0
+   Compiling tree-sitter-make v1.1.1
+   Compiling tree-sitter-cmake v0.7.6
+   Compiling tree-sitter-yaml v0.7.2
+   Compiling tree-sitter-nix v0.3.0
+   Compiling tree-sitter-elm v5.9.4
+   Compiling tree-sitter-erlang v0.22.0
+   Compiling tree-sitter-java v0.23.5
+   Compiling tree-sitter-json v0.24.8
+   Compiling tree-sitter-cpp v0.23.4
+   Compiling tree-sitter-diff v0.1.0
+   Compiling tree-sitter-go v0.25.0
+   Compiling tree-sitter-rust v0.24.2
+   Compiling tree-sitter-typescript v0.23.2
+   Compiling tree-sitter-lua v0.5.0
+   Compiling tree-sitter-regex v0.25.0
+   Compiling tree-sitter-xml v0.7.0
+   Compiling tree-sitter-proto v0.6.1
+   Compiling tree-sitter-toml-ng v0.7.0
+   Compiling tree-sitter-scala v0.26.14
+   Compiling pageant v0.2.5
+   Compiling thread-priority v3.1.1
+   Compiling trash v5.4.0
+   Compiling tree-sitter-bash v0.25.1
+   Compiling tree-sitter-dart v0.3.0
+   Compiling tree-sitter-elixir v0.3.5
+   Compiling tree-sitter-css v0.25.0
+   Compiling tree-sitter-javascript v0.25.0
+   Compiling streaming-iterator v0.1.9
+   Compiling pulldown-cmark v0.13.6
+   Compiling ntapi v0.4.3
+   Compiling cursor-icon v1.2.0
+   Compiling vte v0.15.0
+   Compiling rusqlite v0.41.1
+   Compiling windows-sys v0.59.0
+   Compiling miow v0.6.1
+   Compiling csv-core v0.1.13
+   Compiling zenterm-settings-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-settings-view)
+   Compiling unicode-width v0.2.3
+   Compiling csv v1.4.0
+   Compiling tree-sitter-highlight v0.25.10
+   Compiling alacritty_terminal v0.26.0
+   Compiling sharded-slab v0.1.7
+   Compiling zenterm-shell-integration v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-shell-integration)
+   Compiling matchers v0.2.0
+   Compiling tracing-log v0.2.0
+   Compiling nu-ansi-term v0.50.3
+   Compiling thread_local v1.1.10
+   Compiling rtrb v0.3.6
+   Compiling zenterm-sh v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-sh)
+   Compiling tracing-subscriber v0.3.23
+   Compiling russh v0.66.0
+   Compiling sysinfo v0.37.2
+   Compiling zenterm-view-api v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-view-api)
+   Compiling zenterm-conn v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-conn)
+   Compiling zenterm-core v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-core)
+   Compiling zenterm-cwd v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-cwd)
+   Compiling zenterm-config v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-config)
+   Compiling zenterm-layout v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-layout)
+   Compiling zenterm-store v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-store)
+   Compiling zenterm-vt v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-vt)
+   Compiling zenterm-vault v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-vault)
+   Compiling zenterm-workspace-model v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-workspace-model)
+   Compiling zenterm-two-layer-tabbar v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-two-layer-tabbar)
+   Compiling zenterm-pty v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-pty)
+   Compiling zenterm-fs v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-fs)
+   Compiling zenterm-side-widgets v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-side-widgets)
+   Compiling zenterm-hosts-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-hosts-view)
+   Compiling zenterm-srv v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-srv)
+   Compiling zenterm-durable-job v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-durable-job)
+   Compiling zenterm-file-preview v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-file-preview)
+   Compiling zenterm-files-model v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-files-model)
+   Compiling zenterm-term-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-term-view)
+   Compiling zenterm-window-shell v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-window-shell)
+   Compiling zenterm-files-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-files-view)
+   Compiling zenterm-desktop v1.6.1 (C:\Users\Panda\src\zenterm\app\zenterm-desktop)
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\release\deps\zenterm_desktop.lib 和对象 C:\Users\Panda\src\zenterm\target\release\deps\zenterm_desktop.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-desktop` (bin "zenterm-desktop") generated 1 warning
+    Finished `release` profile [optimized] target(s) in 3m 03s
+warning: the following packages contain code that will be rejected by a future version of Rust: proc-macro-error2 v2.0.1
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+Windows release bundle ready: target\release-bundle-windows-1.6.1\zenterm-1.6.1-x86_64-windows.zip
+1be600321b9341edd2b1981d03270edad74ef84d65c23a47e0274568ee2dd259  zenterm-1.6.1-x86_64-windows.zip
+release_build_rc=0
+=== [W1.6] zt.exe version & bundle contents ===
+zenterm-sh (zt) 1.6.1 (unknown)
+         18505  COMMUNITY_TESTING.md
+          9723  LICENSE
+           523  NOTICE
+          7967  README.md
+          9001  SHORTCUTS.md
+      98811392  zenterm-desktop.exe
+       2840064  zenterm-jobd.exe
+         17611  zenterm.ico
+       3441152  zt.exe
+ZIP_SHA256=1be600321b9341edd2b1981d03270edad74ef84d65c23a47e0274568ee2dd259 SIZE=23052885
+=== [W1.7] Durable jobd Named Pipe smoke ===
+8080
+jobd_running=0 tcp=0 udp=0
+=== [W1.8] Interactive Session 1 GUI & probes via schtasks /IT ===
+
+
+========== APPENDED: win_r1_p2.log ==========
+=== [W1.4b] cargo test --workspace --lib --bins --tests --no-fail-fast ===
+   Compiling zenterm-settings-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-settings-view)
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\in_process-6322f1c379f69da0.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\in_process-6322f1c379f69da0.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_hosts_view-cd06dacb0e1d214c.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_hosts_view-cd06dacb0e1d214c.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_srv.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_srv.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_file_preview-9a26656cce520406.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_file_preview-9a26656cce520406.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_srv-8f2e2389cb998404.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_srv-8f2e2389cb998404.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-srv` (test "in_process") generated 1 warning
+warning: `zenterm-hosts-view` (lib test) generated 1 warning
+warning: `zenterm-srv` (bin "zenterm-srv") generated 1 warning
+warning: `zenterm-file-preview` (lib test) generated 1 warning
+warning: `zenterm-srv` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_term_view-e06b25e40d9046ae.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_term_view-e06b25e40d9046ae.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_files_view-0d2fd62bd89e708f.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_files_view-0d2fd62bd89e708f.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\security_corpus-c03a108e492ac087.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\security_corpus-c03a108e492ac087.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_sh-de122ef459d7a5dc.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_sh-de122ef459d7a5dc.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_jobd-87917b4f98f8eef4.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_jobd-87917b4f98f8eef4.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_jobd.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_jobd.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_durable_job-1c4e6705347934a8.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_durable_job-1c4e6705347934a8.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_files_model-a48fb351e520c6a4.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_files_model-a48fb351e520c6a4.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-term-view` (lib test) generated 1 warning
+warning: `zenterm-files-view` (lib test) generated 1 warning
+warning: `zenterm-file-preview` (test "security_corpus") generated 1 warning
+warning: `zenterm-sh` (bin "zenterm-sh" test) generated 1 warning
+warning: `zenterm-durable-job` (bin "zenterm-jobd" test) generated 1 warning
+warning: `zenterm-durable-job` (bin "zenterm-jobd") generated 1 warning
+warning: `zenterm-durable-job` (lib test) generated 1 warning
+warning: `zenterm-files-model` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_fs-17e3757498f0c8c3.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_fs-17e3757498f0c8c3.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\loopback-b9d77adb8a13b4e7.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\loopback-b9d77adb8a13b4e7.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\v15_features-f7483c4b8b31d00a.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\v15_features-f7483c4b8b31d00a.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_pty-88e25e6d7d1974d3.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_pty-88e25e6d7d1974d3.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_conn-f28910acd9d8c8fc.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_conn-f28910acd9d8c8fc.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-fs` (lib test) generated 1 warning
+warning: `zenterm-conn` (test "loopback") generated 1 warning
+warning: `zenterm-conn` (test "v15_features") generated 1 warning
+warning: `zenterm-pty` (lib test) generated 1 warning
+warning: `zenterm-conn` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_side_widgets-a155cd2dfdb956c4.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_side_widgets-a155cd2dfdb956c4.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-side-widgets` (lib test) generated 1 warning
+   Compiling zenterm-window-shell v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-window-shell)
+   Compiling zenterm-desktop v1.6.1 (C:\Users\Panda\src\zenterm\app\zenterm-desktop)
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop-524c03fc765844d8.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop-524c03fc765844d8.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-desktop` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop-e70a75582add4eed.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop-e70a75582add4eed.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-desktop` (bin "zenterm-desktop" test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\desktop-732d5a9fe6f91b28.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\desktop-732d5a9fe6f91b28.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-desktop` (test "desktop") generated 1 warning
+warning: `zenterm-desktop` (bin "zenterm-desktop") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.26s
+warning: the following packages contain code that will be rejected by a future version of Rust: proc-macro-error2 v2.0.1
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src\lib.rs (target\debug\deps\zenterm_config-b6feed6b37bb7a77.exe)
+
+running 49 tests
+test config::tests::default_is_valid_and_files_follow_hot_cwd ... ok
+test env::resolve::tests::expansion_edge_cases ... ok
+test env::import::tests::blocks_are_skipped ... ok
+test env::import::tests::lint_codes ... ok
+test env::import::tests::errors_drop_only_their_statement ... ok
+test env::import::tests::tilde_in_set_values_is_home ... ok
+test env::import::tests::statements_and_quoting ... ok
+test env::import::tests::secrets_and_markers ... ok
+test env::import::tests::path_self_reference_becomes_prepend_or_append ... ok
+test env::resolve::tests::path_lists_never_gain_empty_elements ... ok
+test env::resolve::tests::tilde_only_at_start ... ok
+test env::import::tests::to_bash_round_trips ... ok
+test env::resolve::tests::secrets_taint_derived_values_and_later_set_clears ... ok
+test env::resolve::tests::warnings_serialize_without_values ... ok
+test env::schema::tests::names ... ok
+test env::schema::tests::malformed_shapes_rejected ... ok
+test paths::tests::child_home ... ok
+test env::schema::tests::json_and_toml_forms_agree ... ok
+test paths::tests::child_long ... ok
+test paths::tests::child_sock ... ok
+test env::schema::tests::limits ... ok
+test paths::tests::fnv_is_stable ... ok
+test env::import::tests::continuation_unterminated_and_size ... ok
+test settings::tests::env_table_parses_and_invalid_layer_does_not_fail_settings ... ok
+test settings::tests::partial_toml_fills_defaults ... ok
+test settings::tests::secure_defaults ... ok
+test settings::tests::term_section_defaults_and_overrides ... ok
+test settings::tests::unknown_keys_and_read_policy_rejected ... ok
+test settings::tests::validation_ranges ... ok
+test paths::tests::defaults_live_under_dot_config ... ok
+test watcher::tests::relevance_filter ... ok
+test config::tests::missing_dir_gives_defaults ... ok
+test widgets::tests::defaults_follow_hot_cwd_not_home ... ok
+test widgets::tests::parse_widgets_file ... ok
+test config::tests::oversized_file_refused ... ok
+test config::tests::widgets_loaded_and_sorted ... ok
+test config::tests::invalid_values_and_syntax_are_errors ... ok
+test paths::tests::private_dir_mode ... ok
+test env::write::tests::broken_file_is_not_clobbered ... ok
+test env::write::tests::creates_missing_dir_private ... ok
+test env::write::tests::replaces_env_keeps_rest_and_position ... ok
+
+running 1 test
+test paths::tests::child_sock ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 48 filtered out; finished in 0.00s
+
+test env::write::tests::empty_layer_removes_table_and_invalid_is_refused ... ok
+test paths::tests::honors_zenterm_sock ... ok
+
+running 1 test
+test paths::tests::child_home ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 48 filtered out; finished in 0.00s
+
+test paths::tests::honors_zenterm_home ... ok
+
+running 1 test
+test paths::tests::child_long ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 48 filtered out; finished in 0.00s
+
+test paths::tests::long_home_falls_back_to_short_socket ... ok
+test security::tests::fail_closed_default_and_round_trip_preserves_comments ... ok
+test theme::tests::pin_clear_and_keep_the_rest ... ok
+test watcher::tests::unrelated_files_ignored ... ok
+test watcher::tests::emits_valid_reloads_only ... ok
+
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.38s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_conn-f28910acd9d8c8fc.exe)
+
+running 29 tests
+test reconnect::tests::backoff_is_bounded_and_resets ... ok
+test serial::tests::validates_serial_config ... ok
+test known_hosts::tests::fingerprint_matches_ssh_keygen_and_ssh_key ... ok
+test known_hosts::tests::ignores_cert_authority_and_garbage ... ok
+test known_hosts::tests::mismatch_reports_both_fingerprints ... ok
+test known_hosts::tests::revoked_is_host_scoped_and_wins ... ok
+test pattern::tests::negation_vetoes ... ok
+test mosh::tests::builds_safe_argv_and_rejects_injection ... ok
+test pattern::tests::globs ... ok
+test known_hosts::tests::hashed_hosts ... ok
+test known_hosts::tests::plain_lists_patterns_and_ports ... ok
+test keygen::tests::generates_valid_roundtrip_ed25519_keypair ... ok
+test session::tests::rejects_option_like_targets ... ok
+test session::tests::system_ssh_fallback_uses_argv_and_double_dash ... ok
+test ssh_config::tests::connection_ref_shape ... ok
+test stats::tests::parses_linux_telemetry_snapshot ... ok
+test telnet::tests::negotiates_naws_ttype_and_strips_iac ... ok
+test known_hosts::tests::append_refuses_injection ... ok
+test wsl::tests::distro_validation ... ok
+test known_hosts::tests::load_missing_is_empty ... ok
+test ssh_config::tests::first_obtained_value_wins ... ok
+test ssh_config::tests::token_expansion ... ok
+test session::tests::defaults_are_fail_safe ... ok
+test ssh_config::tests::syntax_variants ... ok
+test ssh_config::tests::specific_before_wildcard ... ok
+test ssh_config::tests::include_cycle_safe_discovery_and_extended_directives ... ok
+test known_hosts::tests::append_creates_private_file_and_fixes_missing_newline ... ok
+test session::tests::exec_output_is_capped ... ok
+test keygen::tests::generates_passphrase_encrypted_keypair ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+
+     Running tests\loopback.rs (target\debug\deps\loopback-b9d77adb8a13b4e7.exe)
+
+running 4 tests
+test wrong_password_is_auth_failed ... ok
+test mitm_mismatched_host_key_fails_closed_before_auth ... ok
+test mitm_revoked_host_key_fails_closed_before_auth ... ok
+test tofu_unknown_host_prompts_and_respects_answer ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+     Running tests\v15_features.rs (target\debug\deps\v15_features-f7483c4b8b31d00a.exe)
+
+running 2 tests
+test jump_host_chain_and_per_hop_mitm_fail_closed ... ok
+test keyboard_interactive_2fa_and_tunnels_l_r_d ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_core-aa474f61fcbc6db8.exe)
+
+running 10 tests
+test workspace::tests::new_workspace_defaults ... ok
+test block::tests::block_defaults ... ok
+test id::tests::now_is_plausible ... ok
+test tab::tests::worktree_accessors ... ok
+test workspace::tests::display_name_prefers_alias_then_basename ... ok
+test block::tests::job_status_tagging ... ok
+test tab::tests::kind_serializes_tagged ... ok
+test workspace::tests::serde_roundtrip ... ok
+test id::tests::ids_are_prefixed_unique_and_simple ... ok
+test id::tests::ids_are_time_ordered ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_cwd-55c9c3340e0695d9.exe)
+
+running 40 tests
+test bus::tests::bus_is_send_sync ... ok
+test osc7::tests::rejects_bad_escapes_utf8_and_oversize ... ok
+test osc7::tests::non_ascii_prefix_does_not_panic ... ok
+test osc7::tests::normalizes_rfc8089_windows_drive_paths_only ... ok
+test osc7::tests::parses_host_and_path ... ok
+test osc7::tests::percent_decodes_utf8 ... ok
+test bus::tests::zero_debounce_emits_every_change ... ok
+test bus::tests::worker_exits_when_bus_dropped ... ok
+test osc7::tests::rejects_control_characters ... ok
+test bus::tests::debounce_is_clamped ... ok
+test osc7::tests::rejects_other_schemes_and_missing_paths ... ok
+test state::tests::agent_badge_and_shell_state_carried ... ok
+test state::tests::background_terminal_does_not_jump_mru ... ok
+test state::tests::block_snapshot_levels ... ok
+test state::tests::change_key_ignores_seq_and_branch ... ok
+test state::tests::connection_change_invalidates_cwd ... ok
+test state::tests::empty_roots_are_skipped ... ok
+test state::tests::focus_before_first_publish_enters_mru_front ... ok
+test state::tests::focused_term_without_cwd_falls_to_mru ... ok
+test state::tests::git_branch_and_cwd_change ... ok
+test state::tests::level1_focused_term ... ok
+test state::tests::level2_ignores_terms_outside_active_tab ... ok
+test state::tests::level2_mru_term_in_tab ... ok
+test state::tests::level3_tab_root_beats_workspace ... ok
+test state::tests::level4_workspace_root ... ok
+test state::tests::level5_home_only_when_nothing_exists ... ok
+test state::tests::none_fields_keep_previous_values ... ok
+test state::tests::proc_fallback_ignored_once_osc7_confirmed ... ok
+test state::tests::remove_block_falls_back_through_levels ... ok
+test state::tests::root_connection_propagates ... ok
+test state::tests::seq_is_monotonic ... ok
+test state::tests::unacceptable_cwds_are_dropped ... ok
+test state::tests::zero_focus_steal_by_non_terminal ... ok
+test bus::tests::single_change_emits_immediately ... ok
+test bus::tests::unchanged_resolution_does_not_emit ... ok
+test bus::tests::shell_state_change_emits ... ok
+test bus::tests::dead_subscribers_are_pruned ... ok
+test bus::tests::first_message_is_current_resolution ... ok
+test bus::tests::burst_is_coalesced_last_value_wins ... ok
+test bus::tests::concurrent_publishers ... ok
+
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+     Running tests\fixtures.rs (target\debug\deps\fixtures-b7d6fc69542afc2f.exe)
+
+running 1 test
+test hot_cwd_fixture_parity ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_desktop-524c03fc765844d8.exe)
+
+running 1 test
+test conn_mgr::tests::conn_manager_initializes_runtime_vfs_and_empty_tunnels ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\zenterm_desktop-e70a75582add4eed.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\desktop.rs (target\debug\deps\desktop-732d5a9fe6f91b28.exe)
+
+running 12 tests
+test modes_parse ... ok
+test bad_arguments_are_rejected ... ok
+test argv_meta_selects_an_explicit_process ... ok
+test hostile_requests_are_refused ... ok
+test notify_becomes_a_clean_toast ... ok
+test v141_send_refused_by_inband_plan_and_font_settings_wired ... ok
+test focus_badge_and_meta_target_blocks ... ok
+test view_opens_a_preview_of_the_path ... ok
+test golden_script_is_stable ... ok
+test term_run_ssh_open_terminals ... ok
+test v14_placement_grid_layout_tab_and_close_plans ... ok
+test golden_store_has_two_workspaces_and_a_worktree_tab ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_durable_job-1c4e6705347934a8.exe)
+
+running 23 tests
+test ring::tests::zero_capacity_is_clamped ... ok
+test client::tests::spawn_request_defaults ... ok
+test ring::tests::evicts_oldest_bytes ... ok
+test ring::tests::oversized_push_keeps_tail ... ok
+test client::tests::overrides_go_before_own_env ... ok
+test client::tests::needle_search ... ok
+test error::tests::hangups_become_disconnected ... ok
+test ring::tests::keeps_everything_below_capacity ... ok
+test error::tests::server_codes_map_to_specific_variants ... ok
+test ring::tests::wraparound_contents_are_ordered ... ok
+test ring::tests::default_is_two_mebibytes ... ok
+test wire::tests::frames_roundtrip_through_encode_and_read ... ok
+test outbox::tests::fifo_then_none_after_close ... ok
+test outbox::tests::abort_discards_and_shuts_down_socket ... ok
+test wire::tests::input_and_exit_payloads_decode ... ok
+test wire::tests::oversize_and_unknown_frames_are_rejected ... ok
+test wire::tests::requests_use_tagged_json ... ok
+test client::tests::connect_to_missing_socket_names_the_path ... ok
+test server::tests::unknown_block_falls_back_to_meta ... ok
+test server::tests::default_socket_path_is_per_user ... ok
+test outbox::tests::live_output_respects_lag_budget ... ok
+test outbox::tests::pop_wakes_on_push_from_another_thread ... ok
+test wire::tests::frame_reader_survives_split_frames_and_timeouts ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running unittests src\bin\zenterm-jobd.rs (target\debug\deps\zenterm_jobd-87917b4f98f8eef4.exe)
+
+running 2 tests
+test tests::parses_flags ... ok
+test tests::rejects_bad_input_and_shows_help ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\reattach.rs (target\debug\deps\reattach-955b073f7eb2d92d.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_file_preview-9a26656cce520406.exe)
+
+running 49 tests
+test classify::tests::csv_streams_at_any_size ... ok
+test csv_table::tests::numbers_round_trip_only ... ok
+test classify::tests::misnamed_image_falls_back_to_content ... ok
+test classify::tests::utf8_cut_at_head_end_is_text ... ok
+test hexdump::tests::tail ... ok
+test classify::tests::routing ... ok
+test csv_table::tests::header_quotes_and_padding ... ok
+test csv_table::tests::headerless_gets_synthesized_columns ... ok
+test csv_table::tests::bom_and_invalid_utf8 ... ok
+test csv_table::tests::tsv_and_semicolons ... ok
+test hexdump::tests::dump_format ... ok
+test highlight::languages::tests::lookup_aliases ... ok
+test highlight::languages::tests::names_are_unique ... ok
+test highlight::languages::tests::path_detection ... ok
+test highlight::languages::tests::shebang_detection ... ok
+test links::tests::allowlist ... ok
+test markdown::tests::code_blocks_and_front_matter ... ok
+test markdown::tests::images_safe_or_alt ... ok
+test markdown::tests::headings_and_toc ... ok
+test markdown::tests::link_policy ... ok
+test markdown::tests::lists_tasks_quotes ... ok
+test markdown::tests::raw_html_never_survives ... ok
+test markdown::tests::tables_and_strike ... ok
+test highlight::tests::oversize_is_plain ... ok
+test raster::tests::bomb_header_is_refused_before_decode ... ok
+test raster::tests::oversize_input_refused ... ok
+test raster::tests::decodes_png ... ok
+test raster::tests::rejects_garbage_and_unsupported ... ok
+test svg::tests::hostile_documents_fail_cleanly ... ok
+test svg::tests::prescan_depth ... ok
+test edit::tests::replace_clamps_and_respects_char_boundaries ... ok
+test edit::tests::rejects_binary_dirs_and_missing ... ok
+test markdown::tests::adversarial_nesting_is_bounded ... ok
+test edit::tests::conflict_when_deleted_and_reload ... ok
+test csv_table::tests::truncation_cuts_at_line_break ... ok
+test highlight::tests::html_injects_javascript ... ok
+test edit::tests::conflict_on_external_change_even_backwards ... ok
+test edit::tests::edit_save_roundtrip ... ok
+test highlight::tests::aliases_and_unknown ... ok
+test highlight::tests::rust_tokens ... ok
+test svg::tests::script_and_foreign_object_are_inert ... ok
+test svg::tests::max_depth_is_accepted ... ok
+test svg::tests::renders_and_scales ... ok
+test svg::tests::small_embedded_png_allowed ... ok
+test svg::tests::deep_nesting_refused ... ok
+test svg::tests::svgz_is_decompressed_with_cap ... ok
+test svg::tests::never_connects_or_reads_files ... ok
+test highlight::tests::common_languages_produce_expected_tokens ... ok
+test highlight::tests::every_language_compiles_and_highlights ... ok
+
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+
+     Running tests\security_corpus.rs (target\debug\deps\security_corpus-c03a108e492ac087.exe)
+
+running 2 tests
+test script_tag_case_keeps_following_text ... ok
+test markdown_and_svg_corpus ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.74s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_files_model-a48fb351e520c6a4.exe)
+
+running 33 tests
+test dual::tests::join_path_and_octal_helpers ... ok
+test git::tests::tolerates_garbage ... ok
+test git::tests::parses_and_aggregates ... ok
+test git::tests::strips_prefix ... ok
+test listing::tests::natural_order ... ok
+test listing::tests::fuzzy_incremental_and_smart_case ... ok
+test listing::tests::hidden_toggle ... ok
+test listing::tests::filter_survives_resort_and_reload ... ok
+test listing::tests::sort_keys_keep_dirs_first ... ok
+test path::tests::names ... ok
+test listing::tests::dirs_first_natural_and_hidden_off ... ok
+test history::tests::bounded_and_deduped ... ok
+test history::tests::back_forward_and_truncation ... ok
+test path::tests::normalizes_logically ... ok
+test path::tests::normalizes_windows_drive_and_unc_paths ... ok
+test path::tests::parents_and_crumbs ... ok
+test path::tests::rejects_bad_locations ... ok
+test vfs::tests::local_and_unknown_connections ... ok
+test tests::cd_hot_term_requires_terminal_and_same_connection ... ok
+test tests::close_file_keeps_pin_until_follow ... ok
+test tests::home_only_when_nothing_else_exists ... ok
+test tests::history_forward_and_go_up ... ok
+test tests::filter_hidden_and_sort_via_model ... ok
+test tests::failed_navigation_leaves_model_unchanged ... ok
+test tests::stale_snapshots_are_dropped_and_drain_coalesces ... ok
+test tests::contained_mutations ... ok
+test tests::unreachable_hot_location_records_error ... ok
+test loader::tests::requests_never_block_and_results_carry_generations ... ok
+test git::tests::non_repo_is_empty ... ok
+test tests::git_overlay_through_model ... ok
+test git::tests::background_status_of_real_repo ... ok
+test loader::tests::superseded_requests_are_skipped_or_stale ... ok
+test tests::remote_listing_never_blocks_the_caller ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_files_view-0d2fd62bd89e708f.exe)
+
+running 20 tests
+test format::tests::civil_dates ... ok
+test format::tests::relative_times ... ok
+test format::tests::sizes ... ok
+test format::tests::text_helpers ... ok
+test fixture::tests::mem_vfs_lists_reads_and_writes ... ok
+test editor::tests::motions_backspace_and_ime ... ok
+test editor::tests::quick_edit_dirty_and_save ... ok
+test icons::tests::classification ... ok
+test hot_link::tests::doorbell_rings_on_bus_changes_and_stops_with_the_bus ... ok
+test controller::tests::shared_bus_follows_inside_the_debounce_window ... ok
+test preview::doc::tests::routing ... ok
+test theme::tests::theme_reads_tokens_for_both_modes ... ok
+test controller::tests::pill_follow_pin_and_auto_pin ... ok
+test controller::tests::hot_cwd_update_never_focuses ... ok
+test controller::tests::rows_format_and_filter ... ok
+test controller::tests::following_pill_uses_the_terminal_title ... ok
+test controller::tests::cd_here_disabled_when_busy ... ok
+test hot_link::tests::mirror_replays_terminal_and_root_levels ... ok
+test preview::doc::tests::code_lines_and_multiline_spans ... ok
+test controller::tests::visible_rows_only ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_fs-17e3757498f0c8c3.exe)
+
+running 8 tests
+test posix::tests::containment ... ok
+test sftp::tests::conflict_uses_second_granularity_mtime ... ok
+test posix::tests::splitting_and_prefixes ... ok
+test sftp::tests::error_mapping ... ok
+test sftp::tests::hostile_entry_names_rejected ... ok
+test posix::tests::normalization ... ok
+test sftp::tests::runtime_blocks_from_inside_another_runtime ... ok
+test transfer::tests::streams_recursive_dir_and_handles_conflicts ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests\fixtures.rs (target\debug\deps\fixtures-01f2be5b30367892.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_hosts_view-cd06dacb0e1d214c.exe)
+
+running 1 test
+test tests::hosts_model_crud_import_export_grid_and_snippets ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_layout-f47d2d4f3a030574.exe)
+
+running 41 tests
+test bento::tests::balance_errors_and_empty ... ok
+test bento::tests::snap_lines_are_chain_equalisers_and_midpoint ... ok
+test bento::tests::balancing_one_chain_keeps_other_ratios ... ok
+test bento::tests::add_and_close_keep_hand_sized_proportions ... ok
+test bento::tests::balancing_the_changed_chain_gives_equal_cells ... ok
+test bento::tests::dividers_sit_in_the_gutters ... ok
+test bento::tests::close_redistributes_instead_of_giving_the_sibling_everything ... ok
+test bento::tests::chain_after_remove_only_for_same_axis_grandparent ... ok
+test bento::tests::close_focus_falls_back_to_the_first_block ... ok
+test geometry::tests::empty_layout_has_no_rects ... ok
+test bento::tests::add_gives_equal_shares_in_a_row_like_waveterm ... ok
+test bento::tests::ratio_at_round_trips_and_respects_minimums ... ok
+test geometry::tests::drop_zones_cover_edges_corners_and_gaps ... ok
+test geometry::tests::magnify_and_ephemeral_rects ... ok
+test bento::tests::place_fills_five_columns_then_rows_right_to_left ... ok
+test geometry::tests::grid_rects_with_gap ... ok
+test geometry::tests::neighbors_by_direction ... ok
+test grid::tests::add_root_down_on_1x6_creates_full_width_bottom_row ... ok
+test grid::tests::tile_grid_2x6_is_pixel_equal ... ok
+test node::tests::node_visit_and_lookup ... ok
+test node::tests::remove_collapses_parent ... ok
+test node::tests::split_with_orders_children_by_side ... ok
+test tests::ephemeral_lifecycle ... ok
+test grid::tests::tile_grid_validation_and_snapshot_round_trip ... ok
+test tests::first_insert_becomes_root_and_is_focused ... ok
+test tests::actions_serialize_and_replay_deterministically ... ok
+test tests::focus_direction_moves_and_noops_at_edges ... ok
+test tests::insert_sides_and_default_target ... ok
+test tests::insert_without_focus_falls_back_to_last_block ... ok
+test tests::magnify_toggles_and_clears_on_remove ... ok
+test tests::move_side_zone_and_center ... ok
+test tests::promote_into_empty_layout_becomes_root ... ok
+test tests::remove_collapses_and_refocuses_mru ... ok
+test tests::resize_clamps_and_rejects_bad_targets ... ok
+test tests::swap_exchanges_positions_only ... ok
+test types::tests::centered_overlay ... ok
+test tests::json_roundtrip_and_rejection ... ok
+test types::tests::direction_and_zone_mapping ... ok
+test types::tests::split_clamps_oversized_and_negative_gap ... ok
+test types::tests::split_covers_rect_exactly ... ok
+test grid::tests::optimize_grid_selects_spec_canonical_plans ... ok
+
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\fixtures.rs (target\debug\deps\fixtures-a6583b214164f31d.exe)
+
+running 1 test
+test layout_fixture_parity ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_pty-88e25e6d7d1974d3.exe)
+
+running 10 tests
+test env::tests::multiplexer_markers_are_scrubbed ... ok
+test env::tests::missing_locale_is_filled ... ok
+test env::tests::overrides_identify_zenterm ... ok
+test spec::tests::default_size_is_80x24 ... ok
+test pty::tests::signal_descriptions_parse ... ok
+test procinfo::tests::missing_process_is_none ... ok
+test remote::tests::kill_closes_without_status ... ok
+test pty::tests::rejects_bad_cwd_and_env ... ok
+test spec::tests::validate_rejects_bad_input ... ok
+test remote::tests::bridges_io_resize_and_exit_status ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\local_pty.rs (target\debug\deps\local_pty-7f8b8b4e5d054a0e.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_rpc-a9143353cb7cf033.exe)
+
+running 19 tests
+test frame::tests::garbage_is_invalid_data ... ok
+test frame::tests::oversize_rejected_without_allocating ... ok
+test frame::tests::frames_roundtrip ... ok
+test router::tests::handler_may_register_during_call ... ok
+test frame::tests::truncated_is_eof ... ok
+test router::tests::unknown_is_32601 ... ok
+test router::tests::exact_beats_prefix_and_longest_prefix_wins ... ok
+test frame::tests::wire_tag_is_snake_case ... ok
+test router::tests::clones_share_table_and_reregister_replaces ... ok
+test peer::tests::pair_reports_own_uid_and_pid ... ok
+test tests::drop_also_cleans_up ... ok
+test tests::foreign_uid_rejected_and_counted ... ok
+test tests::refuses_non_socket ... ok
+test tests::permissions_dispatch_and_shutdown ... ok
+test tests::second_bind_on_live_socket_fails_and_stale_is_replaced ... ok
+test tests::hostile_frames_close_connection_but_server_survives ... ok
+test frame::tests::oversize_write_refused ... ok
+test tests::subscriptions_filter_and_unsubscribe ... ok
+test tests::timeout_does_not_desync_client ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_secrets-d42e1cfbc6c043c3.exe)
+
+running 10 tests
+test keychain::tests::support_matches_platform ... ok
+test redact::tests::replaces_every_occurrence ... ok
+test redact::tests::longest_first_and_empty_ignored ... ok
+test memory::tests::set_get_replace_delete ... ok
+test keychain::tests::win_target_encoding_is_injective ... ok
+test memory::tests::usable_as_trait_object ... ok
+test keychain::tests::service_names_are_prefixed ... ok
+test redact::tests::redacted_hides_value ... ok
+test memory::tests::debug_never_shows_secrets ... ok
+test fs_sec::tests::atomic_private_write_replaces_content ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_settings_view-8cf936058e64ee0c.exe)
+
+running 12 tests
+test links::tests::https_only ... ok
+test about::tests::repository_first_and_labels ... ok
+test model::tests::context_round_trip_and_scopes ... ok
+test view::input::tests::editing_keys ... ok
+test view::text::tests::multi_line_editing ... ok
+test about::tests::rules ... ok
+test model::tests::effective_masks_secrets_and_orders_layers ... ok
+test model::tests::valid_rows_save_while_invalid_ones_wait ... ok
+test model::tests::tooltip_summarises_long_layers ... ok
+test model::tests::blank_rows_are_ignored_and_values_checked ... ok
+test model::tests::op_and_secret_transitions ... ok
+test model::tests::debug_masks_secrets ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\zenterm_sh-de122ef459d7a5dc.exe)
+
+running 64 tests
+test cmd::connserver::tests::garbage_is_an_error_not_a_hang ... ok
+test cli::tests::stop_at_positional_keeps_child_flags ... ok
+test cli::tests::help_json_and_double_dash ... ok
+test cli::tests::errors_are_usage_errors ... ok
+test cli::tests::last_value_wins_and_extra_positionals_fail ... ok
+test cmd::file::tests::uri_resolution ... ok
+test cmd::env::tests::single_line_forms ... ok
+test cli::tests::long_short_inline_and_positionals ... ok
+test cmd::env::tests::render_groups_sorts_masks_and_sanitizes ... ok
+test cmd::env::tests::no_daemon_exits_2 ... ok
+test cmd::jobmanager::tests::flags_map_to_config ... ok
+test cmd::meta::tests::assignments_parse_json_or_string ... ok
+test cmd::meta::tests::prefix_filter ... ok
+[{"name":"a.txt","path":"C:\\Users\\Panda\\AppData\\Local\\Temp\\.tmpRqU9ed\\a.txt","kind":"file","size":1,"mode":"0","mtime":1796959589},{"name":"sub","path":"C:\\Users\\Panda\\AppData\\Local\\Temp\\.tmpRqU9ed\\sub","kind":"dir","size":0,"mode":"0","mtime":1796959589}]
+{"name":"a.txt","path":"C:\\Users\\Panda\\AppData\\Local\\Temp\\.tmpRqU9ed\\a.txt","kind":"file","size":1,"mode":"0","mtime":1796959589}
+test cmd::jobmanager::tests::bad_values_are_rejected ... ok
+GLOBAL
+API_KEY=••••
+B=x?]0;y
+
+TAB
+SHARED=t
+
+PAGE
+GONE (unset)
+blk-1                    term       tab-a                    /w
+blk-2                    files      tab-a
+blk-3                    term       tab-b
+SHARED=t (tab)
+term:fontsize=13
+NOPE is not set by zenterm
+test cmd::connserver::tests::serves_until_eof ... ok
+leaf#1 block=b1 800x600@0,0
+test cmd::blocks::tests::command_runs_and_rejects_unknown_actions ... ok
+b1
+b2
+test cmd::meta::tests::no_block_is_a_usage_error ... ok
+test cmd::rcfiles::tests::file_names ... ok
+test cmd::blocks::tests::collects_in_order_with_filters ... ok
+test cmd::rcfiles::tests::unknown_shell_is_rejected ... ok
+test cmd::env::tests::against_daemon ... ok
+test cmd::layout::tests::close_move_and_layout_validate_and_send_uds_only ... ok
+test cmd::tests::all_contract_subcommands_exist_with_help ... ok
+test cmd::meta::tests::get_and_set_against_daemon ... ok
+test cmd::tests::names_are_unique ... ok
+test cmd::version::tests::banner_names_zenterm ... ok
+b1
+b2
+test cmd::push::tests::ssh_targets ... ok
+test error::tests::exit_codes_and_messages ... ok
+* tab-1                    (3 blocks) main
+tab-2
+test cmd::file::tests::local_actions ... ok
+test fsops::tests::base64_vectors ... ok
+test cmd::push::tests::notify_cleans_and_joins ... ok
+zenterm-sh (zt) 1.6.1 (unknown)
+server: zenterm-srv 0.1.0 (protocol 1)
+{"name":"zenterm-sh","version":"1.6.1","git":"unknown","server":{"name":"zenterm-srv","version":"0.1.0","protocol":1}}
+{"pong":true}
+{"name":"zenterm-sh","version":"1.6.1","git":"unknown"}
+test cmd::layout::tests::grid_parses_dims_cmds_and_specs_json ... ok
+test cmd::tab::tests::tab_crud_routes_over_uds_only ... ok
+test inband::tests::encodes_osc_with_verb ... ok
+test cmd::vault_cli::tests::vault_cli_verbs_publish_clean_events ... ok
+test inband::tests::payload_is_printable_ascii_and_round_trips ... ok
+test inband::tests::caps_size ... ok
+test inband::tests::refuses_data_reading_or_missing_verbs ... ok
+test inband::tests::tmux_wrapping_doubles_escapes ... ok
+test output::tests::clean_text_keeps_newlines_and_caps ... ok
+test cmd::version::tests::server_version_and_ping ... ok
+test output::tests::sanitize_replaces_controls ... ok
+test output::tests::scalar_rendering ... ok
+test shellint::tests::every_listed_shell_has_a_script_with_osc_16162 ... ok
+zt (zenterm-sh): talk to zenterm from any shell.
+
+Usage: zt [--json] [--block <id>] <command> [args]
+
+Commands:
+  view         open a file, directory or http(s) URL in a zenterm preview block
+  edit         open a file in the zenterm editor block
+  run          run a command in a new durable command block
+  term         open a new terminal block (default: in the current directory)
+  ssh          connect this block (or a new one) to an SSH host
+  hosts        list saved Vault hosts or open an SSH/channel pane
+  tunnel       list, start, or stop SSH port-forwarding tunnels
+  template     list, save, or launch multi-pane Workspace Templates
+  broadcast    enable or disable Broadcast Input across panes in the active tab
+  grid         open an atomic RxC (or auto) grid of terminal/command blocks
+  close        close one or more blocks and reap their jobs
+  move         move or swap a block relative to another block
+  layout       inspect, resize, balance, or optimize a tab's split layout
+  tab          list, create, switch, or close tabs
+  send         inject text/Enter into an explicit terminal block (opt-in via Settings -> Security)
+  file         file operations: ls, cat, info, write, append, rm, cp, mv
+  blocks       list blocks (filter by workspace, tab or view kind)
+  meta         get or set block metadata
+  env          show the layered env new terminals here get
+  notify       show a desktop notification
+  badge        set or clear the badge on this block's tab
+  focus        focus a block (default: this one)
+  connserver   remote agent for zenterm connections (speaks RPC frames on stdio)
+  jobmanager   durable job holder (started by zenterm; owns reattachable shell jobs)
+  rcfiles      print or install the shell-integration scripts (zsh, bash, fish, pwsh)
+  version      print the zt version (--server: also the daemon's)
+
+Global flags:
+  --json            machine-readable output
+  -b, --block <id>  target block (default: $ZENTERM_BLOCK)
+  -h, --help        show help (also `zt <command> --help`)
+  -V, --version     same as `zt version`
+
+Transport: the local daemon socket ($ZENTERM_SOCK, else the zenterm runtime dir).
+Without it (e.g. over SSH) only view, edit, notify, badge and focus fall back to
+an in-band OSC 16162 request to the terminal; nothing is ever read back that way.
+Usage: zt notify [-t <title>] [-s] <message...>
+
+  -t, --title <t>  notification title
+  -s, --silent     no sound
+Usage: zt blocks [list] [-w <workspace-id>] [-t <tab-id>] [-v <view>]
+
+Lists blocks in workspace and tab order. Needs the local daemon (never in-band).
+
+  -w, --workspace <id>  only this workspace
+  -t, --tab <id>        only this tab
+  -v, --view <kind>     only this view kind (term, files, preview, ...)
+test tests::global_errors ... ok
+test tests::global_flags_then_subcommand ... ok
+test transport::tests::absent_error_kinds ... ok
+test transport::tests::non_inband_push_and_reads_need_the_daemon ... ok
+zenterm-sh (zt) 1.6.1 (unknown)
+test tests::help_paths_succeed ... ok
+test cmd::push::tests::focus_target ... ok
+test cmd::send::tests::send_is_never_inband_and_validates_inputs ... ok
+test fsops::tests::list_stat_and_read_range ... ok
+test fsops::tests::remove_respects_recursive ... ok
+test transport::tests::push_over_uds_publishes_topic_with_block ... ok
+test transport::tests::ssh_sessions_skip_socket_for_push_only ... ok
+test transport::tests::rpc_errors_surface ... ok
+test fsops::tests::atomic_write_keeps_mode_and_leaves_no_temp ... ok
+test cmd::push::tests::edit_allows_new_files_in_existing_dirs ... ok
+test cmd::push::tests::placement_flags_and_sync_zt_exec_reply ... ok
+test cmd::push::tests::badge_validation ... ok
+test cmd::push::tests::view_paths_and_urls ... ok
+test cmd::push::tests::term_and_run ... ok
+test cmd::jobmanager::tests::serves_and_exits_when_idle ... ok
+test cmd::rcfiles::tests::install_writes_all_scripts_with_safe_modes ... ok
+
+test result: ok. 64 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_shell_integration-a754bc17a087ca91.exe)
+
+running 18 tests
+test quote::tests::fish_quoting ... ok
+test quote::tests::cd_refuses_unrepresentable_paths ... ok
+test quote::tests::pwsh_quoting ... ok
+test quote::tests::posix_ansi_c_for_controls_and_bang_quote ... ok
+test quote::tests::posix_plain_quoting ... ok
+test quote::tests::quoted_text_never_contains_raw_controls ... ok
+test tests::detects_common_spellings ... ok
+test scripts::tests::posix_shells_and_fish_report_env ... ok
+test scripts::tests::zsh_wrapper_sources_user_files_in_order ... ok
+test tests::names_and_posix_flags ... ok
+test quote::tests::cd_commands ... ok
+test wire::tests::messages_match_the_wire_format ... ok
+test wire::tests::json_escape_never_leaks_terminators ... ok
+test wire::tests::percent_encoding_is_bytewise_and_minimal ... ok
+test scripts::tests::every_integrated_shell_speaks_all_three_protocols ... ok
+test launch::tests::other_shells_get_no_files ... ok
+test launch::tests::bash_fish_pwsh_args ... ok
+test launch::tests::zsh_gets_a_zdotdir_wrapper ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests\env_report.rs (target\debug\deps\env_report-21d753cbb6df9ae8.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\pty_shells.rs (target\debug\deps\pty_shells-3234d087e3ea38e2.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\security_cd.rs (target\debug\deps\security_cd-71689ae769a29369.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\user_rc.rs (target\debug\deps\user_rc-208b1ad30f818a13.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_side_widgets-a155cd2dfdb956c4.exe)
+
+running 5 tests
+test processes::tests::pid_reuse_check ... ok
+test processes::tests::signal_requires_confirm ... ok
+test sampler::tests::series_is_bounded_and_clamped ... ok
+test processes::tests::sysinfo_probe_sees_this_process ... ok
+test sampler::tests::sysinfo_source_reads_memory ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_srv-8f2e2389cb998404.exe)
+
+running 19 tests
+test config::tests::data_dir_is_db_parent ... ok
+test config::tests::parse_uid_accepts_numbers_only ... ok
+test env::scope::tests::parse_display_and_accounts_round_trip ... ok
+test logging::tests::every_pattern_compiles ... ok
+test logging::tests::registered_secrets_are_redacted ... ok
+test logging::tests::plain_text_is_untouched ... ok
+test logging::tests::credential_shapes_are_masked ... ok
+test logging::tests::log_file_is_owner_only_and_writer_redacts ... ok
+test methods::tests::event_publish_validates_topics ... ok
+test methods::tests::ping_version_and_unknown ... ok
+test methods::tests::workspace_and_block_lists ... ok
+test env::tests::malformed_requests_are_rejected_without_side_effects ... ok
+test methods::tests::cwd_methods_drive_the_bus ... ok
+test env::index::tests::round_trip_private_and_tolerant ... ok
+test zt::tests::zt_exec_routes_synchronously_and_gates_send_fail_closed ... ok
+test env::tests::missing_secret_is_a_warning_in_explain ... ok
+test env::tests::gc_removes_only_orphans_and_runs_against_the_persisted_index ... ok
+test env::tests::secret_values_are_stored_masked_registered_and_indexed ... ok
+test env::tests::get_set_round_trip_every_scope_and_meta_shape ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running unittests src\main.rs (target\debug\deps\zenterm_srv-d4f3a346ead78972.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\in_process.rs (target\debug\deps\in_process-6322f1c379f69da0.exe)
+
+running 3 tests
+test foreign_expected_uid_rejects_connections ... ok
+test state_persists_across_restarts ... ok
+test serves_core_methods_and_events_then_shuts_down ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_store-84e4e5ad73fc87db.exe)
+
+running 26 tests
+test schema::tests::refuses_newer_schema ... ok
+test codec::tests::enum_names_roundtrip ... ok
+test codec::tests::versions_reject_negative ... ok
+test tests::store_is_send_sync ... ok
+test secure_fs::tests::sidecars_are_tightened ... ok
+test secure_fs::tests::refuses_hardlinks_and_directories ... ok
+test secure_fs::tests::creates_private_dirs_and_file ... ok
+test schema::tests::migrate_is_idempotent_and_versioned ... ok
+test tabs::tests::tab_requires_workspace ... ok
+test tests::get_window_creates_singleton_once ... ok
+test blocks::tests::block_requires_tab ... ok
+test tabs::tests::layout_upsert_bumps_version ... ok
+test blocks::tests::blocks_roundtrip_in_insertion_order ... ok
+test workspaces::tests::corrupt_rows_are_reported_not_panicked ... ok
+test blocks::tests::jobs_roundtrip_order_and_detach_on_block_delete ... ok
+test tabs::tests::tab_kinds_roundtrip ... ok
+test tabs::tests::delete_tab_cascades_and_scrubs_workspace ... ok
+test workspaces::tests::delete_scrubs_window ... ok
+test blocks::tests::job_with_unknown_block_is_rejected ... ok
+test workspaces::tests::list_orders_by_order_then_creation ... ok
+test workspaces::tests::one_workspace_per_root_and_connection ... ok
+test workspaces::tests::roundtrip_all_fields ... ok
+test workspaces::tests::put_if_version_detects_conflicts ... ok
+test workspaces::tests::version_bumps_monotonically ... ok
+test tests::foreign_keys_and_wal_are_on ... ok
+test tests::file_store_is_private_wal_and_reopenable ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_term_view-e06b25e40d9046ae.exe)
+
+running 74 tests
+test agent_session::tests::civil_dates ... ok
+test agent_session::tests::slug_matches_claude ... ok
+test agent_session::tests::claims_are_exclusive ... ok
+test fonts::tests::empty_installed_list_preserves_explicit_config ... ok
+test fonts::tests::missing_or_symbol_only_primary_falls_back_safely ... ok
+test backend::tests::fake_replays_then_records_writes ... ok
+test fonts::tests::ranks_nerd_fonts_by_tier_and_deduplicates_primary ... ok
+test glyphs::tests::shades_and_quadrants ... ok
+test agent_session::tests::ids_and_values_are_validated ... ok
+test agent_session::tests::meta_round_trip_revalidates ... ok
+test glyphs::tests::box_drawing_geometry ... ok
+test agent_session::tests::claude_command_lines ... ok
+test agent_session::tests::codex_and_others ... ok
+test grid::tests::cache_rebuilds_only_dirty_rows ... ok
+test grid::tests::inverse_swaps_colors ... ok
+test grid::tests::groups_runs_by_style ... ok
+test grid::tests::isolates_wide_and_geometric_cells ... ok
+test ime::tests::ime_marked_text ... ok
+test ime::tests::surrogate_pairs_count_as_two_units ... ok
+test keys::tests::pane_key_keeps_the_xterm_routes ... ok
+test keys::tests::prompt_jump_walks_prompt_starts ... ok
+test keys::tests::routes_keys ... ok
+test keys::tests::row_alt_backspace_deletes_previous_word ... ok
+test keys::tests::row_alt_delete_deletes_next_word ... ok
+test keys::tests::row_alt_left_right_word_motion ... ok
+test keys::tests::row_cmd_backspace_kills_to_line_start ... ok
+test keys::tests::row_cmd_delete_kills_to_line_end ... ok
+test keys::tests::row_cmd_left_right_line_start_end ... ok
+test keys::tests::row_cmd_up_down_prompt_jumps ... ok
+test keys::tests::row_font_zoom_chords ... ok
+test keys::tests::row_linux_ctrl_shift_copy_paste ... ok
+test keys::tests::prompt_jump_over_real_terminal_marks ... ok
+test keys::tests::row_scrollback_top_bottom_sends_no_bytes ... ok
+test keys::tests::row_shift_enter_inserts_newline ... ok
+test keys::tests::unbound_cmd_chords_stay_app_shortcuts ... ok
+test local::tests::layered_env_drops_protected_invalid_and_remote ... ok
+test local::tests::overrides_split_last_wins_and_integration_reserved ... ok
+test mouse::tests::alternate_scroll_keys ... ok
+test mouse::tests::sgr_and_normal_encodings ... ok
+test overlay::tests::ellipsize_truncates_by_chars ... ok
+test palette::tests::ansi_and_cube_resolution ... ok
+test palette::tests::osc_overrides_win ... ok
+test restore::tests::filters_and_counts ... ok
+test restore::tests::reports_compose_onto_the_respawn_base ... ok
+test restore::tests::reports_need_the_token ... ok
+test restore::tests::tokens_are_random_hex ... ok
+test restore::tests::resume_typed_once_then_agent_cleared ... ok
+test session::tests::cd_refused_when_busy ... ok
+test restore::tests::oversized_delta_dropped ... ok
+test session::tests::cd_quoted_when_ready ... ok
+test session::tests::dropped_paths_quote_metachars_and_reject_controls ... ok
+test session::tests::link_click_verdict ... ok
+test session::tests::inject_input_sanitizes_paste_markers_and_caps_size ... ok
+test session::tests::osc133_drives_state_without_osc16162 ... ok
+test session::tests::codex_startup_probes_emit_zero_toasts_and_zero_replies ... ok
+test session::tests::tilde_abbreviation ... ok
+test session::tests::publishes_on_cwd_and_shell_signals ... ok
+test session::tests::zt_requests_surface_with_block ... ok
+test theme::tests::font_override_drives_cell_metrics ... ok
+test theme::tests::font_size_persists_in_spec_meta ... ok
+test theme::tests::font_zoom_steps_clamps_and_resets ... ok
+test theme::tests::metrics_follow_tokens ... ok
+test search::tests::regex_search_next_prev ... ok
+test theme::tests::mono_font_carries_fallbacks_across_styles ... ok
+test ticks::tests::idle_prompt_has_no_tick ... ok
+test ticks::tests::prompt_tick_colors ... ok
+test view::flood_tests::floods_repaint_at_a_reduced_rate ... ok
+test restore::tests::respawn_cwd_never_home ... ok
+test session::tests::codex_composer_paste_direct_and_t05_intact ... ok
+test session::tests::paste_needs_confirm ... ok
+test session_log::tests::creates_0600_log_and_strips_ansi ... ok
+test io::tests::replays_and_round_trips_input ... ok
+test local::tests::spawn_spec_puts_layers_first ... ok
+test local::tests::spawn_spec_carries_integration_and_block_env ... ok
+
+test result: ok. 74 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_two_layer_tabbar-b04e3e3a330afe9d.exe)
+
+running 46 tests
+test geometry::tests::edges_report_hidden_content ... ok
+test geometry::tests::scroll_clamps_and_reveals ... ok
+test geometry::tests::drop_index_swaps_past_neighbour_centres ... ok
+test geometry::tests::moved_and_wrap_step ... ok
+test geometry::tests::non_finite_widths_fall_back_to_min ... ok
+test events::tests::layer_two_routes_never_close_main ... ok
+test events::tests::layer_one_routes ... ok
+test geometry::tests::overflow_is_reported_not_squeezed ... ok
+test geometry::tests::strip_ends_are_reachable_and_two_equal_tabs_swap ... ok
+test keys::tests::ctrl_always_reaches_the_terminal_even_with_cmd ... ok
+test keys::tests::labels_read_like_macos_menus ... ok
+test keys::tests::ctrl_tab_is_the_only_ctrl_exception ... ok
+test geometry::tests::easing_is_monotone_ease_out ... ok
+test geometry::tests::widths_clamp_and_gap_accumulates ... ok
+test keys::tests::layer_one_lives_on_cmd_opt ... ok
+test keys::tests::bindings_are_unique_cmd_only_and_round_trip ... ok
+test keys::tests::layer_two_and_panes_live_on_cmd ... ok
+test keys::tests::non_macos_bare_ctrl_never_stolen ... ok
+test keys::tests::shifted_brace_and_arrow_aliases ... ok
+test keys::tests::unbound_cmd_chords_fall_through ... ok
+test keys::tests::non_macos_routes_and_uniqueness ... ok
+test keys::tests::v12_chrome_rows ... ok
+test labels::tests::alias_rules ... ok
+test labels::tests::badge_caps_at_99 ... ok
+test labels::tests::branch_pill_handles_detached ... ok
+test labels::tests::cwd_chip_contracts_home ... ok
+test labels::tests::label_prefers_alias_then_basename_then_path ... ok
+test labels::tests::middle_ellipsis_keeps_head_and_tail ... ok
+test labels::tests::rename_buffer_filters_and_caps ... ok
+test labels::tests::worktree_default_name_is_lowest_free ... ok
+test metrics::tests::connector_clamps_to_the_l2_inset ... ok
+test metrics::tests::rows_come_from_tokens ... ok
+test palette::tests::accents_are_distinct_and_connectors_half_opacity ... ok
+test palette::tests::badge_bg_matches_canon_hex ... ok
+test palette::tests::vibrancy_only_changes_rail_alpha ... ok
+test snapshot::tests::normalized_drops_out_of_range_indices ... ok
+test view::strip::tests::click_without_drag_is_not_a_reorder ... ok
+test view::strip::tests::active_change_reveals_and_scroll_clamps ... ok
+test view::strip::tests::drag_follows_pointer_and_reorders_on_release ... ok
+test view::strip::tests::glide_eases_toward_new_targets ... ok
+test view::strip::tests::pinned_main_cannot_be_displaced ... ok
+test view::strip::tests::reduce_motion_is_instant ... ok
+test view::strip::tests::reorder_tweens_then_settles ... ok
+test view::strip::tests::static_frame_matches_layout ... ok
+test snapshot::tests::snapshot_mirrors_model_and_live_state ... ok
+test events::tests::apply_event_drives_the_model ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_vault-f6cc651b911f0b89.exe)
+
+running 3 tests
+test tests::group_inheritance_and_cycle_guard ... ok
+test tests::snippet_variable_extraction_and_render ... ok
+test tests::ztvault_envelope_roundtrip_tamper_and_crdt_merge ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_view_api-edb7fb1bd7cc63e4.exe)
+
+running 14 tests
+test platform::tests::altgr_allows_text_input ... ok
+test platform::tests::serial_detection_ignores_hostnames ... ok
+test conn::tests::roundtrip ... ok
+test conn::tests::rejects_injection ... ok
+test platform::tests::verbatim_and_basename_work ... ok
+test tokens::tests::reduce_motion_zeroes_durations ... ok
+test block::tests::env_is_never_serialized_or_debug_printed ... ok
+test tokens::tests::surfaces_step_up_in_elevation ... ok
+test tokens::tests::geometry_is_the_locked_two_layer_contract ... ok
+test tokens::tests::hairlines_are_6_to_10_percent ... ok
+test tokens::tests::oklch_reference_values ... ok
+test tokens::tests::accents_match_canon_hex ... ok
+test tokens::tests::accents_are_perceptually_uniform_and_in_gamut ... ok
+test tokens::tests::text_contrast_meets_wcag ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_vt-7dcacbb96af101b4.exe)
+
+running 73 tests
+test keys::tests::cursor_keys_and_modes ... ok
+test keys::tests::alt_prefixes_escape ... ok
+test agent::tests::ignores_non_agents ... ok
+test link::tests::allowlist ... ok
+test agent::tests::detects_agents ... ok
+test link::tests::denials ... ok
+test keys::tests::editing_and_function_keys ... ok
+test keys::tests::named_keys ... ok
+test keys::tests::printable_and_ctrl ... ok
+test sanitizer::csi::tests::benign_passes ... ok
+test sanitizer::csi::tests::core_fixes_are_classified_and_leave_the_fast_path ... ok
+test sanitizer::csi::tests::fast_path_only_takes_plain_complete_csis ... ok
+test sanitizer::csi::tests::reports_blocked ... ok
+test sanitizer::osc::tests::link_ids ... ok
+test sanitizer::osc::tests::osc133_marks ... ok
+test sanitizer::osc::tests::osc16162_env_report ... ok
+test sanitizer::osc::tests::osc16162_malformed_yields_nothing ... ok
+test sanitizer::osc::tests::osc16162_verbs ... ok
+test sanitizer::osc::tests::osc_numbers ... ok
+test sanitizer::osc::tests::running_command_is_sanitized ... ok
+test sanitizer::osc::tests::titles ... ok
+test pipeline::tests::interactive_priority_raises_pipeline_threads ... ok
+test sanitizer::tests::cancel_aborts_sequences ... ok
+test sanitizer::tests::csi_reports_blocked ... ok
+test sanitizer::tests::osc52_focus_policy ... ok
+test sanitizer::tests::osc52_read_always_blocked_even_when_disabled ... ok
+test sanitizer::tests::osc7_rejections ... ok
+test sanitizer::tests::osc8_allowed_link_reemitted_and_denied_stripped ... ok
+test sanitizer::tests::osc8_control_chars_inside_uri_rejected ... ok
+test sanitizer::tests::osc_colour_queries_blocked_sets_forwarded ... ok
+test sanitizer::tests::osc_terminated_by_bare_escape_dispatches_and_reprocesses ... ok
+test sanitizer::tests::plain_text_and_benign_sequences_pass_untouched ... ok
+test sanitizer::tests::overlong_csi_discarded ... ok
+test sanitizer::tests::positioned_sink_reports_offsets ... ok
+test sanitizer::tests::shell_integration_signals_in_order ... ok
+test sanitizer::tests::osc52_write_and_caps ... ok
+test sanitizer::tests::zt_requests_filtered ... ok
+test paste::tests::control_chars_stripped ... ok
+test paste::tests::line_breaks ... ok
+test paste::tests::marker_spoofs_stripped ... ok
+test paste::tests::safe_single_line_passes ... ok
+test terminal::dirty::tests::mark_drain_cycle ... ok
+test terminal::listener::tests::collects_and_bounds_replies ... ok
+test terminal::tests::bell_is_coalesced_and_osc_bel_is_not_a_bell ... ok
+test paste::tests::dangerous_patterns ... ok
+test terminal::tests::blocked_sequences_never_reach_the_core ... ok
+test terminal::tests::clipboard_focus_policy_through_terminal ... ok
+test terminal::tests::dirty_rows_drain ... ok
+test terminal::tests::hyperlinks ... ok
+test terminal::tests::dsr_cursor_report_allowed ... ok
+test terminal::tests::erase_above_from_row_one_clears_row_zero ... ok
+test terminal::tests::modes ... ok
+test terminal::tests::origin_mode_reset_homes_cursor_in_stream_order ... ok
+test terminal::tests::prompt_marks_hidden_on_alt_screen_and_reanchored_after_resize ... ok
+test paste::tests::windows_dangerous_patterns ... ok
+test terminal::tests::shell_integration_feeds_the_mark_index_once ... ok
+test types::tests::default_policy_matches_contract ... ok
+test terminal::tests::text_cursor_and_wide_chars ... ok
+test types::tests::names_are_variant_names ... ok
+test terminal::tests::viewport_scrolling ... ok
+test terminal::tests::prompt_marks_follow_scrolling ... ok
+test terminal::tests::search_scrollback ... ok
+test sanitizer::tests::dcs_and_strings_dropped ... ok
+test sanitizer::tests::unknown_osc_overflow_is_bounded ... ok
+test terminal::tests::prompt_marks_survive_full_history_and_flood ... ok
+test pipeline::tests::burst_ending_on_a_full_read_is_parsed_without_more_input ... ok
+test terminal::tests::prompt_marks_survive_growing_rows_and_cols_together ... ok
+test paste::tests::huge_paste_needs_confirm ... ok
+test paste::tests::composer_target_skips_shell_heuristics_but_keeps_t05 ... ok
+test sanitizer::tests::every_split_point_gives_identical_results ... ok
+test pipeline::tests::frame_started_rearms_wake ... ok
+test pipeline::tests::drains_stream_and_coalesces_wakes ... ok
+test sanitizer::tests::unterminated_bomb_is_bounded_and_reported_early ... ok
+
+test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+     Running tests\fixtures.rs (target\debug\deps\fixtures-77f3f8ee20449389.exe)
+
+running 2 tests
+test vt_streams ... ok
+test security_surfaces ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_window_shell-378918dcca556cdc.exe)
+
+running 35 tests
+test geometry::tests::drop_preview_halves_or_covers ... ok
+test geometry::tests::pane_area_insets_by_the_gap ... ok
+test keys::tests::ctrl_tab_switches_pages ... ok
+test keys::tests::cmd_w_closes_panes_before_the_tab ... ok
+test motion::tests::explicit_setting_beats_the_os ... ok
+test keys::tests::cycling_wraps_in_layout_order ... ok
+test keys::tests::plain_ctrl_always_reaches_the_focused_block ... ok
+test keys::tests::pane_routes ... ok
+test motion::tests::easing_is_monotone_and_pinned ... ok
+test keys::tests::neighbours_follow_the_rects ... ok
+test motion::tests::reduce_motion_disables_animation ... ok
+test motion::tests::retarget_starts_from_the_current_value ... ok
+test mount::tests::unknown_view_kind_placeholder ... ok
+test palette::tests::mitm_modal_is_strictly_fail_closed_with_zero_accept_bypass ... ok
+test palette::tests::tofu_and_masked_2fa_modals_resolve_safely ... ok
+test state::tests::appearance_maps_to_theme ... ok
+test palette::tests::quick_connect_and_fuzzy_palette_matching ... ok
+test ui_state::tests::restores_only_on_a_display ... ok
+test view::icons::tests::widget_icons_resolve_by_name_then_kind ... ok
+test view::menu::tests::environment_entry_on_both_layers_and_main_page_stays ... ok
+test view::pane::tests::tildify_only_contracts_whole_components ... ok
+test window::tests::traffic_lights_centre_on_the_l1_rail ... ok
+test ui_state::tests::round_trips_and_tolerates_garbage ... ok
+test state::tests::focus_sets_hot_cwd_focus ... ok
+test state::tests::block_meta_merges_and_persists ... ok
+test state::tests::replace_focused_swaps_in_place ... ok
+test state::tests::last_block_is_never_removed_and_close_forgets_the_spec ... ok
+test state::tests::new_tab_gets_one_default_block_at_its_root ... ok
+test env::tests::layers_secrets_and_bad_layers ... ok
+test state::tests::drag_move_and_swap ... ok
+test state::tests::ephemeral_replaces_and_promotes ... ok
+test state::tests::magnify_toggle ... ok
+test state::tests::closed_tabs_are_forgotten ... ok
+test state::tests::layout_persist_roundtrip ... ok
+test state::tests::context_follows_active_tab ... ok
+
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_workspace_model-f653292339f895ee.exe)
+
+running 28 tests
+test layer1::tests::permutation_helper ... ok
+test git::tests::missing_binary_is_a_spawn_error ... ok
+test layer2::tests::remote_workspace_has_no_worktrees ... ok
+test layer2::tests::rename_tab_rules ... ok
+test layer1::tests::remote_workspaces_dedupe_lexically ... ok
+test load::tests::empty_store_loads_empty_model ... ok
+test layer1::tests::last_workspace_requires_confirmation_and_is_kept ... ok
+test layer2::tests::tab_limit_and_main_is_pinned ... ok
+test layer2::tests::term_tabs_get_unique_titles_and_follow_neighbour_on_close ... ok
+test names::tests::accepts_plain_names ... ok
+test names::tests::labels_are_trimmed_and_bounded ... ok
+test path::tests::ids_are_domain_separated_by_connection ... ok
+test names::tests::rejects_with_specific_reason ... ok
+test path::tests::remote_paths_normalize_lexically ... ok
+test layer1::tests::selecting_existing_activates_it ... ok
+test layer1::tests::rename_rules ... ok
+test load::tests::repairs_missing_main_unknown_window_entries_and_dangling_pointers ... ok
+test layer1::tests::activate_refuses_missing_folder_and_attention_persists ... ok
+test layer1::tests::closing_inactive_keeps_active_and_only_drops_own_children ... ok
+test layer1::tests::reorder_requires_a_permutation_and_persists ... ok
+test path::tests::rejects_relative_missing_files_and_control_chars ... ok
+test layer1::tests::close_picks_right_then_left_neighbour ... ok
+test layer1::tests::new_workspace_is_inserted_after_active_with_distinct_accents ... ok
+test layer2::tests::non_git_folder_fails_cleanly ... ok
+test layer2::tests::worktree_refusals_spawn_nothing_harmful ... ok
+test layer2::tests::worktree_lifecycle_branch_from_git_and_dirty_guard ... FAILED
+test layer2::tests::deleted_worktree_dir_still_closes ... ok
+test layer2::tests::existing_branch_is_attached_and_clean_close_removes ... ok
+
+failures:
+
+---- layer2::tests::worktree_lifecycle_branch_from_git_and_dirty_guard stdout ----
+
+thread 'layer2::tests::worktree_lifecycle_branch_from_git_and_dirty_guard' (20408) panicked at targets\chrome\crates\zenterm-workspace-model\src\layer2.rs:533:9:
+assertion `left == right` failed
+  left: "C:\\Users\\Panda\\AppData\\Local\\Temp\\.tmpSzjqFD\\.zenterm-worktrees\\feat"
+ right: "C:\\Users\\Panda\\AppData\\Local\\Temp\\.tmpSzjqFD\\.zenterm-worktrees/feat"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    layer2::tests::worktree_lifecycle_branch_from_git_and_dirty_guard
+
+test result: FAILED. 27 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s
+
+error: test failed, to rerun pass `-p zenterm-workspace-model --lib`
+     Running unittests src\lib.rs (target\debug\deps\zenterm_wps-c76c164a3d73c517.exe)
+
+running 12 tests
+test broker::tests::broker_is_send_sync ... ok
+test broker::tests::dropping_subscription_unsubscribes ... ok
+test topic::tests::literal ... ok
+test broker::tests::slow_subscriber_drops_oldest ... ok
+test broker::tests::seq_is_monotonic_from_one ... ok
+test broker::tests::subscription_outlives_broker ... ok
+test topic::tests::double_star_is_zero_or_more ... ok
+test broker::tests::only_matching_events_are_delivered ... ok
+test topic::tests::single_star_is_one_segment ... ok
+test topic::tests::pathological_patterns_terminate ... ok
+test broker::tests::history_is_bounded_and_filtered ... ok
+test broker::tests::recv_timeout_wakes_on_publish_and_times_out ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+error: 1 target failed:
+    `-p zenterm-workspace-model --lib`
+workspace_test_rc=101
+=== [W1.7b] zenterm-jobd foreground diagnostic ===
+fg_jobd_exited_at_1s=False pid=17016
+fg_jobd_sock_exists=False
+fg_jobd_exit=
+fg_out=zenterm-jobd listening on C:\Users\Panda\AppData\Local\Temp\zt-jobd-diag-9534add53d7f4b43b18d79a4671be109\jobs.sock
+
+fg_err=
+detach_exit= out=5692
+ err= running=1 sock2_exists=False
+=== [W1.8b] Interactive Session 1 GUI & probes via schtasks /IT ===
+schtasks_create_rc=1 out=ERROR: No mapping between account names and security IDs was done. System.Management.Automation.RemoteException
+schtasks_run_rc=1 out=ERROR: The system cannot find the file specified. System.Management.Automation.RemoteException
+schtasks_query=
+WARN win_r1_gui.log missing after 241s
+WARN no PNG screenshots produced
+=== W1_P2_COMPLETE ===
+
+
+========== APPENDED: win_r1_gui_out.log ==========
+
+ME=desktop-4v4g79i\panda
+ELAPSED=64s LAST_RESULT=0
+[11:31:10] SESSION_ID=1 PRIMARY=3840x2160 VIRTUAL=3840x2160
+[11:31:31] GOLDEN_dark ready=False exited=True pid=17852
+[11:31:31] GOLDEN_dark_OUT=
+[11:31:52] GOLDEN_light ready=False exited=True pid=17436
+[11:31:52] GOLDEN_light_OUT=
+[11:31:52] === Interactive normal launch (ConPTY pwsh + shortcuts + Named Pipe zt + jobd survival) ===
+[11:32:13] NORMAL ready=False exited=True pid=17572
+[11:32:13] NORMAL_OUT=
+[11:32:13] === Probes inside Session 1 ===
+[11:32:13] PROBE_security EXIT=
+[11:32:13] PROBE_ime EXIT=
+[11:32:13] PROBE_latency EXIT=
+[11:32:13] PROBE_flood EXIT=
+[11:32:14] PROBE_hotcwd EXIT=
+[11:32:14] GUI_DONE
+PNG_COUNT=0
+
+
+========== APPENDED: dumpbin /imports:comctl32.dll ==========
+0xC0000139 STATUS_ENTRYPOINT_NOT_FOUND -> comctl32.dll ordinal 0 TaskDialogIndirect (missing Common Controls v6 manifest)

@@ -526,7 +526,7 @@ mod tests {
         let r = repo();
         let (store, mut m, ws) = open(r.path());
         let wt = m.new_worktree_tab(&ws, "feat").unwrap();
-        let dir = canon(r.path()).join(".zenterm-worktrees/feat");
+        let dir = canon(r.path()).join(".zenterm-worktrees").join("feat");
         assert!(dir.join("README").exists());
         let tab = m.tabs(&ws).into_iter().find(|t| t.id == wt).unwrap();
         assert_eq!(tab.branch(), Some("feat"));

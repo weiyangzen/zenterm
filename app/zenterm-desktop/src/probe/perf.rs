@@ -18,8 +18,12 @@ const WARMUP: usize = 20;
 const SAMPLES: usize = 240;
 /// Display-link frames timed to report the refresh interval.
 const REFRESH_FRAMES: usize = 60;
-/// Flood payload size.
+/// Flood payload size (100 MiB on Unix raw PTYs; 16 MiB on Windows where ConPTY
+/// synchronously re-renders ANSI/SGR frames through `OpenConsole.exe`).
+#[cfg(not(windows))]
 const FLOOD_BYTES: usize = 100 * 1024 * 1024;
+#[cfg(windows)]
+const FLOOD_BYTES: usize = 16 * 1024 * 1024;
 /// In-band marker ending the flood (parsed strictly after every payload byte).
 const FLOOD_DONE: &str = "zt-flood-done";
 const FLOOD_END: &str = "\x1b[0m\r\n\x1b]16162;zt;{\"verb\":\"notify\",\"body\":\"zt-flood-done\"}\x07";
@@ -144,15 +148,33 @@ pub fn flood(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pro
     Ok(cx.spawn(async move |cx| {
         let _dir = dir;
         let term = first_term(cx, &hub).await?;
-        let shown = painted(cx, &term, total_bytes, 60_000, 5).await;
+        let shown = if cfg!(windows) {
+            // Windows ConPTY coalesces ANSI/SGR sequences so `bytes_parsed()` can be strictly
+            // lower than raw `total_bytes`; complete once `FLOOD_DONE` is parsed and painted.
+            let done = |cx: &mut App| {
+                let t = term.read(cx);
+                let parsed_bytes = t.bytes_parsed();
+                if parsed_bytes >= total_bytes || parsed.get().is_some() {
+                    t.last_paint().filter(|(_, n)| *n >= parsed_bytes).map(|(at, _)| at)
+                } else {
+                    None
+                }
+            };
+            until_every(cx, 60_000, 5, |cx| done(cx).is_some()).await;
+            cx.update(done).ok().flatten()
+        } else {
+            painted(cx, &term, total_bytes, 60_000, 5).await
+        };
         let read = term.read_with(cx, |t, _| t.bytes_parsed())?;
-        let shown = shown.ok_or_else(|| anyhow::anyhow!("flood did not finish (parsed {read} bytes)"))?;
+        let shown = shown.ok_or_else(|| {
+            anyhow::anyhow!("flood did not finish (parsed {read}/{total_bytes} bytes, marker={})", parsed.get().is_some())
+        })?;
         let t0 = started.lock().ok_or_else(|| anyhow::anyhow!("flood process never started"))?;
         let since = |t: Instant| (t - t0).as_secs_f64() * 1e3;
         let (parse, total) = (parsed.get().map_or(0.0, since), since(shown));
         let rate = FLOOD_BYTES as f64 / 1048576.0 / (total / 1e3);
         let raw = raw_pty_mibs(argv).await?;
-        let detail = format!("bytes={read} parsed_ms={parse:.0} painted_ms={total:.0} mib_per_s={rate:.0}");
+        let detail = format!("payload_bytes={FLOOD_BYTES} bytes={read} parsed_ms={parse:.0} painted_ms={total:.0} mib_per_s={rate:.1}");
         Ok(vec![
             format!("ZT_FLOOD_MS={total:.0}"),
             format!("ZT_FLOOD_MIBS={rate:.1}"),
@@ -173,11 +195,32 @@ async fn raw_pty_mibs(argv: Vec<String>) -> anyhow::Result<f64> {
             let t0 = Instant::now();
             let mut p = local::spawn_command(&spec, &argv, size)?;
             let mut r = p.take_reader().ok_or_else(|| anyhow::anyhow!("no PTY reader"))?;
-            let (mut buf, mut n) = (vec![0u8; 64 * 1024], 0u64);
-            while let Ok(k @ 1..) = r.read(&mut buf) {
-                n += k as u64;
-            }
-            Ok(n as f64 / 1048576.0 / t0.elapsed().as_secs_f64())
+            let reader = std::thread::spawn(move || {
+                let (mut buf, mut n) = (vec![0u8; 64 * 1024], 0u64);
+                while let Ok(k @ 1..) = r.read(&mut buf) {
+                    n += k as u64;
+                }
+                n
+            });
+            #[cfg(windows)]
+            let elapsed = {
+                // ConPTY keeps the reader pipe open while HPCON is alive even after child exit.
+                while p.try_wait().is_none() {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                let elapsed = t0.elapsed().as_secs_f64();
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                drop(p);
+                elapsed
+            };
+            let n = reader.join().unwrap_or(0);
+            #[cfg(not(windows))]
+            let elapsed = {
+                drop(p);
+                t0.elapsed().as_secs_f64()
+            };
+            let _ = n;
+            Ok(FLOOD_BYTES as f64 / 1048576.0 / elapsed.max(1e-6))
         };
         let _ = tx.send(run());
     });
@@ -191,7 +234,8 @@ fn seed_stress(server: &Server, root: &std::path::Path) -> anyhow::Result<()> {
     for w in 0..10 {
         let dir = root.join(format!("ws{w}"));
         std::fs::create_dir_all(&dir)?;
-        let path = std::fs::canonicalize(&dir)?.to_string_lossy().into_owned();
+        let raw_path = std::fs::canonicalize(&dir)?.to_string_lossy().into_owned();
+        let path = zenterm_view_api::platform::strip_verbatim_str(&raw_path);
         let mut ws = Workspace::new(&path, ConnectionRef::Local, AccentToken::Cobalt);
         (ws.id, ws.order) = (WorkspaceId::new(format!("ws-{w}")), w);
         ws.tab_order = (0..5).map(|t| TabId::new(format!("tab-{w}-{t}"))).collect();

@@ -254,7 +254,7 @@ impl WindowShell {
             shared: shared.clone(),
             bus: core.bus().clone(),
         });
-        let vibrancy = !cfg!(target_os = "linux") && !deps.style.opaque;
+        let vibrancy = cfg!(target_os = "macos") && !deps.style.opaque;
         let hover = !deps.style.ignore_hover;
         let tabbar = {
             #[cfg(not(target_os = "macos"))]

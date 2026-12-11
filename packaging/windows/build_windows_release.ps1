@@ -36,6 +36,7 @@ try {
         }
         if (-not $env:ZENTERM_GIT_HASH) { $env:ZENTERM_GIT_HASH = "unknown" }
     }
+    if (-not $env:ZT_GIT_HASH) { $env:ZT_GIT_HASH = $env:ZENTERM_GIT_HASH }
 
     cargo build --release -p zenterm-desktop -p zenterm-sh -p zenterm-durable-job
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCODE" }
