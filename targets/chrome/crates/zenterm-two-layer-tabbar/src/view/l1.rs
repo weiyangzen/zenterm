@@ -74,8 +74,11 @@ impl TwoLayerTabBar {
         let sm = m.l1;
         let inset = m.l1_inset(window.is_fullscreen());
         let show_app_menu = !cfg!(target_os = "macos");
-        let show_win_controls = !cfg!(target_os = "macos")
-            && matches!(window.window_decorations(), gpui::Decorations::Client { .. });
+        // GPUI 0.2.2 on Windows renders a borderless DWM custom titlebar when
+        // `appears_transparent` is set while still reporting `Decorations::Server`.
+        let show_win_controls = cfg!(target_os = "windows")
+            || (!cfg!(target_os = "macos")
+                && matches!(window.window_decorations(), gpui::Decorations::Client { .. }));
         let tabs_lead = if show_app_menu {
             inset + APP_MENU_W + m.inner_gap_tight
         } else {

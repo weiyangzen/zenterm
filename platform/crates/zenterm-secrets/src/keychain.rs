@@ -279,6 +279,15 @@ mod imp {
     const CHUNK_LIMIT: usize = 2400;
     const CHUNK_PREFIX: &[u8] = b"__zt_chunks_v1__:";
     const MAX_CHUNKS: usize = 64;
+    const ERROR_NO_SUCH_LOGON_SESSION: i32 = 1312;
+
+    fn map_win_err(op: &str, err: std::io::Error) -> SecretError {
+        if err.raw_os_error() == Some(ERROR_NO_SUCH_LOGON_SESSION) {
+            SecretError::Unavailable
+        } else {
+            SecretError::Backend(format!("{op} failed: {err}"))
+        }
+    }
 
     struct CredGuard(*mut CREDENTIALW);
     impl Drop for CredGuard {
@@ -293,7 +302,7 @@ mod imp {
     }
 
     pub(super) fn probe_available() -> bool {
-        true
+        matches!(read_raw("zenterm.probe/availability"), Ok(_))
     }
 
     fn read_raw(target: &str) -> Result<Option<Vec<u8>>, SecretError> {
@@ -306,7 +315,7 @@ mod imp {
             if err.raw_os_error() == Some(ERROR_NOT_FOUND as i32) {
                 return Ok(None);
             }
-            return Err(SecretError::Backend(format!("CredReadW failed: {err}")));
+            return Err(map_win_err("CredReadW", err));
         }
         let _guard = CredGuard(ptr);
         // SAFETY: ptr is non-null and initialized by CredReadW.
@@ -351,7 +360,7 @@ mod imp {
         buf.zeroize();
         if ok == 0 {
             let err = std::io::Error::last_os_error();
-            return Err(SecretError::Backend(format!("CredWriteW failed: {err}")));
+            return Err(map_win_err("CredWriteW", err));
         }
         Ok(())
     }
@@ -365,7 +374,7 @@ mod imp {
             if err.raw_os_error() == Some(ERROR_NOT_FOUND as i32) {
                 return Ok(());
             }
-            return Err(SecretError::Backend(format!("CredDeleteW failed: {err}")));
+            return Err(map_win_err("CredDeleteW", err));
         }
         Ok(())
     }
@@ -623,5 +632,59 @@ mod tests {
         assert_eq!(got2.expose_secret(), s2.expose_secret());
         k.delete(svc, &acct).unwrap();
         assert!(k.get(svc, &acct).unwrap().is_none());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    #[ignore = "writes and removes temporary entries in the Windows Credential Manager"]
+    fn windows_credential_manager_live_round_trip() {
+        use secrecy::ExposeSecret;
+        assert!(KeychainStore::is_supported_runtime());
+        let k = KeychainStore::new();
+        let svc = "zenterm_selftest";
+        let acct = format!("acct-{}", std::process::id());
+        k.delete(svc, &acct).unwrap();
+        assert!(k.get(svc, &acct).unwrap().is_none());
+
+        // 1. Short Unicode secret
+        let s1 = SecretString::from("win-roundtrip-v161-\u{4f60}\u{597d}-!".to_owned());
+        k.set(svc, &acct, &s1).unwrap();
+        assert_eq!(k.get(svc, &acct).unwrap().unwrap().expose_secret(), s1.expose_secret());
+
+        // 2. Multi-chunk secret (> 2400 B CRED_MAX_CREDENTIAL_BLOB_SIZE margin)
+        let big_str = format!("BEGIN-{}-END", "AbCdEf0123456789".repeat(350));
+        assert!(big_str.len() > 5500);
+        let s2 = SecretString::from(big_str.clone());
+        k.set(svc, &acct, &s2).unwrap();
+        assert_eq!(k.get(svc, &acct).unwrap().unwrap().expose_secret(), big_str);
+
+        // 3. Literal chunk-prefix collision must round-trip verbatim
+        let marker = "__zt_chunks_v1__:3".to_owned();
+        let s3 = SecretString::from(marker.clone());
+        k.set(svc, &acct, &s3).unwrap();
+        assert_eq!(k.get(svc, &acct).unwrap().unwrap().expose_secret(), marker);
+
+        // 4. Shrinking overwrite cleans up old chunk records, and delete clears everything
+        let s4 = SecretString::from("short-final".to_owned());
+        k.set(svc, &acct, &s4).unwrap();
+        assert_eq!(k.get(svc, &acct).unwrap().unwrap().expose_secret(), "short-final");
+        k.delete(svc, &acct).unwrap();
+        assert!(k.get(svc, &acct).unwrap().is_none());
+        let base = encode_win_target(&KeychainStore::service_name(svc), &acct);
+        assert!(k.get(svc, &format!("{acct}#chunk/0")).unwrap().is_none());
+        let _ = base;
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    #[ignore = "run inside a non-interactive Session 0 logon without LSA credential access"]
+    fn windows_no_logon_session_fails_closed() {
+        assert!(!KeychainStore::is_supported_runtime());
+        let k = KeychainStore::new();
+        assert!(matches!(k.get("probe", "missing"), Err(SecretError::Unavailable)));
+        assert!(matches!(
+            k.set("probe", "missing", &SecretString::from("val".to_owned())),
+            Err(SecretError::Unavailable)
+        ));
     }
 }

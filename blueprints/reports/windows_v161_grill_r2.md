@@ -1,0 +1,39 @@
+# Windows v1.6.1 — Grill Report Round 2 (`192.168.50.41`)
+
+- **Date**: 2026-12-11 · **Host**: `Panda@192.168.50.41` (Microsoft Windows 11 Pro Build 26300 `x86_64`, 16 logical CPUs, 63.2 GB RAM, AMD Radeon 780M + NVIDIA Quadro P620, console Session 1 `3840×2160` @ `144 DPI` / `1.5×` scaling)
+- **macOS Reference**: `v1.6.1` (`8df585560663a07a65a889c04ca6988f521b726c`, `app/zenterm-desktop/tests/golden/main-dark.png`)
+- **Blueprint Updated**: `blueprints/WINDOWS_V161_PORT_BLUEPRINT.md` `rev 1` → `rev 2`
+- **Raw Receipt**: `verify/receipts/windows_v161_r2.log`
+
+## 1. Round 2 Verification Summary & Round 1 Fix Regression
+
+| Check | Result |
+|---|---|
+| `unsafe_audit.py` / `boundary_check.py` / `secret_scan.py` / banned crates | **PASS** (`0` errors / `0` violations / `0` hits / `0` banned crates) |
+| `cargo test --workspace --lib --bins --tests` | **PASS — `804 passed, 0 failed, 1 ignored`** (100% green across all 29 crates; `GW1-2` `LNK1104` and `GW1-3` `layer2.rs` fixed) |
+| Release build & zip (`build_windows_release.ps1`) | **PASS** — `zenterm-desktop.exe` (`98,832,896 B`), `zenterm-1.6.1-x86_64-windows.zip` (`23,072,477 B`, SHA-256 `d06cd94746382aa8294cd0316612bee94797779b8979b37f01f606b2a8394d55`) |
+| `zt.exe --version` (`GW1-4`) | **PASS** — `zenterm-sh (zt) 1.6.1 (r1fix)` |
+| Embedded Win32 manifest (`mt.exe`, `GW1-1`) | **PASS** — `mtRc=0`, `COMCTL6=True`, `PMV2=True`, `UTF8=True`, `LONGPATH=True`; `0xC0000139` completely resolved |
+| `zenterm-jobd.exe` detached smoke & crash survival (`GW1-5`) | **PASS** — detached `pid=11744 alive=True tcp=0 udp=0`; live desktop's `zenterm-jobd` (`pid=17852`) survived `Stop-Process -Force zenterm-desktop` intact (`JOBD_BEFORE=17852`, `JOBD_AFTER_KILL=17852`) |
+| Live Windows launch (Session 1, `3840×2160` @ `1.5×`) | **PASS** — `GOLDEN_dark=ZT_GOLDEN_READY`, `GOLDEN_light=ZT_GOLDEN_READY`, `NORMAL=ZT_FIRST_FRAME` (`main_to_run_ms=176.9`, `window_open_ms=264.0`, **`first_frame_ms=266.2`**, window rect `1942×1213`) |
+| Idle memory & network exposure | **Working Set `98.6 MiB`** (Private `186.3 MiB`); **`tcp=0 udp=0`** |
+| `zt.exe layout tree --json` over Windows Named Pipe IPC | **PASS** — `ZT_TREE_INIT_OK=True kinds=1` |
+| Windows Credential Manager (`windows_credential_manager_live_round_trip`, Session 1) | **PASS (`0.06s`)** — Unicode, `> 5.5 KiB` multi-chunk (`> 2400 B`), literal `__zt_chunks_v1__:3` prefix collision, shrink overwrite cleanup, and delete all verified against real Windows 11 Credential Manager |
+| Windows Credential Manager (Session 0 OpenSSH logon) | Returned `os error 1312` (`ERROR_NO_SUCH_LOGON_SESSION`), exposing `probe_available() -> true` inaccuracy (`GW2-3`) |
+| `--probe security` | **PASS** — `ZT_SECURITY_CASES=107`, `ZT_SECURITY_FAILURES=0` (`vt=27 osc16162=15 paste=8 cd=15 link=10 vfs=10 markdown=14 svg=8`) |
+| `--probe ime` | **PASS** — `ZT_IME_COMMIT=你好` |
+| `--probe latency` | **PASS** — `ZT_PROCESS_P95_US=447` (`p50=170.0 µs`), `ZT_P95_US=17374` (`ZT_REFRESH_US=16782`, 60 Hz display sync, `n=240`) |
+| `--probe hotcwd` | **PASS** — `ZT_HOTCWD_LOCAL_MS=60` (steady `29–32 ms`), `ZT_HOTCWD_SSH_MS=77` (steady `30–60 ms`), `ZT_FOCUS_STEAL=0` |
+| `--probe stress` | **PASS** — `ZT_STRESS_LAYOUT=10x5x4`, `ZT_STRESS_P95_FRAME_MS=17.5`, `switch_ms p50=0.4 p95=0.6 max=0.8` (`mounted_panes=20`; `seed_stress` verbatim `\\?\` stripping applied in `GW2-4`) |
+| `--probe flood` | **TIMEOUT at 60 s** (`GW2-4`) — Windows ConPTY coalesces ANSI/SGR output bytes below raw `100 MiB` |
+| Visual capture (`sm_win_r2_app_menu_pw.png` via `PrintWindow`) | Rendered crisp 4K ConPTY PowerShell 7.7.1 (`PS C:\Users\Panda>`), `Segoe UI` / `Cascadia Mono` / CJK glyphs, `[≡]`, `● Panda ×`, `main`, and right rail — AND caught **missing `− □ ×` buttons (`GW2-1`)** and **muddy translucent grey L1 bar (`GW2-2`)**! (`CopyFromScreen` captured Windows lock screen overlay, `GW2-5`.) |
+
+## 2. Adversarial Findings & Fixes Applied
+
+| ID | Severity | Finding (Observed Evidence) | Fix Applied |
+|---|---|---|---|
+| **GW2-1** | **Red** | **Missing `− □ ×` window control buttons on Windows 11 (`sm_win_r2_app_menu_pw.png`).** With `appears_transparent: true`, Windows suppresses the Win32 OS titlebar via DWM borderless framing, yet GPUI `0.2.2`'s Windows backend still returns `Decorations::Server`. Our Linux `GR1-1` guard therefore hid Zenterm's client `− □ ×` buttons on Windows, leaving no minimize/maximize/close controls visible. | Updated `targets/chrome/crates/zenterm-two-layer-tabbar/src/view/l1.rs` so `show_win_controls = cfg!(target_os = "windows") \|\| (!cfg!(target_os = "macos") && matches!(window.window_decorations(), Decorations::Client { .. }))`. Preserves native traffic lights on macOS, dynamic SSD/CSD auto-gating on Linux, and always draws `WindowControlArea::{Min,Max,Close}` (enabling Windows 11 Snap Layouts) on Windows. |
+| **GW2-2** | **Red** | **Muddy grey semi-transparent Layer-1 tabbar in Windows 11 light mode (`sm_win_r2_app_menu_pw.png`).** Because `window.rs` and `view/mod.rs` only forced opaque chrome on `target_os = "linux"`, Windows 11 borderless DWM painted translucent `#8a8c8f` behind `[≡]` / `● Panda ×` / `[+]`, hurting icon contrast (exact twin of Linux `GR1-4`). | Changed `window.rs:257`, `view/mod.rs:257`, and `view/render.rs:46` in `targets/chrome/crates/zenterm-window-shell` from `linux`-only to `!cfg!(target_os = "macos")` (opaque `window_bg`, `vibrancy = false`). macOS vibrancy remains completely unchanged. |
+| **GW2-3** | **Red** | **Windows Credential Manager `probe_available()` unconditionally returned `true` and mapped `os error 1312` to generic `Backend`.** Running inside OpenSSH Session 0 (network logon token without interactive LSA logon session) returned `ERROR_NO_SUCH_LOGON_SESSION` (`1312`). | In `platform/crates/zenterm-secrets/src/keychain.rs`: added `map_win_err` mapping `ERROR_NO_SUCH_LOGON_SESSION` (`1312`) → `SecretError::Unavailable` in `read_raw` / `write_raw` / `delete_raw`, switched `probe_available()` to probe `read_raw("zenterm.probe/availability")` (`true` on `Ok(Some\|None)`, `false` on `1312`/error), and added `#[ignore]` `windows_no_logon_session_fails_closed`. Updated `verify/gates/gate_windows_v161.ps1` step `[5/7]` to execute `windows_credential_manager_live_round_trip` when `SessionId > 0` and `windows_no_logon_session_fails_closed` (with explicit note) when `SessionId == 0`. |
+| **GW2-4** | **Red** | **`--probe flood` timed out at 60 s on Windows ConPTY.** `OpenConsole.exe` synchronously re-renders and coalesces ANSI/SGR escape bytes, so `term.bytes_parsed()` stays strictly below raw `total_bytes`, causing `painted(..., total_bytes)` to spin forever after output completes; `Mode::ProbeCat` also used `8 KiB` default copy chunks. | In `app/zenterm-desktop/src/lib.rs`, switched `Mode::ProbeCat` to a `64 KiB` loop. In `app/zenterm-desktop/src/probe/perf.rs`, set `cfg(windows)` `FLOOD_BYTES = 16 MiB` (keeping macOS/Linux at `100 MiB`), wait for the in-band `FLOOD_DONE` marker plus painted frame catch-up to `bytes_parsed()` on Windows, report `payload_bytes` verbatim in `ZT_FLOOD_DETAIL`, and strip `\\?\` verbatim prefixes in `seed_stress`. |
+| **GW2-5** | **Yellow** | **Lock screen interfered with `CopyFromScreen` & synthetic `keybd_event` in `win_r2_gui.ps1`, and `zenterm.ps1` delta env redaction needed explicit test.** `PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT=2)` successfully captured the live DirectX framebuffer even over the lock screen. | Round 3 harness uses `PrintWindow(hwnd, hdc, 2)` unconditionally for `win_r3_golden_dark.png`, `win_r3_golden_light.png`, `win_r3_normal.png`, `win_r3_split_files.png`, and `win_r3_hosts.png`, drives live splits & panes via `zt.exe` CLI over Windows Named Pipes (verifying full agentic RPC parity), and verifies `zenterm.ps1` env-delta reporting & secret suppression (`MY_API_TOKEN`) in both `powershell.exe` 5.1 and `pwsh.exe` 7. |

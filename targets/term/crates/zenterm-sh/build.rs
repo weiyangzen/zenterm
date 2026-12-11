@@ -5,9 +5,16 @@
 use std::process::Command;
 
 fn main() {
+    println!("cargo:rerun-if-env-changed=ZT_GIT_HASH");
+    println!("cargo:rerun-if-env-changed=ZENTERM_GIT_HASH");
     let hash = std::env::var("ZT_GIT_HASH")
         .ok()
         .filter(|h| !h.trim().is_empty())
+        .or_else(|| {
+            std::env::var("ZENTERM_GIT_HASH")
+                .ok()
+                .filter(|h| !h.trim().is_empty())
+        })
         .or_else(git_hash)
         .unwrap_or_else(|| "unknown".to_owned());
     println!("cargo:rustc-env=ZT_GIT_HASH={hash}");

@@ -84,9 +84,22 @@ pub fn run() {
             }
         }
         Ok(Mode::ProbeCat(path)) => {
+            use std::io::Read as _;
             if let Ok(mut f) = std::fs::File::open(&path) {
                 let mut out = std::io::stdout().lock();
-                let _ = std::io::copy(&mut f, &mut out).and_then(|_| out.flush());
+                let mut buf = vec![0u8; 64 * 1024];
+                loop {
+                    match f.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            if out.write_all(&buf[..n]).is_err() {
+                                break;
+                            }
+                        }
+                        Err(_) => std::process::exit(1),
+                    }
+                }
+                let _ = out.flush();
             } else {
                 std::process::exit(1);
             }

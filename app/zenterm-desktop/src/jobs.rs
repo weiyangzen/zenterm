@@ -77,8 +77,8 @@ fn start_holder(bin: &Path, socket: &Path) -> std::io::Result<()> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
-        cmd.creation_flags(0x0000_0008 | 0x0000_0200 | 0x0800_0000);
+        // CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW (avoid combining with mutually exclusive DETACHED_PROCESS).
+        cmd.creation_flags(0x0000_0200 | 0x0800_0000);
     }
     let status = cmd.status()?;
     if status.success() {

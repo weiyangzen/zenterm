@@ -1,0 +1,1546 @@
+=== [W2.1] Full verify\gates\gate_windows_v161.ps1 ===
+=== [1/7] Version lock & blueprint check ===
+=== [2/7] Workspace security audits ===
+unsafe audit: 29 crate(s), 0 error(s); allowlist=['zenterm-pty', 'zenterm-rpc', 'zenterm-secrets']
+boundary check: 29 workspace crates, 0 violation(s)
+secret scan: 0 hit(s)
+=== [3/7] Banned crate check ===
+ok: zero banned crates on x86_64-pc-windows-msvc
+=== [4/7] Workspace unit & integration tests ===
+   Compiling zenterm-secrets v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-secrets)
+   Compiling zenterm-desktop v1.6.1 (C:\Users\Panda\src\zenterm\app\zenterm-desktop)
+   Compiling zenterm-sh v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-sh)
+   Compiling zenterm-conn v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-conn)
+   Compiling zenterm-store v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-store)
+   Compiling zenterm-rpc v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-rpc)
+   Compiling zenterm-config v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-config)
+   Compiling zenterm-shell-integration v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-shell-integration)
+   Compiling zenterm-vt v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-vt)
+   Compiling zenterm-vault v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-vault)
+   Compiling zenterm-workspace-model v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-workspace-model)
+   Compiling zenterm-settings-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-settings-view)
+   Compiling zenterm-pty v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-pty)
+   Compiling zenterm-fs v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-fs)
+   Compiling zenterm-side-widgets v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-side-widgets)
+   Compiling zenterm-durable-job v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-durable-job)
+   Compiling zenterm-file-preview v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-file-preview)
+   Compiling zenterm-srv v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-srv)
+   Compiling zenterm-files-model v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-files-model)
+   Compiling zenterm-two-layer-tabbar v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-two-layer-tabbar)
+   Compiling zenterm-files-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-files-view)
+   Compiling zenterm-term-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-term-view)
+   Compiling zenterm-window-shell v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-window-shell)
+   Compiling zenterm-hosts-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-hosts-view)
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_conn-f28910acd9d8c8fc.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_conn-f28910acd9d8c8fc.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-conn` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_durable_job-1c4e6705347934a8.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_durable_job-1c4e6705347934a8.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_jobd-87917b4f98f8eef4.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_jobd-87917b4f98f8eef4.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-durable-job` (bin "zenterm-jobd" test) generated 1 warning
+warning: `zenterm-durable-job` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_hosts_view-cd06dacb0e1d214c.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_hosts_view-cd06dacb0e1d214c.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-hosts-view` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\security_corpus-c03a108e492ac087.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\security_corpus-c03a108e492ac087.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-file-preview` (test "security_corpus") generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_srv-8f2e2389cb998404.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_srv-8f2e2389cb998404.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-srv` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_files_model-a48fb351e520c6a4.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_files_model-a48fb351e520c6a4.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-files-model` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_jobd.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_jobd.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-durable-job` (bin "zenterm-jobd") generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_sh-de122ef459d7a5dc.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_sh-de122ef459d7a5dc.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-sh` (bin "zenterm-sh" test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_srv.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_srv.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-srv` (bin "zenterm-srv") generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\in_process-6322f1c379f69da0.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\in_process-6322f1c379f69da0.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-srv` (test "in_process") generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_side_widgets-a155cd2dfdb956c4.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_side_widgets-a155cd2dfdb956c4.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-side-widgets` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_files_view-0d2fd62bd89e708f.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_files_view-0d2fd62bd89e708f.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-files-view` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_file_preview-9a26656cce520406.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_file_preview-9a26656cce520406.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-file-preview` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_pty-88e25e6d7d1974d3.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_pty-88e25e6d7d1974d3.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-pty` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_term_view-e06b25e40d9046ae.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_term_view-e06b25e40d9046ae.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-term-view` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\v15_features-f7483c4b8b31d00a.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\v15_features-f7483c4b8b31d00a.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-conn` (test "v15_features") generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\loopback-b9d77adb8a13b4e7.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\loopback-b9d77adb8a13b4e7.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-conn` (test "loopback") generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_fs-17e3757498f0c8c3.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_fs-17e3757498f0c8c3.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-fs` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop-b306f85a0926014e.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop-b306f85a0926014e.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-desktop` (lib test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop-b9a5f5b8f7724706.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop-b9a5f5b8f7724706.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-desktop` (bin "zenterm-desktop" test) generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\desktop-4c97ec648f7d17ba.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\desktop-4c97ec648f7d17ba.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-desktop` (test "desktop") generated 1 warning
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop.lib 和对象 C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_desktop.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-desktop` (bin "zenterm-desktop") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.95s
+warning: the following packages contain code that will be rejected by a future version of Rust: proc-macro-error2 v2.0.1
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src\lib.rs (target\debug\deps\zenterm_config-b6feed6b37bb7a77.exe)
+
+running 49 tests
+test env::resolve::tests::expansion_edge_cases ... ok
+test config::tests::default_is_valid_and_files_follow_hot_cwd ... ok
+test env::import::tests::lint_codes ... ok
+test env::import::tests::blocks_are_skipped ... ok
+test env::import::tests::errors_drop_only_their_statement ... ok
+test env::resolve::tests::path_lists_never_gain_empty_elements ... ok
+test env::import::tests::tilde_in_set_values_is_home ... ok
+test env::import::tests::statements_and_quoting ... ok
+test env::import::tests::path_self_reference_becomes_prepend_or_append ... ok
+test env::resolve::tests::secrets_taint_derived_values_and_later_set_clears ... ok
+test env::import::tests::secrets_and_markers ... ok
+test env::resolve::tests::tilde_only_at_start ... ok
+test env::import::tests::to_bash_round_trips ... ok
+test env::resolve::tests::warnings_serialize_without_values ... ok
+test env::schema::tests::names ... ok
+test env::schema::tests::malformed_shapes_rejected ... ok
+test env::schema::tests::json_and_toml_forms_agree ... ok
+test env::schema::tests::limits ... ok
+test paths::tests::child_home ... ok
+test paths::tests::child_long ... ok
+test paths::tests::child_sock ... ok
+test paths::tests::fnv_is_stable ... ok
+test env::import::tests::continuation_unterminated_and_size ... ok
+test settings::tests::env_table_parses_and_invalid_layer_does_not_fail_settings ... ok
+test settings::tests::partial_toml_fills_defaults ... ok
+test settings::tests::secure_defaults ... ok
+test settings::tests::term_section_defaults_and_overrides ... ok
+test settings::tests::unknown_keys_and_read_policy_rejected ... ok
+test settings::tests::validation_ranges ... ok
+test paths::tests::defaults_live_under_dot_config ... ok
+test watcher::tests::relevance_filter ... ok
+test config::tests::missing_dir_gives_defaults ... ok
+test widgets::tests::defaults_follow_hot_cwd_not_home ... ok
+test widgets::tests::parse_widgets_file ... ok
+test config::tests::widgets_loaded_and_sorted ... ok
+test config::tests::oversized_file_refused ... ok
+test config::tests::invalid_values_and_syntax_are_errors ... ok
+test paths::tests::private_dir_mode ... ok
+test env::write::tests::creates_missing_dir_private ... ok
+test env::write::tests::broken_file_is_not_clobbered ... ok
+test env::write::tests::empty_layer_removes_table_and_invalid_is_refused ... ok
+test env::write::tests::replaces_env_keeps_rest_and_position ... ok
+
+running 1 test
+test paths::tests::child_home ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 48 filtered out; finished in 0.00s
+
+test paths::tests::honors_zenterm_home ... ok
+
+running 1 test
+test paths::tests::child_long ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 48 filtered out; finished in 0.00s
+
+test paths::tests::long_home_falls_back_to_short_socket ... ok
+test security::tests::fail_closed_default_and_round_trip_preserves_comments ... ok
+
+running 1 test
+test paths::tests::child_sock ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 48 filtered out; finished in 0.00s
+
+test paths::tests::honors_zenterm_sock ... ok
+test theme::tests::pin_clear_and_keep_the_rest ... ok
+test watcher::tests::unrelated_files_ignored ... ok
+test watcher::tests::emits_valid_reloads_only ... ok
+
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.35s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_conn-f28910acd9d8c8fc.exe)
+
+running 29 tests
+test known_hosts::tests::ignores_cert_authority_and_garbage ... ok
+test reconnect::tests::backoff_is_bounded_and_resets ... ok
+test known_hosts::tests::fingerprint_matches_ssh_keygen_and_ssh_key ... ok
+test known_hosts::tests::revoked_is_host_scoped_and_wins ... ok
+test known_hosts::tests::mismatch_reports_both_fingerprints ... ok
+test keygen::tests::generates_valid_roundtrip_ed25519_keypair ... ok
+test known_hosts::tests::plain_lists_patterns_and_ports ... ok
+test known_hosts::tests::hashed_hosts ... ok
+test mosh::tests::builds_safe_argv_and_rejects_injection ... ok
+test pattern::tests::globs ... ok
+test pattern::tests::negation_vetoes ... ok
+test serial::tests::validates_serial_config ... ok
+test session::tests::rejects_option_like_targets ... ok
+test session::tests::system_ssh_fallback_uses_argv_and_double_dash ... ok
+test ssh_config::tests::connection_ref_shape ... ok
+test telnet::tests::negotiates_naws_ttype_and_strips_iac ... ok
+test stats::tests::parses_linux_telemetry_snapshot ... ok
+test known_hosts::tests::append_refuses_injection ... ok
+test known_hosts::tests::load_missing_is_empty ... ok
+test wsl::tests::distro_validation ... ok
+test session::tests::defaults_are_fail_safe ... ok
+test ssh_config::tests::first_obtained_value_wins ... ok
+test ssh_config::tests::token_expansion ... ok
+test ssh_config::tests::syntax_variants ... ok
+test ssh_config::tests::specific_before_wildcard ... ok
+test ssh_config::tests::include_cycle_safe_discovery_and_extended_directives ... ok
+test known_hosts::tests::append_creates_private_file_and_fixes_missing_newline ... ok
+test session::tests::exec_output_is_capped ... ok
+test keygen::tests::generates_passphrase_encrypted_keypair ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+     Running tests\loopback.rs (target\debug\deps\loopback-b9d77adb8a13b4e7.exe)
+
+running 4 tests
+test wrong_password_is_auth_failed ... ok
+test mitm_revoked_host_key_fails_closed_before_auth ... ok
+test mitm_mismatched_host_key_fails_closed_before_auth ... ok
+test tofu_unknown_host_prompts_and_respects_answer ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running tests\v15_features.rs (target\debug\deps\v15_features-f7483c4b8b31d00a.exe)
+
+running 2 tests
+test jump_host_chain_and_per_hop_mitm_fail_closed ... ok
+test keyboard_interactive_2fa_and_tunnels_l_r_d ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_core-aa474f61fcbc6db8.exe)
+
+running 10 tests
+test block::tests::block_defaults ... ok
+test id::tests::now_is_plausible ... ok
+test block::tests::job_status_tagging ... ok
+test tab::tests::worktree_accessors ... ok
+test tab::tests::kind_serializes_tagged ... ok
+test workspace::tests::new_workspace_defaults ... ok
+test workspace::tests::display_name_prefers_alias_then_basename ... ok
+test workspace::tests::serde_roundtrip ... ok
+test id::tests::ids_are_prefixed_unique_and_simple ... ok
+test id::tests::ids_are_time_ordered ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_cwd-55c9c3340e0695d9.exe)
+
+running 40 tests
+test bus::tests::bus_is_send_sync ... ok
+test osc7::tests::rejects_bad_escapes_utf8_and_oversize ... ok
+test osc7::tests::non_ascii_prefix_does_not_panic ... ok
+test osc7::tests::normalizes_rfc8089_windows_drive_paths_only ... ok
+test osc7::tests::parses_host_and_path ... ok
+test osc7::tests::percent_decodes_utf8 ... ok
+test bus::tests::worker_exits_when_bus_dropped ... ok
+test osc7::tests::rejects_other_schemes_and_missing_paths ... ok
+test bus::tests::zero_debounce_emits_every_change ... ok
+test osc7::tests::rejects_control_characters ... ok
+test state::tests::agent_badge_and_shell_state_carried ... ok
+test bus::tests::debounce_is_clamped ... ok
+test state::tests::background_terminal_does_not_jump_mru ... ok
+test state::tests::block_snapshot_levels ... ok
+test state::tests::change_key_ignores_seq_and_branch ... ok
+test state::tests::connection_change_invalidates_cwd ... ok
+test state::tests::empty_roots_are_skipped ... ok
+test state::tests::focus_before_first_publish_enters_mru_front ... ok
+test state::tests::focused_term_without_cwd_falls_to_mru ... ok
+test state::tests::git_branch_and_cwd_change ... ok
+test state::tests::level1_focused_term ... ok
+test state::tests::level2_ignores_terms_outside_active_tab ... ok
+test state::tests::level2_mru_term_in_tab ... ok
+test state::tests::level3_tab_root_beats_workspace ... ok
+test state::tests::level4_workspace_root ... ok
+test state::tests::level5_home_only_when_nothing_exists ... ok
+test state::tests::none_fields_keep_previous_values ... ok
+test state::tests::proc_fallback_ignored_once_osc7_confirmed ... ok
+test state::tests::remove_block_falls_back_through_levels ... ok
+test state::tests::seq_is_monotonic ... ok
+test state::tests::zero_focus_steal_by_non_terminal ... ok
+test state::tests::unacceptable_cwds_are_dropped ... ok
+test state::tests::root_connection_propagates ... ok
+test bus::tests::single_change_emits_immediately ... ok
+test bus::tests::shell_state_change_emits ... ok
+test bus::tests::unchanged_resolution_does_not_emit ... ok
+test bus::tests::first_message_is_current_resolution ... ok
+test bus::tests::burst_is_coalesced_last_value_wins ... ok
+test bus::tests::dead_subscribers_are_pruned ... ok
+test bus::tests::concurrent_publishers ... ok
+
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+     Running tests\fixtures.rs (target\debug\deps\fixtures-b7d6fc69542afc2f.exe)
+
+running 1 test
+test hot_cwd_fixture_parity ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_desktop-b306f85a0926014e.exe)
+
+running 1 test
+test conn_mgr::tests::conn_manager_initializes_runtime_vfs_and_empty_tunnels ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\zenterm_desktop-b9a5f5b8f7724706.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\desktop.rs (target\debug\deps\desktop-4c97ec648f7d17ba.exe)
+
+running 12 tests
+test bad_arguments_are_rejected ... ok
+test modes_parse ... ok
+test hostile_requests_are_refused ... ok
+test argv_meta_selects_an_explicit_process ... ok
+test notify_becomes_a_clean_toast ... ok
+test v141_send_refused_by_inband_plan_and_font_settings_wired ... ok
+test focus_badge_and_meta_target_blocks ... ok
+test term_run_ssh_open_terminals ... ok
+test view_opens_a_preview_of_the_path ... ok
+test golden_script_is_stable ... ok
+test v14_placement_grid_layout_tab_and_close_plans ... ok
+test golden_store_has_two_workspaces_and_a_worktree_tab ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_durable_job-1c4e6705347934a8.exe)
+
+running 23 tests
+test error::tests::hangups_become_disconnected ... ok
+test client::tests::needle_search ... ok
+test client::tests::spawn_request_defaults ... ok
+test ring::tests::keeps_everything_below_capacity ... ok
+test client::tests::overrides_go_before_own_env ... ok
+test ring::tests::default_is_two_mebibytes ... ok
+test error::tests::server_codes_map_to_specific_variants ... ok
+test ring::tests::oversized_push_keeps_tail ... ok
+test ring::tests::wraparound_contents_are_ordered ... ok
+test ring::tests::evicts_oldest_bytes ... ok
+test outbox::tests::fifo_then_none_after_close ... ok
+test outbox::tests::abort_discards_and_shuts_down_socket ... ok
+test ring::tests::zero_capacity_is_clamped ... ok
+test wire::tests::frames_roundtrip_through_encode_and_read ... ok
+test wire::tests::input_and_exit_payloads_decode ... ok
+test wire::tests::oversize_and_unknown_frames_are_rejected ... ok
+test client::tests::connect_to_missing_socket_names_the_path ... ok
+test wire::tests::requests_use_tagged_json ... ok
+test outbox::tests::live_output_respects_lag_budget ... ok
+test server::tests::unknown_block_falls_back_to_meta ... ok
+test server::tests::default_socket_path_is_per_user ... ok
+test outbox::tests::pop_wakes_on_push_from_another_thread ... ok
+test wire::tests::frame_reader_survives_split_frames_and_timeouts ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running unittests src\bin\zenterm-jobd.rs (target\debug\deps\zenterm_jobd-87917b4f98f8eef4.exe)
+
+running 2 tests
+test tests::parses_flags ... ok
+test tests::rejects_bad_input_and_shows_help ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\reattach.rs (target\debug\deps\reattach-955b073f7eb2d92d.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_file_preview-9a26656cce520406.exe)
+
+running 49 tests
+test classify::tests::csv_streams_at_any_size ... ok
+test classify::tests::misnamed_image_falls_back_to_content ... ok
+test csv_table::tests::bom_and_invalid_utf8 ... ok
+test csv_table::tests::headerless_gets_synthesized_columns ... ok
+test csv_table::tests::numbers_round_trip_only ... ok
+test csv_table::tests::tsv_and_semicolons ... ok
+test classify::tests::utf8_cut_at_head_end_is_text ... ok
+test csv_table::tests::header_quotes_and_padding ... ok
+test hexdump::tests::dump_format ... ok
+test highlight::languages::tests::lookup_aliases ... ok
+test classify::tests::routing ... ok
+test hexdump::tests::tail ... ok
+test highlight::languages::tests::names_are_unique ... ok
+test highlight::languages::tests::path_detection ... ok
+test highlight::languages::tests::shebang_detection ... ok
+test links::tests::allowlist ... ok
+test markdown::tests::code_blocks_and_front_matter ... ok
+test markdown::tests::headings_and_toc ... ok
+test markdown::tests::images_safe_or_alt ... ok
+test highlight::tests::oversize_is_plain ... ok
+test markdown::tests::link_policy ... ok
+test markdown::tests::lists_tasks_quotes ... ok
+test markdown::tests::raw_html_never_survives ... ok
+test raster::tests::bomb_header_is_refused_before_decode ... ok
+test raster::tests::decodes_png ... ok
+test markdown::tests::tables_and_strike ... ok
+test raster::tests::rejects_garbage_and_unsupported ... ok
+test raster::tests::oversize_input_refused ... ok
+test edit::tests::replace_clamps_and_respects_char_boundaries ... ok
+test svg::tests::hostile_documents_fail_cleanly ... ok
+test edit::tests::rejects_binary_dirs_and_missing ... ok
+test edit::tests::conflict_when_deleted_and_reload ... ok
+test svg::tests::prescan_depth ... ok
+test markdown::tests::adversarial_nesting_is_bounded ... ok
+test csv_table::tests::truncation_cuts_at_line_break ... ok
+test edit::tests::conflict_on_external_change_even_backwards ... ok
+test highlight::tests::html_injects_javascript ... ok
+test edit::tests::edit_save_roundtrip ... ok
+test svg::tests::script_and_foreign_object_are_inert ... ok
+test svg::tests::small_embedded_png_allowed ... ok
+test svg::tests::renders_and_scales ... ok
+test svg::tests::max_depth_is_accepted ... ok
+test svg::tests::deep_nesting_refused ... ok
+test highlight::tests::aliases_and_unknown ... ok
+test highlight::tests::rust_tokens ... ok
+test svg::tests::svgz_is_decompressed_with_cap ... ok
+test svg::tests::never_connects_or_reads_files ... ok
+test highlight::tests::common_languages_produce_expected_tokens ... ok
+test highlight::tests::every_language_compiles_and_highlights ... ok
+
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+
+     Running tests\security_corpus.rs (target\debug\deps\security_corpus-c03a108e492ac087.exe)
+
+running 2 tests
+test script_tag_case_keeps_following_text ... ok
+test markdown_and_svg_corpus ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.71s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_files_model-a48fb351e520c6a4.exe)
+
+running 33 tests
+test dual::tests::join_path_and_octal_helpers ... ok
+test git::tests::parses_and_aggregates ... ok
+test git::tests::strips_prefix ... ok
+test git::tests::tolerates_garbage ... ok
+test listing::tests::dirs_first_natural_and_hidden_off ... ok
+test listing::tests::filter_survives_resort_and_reload ... ok
+test history::tests::bounded_and_deduped ... ok
+test listing::tests::fuzzy_incremental_and_smart_case ... ok
+test listing::tests::hidden_toggle ... ok
+test listing::tests::sort_keys_keep_dirs_first ... ok
+test history::tests::back_forward_and_truncation ... ok
+test listing::tests::natural_order ... ok
+test path::tests::names ... ok
+test path::tests::parents_and_crumbs ... ok
+test path::tests::normalizes_windows_drive_and_unc_paths ... ok
+test path::tests::normalizes_logically ... ok
+test path::tests::rejects_bad_locations ... ok
+test vfs::tests::local_and_unknown_connections ... ok
+test tests::cd_hot_term_requires_terminal_and_same_connection ... ok
+test tests::close_file_keeps_pin_until_follow ... ok
+test tests::home_only_when_nothing_else_exists ... ok
+test tests::history_forward_and_go_up ... ok
+test tests::filter_hidden_and_sort_via_model ... ok
+test tests::failed_navigation_leaves_model_unchanged ... ok
+test tests::stale_snapshots_are_dropped_and_drain_coalesces ... ok
+test tests::contained_mutations ... ok
+test tests::unreachable_hot_location_records_error ... ok
+test loader::tests::requests_never_block_and_results_carry_generations ... ok
+test git::tests::non_repo_is_empty ... ok
+test tests::git_overlay_through_model ... ok
+test git::tests::background_status_of_real_repo ... ok
+test loader::tests::superseded_requests_are_skipped_or_stale ... ok
+test tests::remote_listing_never_blocks_the_caller ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_files_view-0d2fd62bd89e708f.exe)
+
+running 20 tests
+test editor::tests::motions_backspace_and_ime ... ok
+test fixture::tests::mem_vfs_lists_reads_and_writes ... ok
+test editor::tests::quick_edit_dirty_and_save ... ok
+test format::tests::civil_dates ... ok
+test format::tests::relative_times ... ok
+test format::tests::sizes ... ok
+test format::tests::text_helpers ... ok
+test icons::tests::classification ... ok
+test theme::tests::theme_reads_tokens_for_both_modes ... ok
+test controller::tests::shared_bus_follows_inside_the_debounce_window ... ok
+test hot_link::tests::doorbell_rings_on_bus_changes_and_stops_with_the_bus ... ok
+test preview::doc::tests::routing ... ok
+test controller::tests::following_pill_uses_the_terminal_title ... ok
+test controller::tests::hot_cwd_update_never_focuses ... ok
+test controller::tests::pill_follow_pin_and_auto_pin ... ok
+test controller::tests::rows_format_and_filter ... ok
+test hot_link::tests::mirror_replays_terminal_and_root_levels ... ok
+test controller::tests::cd_here_disabled_when_busy ... ok
+test preview::doc::tests::code_lines_and_multiline_spans ... ok
+test controller::tests::visible_rows_only ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_fs-17e3757498f0c8c3.exe)
+
+running 8 tests
+test posix::tests::containment ... ok
+test posix::tests::normalization ... ok
+test posix::tests::splitting_and_prefixes ... ok
+test sftp::tests::conflict_uses_second_granularity_mtime ... ok
+test sftp::tests::error_mapping ... ok
+test sftp::tests::hostile_entry_names_rejected ... ok
+test sftp::tests::runtime_blocks_from_inside_another_runtime ... ok
+test transfer::tests::streams_recursive_dir_and_handles_conflicts ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests\fixtures.rs (target\debug\deps\fixtures-01f2be5b30367892.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_hosts_view-cd06dacb0e1d214c.exe)
+
+running 1 test
+test tests::hosts_model_crud_import_export_grid_and_snippets ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_layout-f47d2d4f3a030574.exe)
+
+running 41 tests
+test bento::tests::dividers_sit_in_the_gutters ... ok
+test bento::tests::chain_after_remove_only_for_same_axis_grandparent ... ok
+test bento::tests::add_and_close_keep_hand_sized_proportions ... ok
+test bento::tests::balancing_one_chain_keeps_other_ratios ... ok
+test bento::tests::close_redistributes_instead_of_giving_the_sibling_everything ... ok
+test geometry::tests::drop_zones_cover_edges_corners_and_gaps ... ok
+test bento::tests::balancing_the_changed_chain_gives_equal_cells ... ok
+test bento::tests::add_gives_equal_shares_in_a_row_like_waveterm ... ok
+test bento::tests::snap_lines_are_chain_equalisers_and_midpoint ... ok
+test bento::tests::place_fills_five_columns_then_rows_right_to_left ... ok
+test bento::tests::ratio_at_round_trips_and_respects_minimums ... ok
+test bento::tests::close_focus_falls_back_to_the_first_block ... ok
+test bento::tests::balance_errors_and_empty ... ok
+test geometry::tests::empty_layout_has_no_rects ... ok
+test geometry::tests::grid_rects_with_gap ... ok
+test geometry::tests::magnify_and_ephemeral_rects ... ok
+test geometry::tests::neighbors_by_direction ... ok
+test grid::tests::add_root_down_on_1x6_creates_full_width_bottom_row ... ok
+test grid::tests::tile_grid_2x6_is_pixel_equal ... ok
+test node::tests::node_visit_and_lookup ... ok
+test node::tests::remove_collapses_parent ... ok
+test node::tests::split_with_orders_children_by_side ... ok
+test grid::tests::tile_grid_validation_and_snapshot_round_trip ... ok
+test tests::ephemeral_lifecycle ... ok
+test tests::actions_serialize_and_replay_deterministically ... ok
+test tests::first_insert_becomes_root_and_is_focused ... ok
+test tests::focus_direction_moves_and_noops_at_edges ... ok
+test tests::insert_sides_and_default_target ... ok
+test tests::insert_without_focus_falls_back_to_last_block ... ok
+test tests::magnify_toggles_and_clears_on_remove ... ok
+test tests::move_side_zone_and_center ... ok
+test tests::promote_into_empty_layout_becomes_root ... ok
+test tests::json_roundtrip_and_rejection ... ok
+test tests::remove_collapses_and_refocuses_mru ... ok
+test tests::resize_clamps_and_rejects_bad_targets ... ok
+test tests::swap_exchanges_positions_only ... ok
+test types::tests::centered_overlay ... ok
+test types::tests::direction_and_zone_mapping ... ok
+test types::tests::split_clamps_oversized_and_negative_gap ... ok
+test types::tests::split_covers_rect_exactly ... ok
+test grid::tests::optimize_grid_selects_spec_canonical_plans ... ok
+
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\fixtures.rs (target\debug\deps\fixtures-a6583b214164f31d.exe)
+
+running 1 test
+test layout_fixture_parity ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_pty-88e25e6d7d1974d3.exe)
+
+running 10 tests
+test env::tests::missing_locale_is_filled ... ok
+test env::tests::multiplexer_markers_are_scrubbed ... ok
+test env::tests::overrides_identify_zenterm ... ok
+test procinfo::tests::missing_process_is_none ... ok
+test spec::tests::default_size_is_80x24 ... ok
+test pty::tests::signal_descriptions_parse ... ok
+test remote::tests::kill_closes_without_status ... ok
+test pty::tests::rejects_bad_cwd_and_env ... ok
+test spec::tests::validate_rejects_bad_input ... ok
+test remote::tests::bridges_io_resize_and_exit_status ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\local_pty.rs (target\debug\deps\local_pty-7f8b8b4e5d054a0e.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_rpc-a9143353cb7cf033.exe)
+
+running 19 tests
+test frame::tests::oversize_rejected_without_allocating ... ok
+test frame::tests::garbage_is_invalid_data ... ok
+test frame::tests::frames_roundtrip ... ok
+test router::tests::unknown_is_32601 ... ok
+test router::tests::handler_may_register_during_call ... ok
+test frame::tests::truncated_is_eof ... ok
+test frame::tests::wire_tag_is_snake_case ... ok
+test router::tests::clones_share_table_and_reregister_replaces ... ok
+test router::tests::exact_beats_prefix_and_longest_prefix_wins ... ok
+test peer::tests::pair_reports_own_uid_and_pid ... ok
+test tests::refuses_non_socket ... ok
+test tests::drop_also_cleans_up ... ok
+test tests::foreign_uid_rejected_and_counted ... ok
+test tests::permissions_dispatch_and_shutdown ... ok
+test tests::hostile_frames_close_connection_but_server_survives ... ok
+test tests::second_bind_on_live_socket_fails_and_stale_is_replaced ... ok
+test frame::tests::oversize_write_refused ... ok
+test tests::subscriptions_filter_and_unsubscribe ... ok
+test tests::timeout_does_not_desync_client ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_secrets-d42e1cfbc6c043c3.exe)
+
+running 11 tests
+test keychain::tests::windows_credential_manager_live_round_trip ... ignored, writes and removes temporary entries in the Windows Credential Manager
+test keychain::tests::service_names_are_prefixed ... ok
+test keychain::tests::support_matches_platform ... ok
+test redact::tests::longest_first_and_empty_ignored ... ok
+test memory::tests::debug_never_shows_secrets ... ok
+test memory::tests::usable_as_trait_object ... ok
+test keychain::tests::win_target_encoding_is_injective ... ok
+test memory::tests::set_get_replace_delete ... ok
+test redact::tests::replaces_every_occurrence ... ok
+test redact::tests::redacted_hides_value ... ok
+test fs_sec::tests::atomic_private_write_replaces_content ... ok
+
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_settings_view-8cf936058e64ee0c.exe)
+
+running 12 tests
+test about::tests::repository_first_and_labels ... ok
+test links::tests::https_only ... ok
+test model::tests::context_round_trip_and_scopes ... ok
+test about::tests::rules ... ok
+test model::tests::debug_masks_secrets ... ok
+test model::tests::tooltip_summarises_long_layers ... ok
+test model::tests::effective_masks_secrets_and_orders_layers ... ok
+test model::tests::blank_rows_are_ignored_and_values_checked ... ok
+test model::tests::valid_rows_save_while_invalid_ones_wait ... ok
+test view::input::tests::editing_keys ... ok
+test view::text::tests::multi_line_editing ... ok
+test model::tests::op_and_secret_transitions ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\zenterm_sh-de122ef459d7a5dc.exe)
+
+running 64 tests
+test cli::tests::errors_are_usage_errors ... ok
+test cli::tests::last_value_wins_and_extra_positionals_fail ... ok
+test cli::tests::long_short_inline_and_positionals ... ok
+test cmd::connserver::tests::garbage_is_an_error_not_a_hang ... ok
+test cli::tests::help_json_and_double_dash ... ok
+test cli::tests::stop_at_positional_keeps_child_flags ... ok
+test cmd::env::tests::no_daemon_exits_2 ... ok
+test cmd::env::tests::render_groups_sorts_masks_and_sanitizes ... ok
+test cmd::env::tests::single_line_forms ... ok
+test cmd::file::tests::uri_resolution ... ok
+test cmd::jobmanager::tests::flags_map_to_config ... ok
+test cmd::meta::tests::assignments_parse_json_or_string ... ok
+test cmd::meta::tests::prefix_filter ... ok
+[{"name":"a.txt","path":"C:\\Users\\Panda\\AppData\\Local\\Temp\\.tmp1Ip1SV\\a.txt","kind":"file","size":1,"mode":"0","mtime":1796960262},{"name":"sub","path":"C:\\Users\\Panda\\AppData\\Local\\Temp\\.tmp1Ip1SV\\sub","kind":"dir","size":0,"mode":"0","mtime":1796960262}]
+{"name":"a.txt","path":"C:\\Users\\Panda\\AppData\\Local\\Temp\\.tmp1Ip1SV\\a.txt","kind":"file","size":1,"mode":"0","mtime":1796960262}
+test cmd::jobmanager::tests::bad_values_are_rejected ... ok
+GLOBAL
+API_KEY=••••
+B=x?]0;y
+
+TAB
+SHARED=t
+
+PAGE
+GONE (unset)
+blk-1                    term       tab-a                    /w
+blk-2                    files      tab-a
+blk-3                    term       tab-b
+SHARED=t (tab)
+test cmd::connserver::tests::serves_until_eof ... ok
+term:fontsize=13
+NOPE is not set by zenterm
+test cmd::blocks::tests::command_runs_and_rejects_unknown_actions ... ok
+test cmd::meta::tests::no_block_is_a_usage_error ... ok
+b1
+b2
+test cmd::rcfiles::tests::file_names ... ok
+test cmd::blocks::tests::collects_in_order_with_filters ... ok
+test cmd::rcfiles::tests::unknown_shell_is_rejected ... ok
+leaf#1 block=b1 800x600@0,0
+test cmd::env::tests::against_daemon ... ok
+b1
+b2
+test cmd::meta::tests::get_and_set_against_daemon ... ok
+test cmd::layout::tests::close_move_and_layout_validate_and_send_uds_only ... ok
+test cmd::tests::names_are_unique ... ok
+test cmd::push::tests::ssh_targets ... ok
+test cmd::tests::all_contract_subcommands_exist_with_help ... ok
+test cmd::version::tests::banner_names_zenterm ... ok
+test error::tests::exit_codes_and_messages ... ok
+test cmd::file::tests::local_actions ... ok
+test fsops::tests::base64_vectors ... ok
+* tab-1                    (3 blocks) main
+tab-2
+zenterm-sh (zt) 1.6.1 (r1fix)
+server: zenterm-srv 0.1.0 (protocol 1)
+{"name":"zenterm-sh","version":"1.6.1","git":"r1fix","server":{"name":"zenterm-srv","version":"0.1.0","protocol":1}}
+test cmd::push::tests::notify_cleans_and_joins ... ok
+{"pong":true}
+{"name":"zenterm-sh","version":"1.6.1","git":"r1fix"}
+test cmd::layout::tests::grid_parses_dims_cmds_and_specs_json ... ok
+test inband::tests::caps_size ... ok
+test inband::tests::encodes_osc_with_verb ... ok
+test inband::tests::payload_is_printable_ascii_and_round_trips ... ok
+test cmd::tab::tests::tab_crud_routes_over_uds_only ... ok
+test inband::tests::refuses_data_reading_or_missing_verbs ... ok
+test inband::tests::tmux_wrapping_doubles_escapes ... ok
+test output::tests::clean_text_keeps_newlines_and_caps ... ok
+test output::tests::sanitize_replaces_controls ... ok
+test output::tests::scalar_rendering ... ok
+test shellint::tests::every_listed_shell_has_a_script_with_osc_16162 ... ok
+test tests::global_errors ... ok
+test tests::global_flags_then_subcommand ... ok
+zt (zenterm-sh): talk to zenterm from any shell.
+
+Usage: zt [--json] [--block <id>] <command> [args]
+
+Commands:
+  view         open a file, directory or http(s) URL in a zenterm preview block
+  edit         open a file in the zenterm editor block
+  run          run a command in a new durable command block
+  term         open a new terminal block (default: in the current directory)
+  ssh          connect this block (or a new one) to an SSH host
+  hosts        list saved Vault hosts or open an SSH/channel pane
+  tunnel       list, start, or stop SSH port-forwarding tunnels
+  template     list, save, or launch multi-pane Workspace Templates
+  broadcast    enable or disable Broadcast Input across panes in the active tab
+  grid         open an atomic RxC (or auto) grid of terminal/command blocks
+  close        close one or more blocks and reap their jobs
+  move         move or swap a block relative to another block
+  layout       inspect, resize, balance, or optimize a tab's split layout
+  tab          list, create, switch, or close tabs
+  send         inject text/Enter into an explicit terminal block (opt-in via Settings -> Security)
+  file         file operations: ls, cat, info, write, append, rm, cp, mv
+  blocks       list blocks (filter by workspace, tab or view kind)
+  meta         get or set block metadata
+  env          show the layered env new terminals here get
+  notify       show a desktop notification
+  badge        set or clear the badge on this block's tab
+  focus        focus a block (default: this one)
+  connserver   remote agent for zenterm connections (speaks RPC frames on stdio)
+  jobmanager   durable job holder (started by zenterm; owns reattachable shell jobs)
+  rcfiles      print or install the shell-integration scripts (zsh, bash, fish, pwsh)
+  version      print the zt version (--server: also the daemon's)
+
+Global flags:
+  --json            machine-readable output
+  -b, --block <id>  target block (default: $ZENTERM_BLOCK)
+  -h, --help        show help (also `zt <command> --help`)
+  -V, --version     same as `zt version`
+
+Transport: the local daemon socket ($ZENTERM_SOCK, else the zenterm runtime dir).
+Without it (e.g. over SSH) only view, edit, notify, badge and focus fall back to
+an in-band OSC 16162 request to the terminal; nothing is ever read back that way.
+Usage: zt notify [-t <title>] [-s] <message...>
+
+  -t, --title <t>  notification title
+  -s, --silent     no sound
+Usage: zt blocks [list] [-w <workspace-id>] [-t <tab-id>] [-v <view>]
+
+Lists blocks in workspace and tab order. Needs the local daemon (never in-band).
+
+  -w, --workspace <id>  only this workspace
+  -t, --tab <id>        only this tab
+  -v, --view <kind>     only this view kind (term, files, preview, ...)
+test transport::tests::absent_error_kinds ... ok
+test transport::tests::non_inband_push_and_reads_need_the_daemon ... ok
+zenterm-sh (zt) 1.6.1 (r1fix)
+test cmd::version::tests::server_version_and_ping ... ok
+test cmd::vault_cli::tests::vault_cli_verbs_publish_clean_events ... ok
+test tests::help_paths_succeed ... ok
+test cmd::send::tests::send_is_never_inband_and_validates_inputs ... ok
+test fsops::tests::list_stat_and_read_range ... ok
+test cmd::push::tests::focus_target ... ok
+test fsops::tests::remove_respects_recursive ... ok
+test fsops::tests::atomic_write_keeps_mode_and_leaves_no_temp ... ok
+test cmd::push::tests::edit_allows_new_files_in_existing_dirs ... ok
+test transport::tests::push_over_uds_publishes_topic_with_block ... ok
+test transport::tests::rpc_errors_surface ... ok
+test transport::tests::ssh_sessions_skip_socket_for_push_only ... ok
+test cmd::push::tests::placement_flags_and_sync_zt_exec_reply ... ok
+test cmd::jobmanager::tests::serves_and_exits_when_idle ... ok
+test cmd::push::tests::badge_validation ... ok
+test cmd::push::tests::view_paths_and_urls ... ok
+test cmd::push::tests::term_and_run ... ok
+test cmd::rcfiles::tests::install_writes_all_scripts_with_safe_modes ... ok
+
+test result: ok. 64 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_shell_integration-a754bc17a087ca91.exe)
+
+running 18 tests
+test quote::tests::posix_plain_quoting ... ok
+test quote::tests::cd_refuses_unrepresentable_paths ... ok
+test quote::tests::fish_quoting ... ok
+test quote::tests::cd_commands ... ok
+test quote::tests::quoted_text_never_contains_raw_controls ... ok
+test scripts::tests::zsh_wrapper_sources_user_files_in_order ... ok
+test scripts::tests::posix_shells_and_fish_report_env ... ok
+test tests::detects_common_spellings ... ok
+test quote::tests::posix_ansi_c_for_controls_and_bang_quote ... ok
+test quote::tests::pwsh_quoting ... ok
+test tests::names_and_posix_flags ... ok
+test wire::tests::messages_match_the_wire_format ... ok
+test wire::tests::json_escape_never_leaks_terminators ... ok
+test wire::tests::percent_encoding_is_bytewise_and_minimal ... ok
+test scripts::tests::every_integrated_shell_speaks_all_three_protocols ... ok
+test launch::tests::other_shells_get_no_files ... ok
+test launch::tests::bash_fish_pwsh_args ... ok
+test launch::tests::zsh_gets_a_zdotdir_wrapper ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests\env_report.rs (target\debug\deps\env_report-21d753cbb6df9ae8.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\pty_shells.rs (target\debug\deps\pty_shells-3234d087e3ea38e2.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\security_cd.rs (target\debug\deps\security_cd-71689ae769a29369.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\user_rc.rs (target\debug\deps\user_rc-208b1ad30f818a13.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_side_widgets-a155cd2dfdb956c4.exe)
+
+running 5 tests
+test processes::tests::pid_reuse_check ... ok
+test processes::tests::signal_requires_confirm ... ok
+test sampler::tests::series_is_bounded_and_clamped ... ok
+test processes::tests::sysinfo_probe_sees_this_process ... ok
+test sampler::tests::sysinfo_source_reads_memory ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_srv-8f2e2389cb998404.exe)
+
+running 19 tests
+test config::tests::data_dir_is_db_parent ... ok
+test config::tests::parse_uid_accepts_numbers_only ... ok
+test env::scope::tests::parse_display_and_accounts_round_trip ... ok
+test logging::tests::every_pattern_compiles ... ok
+test logging::tests::registered_secrets_are_redacted ... ok
+test logging::tests::plain_text_is_untouched ... ok
+test logging::tests::credential_shapes_are_masked ... ok
+test logging::tests::log_file_is_owner_only_and_writer_redacts ... ok
+test methods::tests::ping_version_and_unknown ... ok
+test methods::tests::event_publish_validates_topics ... ok
+test methods::tests::cwd_methods_drive_the_bus ... ok
+test methods::tests::workspace_and_block_lists ... ok
+test env::tests::malformed_requests_are_rejected_without_side_effects ... ok
+test env::index::tests::round_trip_private_and_tolerant ... ok
+test zt::tests::zt_exec_routes_synchronously_and_gates_send_fail_closed ... ok
+test env::tests::missing_secret_is_a_warning_in_explain ... ok
+test env::tests::gc_removes_only_orphans_and_runs_against_the_persisted_index ... ok
+test env::tests::secret_values_are_stored_masked_registered_and_indexed ... ok
+test env::tests::get_set_round_trip_every_scope_and_meta_shape ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running unittests src\main.rs (target\debug\deps\zenterm_srv-d4f3a346ead78972.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\in_process.rs (target\debug\deps\in_process-6322f1c379f69da0.exe)
+
+running 3 tests
+test foreign_expected_uid_rejects_connections ... ok
+test serves_core_methods_and_events_then_shuts_down ... ok
+test state_persists_across_restarts ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_store-84e4e5ad73fc87db.exe)
+
+running 26 tests
+test schema::tests::refuses_newer_schema ... ok
+test codec::tests::versions_reject_negative ... ok
+test codec::tests::enum_names_roundtrip ... ok
+test tests::store_is_send_sync ... ok
+test secure_fs::tests::sidecars_are_tightened ... ok
+test secure_fs::tests::refuses_hardlinks_and_directories ... ok
+test secure_fs::tests::creates_private_dirs_and_file ... ok
+test blocks::tests::block_requires_tab ... ok
+test schema::tests::migrate_is_idempotent_and_versioned ... ok
+test blocks::tests::job_with_unknown_block_is_rejected ... ok
+test tests::get_window_creates_singleton_once ... ok
+test tabs::tests::tab_requires_workspace ... ok
+test tabs::tests::tab_kinds_roundtrip ... ok
+test workspaces::tests::corrupt_rows_are_reported_not_panicked ... ok
+test tabs::tests::layout_upsert_bumps_version ... ok
+test blocks::tests::blocks_roundtrip_in_insertion_order ... ok
+test tabs::tests::delete_tab_cascades_and_scrubs_workspace ... ok
+test blocks::tests::jobs_roundtrip_order_and_detach_on_block_delete ... ok
+test workspaces::tests::list_orders_by_order_then_creation ... ok
+test workspaces::tests::delete_scrubs_window ... ok
+test workspaces::tests::one_workspace_per_root_and_connection ... ok
+test workspaces::tests::put_if_version_detects_conflicts ... ok
+test workspaces::tests::version_bumps_monotonically ... ok
+test workspaces::tests::roundtrip_all_fields ... ok
+test tests::foreign_keys_and_wal_are_on ... ok
+test tests::file_store_is_private_wal_and_reopenable ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_term_view-e06b25e40d9046ae.exe)
+
+running 74 tests
+test agent_session::tests::civil_dates ... ok
+test agent_session::tests::claims_are_exclusive ... ok
+test agent_session::tests::ids_and_values_are_validated ... ok
+test agent_session::tests::claude_command_lines ... ok
+test glyphs::tests::shades_and_quadrants ... ok
+test agent_session::tests::codex_and_others ... ok
+test backend::tests::fake_replays_then_records_writes ... ok
+test glyphs::tests::box_drawing_geometry ... ok
+test agent_session::tests::slug_matches_claude ... ok
+test fonts::tests::ranks_nerd_fonts_by_tier_and_deduplicates_primary ... ok
+test agent_session::tests::meta_round_trip_revalidates ... ok
+test grid::tests::cache_rebuilds_only_dirty_rows ... ok
+test grid::tests::groups_runs_by_style ... ok
+test fonts::tests::empty_installed_list_preserves_explicit_config ... ok
+test grid::tests::inverse_swaps_colors ... ok
+test fonts::tests::missing_or_symbol_only_primary_falls_back_safely ... ok
+test ime::tests::ime_marked_text ... ok
+test ime::tests::surrogate_pairs_count_as_two_units ... ok
+test grid::tests::isolates_wide_and_geometric_cells ... ok
+test keys::tests::pane_key_keeps_the_xterm_routes ... ok
+test keys::tests::prompt_jump_walks_prompt_starts ... ok
+test keys::tests::routes_keys ... ok
+test keys::tests::row_alt_backspace_deletes_previous_word ... ok
+test keys::tests::row_alt_delete_deletes_next_word ... ok
+test keys::tests::row_alt_left_right_word_motion ... ok
+test keys::tests::row_cmd_backspace_kills_to_line_start ... ok
+test keys::tests::row_cmd_delete_kills_to_line_end ... ok
+test keys::tests::row_cmd_left_right_line_start_end ... ok
+test keys::tests::row_cmd_up_down_prompt_jumps ... ok
+test keys::tests::row_font_zoom_chords ... ok
+test keys::tests::row_linux_ctrl_shift_copy_paste ... ok
+test keys::tests::row_scrollback_top_bottom_sends_no_bytes ... ok
+test keys::tests::prompt_jump_over_real_terminal_marks ... ok
+test keys::tests::row_shift_enter_inserts_newline ... ok
+test keys::tests::unbound_cmd_chords_stay_app_shortcuts ... ok
+test local::tests::layered_env_drops_protected_invalid_and_remote ... ok
+test local::tests::overrides_split_last_wins_and_integration_reserved ... ok
+test mouse::tests::alternate_scroll_keys ... ok
+test mouse::tests::sgr_and_normal_encodings ... ok
+test overlay::tests::ellipsize_truncates_by_chars ... ok
+test palette::tests::ansi_and_cube_resolution ... ok
+test palette::tests::osc_overrides_win ... ok
+test restore::tests::filters_and_counts ... ok
+test restore::tests::reports_compose_onto_the_respawn_base ... ok
+test restore::tests::reports_need_the_token ... ok
+test restore::tests::resume_typed_once_then_agent_cleared ... ok
+test restore::tests::tokens_are_random_hex ... ok
+test restore::tests::oversized_delta_dropped ... ok
+test session::tests::cd_quoted_when_ready ... ok
+test session::tests::cd_refused_when_busy ... ok
+test session::tests::dropped_paths_quote_metachars_and_reject_controls ... ok
+test session::tests::link_click_verdict ... ok
+test session::tests::codex_startup_probes_emit_zero_toasts_and_zero_replies ... ok
+test session::tests::inject_input_sanitizes_paste_markers_and_caps_size ... ok
+test session::tests::osc133_drives_state_without_osc16162 ... ok
+test session::tests::tilde_abbreviation ... ok
+test search::tests::regex_search_next_prev ... ok
+test session::tests::publishes_on_cwd_and_shell_signals ... ok
+test session::tests::zt_requests_surface_with_block ... ok
+test theme::tests::font_override_drives_cell_metrics ... ok
+test theme::tests::font_size_persists_in_spec_meta ... ok
+test theme::tests::font_zoom_steps_clamps_and_resets ... ok
+test theme::tests::metrics_follow_tokens ... ok
+test theme::tests::mono_font_carries_fallbacks_across_styles ... ok
+test ticks::tests::idle_prompt_has_no_tick ... ok
+test ticks::tests::prompt_tick_colors ... ok
+test view::flood_tests::floods_repaint_at_a_reduced_rate ... ok
+test restore::tests::respawn_cwd_never_home ... ok
+test session::tests::codex_composer_paste_direct_and_t05_intact ... ok
+test session::tests::paste_needs_confirm ... ok
+test session_log::tests::creates_0600_log_and_strips_ansi ... ok
+test io::tests::replays_and_round_trips_input ... ok
+test local::tests::spawn_spec_carries_integration_and_block_env ... ok
+test local::tests::spawn_spec_puts_layers_first ... ok
+
+test result: ok. 74 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_two_layer_tabbar-b04e3e3a330afe9d.exe)
+
+running 46 tests
+test geometry::tests::easing_is_monotone_ease_out ... ok
+test geometry::tests::drop_index_swaps_past_neighbour_centres ... ok
+test events::tests::layer_one_routes ... ok
+test events::tests::layer_two_routes_never_close_main ... ok
+test geometry::tests::moved_and_wrap_step ... ok
+test keys::tests::ctrl_tab_is_the_only_ctrl_exception ... ok
+test geometry::tests::non_finite_widths_fall_back_to_min ... ok
+test geometry::tests::overflow_is_reported_not_squeezed ... ok
+test geometry::tests::scroll_clamps_and_reveals ... ok
+test geometry::tests::strip_ends_are_reachable_and_two_equal_tabs_swap ... ok
+test geometry::tests::widths_clamp_and_gap_accumulates ... ok
+test keys::tests::ctrl_always_reaches_the_terminal_even_with_cmd ... ok
+test geometry::tests::edges_report_hidden_content ... ok
+test keys::tests::labels_read_like_macos_menus ... ok
+test keys::tests::bindings_are_unique_cmd_only_and_round_trip ... ok
+test keys::tests::layer_one_lives_on_cmd_opt ... ok
+test keys::tests::layer_two_and_panes_live_on_cmd ... ok
+test keys::tests::non_macos_bare_ctrl_never_stolen ... ok
+test keys::tests::shifted_brace_and_arrow_aliases ... ok
+test keys::tests::non_macos_routes_and_uniqueness ... ok
+test keys::tests::unbound_cmd_chords_fall_through ... ok
+test keys::tests::v12_chrome_rows ... ok
+test labels::tests::alias_rules ... ok
+test labels::tests::badge_caps_at_99 ... ok
+test labels::tests::branch_pill_handles_detached ... ok
+test labels::tests::label_prefers_alias_then_basename_then_path ... ok
+test labels::tests::cwd_chip_contracts_home ... ok
+test labels::tests::middle_ellipsis_keeps_head_and_tail ... ok
+test labels::tests::rename_buffer_filters_and_caps ... ok
+test labels::tests::worktree_default_name_is_lowest_free ... ok
+test metrics::tests::connector_clamps_to_the_l2_inset ... ok
+test metrics::tests::rows_come_from_tokens ... ok
+test palette::tests::accents_are_distinct_and_connectors_half_opacity ... ok
+test palette::tests::badge_bg_matches_canon_hex ... ok
+test palette::tests::vibrancy_only_changes_rail_alpha ... ok
+test snapshot::tests::normalized_drops_out_of_range_indices ... ok
+test view::strip::tests::active_change_reveals_and_scroll_clamps ... ok
+test view::strip::tests::click_without_drag_is_not_a_reorder ... ok
+test view::strip::tests::drag_follows_pointer_and_reorders_on_release ... ok
+test view::strip::tests::glide_eases_toward_new_targets ... ok
+test view::strip::tests::pinned_main_cannot_be_displaced ... ok
+test view::strip::tests::reduce_motion_is_instant ... ok
+test view::strip::tests::reorder_tweens_then_settles ... ok
+test view::strip::tests::static_frame_matches_layout ... ok
+test events::tests::apply_event_drives_the_model ... ok
+test snapshot::tests::snapshot_mirrors_model_and_live_state ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_vault-f6cc651b911f0b89.exe)
+
+running 3 tests
+test tests::group_inheritance_and_cycle_guard ... ok
+test tests::snippet_variable_extraction_and_render ... ok
+test tests::ztvault_envelope_roundtrip_tamper_and_crdt_merge ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_view_api-edb7fb1bd7cc63e4.exe)
+
+running 14 tests
+test platform::tests::altgr_allows_text_input ... ok
+test conn::tests::rejects_injection ... ok
+test block::tests::env_is_never_serialized_or_debug_printed ... ok
+test platform::tests::verbatim_and_basename_work ... ok
+test tokens::tests::accents_are_perceptually_uniform_and_in_gamut ... ok
+test platform::tests::serial_detection_ignores_hostnames ... ok
+test tokens::tests::hairlines_are_6_to_10_percent ... ok
+test tokens::tests::oklch_reference_values ... ok
+test tokens::tests::reduce_motion_zeroes_durations ... ok
+test tokens::tests::accents_match_canon_hex ... ok
+test conn::tests::roundtrip ... ok
+test tokens::tests::geometry_is_the_locked_two_layer_contract ... ok
+test tokens::tests::surfaces_step_up_in_elevation ... ok
+test tokens::tests::text_contrast_meets_wcag ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_vt-7dcacbb96af101b4.exe)
+
+running 73 tests
+test agent::tests::ignores_non_agents ... ok
+test keys::tests::alt_prefixes_escape ... ok
+test agent::tests::detects_agents ... ok
+test keys::tests::printable_and_ctrl ... ok
+test link::tests::allowlist ... ok
+test keys::tests::named_keys ... ok
+test link::tests::denials ... ok
+test keys::tests::cursor_keys_and_modes ... ok
+test keys::tests::editing_and_function_keys ... ok
+test sanitizer::csi::tests::benign_passes ... ok
+test sanitizer::csi::tests::core_fixes_are_classified_and_leave_the_fast_path ... ok
+test sanitizer::csi::tests::fast_path_only_takes_plain_complete_csis ... ok
+test sanitizer::csi::tests::reports_blocked ... ok
+test sanitizer::osc::tests::link_ids ... ok
+test sanitizer::osc::tests::osc133_marks ... ok
+test sanitizer::osc::tests::osc16162_env_report ... ok
+test sanitizer::osc::tests::osc16162_malformed_yields_nothing ... ok
+test sanitizer::osc::tests::osc16162_verbs ... ok
+test sanitizer::osc::tests::osc_numbers ... ok
+test sanitizer::osc::tests::running_command_is_sanitized ... ok
+test sanitizer::osc::tests::titles ... ok
+test pipeline::tests::interactive_priority_raises_pipeline_threads ... ok
+test sanitizer::tests::cancel_aborts_sequences ... ok
+test sanitizer::tests::csi_reports_blocked ... ok
+test sanitizer::tests::osc52_focus_policy ... ok
+test sanitizer::tests::osc52_read_always_blocked_even_when_disabled ... ok
+test sanitizer::tests::osc7_rejections ... ok
+test sanitizer::tests::osc8_allowed_link_reemitted_and_denied_stripped ... ok
+test sanitizer::tests::osc8_control_chars_inside_uri_rejected ... ok
+test sanitizer::tests::osc_colour_queries_blocked_sets_forwarded ... ok
+test sanitizer::tests::osc_terminated_by_bare_escape_dispatches_and_reprocesses ... ok
+test sanitizer::tests::plain_text_and_benign_sequences_pass_untouched ... ok
+test sanitizer::tests::overlong_csi_discarded ... ok
+test sanitizer::tests::positioned_sink_reports_offsets ... ok
+test sanitizer::tests::shell_integration_signals_in_order ... ok
+test sanitizer::tests::osc52_write_and_caps ... ok
+test paste::tests::control_chars_stripped ... ok
+test paste::tests::line_breaks ... ok
+test paste::tests::marker_spoofs_stripped ... ok
+test paste::tests::safe_single_line_passes ... ok
+test sanitizer::tests::zt_requests_filtered ... ok
+test terminal::dirty::tests::mark_drain_cycle ... ok
+test terminal::listener::tests::collects_and_bounds_replies ... ok
+test terminal::tests::bell_is_coalesced_and_osc_bel_is_not_a_bell ... ok
+test paste::tests::dangerous_patterns ... ok
+test terminal::tests::blocked_sequences_never_reach_the_core ... ok
+test terminal::tests::dsr_cursor_report_allowed ... ok
+test terminal::tests::hyperlinks ... ok
+test terminal::tests::clipboard_focus_policy_through_terminal ... ok
+test terminal::tests::erase_above_from_row_one_clears_row_zero ... ok
+test terminal::tests::dirty_rows_drain ... ok
+test terminal::tests::modes ... ok
+test terminal::tests::origin_mode_reset_homes_cursor_in_stream_order ... ok
+test terminal::tests::prompt_marks_hidden_on_alt_screen_and_reanchored_after_resize ... ok
+test paste::tests::windows_dangerous_patterns ... ok
+test terminal::tests::text_cursor_and_wide_chars ... ok
+test terminal::tests::prompt_marks_follow_scrolling ... ok
+test terminal::tests::shell_integration_feeds_the_mark_index_once ... ok
+test terminal::tests::viewport_scrolling ... ok
+test types::tests::default_policy_matches_contract ... ok
+test types::tests::names_are_variant_names ... ok
+test terminal::tests::search_scrollback ... ok
+test sanitizer::tests::dcs_and_strings_dropped ... ok
+test sanitizer::tests::unknown_osc_overflow_is_bounded ... ok
+test terminal::tests::prompt_marks_survive_full_history_and_flood ... ok
+test pipeline::tests::burst_ending_on_a_full_read_is_parsed_without_more_input ... ok
+test terminal::tests::prompt_marks_survive_growing_rows_and_cols_together ... ok
+test paste::tests::huge_paste_needs_confirm ... ok
+test paste::tests::composer_target_skips_shell_heuristics_but_keeps_t05 ... ok
+test sanitizer::tests::every_split_point_gives_identical_results ... ok
+test pipeline::tests::frame_started_rearms_wake ... ok
+test pipeline::tests::drains_stream_and_coalesces_wakes ... ok
+test sanitizer::tests::unterminated_bomb_is_bounded_and_reported_early ... ok
+
+test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+     Running tests\fixtures.rs (target\debug\deps\fixtures-77f3f8ee20449389.exe)
+
+running 2 tests
+test vt_streams ... ok
+test security_surfaces ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_window_shell-378918dcca556cdc.exe)
+
+running 35 tests
+test geometry::tests::drop_preview_halves_or_covers ... ok
+test geometry::tests::pane_area_insets_by_the_gap ... ok
+test motion::tests::reduce_motion_disables_animation ... ok
+test keys::tests::cmd_w_closes_panes_before_the_tab ... ok
+test keys::tests::cycling_wraps_in_layout_order ... ok
+test keys::tests::neighbours_follow_the_rects ... ok
+test keys::tests::pane_routes ... ok
+test motion::tests::easing_is_monotone_and_pinned ... ok
+test motion::tests::explicit_setting_beats_the_os ... ok
+test keys::tests::ctrl_tab_switches_pages ... ok
+test motion::tests::retarget_starts_from_the_current_value ... ok
+test mount::tests::unknown_view_kind_placeholder ... ok
+test palette::tests::mitm_modal_is_strictly_fail_closed_with_zero_accept_bypass ... ok
+test keys::tests::plain_ctrl_always_reaches_the_focused_block ... ok
+test palette::tests::tofu_and_masked_2fa_modals_resolve_safely ... ok
+test state::tests::appearance_maps_to_theme ... ok
+test palette::tests::quick_connect_and_fuzzy_palette_matching ... ok
+test ui_state::tests::restores_only_on_a_display ... ok
+test view::icons::tests::widget_icons_resolve_by_name_then_kind ... ok
+test view::menu::tests::environment_entry_on_both_layers_and_main_page_stays ... ok
+test view::pane::tests::tildify_only_contracts_whole_components ... ok
+test window::tests::traffic_lights_centre_on_the_l1_rail ... ok
+test ui_state::tests::round_trips_and_tolerates_garbage ... ok
+test state::tests::ephemeral_replaces_and_promotes ... ok
+test state::tests::closed_tabs_are_forgotten ... ok
+test state::tests::block_meta_merges_and_persists ... ok
+test env::tests::layers_secrets_and_bad_layers ... ok
+test state::tests::drag_move_and_swap ... ok
+test state::tests::layout_persist_roundtrip ... ok
+test state::tests::replace_focused_swaps_in_place ... ok
+test state::tests::new_tab_gets_one_default_block_at_its_root ... ok
+test state::tests::magnify_toggle ... ok
+test state::tests::last_block_is_never_removed_and_close_forgets_the_spec ... ok
+test state::tests::focus_sets_hot_cwd_focus ... ok
+test state::tests::context_follows_active_tab ... ok
+
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_workspace_model-f653292339f895ee.exe)
+
+running 28 tests
+test layer1::tests::permutation_helper ... ok
+test git::tests::missing_binary_is_a_spawn_error ... ok
+test layer2::tests::remote_workspace_has_no_worktrees ... ok
+test layer2::tests::rename_tab_rules ... ok
+test layer1::tests::remote_workspaces_dedupe_lexically ... ok
+test layer1::tests::last_workspace_requires_confirmation_and_is_kept ... ok
+test layer2::tests::term_tabs_get_unique_titles_and_follow_neighbour_on_close ... ok
+test names::tests::accepts_plain_names ... ok
+test layer2::tests::tab_limit_and_main_is_pinned ... ok
+test layer1::tests::rename_rules ... ok
+test names::tests::rejects_with_specific_reason ... ok
+test names::tests::labels_are_trimmed_and_bounded ... ok
+test path::tests::ids_are_domain_separated_by_connection ... ok
+test path::tests::remote_paths_normalize_lexically ... ok
+test layer1::tests::activate_refuses_missing_folder_and_attention_persists ... ok
+test load::tests::empty_store_loads_empty_model ... ok
+test load::tests::repairs_missing_main_unknown_window_entries_and_dangling_pointers ... ok
+test layer1::tests::selecting_existing_activates_it ... ok
+test layer1::tests::closing_inactive_keeps_active_and_only_drops_own_children ... ok
+test layer1::tests::close_picks_right_then_left_neighbour ... ok
+test layer1::tests::reorder_requires_a_permutation_and_persists ... ok
+test layer1::tests::new_workspace_is_inserted_after_active_with_distinct_accents ... ok
+test path::tests::rejects_relative_missing_files_and_control_chars ... ok
+test layer2::tests::non_git_folder_fails_cleanly ... ok
+test layer2::tests::worktree_refusals_spawn_nothing_harmful ... ok
+test layer2::tests::deleted_worktree_dir_still_closes ... ok
+test layer2::tests::existing_branch_is_attached_and_clean_close_removes ... ok
+test layer2::tests::worktree_lifecycle_branch_from_git_and_dirty_guard ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
+
+     Running unittests src\lib.rs (target\debug\deps\zenterm_wps-c76c164a3d73c517.exe)
+
+running 12 tests
+test broker::tests::broker_is_send_sync ... ok
+test broker::tests::seq_is_monotonic_from_one ... ok
+test broker::tests::history_is_bounded_and_filtered ... ok
+test broker::tests::only_matching_events_are_delivered ... ok
+test broker::tests::dropping_subscription_unsubscribes ... ok
+test broker::tests::subscription_outlives_broker ... ok
+test topic::tests::double_star_is_zero_or_more ... ok
+test topic::tests::literal ... ok
+test topic::tests::single_star_is_one_segment ... ok
+test topic::tests::pathological_patterns_terminate ... ok
+test broker::tests::slow_subscriber_drops_oldest ... ok
+test broker::tests::recv_timeout_wakes_on_publish_and_times_out ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+=== [5/7] Windows Credential Manager live round-trip (incl. >5.5 KiB chunking) ===
+   Compiling scopeguard v1.2.0
+   Compiling smallvec v1.16.6
+   Compiling once_cell v1.21.4
+   Compiling zeroize v1.9.2
+   Compiling windows-sys v0.61.2
+   Compiling getrandom v0.4.3
+   Compiling thiserror v2.0.21
+   Compiling lock_api v0.4.14
+   Compiling secrecy v0.10.3
+   Compiling parking_lot_core v0.9.12
+   Compiling parking_lot v0.12.5
+   Compiling tempfile v3.27.0
+   Compiling zenterm-secrets v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-secrets)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.39s
+     Running unittests src\lib.rs (target\debug\deps\zenterm_secrets-a8ad786f4cefb4b2.exe)
+
+running 1 test
+test keychain::tests::windows_credential_manager_live_round_trip ... FAILED
+
+failures:
+
+---- keychain::tests::windows_credential_manager_live_round_trip stdout ----
+
+thread 'keychain::tests::windows_credential_manager_live_round_trip' (14044) panicked at platform\crates\zenterm-secrets\src\keychain.rs:637:30:
+called `Result::unwrap()` on an `Err` value: Backend("CredDeleteW failed: 指定的登录会话不存在。可能已被终止。 (os error 1312)")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    keychain::tests::windows_credential_manager_live_round_trip
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p zenterm-secrets --lib`
+windows_credential_manager_live_round_trip failed (101)
+At C:\Users\Panda\src\zenterm\verify\gates\gate_windows_v161.ps1:59 char:26
++ ... Rc -ne 0) { throw "windows_credential_manager_live_round_trip failed  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (windows_credent...ip failed (101):String) [], RuntimeException
+    + FullyQualifiedErrorId : windows_credential_manager_live_round_trip failed (101)
+ 
+gate_windows_v161_rc=1
+ZIP_SHA256=1be600321b9341edd2b1981d03270edad74ef84d65c23a47e0274568ee2dd259 SIZE=23052885
+=== [W2.2] Verify embedded manifest (Common-Controls v6) & icon resource ===
+
+mt.exe : general error c101008c: Failed to read the manifest from the resource of file "\\?\C:\Users\Panda\src\zenterm\target\release-bundle-windows-1.6.1\zenterm-1.6.1-x86_64-windows\zenterm-desktop.exe". 指定的映像文件不包含资源区域。
+MANIFEST_EXTRACT_FAILED
+EMBEDDED_ICON=32x32
+=== [W2.3] Shell integration zenterm.ps1 smoke (powershell 5.1 & pwsh 7) ===
+SHELL_INT_powershell.exe has_16162=True has_token=False len=295
+SHELL_INT_pwsh.exe has_16162=True has_token=False len=295
+=== [W2.4] Launch interactive Session 1 hardware DirectX GUI & probes ===
+ME=desktop-4v4g79i\panda
+ELAPSED=66s LAST_RESULT=0
+[11:37:50] SESSION_ID=1 PRIMARY=3840x2160 VIRTUAL=3840x2160 DPIX=144 SCALE=1.5
+[11:38:11] GOLDEN_dark ready=False exited=True pid=19828 exit=0xC0000139
+[11:38:11] GOLDEN_dark_OUT=
+[11:38:32] GOLDEN_light ready=False exited=True pid=2040 exit=0xC0000139
+[11:38:32] GOLDEN_light_OUT=
+[11:38:32] === Interactive normal launch (ConPTY pwsh + shortcuts + menu + Named Pipe zt + jobd survival) ===
+[11:38:54] NORMAL ready=False exited=True pid=4920
+[11:38:54] NORMAL_OUT=
+[11:38:54] === Probes inside Session 1 ===
+[11:38:54] PROBE_security EXIT=-1073741511
+[11:38:54] PROBE_ime EXIT=-1073741511
+[11:38:54] PROBE_latency EXIT=-1073741511
+[11:38:54] PROBE_flood EXIT=-1073741511
+[11:38:54] PROBE_hotcwd EXIT=-1073741511
+[11:38:54] PROBE_stress EXIT=-1073741511
+[11:38:54] GUI_R2_DONE
+PNG_COUNT=0
+gui_task_rc=0
+=== W2_COMPLETE ===
+
+
+========== APPENDED: win_r2_cont.log ==========
+=== [W2.5] Release build & zip packaging (with zenterm.manifest + zenterm.rc) ===
+   Compiling zenterm-secrets v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-secrets)
+   Compiling zenterm-settings-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-settings-view)
+   Compiling zenterm-desktop v1.6.1 (C:\Users\Panda\src\zenterm\app\zenterm-desktop)
+   Compiling zenterm-sh v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-sh)
+   Compiling zenterm-conn v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-conn)
+   Compiling zenterm-store v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-store)
+   Compiling zenterm-rpc v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-rpc)
+   Compiling zenterm-config v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-config)
+   Compiling zenterm-shell-integration v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-shell-integration)
+   Compiling zenterm-vault v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-vault)
+   Compiling zenterm-workspace-model v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-workspace-model)
+   Compiling zenterm-vt v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-vt)
+   Compiling zenterm-two-layer-tabbar v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-two-layer-tabbar)
+   Compiling zenterm-pty v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-pty)
+   Compiling zenterm-fs v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-fs)
+   Compiling zenterm-hosts-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-hosts-view)
+   Compiling zenterm-srv v1.6.1 (C:\Users\Panda\src\zenterm\platform\crates\zenterm-srv)
+   Compiling zenterm-window-shell v1.6.1 (C:\Users\Panda\src\zenterm\targets\chrome\crates\zenterm-window-shell)
+   Compiling zenterm-side-widgets v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-side-widgets)
+   Compiling zenterm-durable-job v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-durable-job)
+   Compiling zenterm-file-preview v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-file-preview)
+   Compiling zenterm-files-model v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-files-model)
+   Compiling zenterm-term-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\term\crates\zenterm-term-view)
+   Compiling zenterm-files-view v1.6.1 (C:\Users\Panda\src\zenterm\targets\files\crates\zenterm-files-view)
+warning: linker stdout: 正在创建库 C:\Users\Panda\src\zenterm\target\release\deps\zenterm_desktop.lib 和对象 C:\Users\Panda\src\zenterm\target\release\deps\zenterm_desktop.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `zenterm-desktop` (bin "zenterm-desktop") generated 1 warning
+    Finished `release` profile [optimized] target(s) in 1m 22s
+warning: the following packages contain code that will be rejected by a future version of Rust: proc-macro-error2 v2.0.1
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+Windows release bundle ready: target\release-bundle-windows-1.6.1\zenterm-1.6.1-x86_64-windows.zip
+d06cd94746382aa8294cd0316612bee94797779b8979b37f01f606b2a8394d55  zenterm-1.6.1-x86_64-windows.zip
+build_rc=0
+ZT_VER=zenterm-sh (zt) 1.6.1 (r1fix)
+ZIP_SHA256=d06cd94746382aa8294cd0316612bee94797779b8979b37f01f606b2a8394d55 SIZE=23072477 EXE_SIZE=98832896
+=== [W2.6] Verify embedded manifest & icon ===
+MANIFEST_OK mtRc=0 COMCTL6=True PMV2=True UTF8=True LONGPATH=True
+=== [W2.7] Detached jobd zero TCP/UDP smoke ===
+JOBD_DETACH pid=11744 alive=True tcp=0 udp=0
+=== [W2.8] Build zenterm-secrets test exe path & append CredMan live run to Session 1 ===
+SEC_TEST_EXE=C:\Users\Panda\src\zenterm\target\debug\deps\zenterm_secrets-a8ad786f4cefb4b2.exe
+ME=desktop-4v4g79i\panda
+ELAPSED=105s LAST_RESULT=0
+[11:40:54] SESSION_ID=1 PRIMARY=3840x2160 VIRTUAL=3840x2160 DPIX=144 SCALE=1.5
+[11:40:56] GOLDEN_dark ready=True exited=False pid=5792 exit=running
+[11:40:56] GOLDEN_dark_OUT=ZT_GOLDEN_READY
+[11:40:56] CAPTURE win_r2_golden_dark.png hwnd=328440 rect=(949,474,2891,1687) size=1942x1213
+[11:40:56] CAPTURE_NONBLACK win_r2_golden_dark.png samples=400
+[11:40:57] GOLDEN_light ready=True exited=False pid=15452 exit=running
+[11:40:57] GOLDEN_light_OUT=ZT_GOLDEN_READY
+[11:40:58] CAPTURE win_r2_golden_light.png hwnd=393380 rect=(949,474,2891,1687) size=1942x1213
+[11:40:58] CAPTURE_NONBLACK win_r2_golden_light.png samples=400
+[11:40:58] === Interactive normal launch (ConPTY pwsh + shortcuts + menu + Named Pipe zt + jobd survival) ===
+[11:41:00] NORMAL ready=True exited=False pid=20172
+[11:41:00] NORMAL_OUT=ZT_FIRST_FRAME
+ZT_STARTUP_DETAIL main_to_run_ms=176.9 server_ready_ms=177.0 window_open_ms=264.0 first_frame_ms=266.2
+[11:41:00] NORMAL_WORKING_SET_MIB=98.6 PRIVATE_MIB=186.3
+[11:41:01] NET_SOCKETS tcp=0 udp=0
+[11:41:01] ZT_TREE_INIT_OK=True kinds=1
+[11:41:01] CAPTURE win_r2_normal.png hwnd=458916 rect=(949,474,2891,1687) size=1942x1213
+[11:41:01] CAPTURE_NONBLACK win_r2_normal.png samples=400
+[11:41:02] CAPTURE win_r2_app_menu.png hwnd=458916 rect=(949,474,2891,1687) size=1942x1213
+[11:41:02] CopyFromScreen err: Exception calling "CopyFromScreen" with "5" argument(s): "The handle is invalid"
+[11:41:02] CAPTURE_NONBLACK win_r2_app_menu.png samples=0
+[11:41:03] CAPTURE_PRINTWINDOW ok=True saved=C:\Users\Panda\win_r2_shots\win_r2_app_menu_pw.png
+[11:41:05] ZT_TREE_SPLIT_OK=True kinds=1
+[11:41:05] CAPTURE win_r2_split_files.png hwnd=458916 rect=(949,474,2891,1687) size=1942x1213
+[11:41:05] CopyFromScreen err: Exception calling "CopyFromScreen" with "5" argument(s): "The handle is invalid"
+[11:41:05] CAPTURE_NONBLACK win_r2_split_files.png samples=0
+[11:41:05] CAPTURE_PRINTWINDOW ok=True saved=C:\Users\Panda\win_r2_shots\win_r2_split_files_pw.png
+[11:41:06] CAPTURE win_r2_palette.png hwnd=458916 rect=(949,474,2891,1687) size=1942x1213
+[11:41:06] CopyFromScreen err: Exception calling "CopyFromScreen" with "5" argument(s): "The handle is invalid"
+[11:41:06] CAPTURE_NONBLACK win_r2_palette.png samples=0
+[11:41:06] CAPTURE_PRINTWINDOW ok=True saved=C:\Users\Panda\win_r2_shots\win_r2_palette_pw.png
+[11:41:08] CAPTURE win_r2_hosts.png hwnd=458916 rect=(949,474,2891,1687) size=1942x1213
+[11:41:08] CopyFromScreen err: Exception calling "CopyFromScreen" with "5" argument(s): "The handle is invalid"
+[11:41:08] CAPTURE_NONBLACK win_r2_hosts.png samples=0
+[11:41:08] CAPTURE_PRINTWINDOW ok=True saved=C:\Users\Panda\win_r2_shots\win_r2_hosts_pw.png
+[11:41:09] CAPTURE win_r2_settings.png hwnd=458916 rect=(949,474,2891,1687) size=1942x1213
+[11:41:09] CopyFromScreen err: Exception calling "CopyFromScreen" with "5" argument(s): "The handle is invalid"
+[11:41:09] CAPTURE_NONBLACK win_r2_settings.png samples=0
+[11:41:09] CAPTURE_PRINTWINDOW ok=True saved=C:\Users\Panda\win_r2_shots\win_r2_settings_pw.png
+[11:41:09] JOBD_BEFORE count=1 pids=17852
+[11:41:10] JOBD_AFTER_KILL count=1 pids=17852
+[11:41:10] === Probes inside Session 1 ===
+[11:41:16] PROBE_security EXIT=0
+[11:41:16]   [out] ZT_SECURITY_CASES=107
+[11:41:16]   [out] ZT_SECURITY_FAILURES=0
+[11:41:16]   [out] ZT_SECURITY_DETAIL vt=27 osc16162=15 paste=8 cd=15 link=10 vfs=10 markdown=14 svg=8
+[11:41:17] PROBE_ime EXIT=0
+[11:41:17]   [out] ZT_IME_COMMIT=你好
+[11:41:27] PROBE_latency EXIT=0
+[11:41:27]   [out] ZT_P95_US=17374
+[11:41:27]   [out] ZT_PROCESS_P95_US=447
+[11:41:27]   [out] ZT_REFRESH_US=16782
+[11:41:27]   [out] ZT_LATENCY_DETAIL us key_to_paint p50=9940.2 p95=17373.8 p99=18598.2 max=19146.1 n=240 key_to_ready p50=170.0 p95=447.0 p99=616.7 max=669.2 n=240
+[11:42:27] PROBE_flood TIMEOUT
+[11:42:33] PROBE_hotcwd EXIT=0
+[11:42:33]   [out] ZT_HOTCWD_LOCAL_MS=60
+[11:42:33]   [out] ZT_HOTCWD_SSH_MS=77
+[11:42:33]   [out] ZT_FOCUS_STEAL=0
+[11:42:33]   [out] ZT_HOTCWD_DETAIL local_ms=[60, 32, 30, 29, 32] ssh_ms=[77, 57, 60, 46, 30]
+[11:42:37] PROBE_stress EXIT=0
+[11:42:37]   [out] ZT_STRESS_LAYOUT=10x5x4
+[11:42:37]   [out] ZT_STRESS_P95_FRAME_MS=17.5
+[11:42:37]   [out] ZT_STRESS_DETAIL mounted_panes=20 frame_ms p50=16.6 p95=17.5 p99=17.7 max=17.7 n=150 switch_ms p50=0.4 p95=0.6 p99=0.8 max=0.8 n=150
+[11:42:37] === Windows Credential Manager live round-trip (Session 1 interactive LSA logon) ===
+[11:42:37] CREDMAN_EXIT=0
+[11:42:37]   [cred] 
+[11:42:37]   [cred] running 1 test
+[11:42:37]   [cred] test keychain::tests::windows_credential_manager_live_round_trip ... ok
+[11:42:37]   [cred] 
+[11:42:37]   [cred] test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.06s
+[11:42:37]   [cred] 
+[11:42:37] GUI_R2_DONE
+PNG_COUNT=13
+SHOT win_r2_app_menu.png 9274
+SHOT win_r2_app_menu_pw.png 84377
+SHOT win_r2_golden_dark.png 4152265
+SHOT win_r2_golden_light.png 4152265
+SHOT win_r2_hosts.png 9274
+SHOT win_r2_hosts_pw.png 84377
+SHOT win_r2_normal.png 4152265
+SHOT win_r2_palette.png 9274
+SHOT win_r2_palette_pw.png 84377
+SHOT win_r2_settings.png 9274
+SHOT win_r2_settings_pw.png 84377
+SHOT win_r2_split_files.png 9274
+SHOT win_r2_split_files_pw.png 84377
+gui_task_rc=0
+=== W2_CONT_DONE ===

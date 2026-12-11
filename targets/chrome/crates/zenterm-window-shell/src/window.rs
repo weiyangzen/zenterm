@@ -254,7 +254,7 @@ pub(crate) fn window_options(
         show: true,
         kind: WindowKind::Normal,
         is_movable: true,
-        window_background: if cfg!(target_os = "linux") || style.opaque || !tokens.vibrancy.enabled {
+        window_background: if !cfg!(target_os = "macos") || style.opaque || !tokens.vibrancy.enabled {
             WindowBackgroundAppearance::Opaque
         } else {
             WindowBackgroundAppearance::Blurred
