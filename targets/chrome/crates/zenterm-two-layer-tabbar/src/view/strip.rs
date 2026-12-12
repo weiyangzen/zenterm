@@ -68,6 +68,7 @@ pub struct StripState {
     /// Armed press / active drag.
     pub press: Option<Press>,
     tweens: HashMap<String, Tween>,
+    last_keys: Vec<String>,
     last_index: HashMap<String, usize>,
     last_shown: HashMap<String, f32>,
     last_active: Option<String>,
@@ -165,17 +166,31 @@ impl StripState {
             shown_x.push(x);
         }
         self.settling = None;
-        self.last_index = keys
-            .iter()
-            .enumerate()
-            .map(|(i, k)| ((*k).to_owned(), i))
-            .collect();
-        self.last_shown = keys
-            .iter()
-            .zip(&shown_x)
-            .map(|(k, x)| ((*k).to_owned(), *x))
-            .collect();
-        self.tweens.retain(|k, _| self.last_index.contains_key(k));
+        let same_keys =
+            self.last_keys.len() == keys.len() && self.last_keys.iter().zip(keys).all(|(a, b)| a == b);
+        if same_keys {
+            // Steady-state fast path (`CHR-017`): zero String/HashMap allocations per frame.
+            for (k, x) in keys.iter().zip(&shown_x) {
+                if let Some(slot) = self.last_shown.get_mut(*k) {
+                    *slot = *x;
+                }
+            }
+        } else {
+            self.last_keys.clear();
+            self.last_keys.extend(keys.iter().map(|k| (*k).to_owned()));
+            self.last_index.clear();
+            self.last_shown.clear();
+            self.last_index.reserve(keys.len());
+            self.last_shown.reserve(keys.len());
+            for (i, (_k, x)) in keys.iter().zip(&shown_x).enumerate() {
+                let owned = self.last_keys[i].clone();
+                self.last_index.insert(owned.clone(), i);
+                self.last_shown.insert(owned, *x);
+            }
+            if !self.tweens.is_empty() {
+                self.tweens.retain(|k, _| self.last_index.contains_key(k));
+            }
+        }
 
         // Keep the active tab revealed when it changes; always clamp.
         let active_key = active.and_then(|i| keys.get(i)).map(|k| (*k).to_owned());

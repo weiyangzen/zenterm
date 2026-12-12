@@ -69,8 +69,10 @@ pub struct TwoLayerTabBar {
     l1_slots: Vec<TabGeom>,
     l2_slots: Vec<TabGeom>,
     /// Optional callback triggered by the leading `≡` app-menu button on non-macOS platforms.
-    pub(super) on_app_menu: Option<Rc<dyn Fn(&mut Window, &mut App) + 'static>>,
+    pub(super) on_app_menu: Option<AppMenuCallback>,
 }
+
+type AppMenuCallback = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
 impl EventEmitter<TabBarEvent> for TwoLayerTabBar {}
 

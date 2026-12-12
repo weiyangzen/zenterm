@@ -198,6 +198,28 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
   - estimate_basis: HostsView CRUD forms + keygen + .ztvault + scroll + live poll (~1050) + WindowShell paste/logging/broadcast (~200) + GPUI tests & gate (~200)
   - capability: [two-layer-chrome, encrypted-vault-core, ssh-tunnels-sftp-engine]
   - canon: [C-ZT-V161-GRILL-SPEC]
+- [x] [CHR-017] Lazy Extreme-Scale `WorkspaceModel` (`512×512`) & Viewport-Virtualized Dual-Row `TabBar` (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.4): add `ModelLimits` (`DEFAULT_SCALE_MAX_WORKSPACES = 512`, `DEFAULT_SCALE_MAX_TABS_PER_WORKSPACE = 512`, preserving legacy `MAX_WORKSPACES = 64` for `WorkspaceModel::load` / `CHR-001` non-regression), lazy per-workspace tab loading (`O(1)` SQLite startup queries loading only active workspace tabs until inactive workspaces are accessed), O(N) `HashMap` ordering in `load.rs`, single-transaction batched `sync_orders`/`renumber_tabs`, O(1) `ws_index`/`tab_to_ws` indices and non-cloning slice accessors; virtualize both Layer-1 (`l1.rs`) and Layer-2 (`l2.rs`) strips in `zenterm-two-layer-tabbar` so only tabs intersecting `[scroll - overscan, scroll + viewport + overscan]` (plus active/dragged) construct GPUI `Div` trees and pulsing animations (with exact left/right pixel spacers), raise `TextCache` cap to `16_384` with half-eviction instead of full-wipe thrashing, and eliminate per-frame strip `HashMap` rebuilds
+  - layer: L3
+  - depends_on: [CHR-016, plt#PLT-018]
+  - owned_paths: targets/chrome/crates/zenterm-workspace-model/src/, targets/chrome/crates/zenterm-two-layer-tabbar/src/, verify/gates/gate_chr_v170_model_tabbar.sh
+  - oracle: verify/gates/gate_chr_v170_model_tabbar.sh
+  - tier: T1
+  - budget: loc<2200
+  - est_loc: 780
+  - estimate_basis: workspace-model ModelLimits + lazy tabs + O(N) load + batch writes + indices (~340) + tabbar L1/L2 virtualization + TextCache LRU + strip cache (~280) + unit tests & gate (~160)
+  - capability: [two-layer-chrome, extreme-scale-runtime]
+  - canon: [C-ZT-V170-SCALE-SPEC]
+- [x] [CHR-018] `WindowShell` Bounded LRU Mount/Hibernation Pool, Virtualized `206+`-Block Canvas Viewport & O(1) Shell State (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.5): wire `ModelLimits` from `config.settings.scale` in `ShellCore::open`, restore ONLY the active tab in `ShellCore::refresh` (never `ensure_workspace` hydrating 500 tabs), add O(1) `block_to_tab` index and LRU `TabPanes` eviction; replace never-evict `sync_mounts()` across `all_specs()` with active-visible-only mounting + bounded LRU hibernation pool (`max_mounted_panes = 48` default, calling `BlockView::set_visible` on visibility transitions, evicting cold hidden views without deleting SQLite/durable jobs, waking on demand for tab switch/scroll/focus/`zt send`); add Virtualized Canvas Grid Viewport in `render_canvas` when `rects.len() > max_visible_tiles` (`36` default) and `!magnified` (wheel-scrollable flat grid rendering only ~12–24 visible panes + `Showing X–Y of N panes` HUD pill, preserving bit-for-bit bento tiling & dividers for normal `<= 36`-pane pages); pause `HostsView` tunnel poll when hidden via `BlockView::set_visible`; cache tabbar `env_tooltip` metadata in `live_state()`
+  - layer: L3
+  - depends_on: [CHR-017, plt#PLT-018]
+  - owned_paths: targets/chrome/crates/zenterm-window-shell/src/, targets/chrome/crates/zenterm-hosts-view/src/, targets/chrome/tests/closure/, verify/gates/gate_chr_v170_shell_canvas.sh
+  - oracle: verify/gates/gate_chr_v170_shell_canvas.sh
+  - tier: T2
+  - budget: loc<2800
+  - est_loc: 960
+  - estimate_basis: ShellCore lazy active-tab restore + block_to_tab + LRU TabPanes (~220) + WindowShell bounded LRU mount/hibernate + set_visible (~260) + render_canvas virtualized 206+ viewport + HUD + scroll (~260) + HostsView set_visible + closure tests & gate (~220)
+  - capability: [two-layer-chrome, tiling-layout-engine, extreme-scale-runtime]
+  - canon: [C-ZT-V170-SCALE-SPEC]
 
 ## Decisions
 
@@ -224,3 +246,7 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
 - DECIDE theme_toggle_in_rail=true (operator, 2026-12-06: "黑白 style开关我没找到") because the rail is always visible next to the gear; one click pins the opposite of what is shown; System stays reachable from View ▸ Theme and Settings; else the switch stays hidden in a menu.
 - DECIDE atomic_grid_single_frame=true (2026-12-07, `V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.3) because `HostRequest::OpenGrid` and `LayoutControl::Optimize` build the final bento tree in one state mutation and re-attach existing `BlockView` entities without respawning PTYs; else sequential splits flash 12 intermediate layouts and risk killing live agent turns.
 - DECIDE security_switch_inline_double_confirm=true (2026-12-07, `V141_FIXES_AND_INJECT_SPEC.md` §2.3) because an inline warning confirmation inside Settings → Security requires an explicit second user click (`Confirm enable`, with `Cancel` and `Esc` aborting cleanly) before writing `term.allow_pty_inject = true`, while disabling takes 1 click; else an accidental click could enable local PTY input injection without informed consent.
+- DECIDE workspace_model_limits_preserve_chr001=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.4) because accepted oracle `CHR-001` (`gate_chr_workspace_model.sh`) directly asserts legacy `MAX_WORKSPACES == 64` on `WorkspaceModel::load`; introducing `ModelLimits` (`scale_default() = 512 × 512`) wired by `ShellCore::open` from `Settings.scale` delivers `512 × 512` default capacity to every user while preserving 100% `CHR-001` non-regression.
+- DECIDE tabbar_l1_l2_viewport_virtualization=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.4) because rendering GPUI `Div` trees and pulsing animations for `512` L1 workspaces and `512` L2 tabs every frame causes O(W + M) draw cost and `TextCache` thrashing; virtualizing both strips with left/right pixel spacers keeps per-frame chrome elements bounded at `<= 25` regardless of total tab count.
+- DECIDE bounded_lru_mount_hibernation_pool=48_default (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.5) because mounting `all_specs()` across hundreds of tabs spawned thousands of threads and gigabytes of rings; mounting only active visible panes and evicting LRU hidden views above `max_mounted_panes` (`48` default) bounds memory/threads/FDs in O(1) while preserving SQLite rows and live `zenterm-jobd` shells cleanly across hibernation.
+- DECIDE dense_canvas_virtualized_viewport_over_36=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §1.2 & §3.5) because drawing `206+` full pane + divider `Div` trees simultaneously in one frame triggers deep `Div::paint` / `BoundsTree` stalls and unreadable sub-pixel panes; switching automatically to a flat scrollable virtualized grid viewport above `max_visible_tiles` (`36` default) bounds per-frame rendered panes to `<= 24` and `Div` depth to `<= 10` while keeping normal `<= 36`-pane bento layouts bit-for-bit unchanged.

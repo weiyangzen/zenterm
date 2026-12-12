@@ -243,7 +243,8 @@ impl SettingsView {
             return;
         }
         let primary = zenterm_view_api::platform::is_primary_edit_modifier(m.control, m.alt, m.platform);
-        let allow_text = zenterm_view_api::platform::is_text_input_char_modifier(m.control, m.alt, m.platform);
+        let allow_text =
+            zenterm_view_api::platform::is_text_input_char_modifier(m.control, m.alt, m.platform);
         if primary && ks.key.eq_ignore_ascii_case("c") {
             if !self.paste.is_empty() {
                 cx.write_to_clipboard(ClipboardItem::new_string(self.paste.text().to_owned()));
@@ -255,7 +256,10 @@ impl SettingsView {
             cx.stop_propagation();
             return;
         }
-        match self.paste.key(&ks.key, ks.key_char.as_deref(), primary, allow_text) {
+        match self
+            .paste
+            .key(&ks.key, ks.key_char.as_deref(), primary, allow_text)
+        {
             KeyOutcome::Edited => {
                 self.paste_status = None;
                 cx.notify();
@@ -286,7 +290,7 @@ impl SettingsView {
         let lines: Vec<&str> = text.split('\n').collect();
         let (caret_line, caret_col) = self.paste.caret_pos();
         let showing_placeholder = text.is_empty() && !focused;
-        let line_count = if showing_placeholder {
+        let line_count = if text.is_empty() {
             PLACEHOLDER.split('\n').count()
         } else {
             lines.len()
@@ -406,9 +410,12 @@ impl SettingsView {
                 .font_weight(st.medium())
                 .whitespace_nowrap()
                 .child(label)
-                .child(div().ml(px(s.sm)).text_color(st.muted).child(
-                    zenterm_view_api::platform::shortcut_hint("⌘↩", "Ctrl+Enter"),
-                ));
+                .child(
+                    div()
+                        .ml(px(s.sm))
+                        .text_color(st.muted)
+                        .child(zenterm_view_api::platform::shortcut_hint("⌘↩", "Ctrl+Enter")),
+                );
             if n > 0 {
                 b.bg(st.accent)
                     .text_color(gpui::white())

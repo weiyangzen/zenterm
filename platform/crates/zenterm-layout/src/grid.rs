@@ -1,12 +1,12 @@
 //! Atomic `R×C` bento grids, pure optimal geometry solver, and serializable layout tree
 //! snapshots (`blueprints/V14_ZT_AGENTIC_LAYOUT_SPEC.md` §2.1).
-use crate::geometry::split_node;
+use crate::geometry::{precompute_cells, split_node_cached};
 use crate::{Axis, BlockId, LayoutError, LayoutNode, LayoutState, MAX_RATIO, MIN_RATIO, NodeId, Rect};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-/// Maximum pane count supported by [`optimize_grid_dims`].
-pub const MAX_GRID_BLOCKS: usize = 32;
+/// Maximum pane count supported by [`optimize_grid_dims`] (`PLT-018`, raised from 32 to 256).
+pub const MAX_GRID_BLOCKS: usize = 256;
 
 /// Tuning parameters for [`optimize_grid_dims`].
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -232,38 +232,51 @@ pub struct LayoutSnapshot {
     pub root: Option<SnapshotNode>,
 }
 
-fn build_snapshot(node: &LayoutNode, rect: Rect, gap: f32) -> SnapshotNode {
-    match node {
-        LayoutNode::Leaf { id, block } => SnapshotNode {
-            node_id: *id,
-            kind: SnapshotKind::Leaf,
-            axis: None,
-            ratio: None,
-            block_id: Some(block.clone()),
-            rect,
-            first: None,
-            second: None,
-        },
-        LayoutNode::Split {
-            id,
-            axis,
-            ratio,
-            first,
-            second,
-        } => {
-            let (a, b) = split_node(node, rect, gap).expect("split");
-            SnapshotNode {
+fn build_snapshot(root: &LayoutNode, rect: Rect, gap: f32) -> SnapshotNode {
+    let counts = precompute_cells(root);
+    let mut order: Vec<(&LayoutNode, Rect)> = Vec::new();
+    let mut stack = vec![(root, rect)];
+    while let Some((node, r)) = stack.pop() {
+        order.push((node, r));
+        if let LayoutNode::Split { first, second, .. } = node {
+            let (a, b) = split_node_cached(node, r, gap, &counts).expect("split");
+            stack.push((second, b));
+            stack.push((first, a));
+        }
+    }
+    let mut built: HashMap<NodeId, SnapshotNode> = HashMap::with_capacity(order.len());
+    for (node, r) in order.into_iter().rev() {
+        let snap = match node {
+            LayoutNode::Leaf { id, block } => SnapshotNode {
+                node_id: *id,
+                kind: SnapshotKind::Leaf,
+                axis: None,
+                ratio: None,
+                block_id: Some(block.clone()),
+                rect: r,
+                first: None,
+                second: None,
+            },
+            LayoutNode::Split {
+                id,
+                axis,
+                ratio,
+                first,
+                second,
+            } => SnapshotNode {
                 node_id: *id,
                 kind: SnapshotKind::Split,
                 axis: Some(*axis),
                 ratio: Some(*ratio),
                 block_id: None,
-                rect,
-                first: Some(Box::new(build_snapshot(first, a, gap))),
-                second: Some(Box::new(build_snapshot(second, b, gap))),
-            }
-        }
+                rect: r,
+                first: built.remove(&first.id()).map(Box::new),
+                second: built.remove(&second.id()).map(Box::new),
+            },
+        };
+        built.insert(node.id(), snap);
     }
+    built.remove(&root.id()).expect("root snapshot")
 }
 
 /// Build a balanced binary chain over `nodes` along `axis` (`mid = len / 2`, ratio `mid / len`),

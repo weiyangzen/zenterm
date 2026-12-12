@@ -115,9 +115,9 @@ pub fn write_private_export_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
 }
 
 fn write_private_atomic_inner(path: &Path, data: &[u8], tighten_parent: bool) -> io::Result<()> {
-    let parent = path.parent().ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidInput, "target path has no parent directory")
-    })?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "target path has no parent directory"))?;
     if !parent.as_os_str().is_empty() {
         if tighten_parent {
             ensure_private_dir(parent)?;
@@ -171,19 +171,17 @@ fn write_private_atomic_inner(path: &Path, data: &[u8], tighten_parent: bool) ->
         let _ = fs::remove_file(&tmp);
     }
     #[cfg(unix)]
-    if write_res.is_ok() && !parent.as_os_str().is_empty() {
-        if let Ok(d) = fs::File::open(parent) {
-            let _ = d.sync_all();
-        }
+    if write_res.is_ok()
+        && !parent.as_os_str().is_empty()
+        && let Ok(d) = fs::File::open(parent)
+    {
+        let _ = d.sync_all();
     }
     write_res
 }
 
 fn unique_tmp_path(parent: &Path, target: &Path) -> PathBuf {
-    let stem = target
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("zenterm");
+    let stem = target.file_name().and_then(|n| n.to_str()).unwrap_or("zenterm");
     let pid = std::process::id();
     for _ in 0..64 {
         let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);

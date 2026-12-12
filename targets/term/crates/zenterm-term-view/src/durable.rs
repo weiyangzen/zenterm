@@ -247,6 +247,45 @@ impl DurableJobs {
         self.reap(&|job: &Job| job_block(job).is_some_and(|b| keep(&BlockId::new(b))))
     }
 
+    /// Batched variant of [`Self::reap_orphans`] (`MST-018`): passes all owned live job
+    /// block ids to `existing` in a single slice (allowing 1 batched SQLite query per tick
+    /// instead of N round-trips). If `existing` returns `Err`, no live job is reaped.
+    pub fn reap_orphans_batch(
+        &self,
+        existing: &dyn Fn(&[BlockId]) -> anyhow::Result<std::collections::HashSet<BlockId>>,
+    ) -> usize {
+        let Ok(c) = self.client() else { return 0 };
+        let Ok(jobs) = c.list_jobs() else { return 0 };
+        let owned: Vec<&Job> = jobs.iter().filter(|j| is_owned(j)).collect();
+        if owned.is_empty() {
+            return 0;
+        }
+        let live_blocks: Vec<BlockId> = owned
+            .iter()
+            .filter(|j| !matches!(j.status, JobStatus::Exited { .. }))
+            .filter_map(|j| job_block(j).map(BlockId::new))
+            .collect();
+        let present = if live_blocks.is_empty() {
+            Some(std::collections::HashSet::new())
+        } else {
+            existing(&live_blocks).ok()
+        };
+        let mut n = 0;
+        for job in owned {
+            let exited = matches!(job.status, JobStatus::Exited { .. });
+            let orphan = match &present {
+                Some(set) => job_block(job).is_none_or(|b| !set.contains(&BlockId::new(b))),
+                // When unsure (SQLite busy), keep live jobs: reaping is destructive.
+                None => false,
+            };
+            if exited || orphan {
+                kill_and_remove(&c, &job.id, CLOSE_WAIT);
+                n += 1;
+            }
+        }
+        n
+    }
+
     fn reap(&self, keep: &dyn Fn(&Job) -> bool) -> usize {
         let Ok(c) = self.client() else { return 0 };
         let Ok(jobs) = c.list_jobs() else { return 0 };

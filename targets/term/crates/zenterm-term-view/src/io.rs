@@ -69,10 +69,19 @@ pub struct PaneIo {
 }
 
 impl PaneIo {
-    /// Start the pipeline and writer for `backend`. Returns the doorbell the UI awaits.
+    /// Start the pipeline and writer for `backend` with default pipeline sizing.
     pub fn start(
+        backend: Box<dyn PtyBackend>,
+        terminal: Terminal,
+    ) -> io::Result<(Self, UnboundedReceiver<()>)> {
+        Self::start_with_config(backend, terminal, PipelineConfig::default())
+    }
+
+    /// Start the pipeline and writer for `backend` with custom [`PipelineConfig`] (`TRM-015`).
+    pub fn start_with_config(
         mut backend: Box<dyn PtyBackend>,
         terminal: Terminal,
+        config: PipelineConfig,
     ) -> io::Result<(Self, UnboundedReceiver<()>)> {
         let reader = backend
             .take_reader()
@@ -96,7 +105,7 @@ impl PaneIo {
             bell,
             input: input.clone(),
         };
-        let pipeline = VtPipeline::spawn(reader, terminal, sink, PipelineConfig::default())?;
+        let pipeline = VtPipeline::spawn(reader, terminal, sink, config)?;
         Ok((
             Self {
                 pipeline,

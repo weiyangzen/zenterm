@@ -1,9 +1,9 @@
 # 02_Platform_RustCore — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: 19b9fb280042b96e`).
+> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: 6f2dae09d34d7b81`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **17** | Accepted `[x]`: **17** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **10,450**
+- Items: **18** | Accepted `[x]`: **18** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **11,310**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -24,6 +24,7 @@
 | `L2` | `[x]` | `PLT-015` | Full `zenterm-conn` SSH Engine (Jump Hosts, Proxies, 2FA, Certs/FIDO2, Port Forwarding `-L`/`-R`/`-D`, Full `~/.ssh/config`) & `zenterm-fs` Streaming SFTP + `chmod` (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.2, `DEC-10`, `DEC-12`): upgrade `zenterm-conn` with recursive `Include`-safe `~/.ssh/config` discovery + Zenterm config export, `KeyboardInteractive` 2FA/OTP + SSH certs + FIDO2/SK agent auth chain, multi-hop `ProxyJump` over `russh` `direct-tcpip` (per-hop `known_hosts` verification), HTTP/SOCKS5 proxies + optional system-OpenSSH `ProxyCommand` fallback, visual-ready `TunnelManager` (`-L`/`-R`/`-D` SOCKS5 with live metrics), and backoff reconnect controller; extend `zenterm-fs::Vfs` with `chmod` and chunked `TransferEngine`/`TransferQueue` supporting `Local↔Sftp` & `Sftp↔Sftp` recursive streaming with pause/cancel/retry/conflict policy; expose Vault/Conn/Tunnel RPC in `zenterm-srv` | `2,900 / loc<4500` | `[PLT-014]` | `verify/gates/gate_plt_v15_ssh_sftp.sh` |
 | `L2` | `[x]` | `PLT-016` | Multi-Protocol Transports (Serial / Telnet / Mosh), Multi-Host Parallel Runner & Remote SSH Telemetry (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.1, `DEC-14`): add pure-Rust `serialport` Serial adapter (auto-enumerate ports, baud/data-bits/parity/stop-bits/flow-control/DTR-RTS/local-echo), RFC 854 Telnet client (`cleartext = true`), argv-safe `mosh-client` launcher, bounded-concurrency Multi-Host `SshConnection::exec` batch runner (`batch.rs`), and throttled read-only remote `/proc` + `df` + `ps` telemetry probe (`stats.rs`) in `zenterm-conn` | `1,550 / loc<2800` | `[PLT-015]` | `verify/gates/gate_plt_v16_channels.sh` |
 | `L2` | `[x]` | `PLT-017` | Pure-Rust Ed25519 Keygen, Interactive Password/Passphrase Auth Hooks & Broadcast Control Contracts (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §3): add zero-new-dependency `#![forbid(unsafe_code)]` Ed25519 SSH keypair generator (`keygen.rs`: OpenSSH private PEM in `SecretString` + `ssh-ed25519` public key + SHA-256 fingerprint) and interactive `PasswordPrompt`/`PassphrasePrompt` auth hooks in `zenterm-conn`; extend `zenterm-view-api::HostRequest` with `SetBroadcastActiveTab { enabled: bool }` and `ToggleBroadcastPane { block_id: BlockId }` | `420 / loc<1200` | `[PLT-016]` | `verify/gates/gate_plt_v161_grill.sh` |
+| `L2` | `[x]` | `PLT-018` | Extreme-Scale Platform Core (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.1): add `[scale]` `ScaleSettings` (`max_workspaces = 512`, `max_tabs_per_workspace = 512`, `max_blocks_per_tab = 256`, `max_mounted_panes = 48`, `max_visible_tiles = 36`, `vt_ring_bytes = 524_288`, `job_ring_bytes = 524_288`, `nofile_limit = 65_536`, `min_tile_width = 240.0`, `min_tile_height = 160.0`) and safe `#![forbid(unsafe_code)]` `raise_nofile_limit` via `rustix::process` in `zenterm-config`; add default no-op `BlockView::set_visible(&self, _visible: bool, _cx: &mut App)` in `zenterm-view-api`; add SQLite performance PRAGMAs (`cache_size = -16384`, `temp_store = MEMORY`, `mmap_size = 67108864` on file DBs) and single-transaction batch helpers (`batch_update_workspace_orders`, `batch_update_tab_orders`, `existing_block_ids`, `count_tabs_by_workspace`) in `zenterm-store`; replace all recursive tree traversals and O(N²) `cells()` recomputations in `zenterm-layout` (`node.rs`, `geometry.rs`, `bento.rs`, `state.rs`) with iterative O(N) stack traversals + bottom-up cell counts (stack-safe on 1,000-deep split chains in `< 5 ms`) and raise `MAX_GRID_BLOCKS` from `32` to `256` | `860 / loc<2200` | `[PLT-017]` | `verify/gates/gate_plt_v170_scale.sh` |
 
 ```mermaid
 flowchart LR
@@ -44,6 +45,7 @@ flowchart LR
     PLT_015["PLT-015 [x]"]
     PLT_016["PLT-016 [x]"]
     PLT_017["PLT-017 [x]"]
+    PLT_018["PLT-018 [x]"]
     PLT_001 --> PLT_002
     PLT_002 --> PLT_003
     PLT_002 --> PLT_004
@@ -66,4 +68,5 @@ flowchart LR
     PLT_014 --> PLT_015
     PLT_015 --> PLT_016
     PLT_016 --> PLT_017
+    PLT_017 --> PLT_018
 ```

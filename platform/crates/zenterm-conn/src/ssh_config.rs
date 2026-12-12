@@ -426,10 +426,7 @@ impl ParseAccum {
 }
 
 fn resolve_include_paths(base_dir: &Path, pattern: &str) -> Vec<PathBuf> {
-    let expanded = if let Some(rest) = pattern
-        .strip_prefix("~/")
-        .or_else(|| pattern.strip_prefix(r"~\"))
-    {
+    let expanded = if let Some(rest) = pattern.strip_prefix("~/").or_else(|| pattern.strip_prefix(r"~\")) {
         dirs::home_dir()
             .map(|h| h.join(rest))
             .unwrap_or_else(|| PathBuf::from(pattern))

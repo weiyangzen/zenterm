@@ -28,12 +28,7 @@ pub(crate) const METHOD_SUBSCRIBE: &str = "rpc.subscribe";
 pub(crate) const METHOD_UNSUBSCRIBE: &str = "rpc.unsubscribe";
 
 /// Registers the connection and starts its reader and writer threads.
-pub(crate) fn spawn(
-    stream: IpcStream,
-    cred: PeerCred,
-    conn_id: u64,
-    shared: &Arc<Shared>,
-) -> io::Result<()> {
+pub(crate) fn spawn(stream: IpcStream, cred: PeerCred, conn_id: u64, shared: &Arc<Shared>) -> io::Result<()> {
     // BSD-derived kernels let accepted sockets inherit O_NONBLOCK from the listener.
     stream.set_nonblocking(false)?;
     stream.set_write_timeout(Some(WRITE_TIMEOUT))?;

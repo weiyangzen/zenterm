@@ -62,6 +62,7 @@ pub struct SysinfoView {
     source: SharedSource,
     bus: Option<Arc<zenterm_cwd::HotCwdBus>>,
     focus: FocusHandle,
+    visible: bool,
     _poll: Option<Task<()>>,
 }
 
@@ -97,6 +98,7 @@ impl SysinfoView {
             source,
             bus: None,
             focus: cx.focus_handle(),
+            visible: true,
             _poll: poll,
         }
     }
@@ -106,7 +108,26 @@ impl SysinfoView {
         self.bus = Some(bus);
     }
 
+    /// Visibility lifecycle hook (`FIL-008`): pause periodic sampling while hidden.
+    pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if self.visible == visible {
+            return;
+        }
+        self.visible = visible;
+        if visible {
+            self.sample(cx);
+        }
+    }
+
+    /// Whether this widget is currently visible.
+    pub fn is_visible(&self) -> bool {
+        self.visible
+    }
+
     fn sample(&mut self, cx: &mut Context<Self>) {
+        if !self.visible {
+            return;
+        }
         let reading = match self.source.lock() {
             Ok(mut s) => s.read(),
             Err(_) => return,
@@ -254,6 +275,7 @@ pub struct ProcessesView {
     status: Option<(String, bool)>,
     scroll: UniformListScrollHandle,
     focus: FocusHandle,
+    visible: bool,
     _poll: Option<Task<()>>,
 }
 
@@ -278,8 +300,12 @@ impl ProcessesView {
             cx.spawn_in(window, async move |this, cx| {
                 loop {
                     cx.background_executor().timer(every).await;
-                    let Ok(probe) = this.read_with(cx, |v, _| Arc::clone(&v.probe)) else {
+                    let Ok(probe_opt) = this.read_with(cx, |v, _| v.visible.then(|| Arc::clone(&v.probe)))
+                    else {
                         break;
+                    };
+                    let Some(probe) = probe_opt else {
+                        continue;
                     };
                     let mut rows = cx
                         .background_executor()
@@ -308,8 +334,39 @@ impl ProcessesView {
             status: None,
             scroll: UniformListScrollHandle::new(),
             focus: cx.focus_handle(),
+            visible: true,
             _poll: poll,
         }
+    }
+
+    /// Visibility lifecycle hook (`FIL-008`): pause periodic process probes while hidden.
+    pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if self.visible == visible {
+            return;
+        }
+        self.visible = visible;
+        if visible {
+            let probe = Arc::clone(&self.probe);
+            cx.spawn(async move |this, cx| {
+                let mut rows = cx
+                    .background_executor()
+                    .spawn(async move { probe.lock().map(|mut p| p.list()).unwrap_or_default() })
+                    .await;
+                sort_rows(&mut rows);
+                let _ = this.update(cx, |v, cx| {
+                    if v.visible {
+                        v.rows = rows;
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+    }
+
+    /// Whether this process monitor is currently visible.
+    pub fn is_visible(&self) -> bool {
+        self.visible
     }
 
     /// Attach `HotCwdBus` so the Processes header displays the live active host badge (`Y8`).

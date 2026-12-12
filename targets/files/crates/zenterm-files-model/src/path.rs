@@ -13,17 +13,13 @@ use zenterm_fs::FsError;
 use zenterm_view_api::platform::strip_verbatim_str;
 
 const WINDOWS_RESERVED_NAMES: &[&str] = &[
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+    "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
 
 fn parse_drive_prefix(s: &str) -> Option<(char, &str)> {
     let b = s.as_bytes();
-    if b.len() >= 3
-        && b[0].is_ascii_alphabetic()
-        && b[1] == b':'
-        && matches!(b[2], b'/' | b'\\')
-    {
+    if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'/' | b'\\') {
         Some((b[0].to_ascii_uppercase() as char, &s[3..]))
     } else {
         None
@@ -158,10 +154,7 @@ fn validate_common_name(name: &str) -> Result<(), FsError> {
 /// names such as `CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, and `LPT1`–`LPT9`).
 pub fn validate_windows_name(name: &str) -> Result<(), FsError> {
     validate_common_name(name)?;
-    if name.ends_with('.')
-        || name.ends_with(' ')
-        || name.contains([':', '<', '>', '"', '|', '?', '*'])
-    {
+    if name.ends_with('.') || name.ends_with(' ') || name.contains([':', '<', '>', '"', '|', '?', '*']) {
         return Err(FsError::Escape);
     }
     let stem = name.split('.').next().unwrap_or(name).trim_end_matches(' ');
@@ -286,8 +279,14 @@ mod tests {
 
     #[test]
     fn normalizes_windows_drive_and_unc_paths() {
-        assert_eq!(normalize_location(r"C:\Users\me\proj").unwrap(), "C:/Users/me/proj");
-        assert_eq!(normalize_location(r"c:\Users\.\me\..\proj\").unwrap(), "C:/Users/proj");
+        assert_eq!(
+            normalize_location(r"C:\Users\me\proj").unwrap(),
+            "C:/Users/me/proj"
+        );
+        assert_eq!(
+            normalize_location(r"c:\Users\.\me\..\proj\").unwrap(),
+            "C:/Users/proj"
+        );
         assert_eq!(normalize_location("C:/").unwrap(), "C:/");
         assert_eq!(normalize_location(r"C:\").unwrap(), "C:/");
         assert_eq!(normalize_location(r"C:\..\..").unwrap(), "C:/");
@@ -298,8 +297,14 @@ mod tests {
             "//server/share/dir/sub"
         );
         assert_eq!(normalize_location(r"\\server\share").unwrap(), "//server/share");
-        assert_eq!(normalize_location("//server/share/a/../b").unwrap(), "//server/share/b");
-        assert_eq!(normalize_location("//server/share/../..").unwrap(), "//server/share");
+        assert_eq!(
+            normalize_location("//server/share/a/../b").unwrap(),
+            "//server/share/b"
+        );
+        assert_eq!(
+            normalize_location("//server/share/../..").unwrap(),
+            "//server/share"
+        );
         assert_eq!(
             normalize_location(r"\\?\UNC\server\share\dir").unwrap(),
             "//server/share/dir"
@@ -328,10 +333,30 @@ mod tests {
             assert_eq!(validate_name(bad), Err(FsError::Escape), "{bad:?}");
         }
         for bad_win in [
-            "a:b", "a<b", "a>b", "a\"b", "a|b", "a?b", "a*b", "trail.", "trail ", "CON", "con.txt",
-            "Prn", "AUX.log", "nul.tar.gz", "COM1", "com9.bin", "LPT1", "lpt9.txt",
+            "a:b",
+            "a<b",
+            "a>b",
+            "a\"b",
+            "a|b",
+            "a?b",
+            "a*b",
+            "trail.",
+            "trail ",
+            "CON",
+            "con.txt",
+            "Prn",
+            "AUX.log",
+            "nul.tar.gz",
+            "COM1",
+            "com9.bin",
+            "LPT1",
+            "lpt9.txt",
         ] {
-            assert_eq!(validate_windows_name(bad_win), Err(FsError::Escape), "{bad_win:?}");
+            assert_eq!(
+                validate_windows_name(bad_win),
+                Err(FsError::Escape),
+                "{bad_win:?}"
+            );
         }
         for ok_win in ["ok.txt", ".env", "COM10", "LPT0", "console.rs", "my.file.txt"] {
             assert!(validate_windows_name(ok_win).is_ok(), "{ok_win:?}");

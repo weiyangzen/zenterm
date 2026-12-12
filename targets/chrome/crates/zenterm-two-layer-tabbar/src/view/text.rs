@@ -16,8 +16,8 @@ pub enum TextRole {
     Mono,
 }
 
-/// Cap on cached widths before the cache is reset (bounded memory).
-const CACHE_CAP: usize = 1024;
+/// Cap on cached widths before half-eviction (bounded memory without thrashing at 512×512 scale, `CHR-017`).
+const CACHE_CAP: usize = 16_384;
 
 /// `tnum` feature set (canon §8: mandatory on changing numbers).
 pub fn tabular_nums() -> FontFeatures {
@@ -81,7 +81,11 @@ impl TextCache {
         .ceil();
         let map = self.widths.entry(role).or_default();
         if map.len() >= CACHE_CAP {
-            map.clear();
+            let mut drop_next = true;
+            map.retain(|_, _| {
+                drop_next = !drop_next;
+                drop_next
+            });
         }
         map.insert(text.to_owned(), w);
         w

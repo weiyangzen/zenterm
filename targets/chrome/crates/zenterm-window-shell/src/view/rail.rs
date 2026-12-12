@@ -71,10 +71,7 @@ impl WindowShell {
             )
             .child(self.rail_toggle(
                 Icon::ChevronRight,
-                zenterm_view_api::platform::shortcut_hint(
-                    "Hide widgets  ⌘\\",
-                    "Hide widgets  Ctrl+Shift+\\",
-                ),
+                zenterm_view_api::platform::shortcut_hint("Hide widgets  ⌘\\", "Hide widgets  Ctrl+Shift+\\"),
                 cx,
             ))
             .into_any_element()

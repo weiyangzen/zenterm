@@ -24,8 +24,8 @@ pub const META_ARGV: &str = "argv";
 const MAX_TOAST: usize = 280;
 /// Maximum payload accepted by `zt send` (`V141` §1.4).
 const MAX_SEND_BYTES: usize = 256 * 1024;
-/// Maximum specs in one atomic `zt grid` request.
-const MAX_GRID_CELLS: usize = 32;
+/// Maximum specs in one atomic `zt grid` request (`MST-018`).
+const MAX_GRID_CELLS: usize = 256;
 
 /// Control-free, length-capped text field of `req`.
 fn text(req: &Value, key: &str, max: usize) -> Option<String> {

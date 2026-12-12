@@ -69,11 +69,7 @@ impl RpcServer {
 
     /// Like [`RpcServer::bind`] but only serves peers whose UID matches `expected_uid`
     /// (test hook for exercising the rejection path).
-    pub fn bind_with_expected_uid(
-        path: &Path,
-        router: Router,
-        expected_uid: u32,
-    ) -> io::Result<RpcServer> {
+    pub fn bind_with_expected_uid(path: &Path, router: Router, expected_uid: u32) -> io::Result<RpcServer> {
         let (listener, wake) = IpcListener::bind(path, DEFAULT_PIPE_BUF_BYTES)?;
         let shared = Arc::new(Shared {
             conns: Mutex::new(HashMap::new()),

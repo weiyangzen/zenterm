@@ -51,19 +51,33 @@ STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 cp -R "$APP" "$STAGE/"; ln -s /Applications "$STAGE/Applications"
 hdiutil create -quiet -volname "Zenterm $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO "$OUT/Zenterm-$VERSION-arm64.dmg"
 codesign --force -s "$IDENT" "$OUT/Zenterm-$VERSION-arm64.dmg"
+hdiutil verify -quiet "$OUT/Zenterm-$VERSION-arm64.dmg"
 
 # 4. zenterm-sh static helpers
 cp target/zt-min/zenterm-sh "$OUT/zenterm-sh-aarch64-apple-darwin"
-for t in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
-  cargo zigbuild --profile zt-min -p zenterm-sh --target "$t"
-  cp "target/$t/zt-min/zenterm-sh" "$OUT/zenterm-sh-$t"
-done
+if command -v cargo-zigbuild >/dev/null 2>&1; then
+  for t in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
+    cargo zigbuild --profile zt-min -p zenterm-sh --target "$t"
+    cp "target/$t/zt-min/zenterm-sh" "$OUT/zenterm-sh-$t"
+  done
+else
+  echo "note: cargo-zigbuild not installed; skipping Linux musl zenterm-sh cross-builds" >&2
+fi
 
-# 5. SBOM (CycloneDX JSON for the desktop app's full dependency graph)
-cargo cyclonedx --format json --spec-version 1.5 --manifest-path app/zenterm-desktop/Cargo.toml >/dev/null
-SB="$(ls app/zenterm-desktop/*.cdx.json | head -1)"; mv "$SB" "$OUT/zenterm.cdx.json"
-# cargo-cyclonedx also writes one SBOM per workspace member; keep only the app SBOM.
-find platform targets app -name "*.cdx.json" -not -path "*/target/*" -delete
+# 5. SBOM (CycloneDX JSON for the desktop app's full dependency graph, when cargo-cyclonedx is installed)
+if command -v cargo-cyclonedx >/dev/null 2>&1; then
+  cargo cyclonedx --format json --spec-version 1.5 --manifest-path app/zenterm-desktop/Cargo.toml >/dev/null
+  SB="$(ls app/zenterm-desktop/*.cdx.json | head -1)"; mv "$SB" "$OUT/zenterm.cdx.json"
+  # cargo-cyclonedx also writes one SBOM per workspace member; keep only the app SBOM.
+  find platform targets app -name "*.cdx.json" -not -path "*/target/*" -delete
+else
+  echo "note: cargo-cyclonedx not installed; skipping CycloneDX SBOM generation" >&2
+fi
 
-(cd "$OUT" && shasum -a 256 Zenterm-$VERSION-arm64.dmg zenterm-sh-* zenterm.cdx.json > SHA256SUMS)
+(
+  cd "$OUT"
+  SUM_FILES=("Zenterm-$VERSION-arm64.dmg" zenterm-sh-*)
+  [ -f zenterm.cdx.json ] && SUM_FILES+=("zenterm.cdx.json")
+  shasum -a 256 "${SUM_FILES[@]}" > SHA256SUMS
+)
 echo "release bundle ready in $OUT"

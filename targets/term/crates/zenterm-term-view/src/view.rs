@@ -135,6 +135,8 @@ pub struct ViewOptions {
     pub option_as_meta: bool,
     /// Scrollback lines.
     pub scrollback: usize,
+    /// Per-pane SPSC PTY→VT ring buffer capacity in bytes (`TRM-015`, default `512 KiB`).
+    pub ring_bytes: usize,
     /// Home directory for `~` abbreviation.
     pub home: Option<String>,
     /// Force Reduce Motion on/off (`None`: follow the tokens).
@@ -158,6 +160,7 @@ impl Default for ViewOptions {
             show_header: false,
             option_as_meta: false,
             scrollback: 10_000,
+            ring_bytes: 512 * 1024,
             home: dirs::home_dir().map(|h| h.to_string_lossy().into_owned()),
             reduce_motion: None,
             settle_bytes: None,
@@ -269,6 +272,10 @@ pub struct TermBlockView {
     /// Broadcast Input state (`V15` §3.2, `DEC-15`): amber/coral border + keystroke fan-out.
     pub(crate) broadcast_active: bool,
     pub(crate) broadcast_peers: usize,
+    /// Whether this pane is currently visible in the active tab's viewport (`TRM-015`).
+    visible: bool,
+    /// Prevents overlapping background `proc_info` UDS polls (`TRM-015`).
+    poll_in_flight: bool,
 }
 
 impl TermBlockView {
@@ -357,6 +364,8 @@ impl TermBlockView {
             startup_snippet_task: None,
             broadcast_active: false,
             broadcast_peers: 0,
+            visible: true,
+            poll_in_flight: false,
         };
         if let Some(snippet) = view
             .spec
@@ -496,8 +505,11 @@ impl TermBlockView {
     }
 
     /// Repaint for new output: next frame, or — while a flood is streaming in — once
-    /// [`FLOOD_FRAME`] has passed since the last paint.
+    /// [`FLOOD_FRAME`] has passed since the last paint. Hidden panes skip redraws until shown.
     fn repaint_output(&mut self, cx: &mut Context<Self>) {
+        if !self.visible {
+            return;
+        }
         let wait = if self.exited {
             Duration::ZERO
         } else {
@@ -551,29 +563,65 @@ impl TermBlockView {
         }
     }
 
-    fn poll_process(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.conn_phase != ConnPhase::Connected {
+    /// Update pane visibility (`TRM-015`): hidden panes suspend blink/pulse/poll timers and drop
+    /// their GPU `RowCache<RowPaint>` to reclaim memory; returning to visible resumes cleanly.
+    pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if self.visible == visible {
             return;
         }
-        let (fg, cwd, exit) = {
-            let mut b = self.io.backend().lock();
-            let cwd = if self.session.has_cur_cwd() {
-                None
-            } else {
-                b.process_cwd()
-            };
-            (b.foreground_name(), cwd, b.try_wait())
-        };
-        let mut fx = self.session.on_foreground(fg.as_deref());
-        fx.extend(self.session.tick(Instant::now()));
-        if let Some(cwd) = cwd {
-            fx.extend(self.session.on_process_cwd(&cwd.to_string_lossy()));
-        }
-        if exit.is_some() && !self.exited {
-            self.exited = true;
+        self.visible = visible;
+        if !visible {
+            self.blink_task = None;
+            self.pulse_task = None;
+            self.flood_task = None;
+            self.hover = None;
+            self.render.cache.clear();
+        } else {
+            self.sync_pulse(cx);
             cx.notify();
         }
-        self.apply(fx, window, cx);
+    }
+
+    /// Whether this pane is currently visible in the shell viewport.
+    pub fn is_visible(&self) -> bool {
+        self.visible
+    }
+
+    fn poll_process(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.visible || self.conn_phase != ConnPhase::Connected || self.poll_in_flight {
+            return;
+        }
+        self.poll_in_flight = true;
+        let backend = std::sync::Arc::clone(self.io.backend());
+        let need_cwd = !self.session.has_cur_cwd();
+        // Run potentially blocking backend/UDS `proc_info` strictly off the GPUI main thread (`TRM-015`).
+        cx.spawn_in(window, async move |this, cx| {
+            let (fg, cwd, exit) = cx
+                .background_executor()
+                .spawn(async move {
+                    let mut b = backend.lock();
+                    let cwd = if need_cwd { b.process_cwd() } else { None };
+                    (b.foreground_name(), cwd, b.try_wait())
+                })
+                .await;
+            let _ = this.update_in(cx, |v, w, cx| {
+                v.poll_in_flight = false;
+                if !v.visible || v.conn_phase != ConnPhase::Connected {
+                    return;
+                }
+                let mut fx = v.session.on_foreground(fg.as_deref());
+                fx.extend(v.session.tick(Instant::now()));
+                if let Some(cwd) = cwd {
+                    fx.extend(v.session.on_process_cwd(&cwd.to_string_lossy()));
+                }
+                if exit.is_some() && !v.exited {
+                    v.exited = true;
+                    cx.notify();
+                }
+                v.apply(fx, w, cx);
+            });
+        })
+        .detach();
     }
 
     // ── Crash restore (`crate::restore`) ─────────────────────────────────────────────────
@@ -765,7 +813,11 @@ impl TermBlockView {
                     (size.rows.max(1), size.cols.max(1))
                 };
                 let terminal = zenterm_vt::Terminal::new(rows, cols, self.opts.scrollback, self.opts.policy);
-                match PaneIo::start(backend, terminal) {
+                let pipe_cfg = zenterm_vt::PipelineConfig {
+                    ring_bytes: self.opts.ring_bytes,
+                    ..zenterm_vt::PipelineConfig::default()
+                };
+                match PaneIo::start_with_config(backend, terminal, pipe_cfg) {
                     Ok((io, bell)) => {
                         self.io = io;
                         if rows > 0 && cols > 0 {
@@ -1097,7 +1149,7 @@ impl TermBlockView {
 
     fn restart_blink(&mut self, cx: &mut Context<Self>) {
         self.cursor_on = true;
-        if !self.opts.blink {
+        if !self.opts.blink || !self.visible {
             return;
         }
         self.blink_epoch += 1;
@@ -1123,12 +1175,16 @@ impl TermBlockView {
 
     /// Keep a ~30 fps repaint running while a pulsing tick is visible.
     pub(crate) fn sync_pulse(&mut self, cx: &mut Context<Self>) {
+        if !self.visible {
+            self.pulse_task = None;
+            return;
+        }
         if self.render.needs_pulse && self.pulse_task.is_none() {
             self.pulse_task = Some(cx.spawn(async move |this, cx| {
                 loop {
                     cx.background_executor().timer(PULSE_FRAME).await;
                     let keep = this.update(cx, |v, cx| {
-                        if v.render.needs_pulse {
+                        if v.visible && v.render.needs_pulse {
                             cx.notify();
                             true
                         } else {
@@ -1459,14 +1515,13 @@ impl TermBlockView {
         let Some((row, col, right)) = self.render.cell_at(ev.position) else {
             return;
         };
-        let link = if zenterm_view_api::platform::is_link_open_modifier(
-            ev.modifiers.control,
-            ev.modifiers.platform,
-        ) {
-            self.io.terminal().lock().hyperlink_at(row, col)
-        } else {
-            None
-        };
+        let link =
+            if zenterm_view_api::platform::is_link_open_modifier(ev.modifiers.control, ev.modifiers.platform)
+            {
+                self.io.terminal().lock().hyperlink_at(row, col)
+            } else {
+                None
+            };
         if let Some(url) = link {
             self.open_link(&url, cx);
             return;

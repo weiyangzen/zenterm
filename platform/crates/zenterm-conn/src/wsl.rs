@@ -49,8 +49,10 @@ pub fn wsl_list_distros() -> Result<Vec<String>, ConnError> {
     // wsl.exe prints UTF-16LE (frequently prefixed with BOM U+FEFF).
     let units: Vec<u16> = out
         .stdout
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[a, b]| u16::from_le_bytes([a, b]))
         .collect();
     let units = units.strip_prefix(&[0xFEFF]).unwrap_or(&units);
     Ok(String::from_utf16_lossy(units)

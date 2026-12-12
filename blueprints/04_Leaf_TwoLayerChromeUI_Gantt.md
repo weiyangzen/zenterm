@@ -1,9 +1,9 @@
 # 04_Leaf_TwoLayerChromeUI — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: 08904738b1fef88b`).
+> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: d6b1ea59ff3149e4`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **16** | Accepted `[x]`: **16** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **12,010**
+- Items: **18** | Accepted `[x]`: **18** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **13,750**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -23,6 +23,8 @@
 | `L3` | `[x]` | `CHR-014` | Hosts/Vault/Identities/Known-Hosts UI, Port Forwarding Manager, `⌘K` Quick Connect & Auth/TOFU/MITM Modals (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.4, `DEC-09`, `DEC-11`, `DEC-12`, `DEC-13`): create `targets/chrome/crates/zenterm-hosts-view/` (`#![forbid(unsafe_code)]`) implementing Hosts (nested Groups tree with inheritance badges, Tags/Favorites/Recents, Host editor drawer, live `~/.ssh/config` discovery + 1-click import/export), Identities & Keygen, Known Hosts inspector, BYO `.ztvault` Export/Import/Merge panel, and visual Port Forwarding (`-L`/`-R`/`-D`) manager; extend `zenterm-window-shell` with Rail launchers, collision-free `⌘K` Command Palette & Quick Connect, Layer-1 `[+]` Local + SSH picker, and strict Interactive Auth / TOFU / red-alert MITM modals | `3,100 / loc<4500` | `[CHR-013, plt#PLT-015]` | `verify/gates/gate_chr_v15_hosts.sh` |
 | `L3` | `[x]` | `CHR-015` | Snippets Library, Multi-Host Parallel Runner Report, Broadcast Toolbar, Group→Bento Grid & Workspace Templates UI (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.3, `DEC-15`): extend `zenterm-hosts-view` with foldered Snippets view (`{{var}}` fill modal, Startup Snippet binding, Multi-Host parallel execution report drawer with per-host exit badges & output diff/export), **"Open Group in Bento Grid"** action, and **Workspace Templates** save/launch UI; wire `WindowShell` Broadcast Input coordinator + tab toolbar toggle | `1,750 / loc<3000` | `[CHR-014, plt#PLT-016]` | `verify/gates/gate_chr_v16_ops.sh` |
 | `L3` | `[x]` | `CHR-016` | Interactive `HostsView` Full CRUD, Ed25519 Keygen, `.ztvault` UI, Scroll Containers & `WindowShell` Paste/Logging/Broadcast Polish (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §1–§3): render complete DesignTokens-styled interactive forms in `zenterm-hosts-view` (Host Editor Drawer with Create/Edit/Delete/Favorite/Protocol/Group/Identity/Jump/Serial Port picker, `+ Group`, `+ Tunnel` + 1 s live TX/RX poll, `+ Snippet` + `{{var}}` inputs + Multi-Host checkboxes, `+ Identity` + Ed25519 Keygen + copy public key, `.ztvault` Export/Import + `Copy ~/.ssh/config`, Templates naming/Delete/`refresh()`, Search bar, `.overflow_y_scroll()` everywhere, remove `.take(12)` truncation, preserve alias on `~/.ssh/config` Connect); upgrade `zenterm-window-shell` with `⌘V` paste + `⌘A`/clear in `⇧⌘K` Palette & `AuthModalState`, `session_logging` → `term:log_path` (`0600`), and `SetBroadcastActiveTab` / `ToggleBroadcastPane` | `1,450 / loc<3200` | `[CHR-015, plt#PLT-017]` | `verify/gates/gate_chr_v161_grill.sh` |
+| `L3` | `[x]` | `CHR-017` | Lazy Extreme-Scale `WorkspaceModel` (`512×512`) & Viewport-Virtualized Dual-Row `TabBar` (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.4): add `ModelLimits` (`DEFAULT_SCALE_MAX_WORKSPACES = 512`, `DEFAULT_SCALE_MAX_TABS_PER_WORKSPACE = 512`, preserving legacy `MAX_WORKSPACES = 64` for `WorkspaceModel::load` / `CHR-001` non-regression), lazy per-workspace tab loading (`O(1)` SQLite startup queries loading only active workspace tabs until inactive workspaces are accessed), O(N) `HashMap` ordering in `load.rs`, single-transaction batched `sync_orders`/`renumber_tabs`, O(1) `ws_index`/`tab_to_ws` indices and non-cloning slice accessors; virtualize both Layer-1 (`l1.rs`) and Layer-2 (`l2.rs`) strips in `zenterm-two-layer-tabbar` so only tabs intersecting `[scroll - overscan, scroll + viewport + overscan]` (plus active/dragged) construct GPUI `Div` trees and pulsing animations (with exact left/right pixel spacers), raise `TextCache` cap to `16_384` with half-eviction instead of full-wipe thrashing, and eliminate per-frame strip `HashMap` rebuilds | `780 / loc<2200` | `[CHR-016, plt#PLT-018]` | `verify/gates/gate_chr_v170_model_tabbar.sh` |
+| `L3` | `[x]` | `CHR-018` | `WindowShell` Bounded LRU Mount/Hibernation Pool, Virtualized `206+`-Block Canvas Viewport & O(1) Shell State (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.5): wire `ModelLimits` from `config.settings.scale` in `ShellCore::open`, restore ONLY the active tab in `ShellCore::refresh` (never `ensure_workspace` hydrating 500 tabs), add O(1) `block_to_tab` index and LRU `TabPanes` eviction; replace never-evict `sync_mounts()` across `all_specs()` with active-visible-only mounting + bounded LRU hibernation pool (`max_mounted_panes = 48` default, calling `BlockView::set_visible` on visibility transitions, evicting cold hidden views without deleting SQLite/durable jobs, waking on demand for tab switch/scroll/focus/`zt send`); add Virtualized Canvas Grid Viewport in `render_canvas` when `rects.len() > max_visible_tiles` (`36` default) and `!magnified` (wheel-scrollable flat grid rendering only ~12–24 visible panes + `Showing X–Y of N panes` HUD pill, preserving bit-for-bit bento tiling & dividers for normal `<= 36`-pane pages); pause `HostsView` tunnel poll when hidden via `BlockView::set_visible`; cache tabbar `env_tooltip` metadata in `live_state()` | `960 / loc<2800` | `[CHR-017, plt#PLT-018]` | `verify/gates/gate_chr_v170_shell_canvas.sh` |
 
 ```mermaid
 flowchart LR
@@ -42,6 +44,8 @@ flowchart LR
     CHR_014["CHR-014 [x]"]
     CHR_015["CHR-015 [x]"]
     CHR_016["CHR-016 [x]"]
+    CHR_017["CHR-017 [x]"]
+    CHR_018["CHR-018 [x]"]
     CHR_001 --> CHR_002
     CHR_002 --> CHR_003
     CHR_003 --> CHR_004
@@ -59,4 +63,6 @@ flowchart LR
     CHR_013 --> CHR_014
     CHR_014 --> CHR_015
     CHR_015 --> CHR_016
+    CHR_016 --> CHR_017
+    CHR_017 --> CHR_018
 ```

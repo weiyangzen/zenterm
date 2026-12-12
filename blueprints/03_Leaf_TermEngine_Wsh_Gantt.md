@@ -1,9 +1,9 @@
 # 03_Leaf_TermEngine_Wsh — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md` (`blueprint_id: term`, `sha256: e1c412cf9899161b`).
+> **READ-ONLY PROJECTION** generated from `blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md` (`blueprint_id: term`, `sha256: 334ca8fe27b13e57`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **14** | Accepted `[x]`: **14** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **7,880**
+- Items: **15** | Accepted `[x]`: **15** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **8,420**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -21,6 +21,7 @@
 | `L3` | `[x]` | `TRM-012` | Production SSH `RemoteSession` Wiring, Auto-Reconnect, Session Logging & `zt ssh/hosts/tunnel` CLI (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §2.3, `DEC-12`, `DEC-13`): wire `ProcessBackend<RemoteSession>` in `TermViewFactory` for `ConnectionRef::Ssh` (keeping local durable jobs intact); add disconnect/auto-reconnect status banner with manual retry, host Startup Snippet delivery, explicit user-triggered `BlockCommand::FillSnippet` (never silent output-triggered injection, T-05/T-07 intact), opt-in `0600` session output logging (`TermLogWriter`), and upgrade `zenterm-sh` (`zt ssh` via native `zenterm-conn`, `zt hosts list|connect`, `zt tunnel list|start|stop`) | `1,150 / loc<2500` | `[TRM-011, plt#PLT-015]` | `verify/gates/gate_trm_v15_ssh.sh` |
 | `L3` | `[x]` | `TRM-013` | Serial / Telnet / Mosh Terminal Backends, Broadcast Input & `zt template/broadcast` (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.2, `DEC-14`, `DEC-15`): integrate `Serial`, `Telnet` (with permanent red `CLEARTEXT · TELNET` header warning badge), and `Mosh` channels into `TermViewFactory`; implement Broadcast Input pane participation with high-contrast amber/coral border + `BROADCAST · N panes` pill forwarding keystrokes/IME safely via `HostRequest::BroadcastBytes`; add `zt template list|save|run` and `zt broadcast on|off` CLI verbs | `950 / loc<2200` | `[TRM-012, plt#PLT-016]` | `verify/gates/gate_trm_v16_channels.sh` |
 | `L3` | `[x]` | `TRM-014` | Non-Blocking Async Remote Connect/Reconnect, Deferred Startup Snippet, Broadcast Paste, Serial Local Echo & CLI Help (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §1–§3): eliminate GPUI main-thread deadlock by returning immediately on remote `TermViewFactory::build` and `TermBlockView::reconnect_now` with `ConnPhase::{Connecting, Connected, Failed(String)}` background connection + in-pane `Connecting…` / `Error + Retry` overlay; defer `META_STARTUP_SNIPPET` until first remote output or 600 ms fallback; route `⌘V` paste through `write_user_input` for broadcast parity and add per-pane broadcast toggle button on pill; honor `serial_local_echo`; offset Broadcast pill when `Cmd+F` search bar is open; document `--system-ssh` in `zt ssh --help` | `520 / loc<1800` | `[TRM-013, plt#PLT-017]` | `verify/gates/gate_trm_v161_grill.sh` |
+| `L3` | `[x]` | `TRM-015` | Zero-Wakeup Idle VT Pipeline, `paint_layer` `BoundsTree` Isolation, Async Off-UI-Thread `POLL` & Compact Rings (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.2): eliminate the 50 ms idle wakeup storm in `zenterm-vt::VtPipeline::parse_loop` (`thread::park()` when idle with atomic `pending_tail` flush) and lower default `PipelineConfig::ring_bytes` from `4 MiB` to `512 KiB` (configurable via `ViewOptions::ring_bytes`); in `zenterm-term-view`, wrap `TermBlockView::paint_grid` Steps 0–4 inside `window.paint_layer(bounds, ...)` (collapsing ~4,000 GPUI `BoundsTree` insertions/pane into 1 while keeping cursor/IME/prompt ticks on top after the layer), implement `BlockView::set_visible` (pausing blink/pulse/poll and clearing `RowCache<RowPaint>` while hidden), and move `DurableBackend::proc_info` / `foreground_name` / `process_cwd` polling onto `cx.background_executor()` (zero blocking UDS RPC on GPUI main thread); in `zenterm-durable-job`, reduce `DEFAULT_RING_BYTES` to `512 KiB` and call `zenterm_config::raise_nofile_limit` in `zenterm-jobd` startup (plus `--nofile-limit`) | `540 / loc<1800` | `[TRM-014, plt#PLT-018]` | `verify/gates/gate_trm_v170_scale.sh` |
 
 ```mermaid
 flowchart LR
@@ -38,6 +39,7 @@ flowchart LR
     TRM_012["TRM-012 [x]"]
     TRM_013["TRM-013 [x]"]
     TRM_014["TRM-014 [x]"]
+    TRM_015["TRM-015 [x]"]
     TRM_001 --> TRM_002
     TRM_001 --> TRM_003
     TRM_002 --> TRM_004
@@ -52,4 +54,5 @@ flowchart LR
     TRM_011 --> TRM_012
     TRM_012 --> TRM_013
     TRM_013 --> TRM_014
+    TRM_014 --> TRM_015
 ```

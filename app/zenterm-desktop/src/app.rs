@@ -457,32 +457,46 @@ pub fn fatal(msg: &str) -> ! {
     std::process::exit(1)
 }
 
+/// Normal launch with default `[scale]` settings.
+pub fn run_normal() {
+    run_normal_with_overrides(crate::StartupOverrides::default());
+}
+
 /// Normal launch. The window opens as soon as the daemon's store is up (the daemon starts
 /// on a helper thread while GPUI initialises); the daemon event pumps are wired after the
 /// first frame. Prints `ZT_FIRST_FRAME`, then a start-up breakdown.
-pub fn run_normal() {
+pub fn run_normal_with_overrides(overrides: crate::StartupOverrides) {
     let t0 = Instant::now();
     let ms = move || t0.elapsed().as_secs_f64() * 1e3;
     zenterm_window_shell::motion::prefetch_os_reduce_motion();
     let (backend, spawn_early) = crate::prespawn::adopting(local::command_backend(spec_argv));
     let jobs = DurableJobs::new(zenterm_durable_job_socket());
     let early_jobs = jobs.clone();
+    let early_overrides = overrides.clone();
     // Overlaps GPUI start-up: with durable terminals, make sure the job holder answers (it may
     // still hold the panes of a crashed session); otherwise pre-spawn the first shells.
     let server = start_server_then(move |s| {
-        if s.config().settings.term.durable && crate::jobs::ensure_holder(&early_jobs) {
+        let mut scale = s.config().settings.scale.clone();
+        early_overrides.apply_to(&mut scale);
+        if s.config().settings.term.durable && crate::jobs::ensure_holder_with_scale(&early_jobs, &scale) {
             return;
         }
         spawn_early(s, launch_dir())
     });
     Application::new().run(move |cx: &mut App| {
         let (t_run, server) = (ms(), server());
-        let (t_srv, hub, config) = (ms(), Rc::new(Hub::default()), server.config());
-        let opts = ViewOptions { scrollback: config.settings.scrollback_lines, ..ViewOptions::default() };
+        let (t_srv, hub, mut config) = (ms(), Rc::new(Hub::default()), server.config());
+        overrides.apply_to(&mut config.settings.scale);
+        let nofile = zenterm_config::raise_nofile_limit(config.settings.scale.nofile_limit);
+        let opts = ViewOptions {
+            scrollback: config.settings.scrollback_lines,
+            ring_bytes: config.settings.scale.vt_ring_bytes,
+            ..ViewOptions::default()
+        };
         let durable = config.settings.term.durable && crate::jobs::holder_alive(&jobs);
         let restore = restore_config(&config, durable.then(|| jobs.clone()));
         if durable {
-            crate::jobs::start_reaper(jobs.clone(), server.store.clone());
+            crate::jobs::start_reaper(jobs.clone(), server.store.clone(), config.settings.scale.clone());
         }
         let secrets: Arc<dyn SecretStore> = Arc::new(zenterm_secrets::KeychainStore::new());
         let conn_mgr = Arc::new(ConnManager::new(server.vault.clone(), Arc::clone(&secrets)));
@@ -504,12 +518,13 @@ pub fn run_normal() {
         // whichever comes first: on some displays (e.g. a bare X server) frames may never come.
         let wire = wire_daemon_once(hub, handle);
         let on_frame = wire.clone();
+        let nofile_soft = nofile.after_soft.unwrap_or(0);
         let _ = handle.update(cx, |_, window, _| {
             window.on_next_frame(move |_, cx| {
                 crate::emit("ZT_FIRST_FRAME");
                 crate::emit(&format!(
                     "ZT_STARTUP_DETAIL main_to_run_ms={t_run:.1} server_ready_ms={t_srv:.1} \
-                     window_open_ms={t_open:.1} first_frame_ms={:.1}",
+                     window_open_ms={t_open:.1} first_frame_ms={:.1} nofile_soft={nofile_soft}",
                     ms()
                 ));
                 on_frame(cx);

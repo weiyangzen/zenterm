@@ -670,7 +670,8 @@ mod tests {
     #[test]
     fn non_macos_routes_and_uniqueness() {
         use ChromeRoute::{L1, L2, Pane};
-        let cases: &[((&str, bool, bool, bool, bool), ChromeRoute)] = &[
+        type RouteCase = ((&'static str, bool, bool, bool, bool), ChromeRoute);
+        let cases: &[RouteCase] = &[
             (("tab", true, false, false, false), L2(L2Action::Next)),
             (("tab", true, false, true, false), L2(L2Action::Prev)),
             (("pagedown", true, false, false, false), L2(L2Action::Next)),
@@ -705,10 +706,22 @@ mod tests {
             (("t", true, true, false, false), L2(L2Action::NewWorktreeTab)),
             (("d", true, true, false, false), Pane(PaneAction::SplitDown)),
             (("e", true, true, false, false), Pane(PaneAction::Balance)),
-            (("left", true, true, false, false), Pane(PaneAction::FocusDir(PaneDir::Left))),
-            (("right", true, true, false, false), Pane(PaneAction::FocusDir(PaneDir::Right))),
-            (("up", true, true, false, false), Pane(PaneAction::FocusDir(PaneDir::Up))),
-            (("down", true, true, false, false), Pane(PaneAction::FocusDir(PaneDir::Down))),
+            (
+                ("left", true, true, false, false),
+                Pane(PaneAction::FocusDir(PaneDir::Left)),
+            ),
+            (
+                ("right", true, true, false, false),
+                Pane(PaneAction::FocusDir(PaneDir::Right)),
+            ),
+            (
+                ("up", true, true, false, false),
+                Pane(PaneAction::FocusDir(PaneDir::Up)),
+            ),
+            (
+                ("down", true, true, false, false),
+                Pane(PaneAction::FocusDir(PaneDir::Down)),
+            ),
             (("left", true, true, true, false), L1(L1Action::MoveLeft)),
             (("right", true, true, true, false), L1(L1Action::MoveRight)),
             (("w", true, true, true, false), L2(L2Action::ClosePage)),

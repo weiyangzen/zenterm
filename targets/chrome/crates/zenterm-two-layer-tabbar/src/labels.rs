@@ -70,7 +70,9 @@ pub fn middle_ellipsis(s: &str, max: usize) -> String {
     }
     let head_budget = budget - (chars.len() - tail_start);
     let mut head_end = head_budget;
-    if let Some(p) = chars[..head_budget].iter().rposition(|&c| matches!(c, '/' | '\\'))
+    if let Some(p) = chars[..head_budget]
+        .iter()
+        .rposition(|&c| matches!(c, '/' | '\\'))
         && p > 0
     {
         head_end = p + 1;

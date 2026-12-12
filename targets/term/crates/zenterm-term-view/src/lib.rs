@@ -189,6 +189,10 @@ impl TermViewFactory {
         let size = self.opts.spawn_size.unwrap_or(SPAWN_SIZE);
         let mut terminal = Terminal::new(size.rows, size.cols, self.opts.scrollback, self.opts.policy);
         let opts = self.opts.clone();
+        let pipe_cfg = zenterm_vt::PipelineConfig {
+            ring_bytes: opts.ring_bytes,
+            ..zenterm_vt::PipelineConfig::default()
+        };
         let Some(cfg) = self.restore.as_ref().filter(|_| spec.connection.is_local()) else {
             let is_remote_channel = !spec.connection.is_local()
                 && (self.remote_opener.is_some()
@@ -203,7 +207,7 @@ impl TermViewFactory {
                 // GPUI main thread so interactive TOFU / MITM / Password / 2FA modals never deadlock.
                 let pending: Box<dyn PtyBackend> =
                     Box::new(backend::FakeBackend::replay(Vec::new(), shell::ShellKind::Bash));
-                let (io, bell) = io::PaneIo::start(pending, terminal)?;
+                let (io, bell) = io::PaneIo::start_with_config(pending, terminal, pipe_cfg)?;
                 let opener = self.remote_opener.clone();
                 return Ok(cx.new(|cx| {
                     let mut v =
@@ -222,7 +226,7 @@ impl TermViewFactory {
             };
             let backend = channels::maybe_wrap_logging(backend, &spec);
             let shell = backend.shell();
-            let (io, bell) = io::PaneIo::start(backend, terminal)?;
+            let (io, bell) = io::PaneIo::start_with_config(backend, terminal, pipe_cfg)?;
             let opener = self.remote_opener.clone();
             return Ok(cx.new(|cx| {
                 let mut v = TermBlockView::new(spec, host, io, bell, shell, opts, window, cx);
@@ -244,7 +248,7 @@ impl TermViewFactory {
         let opened = restore::open(cfg, &spec, size, Some(&hot))?;
         let installed = self.installed(&spec, cfg, &opened, &mut terminal);
         let shell = opened.backend.shell();
-        let (io, bell) = io::PaneIo::start(opened.backend, terminal)?;
+        let (io, bell) = io::PaneIo::start_with_config(opened.backend, terminal, pipe_cfg)?;
         Ok(cx.new(|cx| {
             let mut view = TermBlockView::new(spec, host, io, bell, shell, opts, window, cx);
             view.install_restore(installed, window, cx);
@@ -344,6 +348,9 @@ impl BlockView for TermBlock {
             let focus = self.view.read(cx).focus.clone();
             window.focus(&focus);
         }
+    }
+    fn set_visible(&self, visible: bool, cx: &mut App) {
+        self.view.update(cx, |v, cx| v.set_visible(visible, cx));
     }
     fn spec(&self, cx: &App) -> BlockSpec {
         self.view.read(cx).spec()

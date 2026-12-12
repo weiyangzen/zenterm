@@ -141,6 +141,9 @@ pub trait BlockView: 'static {
     }
     /// Focus notifications from the window shell.
     fn set_focused(&self, _focused: bool, _window: &mut Window, _cx: &mut App) {}
+    /// Visibility notifications from the window shell (`PLT-018` / `V170_EXTREME_SCALE_SPEC.md` §3.1):
+    /// views pause timers, polling, and GPU row caches when `visible == false`.
+    fn set_visible(&self, _visible: bool, _cx: &mut App) {}
     /// Persistable spec (for workspace restore).
     fn spec(&self, cx: &App) -> BlockSpec;
     /// Live terminal cell grid dimensions `(cols, rows)`, when applicable.

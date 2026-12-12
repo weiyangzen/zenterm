@@ -26,6 +26,7 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
 | `tiling-layout-engine` | `zenterm-layout` | `term`, `chrome`, `files` (3) | Deterministic binary split tree + `focused_node_id_stack` MRU focus history |
 | `hot-cwd-bus` | `zenterm-cwd` | `term` (pub), `files` (sub), `chrome` (sub) (3) | Decouples Mandate 1 live hot-terminal CWD sync (`<= 50 ms` bus debounce) across all leaves |
 | `hardened-ssh-vfs` | `zenterm-conn`, `zenterm-fs` | `term` (SSH/WSL PTY), `files` (SSH/WSL SFTP) (2) | One strict-`known_hosts` `russh` mux + path-safe VFS serves both remote terminals and remote `files` |
+| `extreme-scale-runtime` | `zenterm-config`, `zenterm-view-api`, `zenterm-store`, `zenterm-layout` | `term`, `chrome`, `files` (3) | Single `[scale]` startup config, safe `RLIMIT_NOFILE` raise, `BlockView::set_visible` lifecycle hook, batched SQLite queries, and O(N) iterative layout serve all 3 leaves without `leaf -> leaf` leakage |
 
 ## Checklist
 
@@ -208,6 +209,17 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - estimate_basis: keygen.rs (~140) + interactive password/passphrase hooks (~160) + view-api HostRequest variants (~20) + tests & gate (~100)
   - capability: [ssh-tunnels-sftp-engine, view-api-design-tokens]
   - canon: [C-ZT-V161-GRILL-SPEC]
+- [x] [PLT-018] Extreme-Scale Platform Core (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.1): add `[scale]` `ScaleSettings` (`max_workspaces = 512`, `max_tabs_per_workspace = 512`, `max_blocks_per_tab = 256`, `max_mounted_panes = 48`, `max_visible_tiles = 36`, `vt_ring_bytes = 524_288`, `job_ring_bytes = 524_288`, `nofile_limit = 65_536`, `min_tile_width = 240.0`, `min_tile_height = 160.0`) and safe `#![forbid(unsafe_code)]` `raise_nofile_limit` via `rustix::process` in `zenterm-config`; add default no-op `BlockView::set_visible(&self, _visible: bool, _cx: &mut App)` in `zenterm-view-api`; add SQLite performance PRAGMAs (`cache_size = -16384`, `temp_store = MEMORY`, `mmap_size = 67108864` on file DBs) and single-transaction batch helpers (`batch_update_workspace_orders`, `batch_update_tab_orders`, `existing_block_ids`, `count_tabs_by_workspace`) in `zenterm-store`; replace all recursive tree traversals and O(N²) `cells()` recomputations in `zenterm-layout` (`node.rs`, `geometry.rs`, `bento.rs`, `state.rs`) with iterative O(N) stack traversals + bottom-up cell counts (stack-safe on 1,000-deep split chains in `< 5 ms`) and raise `MAX_GRID_BLOCKS` from `32` to `256`
+  - layer: L2
+  - depends_on: [PLT-017]
+  - owned_paths: platform/crates/zenterm-config/, platform/crates/zenterm-view-api/, platform/crates/zenterm-store/, platform/crates/zenterm-layout/, verify/gates/gate_plt_v170_scale.sh
+  - oracle: verify/gates/gate_plt_v170_scale.sh
+  - tier: T1
+  - budget: loc<2200
+  - est_loc: 860
+  - estimate_basis: zenterm-config ScaleSettings + limits.rs (~180) + view-api set_visible (~15) + zenterm-store pragmas + batch queries (~165) + zenterm-layout iterative O(N) refactor + MAX_GRID_BLOCKS=256 (~320) + unit tests & gate (~180)
+  - capability: [secure-uds-rpc-config, view-api-design-tokens, clean-object-store, tiling-layout-engine, extreme-scale-runtime]
+  - canon: [C-ZT-V170-SCALE-SPEC]
 
 ## Decisions
 
@@ -224,3 +236,6 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
 - DECIDE theme_pin_in_settings_toml=true because `settings.toml` already holds `theme` (v1.0 `Settings.theme`) and the daemon reloads it on change; the switch writes that key instead of a second preference store; else a hand edit and the UI would disagree.
 - DECIDE agentic_layout_pure_solver=true because computing optimal `(rows, cols)` grids and root splits as pure functions inside `zenterm-layout` lets both `zt layout optimize` and `zt grid auto` stay 100% deterministic, GPUI-free, and property-tested against squished-pane regressions (`4x33`); else layout heuristics drift in UI event handlers.
 - DECIDE pty_inject_policy_default_off=true (updated v1.4.1, `V141_FIXES_AND_INJECT_SPEC.md` §1) because `term.allow_pty_inject` defaults to `false` (fail-closed) in `settings.toml`, requires explicit double-confirmation in Settings to enable, and is checked live on every UDS `zt.send` call (never reachable over in-band OSC); else either local agents cannot submit prompts when explicitly authorized or interactive shells are exposed by default.
+- DECIDE nofile_auto_raise_via_rustix=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §2–§3.1) because macOS LaunchServices launches `.app` bundles with soft `RLIMIT_NOFILE = 256` (hitting `EMFILE` at ~35 panes) while `zenterm-config` already depends on safe `rustix::process` (`#![forbid(unsafe_code)]`); a graceful descending clamp (`target -> 16384 -> 10240 -> 4096`) raises soft FDs cleanly at startup with zero `unsafe` code; else extreme-scale sessions crash with `Too many open files`.
+- DECIDE layout_iterative_on_linear=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.1) because recursive `LayoutNode` traversals risk stack overflow on deep unbalanced split chains and recomputing `cells()` per split made `compute_rects`/`dividers` O(N²) every frame; bottom-up iterative cell counts deliver O(N) stack-safe geometry with 100% bit-identical rects on every existing fixture.
+- DECIDE block_view_visibility_hook_in_view_api=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.1) because `term`, `files`, `side-widgets`, and `hosts` all need `WindowShell` to suspend timers and drop render caches when panes leave the visible viewport without introducing `leaf -> leaf` imports; a default no-op `BlockView::set_visible` keeps every existing mock/implementor backward compatible.

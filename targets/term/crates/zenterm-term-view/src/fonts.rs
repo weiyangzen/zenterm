@@ -8,9 +8,20 @@
 //! Italic), preventing PUA icons from collapsing to `LastResort` (`[?]`) whenever a line has
 //! no Plane-15 (`U+F0000..=U+FFFFD`) trigger glyph (GitHub Issue #1).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 
 use gpui::{FontFallbacks, TextSystem};
+use parking_lot::Mutex;
+
+/// Process-wide cache of installed system font family names (`TRM-015`).
+/// Calling `TextSystem::all_font_names()` hits CoreText system-wide font enumeration
+/// (~150–250 ms on macOS); caching the first non-empty list eliminates per-pane mount stalls
+/// during virtualized scrolling and LRU hibernation wakeups.
+type ResolvedFontCache = Mutex<HashMap<(String, Vec<String>), ResolvedMonoFont>>;
+
+static INSTALLED_FONTS: OnceLock<Vec<String>> = OnceLock::new();
+static RESOLVED_FONT_CACHE: OnceLock<ResolvedFontCache> = OnceLock::new();
 
 /// Default platform monospace family used when the configured primary font is missing.
 #[cfg(target_os = "macos")]
@@ -272,13 +283,34 @@ pub fn resolve_mono_font_from_installed(
 }
 
 /// Resolves primary monospace family and explicit `FontFallbacks` from the live GPUI [`TextSystem`].
+/// Caches installed system font enumeration and resolved cascade lists process-wide (`TRM-015`).
 pub fn resolve_mono_font(
     ts: &TextSystem,
     requested_primary: &str,
     configured_fallbacks: &[String],
 ) -> ResolvedMonoFont {
-    let installed = ts.all_font_names();
-    resolve_mono_font_from_installed(&installed, requested_primary, configured_fallbacks)
+    let installed: &[String] = if let Some(cached) = INSTALLED_FONTS.get() {
+        cached.as_slice()
+    } else {
+        let names = ts.all_font_names();
+        if names.is_empty() {
+            // Headless / test text systems return an empty list; do not lock the global cache.
+            return resolve_mono_font_from_installed(&names, requested_primary, configured_fallbacks);
+        }
+        INSTALLED_FONTS.get_or_init(|| names).as_slice()
+    };
+    let key = (requested_primary.to_owned(), configured_fallbacks.to_vec());
+    let cache = RESOLVED_FONT_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(hit) = cache.lock().get(&key) {
+        return hit.clone();
+    }
+    let resolved = resolve_mono_font_from_installed(installed, requested_primary, configured_fallbacks);
+    let mut guard = cache.lock();
+    if guard.len() >= 128 {
+        guard.clear();
+    }
+    guard.insert(key, resolved.clone());
+    resolved
 }
 
 #[cfg(test)]

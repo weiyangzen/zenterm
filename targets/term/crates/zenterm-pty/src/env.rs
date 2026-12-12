@@ -40,8 +40,8 @@ fn default_unix_locale() -> &'static str {
         use std::path::Path;
         let has_en_us = Path::new("/usr/lib/locale/en_US.utf8").exists()
             || Path::new("/usr/lib/locale/en_US.UTF-8").exists();
-        let has_c_utf8 = Path::new("/usr/lib/locale/C.UTF-8").exists()
-            || Path::new("/usr/lib/locale/C.utf8").exists();
+        let has_c_utf8 =
+            Path::new("/usr/lib/locale/C.UTF-8").exists() || Path::new("/usr/lib/locale/C.utf8").exists();
         if !has_en_us && has_c_utf8 {
             return "C.UTF-8";
         }

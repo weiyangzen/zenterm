@@ -152,6 +152,22 @@ impl Store {
             forget_workspace_in_window(tx, id)
         })
     }
+
+    /// Update `sort_order` for many workspaces in a single `IMMEDIATE` transaction (`PLT-018`).
+    pub fn batch_update_workspace_orders(&self, updates: &[(WorkspaceId, i64)]) -> Result<()> {
+        if updates.is_empty() {
+            return Ok(());
+        }
+        self.write(|tx| {
+            let mut st = tx.prepare_cached(
+                "UPDATE workspaces SET sort_order = ?1, version = version + 1 WHERE id = ?2",
+            )?;
+            for (id, order) in updates {
+                st.execute(params![order, id.as_str()])?;
+            }
+            Ok(())
+        })
+    }
 }
 
 #[cfg(test)]

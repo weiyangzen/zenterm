@@ -244,23 +244,22 @@ mod imp {
     use sha2::{Digest, Sha256};
     use windows_sys::Win32::Foundation::{
         CloseHandle, ERROR_BROKEN_PIPE, ERROR_IO_PENDING, ERROR_NO_DATA, ERROR_OPERATION_ABORTED,
-        ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, ERROR_PIPE_NOT_CONNECTED, GENERIC_READ,
-        GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT,
+        ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, ERROR_PIPE_NOT_CONNECTED, GENERIC_READ, GENERIC_WRITE, HANDLE,
+        INVALID_HANDLE_VALUE, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT,
     };
     use windows_sys::Win32::Security::Authorization::{
         ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
     };
     use windows_sys::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, FlushFileBuffers,
-        OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile, SECURITY_IDENTIFICATION,
-        SECURITY_SQOS_PRESENT, WriteFile,
+        CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, FlushFileBuffers, OPEN_EXISTING,
+        PIPE_ACCESS_DUPLEX, ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, WriteFile,
     };
     use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
     use windows_sys::Win32::System::Pipes::{
         ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId,
-        GetNamedPipeServerProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
-        PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, WaitNamedPipeW,
+        GetNamedPipeServerProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE,
+        PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, WaitNamedPipeW,
     };
     use windows_sys::Win32::System::Threading::{
         CreateEventW, INFINITE, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
@@ -422,7 +421,10 @@ mod imp {
                 if ok != 0 {
                     return Ok(transferred as usize);
                 }
-                return Err(io::Error::new(io::ErrorKind::TimedOut, "named pipe I/O timed out"));
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "named pipe I/O timed out",
+                ));
             }
             if w != WAIT_OBJECT_0 {
                 return Err(io::Error::last_os_error());
@@ -600,15 +602,7 @@ mod imp {
             let len = buf.len().min(u32::MAX as usize) as u32;
             let mut read_now: u32 = 0;
             // SAFETY: buf and ov stay pinned on the stack until wait_io completes or returns.
-            let ok = unsafe {
-                ReadFile(
-                    self.inner.handle.0,
-                    buf.as_mut_ptr(),
-                    len,
-                    &mut read_now,
-                    &mut ov,
-                )
-            };
+            let ok = unsafe { ReadFile(self.inner.handle.0, buf.as_mut_ptr(), len, &mut read_now, &mut ov) };
             let res = if ok != 0 {
                 Ok(read_now as usize)
             } else {
@@ -640,15 +634,7 @@ mod imp {
             let len = buf.len().min(u32::MAX as usize) as u32;
             let mut written: u32 = 0;
             // SAFETY: buf and ov remain valid until wait_io completes or finishes canceling.
-            let ok = unsafe {
-                WriteFile(
-                    self.inner.handle.0,
-                    buf.as_ptr(),
-                    len,
-                    &mut written,
-                    &mut ov,
-                )
-            };
+            let ok = unsafe { WriteFile(self.inner.handle.0, buf.as_ptr(), len, &mut written, &mut ov) };
             if ok != 0 {
                 Ok(written as usize)
             } else {
@@ -781,9 +767,8 @@ mod imp {
                     Some(ERROR_PIPE_CONNECTED) => true,
                     Some(ERROR_IO_PENDING) => {
                         let handles = [ev.0, self.wake_ev.0];
-                        let wait_ms = timeout.map_or(INFINITE, |d| {
-                            d.as_millis().min(u128::from(INFINITE - 1)) as u32
-                        });
+                        let wait_ms =
+                            timeout.map_or(INFINITE, |d| d.as_millis().min(u128::from(INFINITE - 1)) as u32);
                         // SAFETY: handles holds 2 valid Win32 event handles.
                         let w = unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, wait_ms) };
                         if w == WAIT_OBJECT_0 {
@@ -839,8 +824,7 @@ mod imp {
         ov.hEvent = ev.0;
         // SAFETY: start overlapped connect before client CreateFileW on same thread.
         let ok = unsafe { ConnectNamedPipe(srv.0, &mut ov) };
-        let pending = ok == 0
-            && io::Error::last_os_error().raw_os_error() == Some(ERROR_IO_PENDING as i32);
+        let pending = ok == 0 && io::Error::last_os_error().raw_os_error() == Some(ERROR_IO_PENDING as i32);
         let cli = IpcStream::connect_pipe_name(&name)?;
         if pending {
             let mut dummy: u32 = 0;
@@ -854,9 +838,9 @@ mod imp {
     }
 }
 
-pub use imp::{IpcListener, IpcStream, IpcWake, ipc_pair};
 #[cfg(windows)]
 pub use imp::pipe_name_for_path;
+pub use imp::{IpcListener, IpcStream, IpcWake, ipc_pair};
 
 /// Ensures `dur` compiles cleanly across re-exports.
 pub const DEFAULT_PIPE_BUF_BYTES: u32 = 64 * 1024;

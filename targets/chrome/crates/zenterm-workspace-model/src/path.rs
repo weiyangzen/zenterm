@@ -60,9 +60,8 @@ pub fn root_still_valid(root: &str, conn: &ConnectionRef) -> bool {
     if !conn.is_local() {
         return true;
     }
-    std::fs::canonicalize(root).is_ok_and(|c| {
-        c.is_dir() && zenterm_view_api::platform::strip_verbatim_path(&c).as_os_str() == root
-    })
+    std::fs::canonicalize(root)
+        .is_ok_and(|c| c.is_dir() && zenterm_view_api::platform::strip_verbatim_path(&c).as_os_str() == root)
 }
 
 fn check_text(text: &str) -> Result<(), &'static str> {

@@ -302,99 +302,107 @@ impl TermBlockView {
             let paint = paint_row(&content, &theme, m, window);
             self.render.cache.insert(r, (content, paint));
         }
-        window.paint_quad(fill(bounds, c(palette.background())));
 
-        // 1. Backgrounds.
-        for r in 0..rows {
-            let Some((content, _)) = self.render.cache.get(r) else {
-                continue;
+        // Steps 0–4 run inside a single GPUI `paint_layer(bounds, ...)` (`TRM-015`):
+        // collapses ~4,000 per-pane `BoundsTree::insert` calls into 1, eliminating the
+        // O(N²) `BoundsTree::find_max_ordering` cliff on dense multi-pane frames while
+        // painting the solid cursor quad + inverted cursor glyph AFTER the layer returns
+        // so cursor z-order remains pixel-identical.
+        window.paint_layer(bounds, |window| {
+            window.paint_quad(fill(bounds, c(palette.background())));
+
+            // 1. Backgrounds.
+            for r in 0..rows {
+                let Some((content, _)) = self.render.cache.get(r) else {
+                    continue;
+                };
+                for span in &content.bgs {
+                    window.paint_quad(fill(
+                        Bounds::new(point(cell_x(span.col), row_y(r)), size(cw * span.len as f32, lh)),
+                        c(span.color),
+                    ));
+                }
+            }
+
+            // 2. Selection and search highlights (under the text).
+            let span_quad = |r: usize, c0: usize, c1: usize| {
+                Bounds::new(
+                    point(cell_x(c0), row_y(r)),
+                    size(cw * (c1.saturating_sub(c0)) as f32, lh),
+                )
             };
-            for span in &content.bgs {
+            if let Some(sel) = selection {
+                for r in 0..rows {
+                    let line = r as i32 - offset;
+                    if line < sel.start.line.0 || line > sel.end.line.0 {
+                        continue;
+                    }
+                    let c0 = if sel.is_block || line == sel.start.line.0 {
+                        sel.start.column.0
+                    } else {
+                        0
+                    };
+                    let c1 = if sel.is_block || line == sel.end.line.0 {
+                        sel.end.column.0 + 1
+                    } else {
+                        cols
+                    };
+                    window.paint_quad(fill(span_quad(r, c0, c1.min(cols)), theme.selection));
+                }
+            }
+            if self.search.is_open() {
+                let current = self.search.current_match();
+                for &(line, s, e) in self.search.matches() {
+                    let r = line + offset;
+                    if r < 0 || r as usize >= rows {
+                        continue;
+                    }
+                    let b = span_quad(r as usize, s, e.min(cols));
+                    if Some((line, s, e)) == current {
+                        window.paint_quad(fill(b, theme.match_current).corner_radii(px(2.0)));
+                        window.paint_quad(
+                            outline(b, theme.warning, gpui::BorderStyle::Solid).corner_radii(px(2.0)),
+                        );
+                    } else {
+                        window.paint_quad(fill(b, theme.match_bg).corner_radii(px(2.0)));
+                    }
+                }
+            }
+
+            // 3. Text and geometric glyphs.
+            for r in 0..rows {
+                let Some((content, paint)) = self.render.cache.get(r) else {
+                    continue;
+                };
+                let y = row_y(r);
+                for (seg, line) in content.segments.iter().zip(&paint.lines) {
+                    let mut x = cell_x(seg.col);
+                    if seg.isolated {
+                        x += (cw * seg.cells as f32 - line.width).max(px(0.0)) / 2.0;
+                    }
+                    if let Err(e) = line.paint(point(x, y), lh, window, cx) {
+                        tracing::trace!(error = %e, "text paint failed");
+                    }
+                }
+                for (col, shapes, color) in &paint.glyphs {
+                    for s in shapes {
+                        paint_shape(point(cell_x(*col), y), s, *color, window);
+                    }
+                }
+            }
+
+            // 4. Hovered OSC 8 link underline.
+            if let Some(h) = &self.hover {
+                let y = row_y(h.row) + lh - px(1.5);
                 window.paint_quad(fill(
-                    Bounds::new(point(cell_x(span.col), row_y(r)), size(cw * span.len as f32, lh)),
-                    c(span.color),
+                    Bounds::new(
+                        point(cell_x(h.cols.start), y),
+                        size(cw * h.cols.len() as f32, px(1.0)),
+                    ),
+                    theme.link,
                 ));
             }
-        }
-
-        // 2. Selection and search highlights (under the text).
-        let span_quad = |r: usize, c0: usize, c1: usize| {
-            Bounds::new(
-                point(cell_x(c0), row_y(r)),
-                size(cw * (c1.saturating_sub(c0)) as f32, lh),
-            )
-        };
-        if let Some(sel) = selection {
-            for r in 0..rows {
-                let line = r as i32 - offset;
-                if line < sel.start.line.0 || line > sel.end.line.0 {
-                    continue;
-                }
-                let c0 = if sel.is_block || line == sel.start.line.0 {
-                    sel.start.column.0
-                } else {
-                    0
-                };
-                let c1 = if sel.is_block || line == sel.end.line.0 {
-                    sel.end.column.0 + 1
-                } else {
-                    cols
-                };
-                window.paint_quad(fill(span_quad(r, c0, c1.min(cols)), theme.selection));
-            }
-        }
-        if self.search.is_open() {
-            let current = self.search.current_match();
-            for &(line, s, e) in self.search.matches() {
-                let r = line + offset;
-                if r < 0 || r as usize >= rows {
-                    continue;
-                }
-                let b = span_quad(r as usize, s, e.min(cols));
-                if Some((line, s, e)) == current {
-                    window.paint_quad(fill(b, theme.match_current).corner_radii(px(2.0)));
-                    window.paint_quad(
-                        outline(b, theme.warning, gpui::BorderStyle::Solid).corner_radii(px(2.0)),
-                    );
-                } else {
-                    window.paint_quad(fill(b, theme.match_bg).corner_radii(px(2.0)));
-                }
-            }
-        }
-
-        // 3. Text and geometric glyphs.
-        for r in 0..rows {
-            let Some((content, paint)) = self.render.cache.get(r) else {
-                continue;
-            };
-            let y = row_y(r);
-            for (seg, line) in content.segments.iter().zip(&paint.lines) {
-                let mut x = cell_x(seg.col);
-                if seg.isolated {
-                    x += (cw * seg.cells as f32 - line.width).max(px(0.0)) / 2.0;
-                }
-                if let Err(e) = line.paint(point(x, y), lh, window, cx) {
-                    tracing::trace!(error = %e, "text paint failed");
-                }
-            }
-            for (col, shapes, color) in &paint.glyphs {
-                for s in shapes {
-                    paint_shape(point(cell_x(*col), y), s, *color, window);
-                }
-            }
-        }
-
-        // 4. Hovered OSC 8 link underline.
-        if let Some(h) = &self.hover {
-            let y = row_y(h.row) + lh - px(1.5);
-            window.paint_quad(fill(
-                Bounds::new(
-                    point(cell_x(h.cols.start), y),
-                    size(cw * h.cols.len() as f32, px(1.0)),
-                ),
-                theme.link,
-            ));
-        }
+        });
 
         // 5. Cursor or IME preedit.
         let crow = cursor.point.line.0 + offset;

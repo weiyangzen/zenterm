@@ -1,7 +1,9 @@
 //! Layer-1 operations: open / select, close, activate, rename, reorder, attention.
 use crate::names::{ALIAS_MAX_CHARS, LabelError, clean_label};
 use crate::path::{normalize_root, root_still_valid, workspace_id};
-use crate::{CloseOutcome, Entry, MAIN_TAB_TITLE, MAX_WORKSPACES, ModelError, OpenOutcome, WorkspaceModel};
+use crate::{CloseOutcome, Entry, MAIN_TAB_TITLE, ModelError, OpenOutcome, WorkspaceModel};
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 use std::path::Path;
 use zenterm_core::{AccentToken, ConnectionRef, Tab, TabKind, Workspace, WorkspaceId};
 use zenterm_view_api::TwoLayerChromeEvent as Ev;
@@ -11,23 +13,22 @@ impl WorkspaceModel {
     ///
     /// The path is canonicalized first; if that folder is already open its workspace is
     /// activated ([`OpenOutcome::Selected`], allowed even at the limit). Otherwise, below
-    /// [`MAX_WORKSPACES`], a new workspace with its `Main` tab is inserted right after the
-    /// active one and activated ([`OpenOutcome::Opened`]).
+    /// `self.limits.max_workspaces`, a new workspace with its `Main` tab is inserted right
+    /// after the active one and activated ([`OpenOutcome::Opened`]).
     pub fn open_folder(&mut self, path: &Path, conn: ConnectionRef) -> anyhow::Result<OpenOutcome> {
         let root = normalize_root(path, &conn)?;
-        if let Some(e) = self
-            .entries
-            .iter()
-            .find(|e| e.ws.connection == conn && e.ws.root_path == root)
-        {
-            let id = e.ws.id.clone();
+        let existing_id = self.entries.iter().find_map(|e| {
+            let ws = e.ws.lock().expect("entry ws lock");
+            (ws.connection == conn && ws.root_path == root).then(|| ws.id.clone())
+        });
+        if let Some(id) = existing_id {
             self.set_active(&id)?;
             self.events.push(Ev::WorkspaceSelectedExisting {
                 workspace: id.clone(),
             });
             return Ok(OpenOutcome::Selected(id));
         }
-        if self.entries.len() >= MAX_WORKSPACES {
+        if self.entries.len() >= self.limits.max_workspaces {
             return Ok(OpenOutcome::LimitReached);
         }
 
@@ -35,7 +36,7 @@ impl WorkspaceModel {
         ws.id = workspace_id(&ws.connection, &root);
         let at = self
             .active_id()
-            .and_then(|a| self.entries.iter().position(|e| &e.ws.id == a))
+            .and_then(|a| self.ws_index.get(a).copied())
             .map_or(self.entries.len(), |i| i + 1);
         ws.order = i64::try_from(at).unwrap_or(i64::MAX);
         let mut main = Tab::new(ws.id.clone(), TabKind::Main, MAIN_TAB_TITLE, root.clone());
@@ -61,19 +62,22 @@ impl WorkspaceModel {
         main.version += 1;
 
         let id = ws.id.clone();
+        let main_id = main.id.clone();
         self.events.push(Ev::WorkspaceOpened {
             workspace: id.clone(),
             root,
         });
         self.events.push(Ev::TabOpened {
             workspace: id.clone(),
-            tab: main.id.clone(),
+            tab: main_id.clone(),
             kind: TabKind::Main,
         });
         self.events.push(Ev::WorkspaceActivated {
             workspace: id.clone(),
         });
-        self.entries.insert(at, Entry { ws, tabs: vec![main] });
+        self.tab_to_ws.insert(main_id, id.clone());
+        self.entries.insert(at, Entry::new(ws, Some(vec![main])));
+        self.rebuild_ws_index();
         self.window = window;
         self.sync_orders()?;
         Ok(OpenOutcome::Opened(id))
@@ -111,12 +115,17 @@ impl WorkspaceModel {
         self.store.delete_workspace(id)?;
 
         self.entries.remove(idx);
+        self.tab_to_ws.retain(|_, w| w != id);
+        self.rebuild_ws_index();
         let next_active = window.active_workspace.clone();
         self.window = window;
         self.events.push(Ev::WorkspaceClosed {
             workspace: id.clone(),
         });
         if was_active && let Some(n) = &next_active {
+            if let Some(&nidx) = self.ws_index.get(n) {
+                let _ = self.ensure_loaded_idx(nidx);
+            }
             self.events.push(Ev::WorkspaceActivated { workspace: n.clone() });
         }
         self.sync_orders()?;
@@ -125,10 +134,12 @@ impl WorkspaceModel {
 
     /// Make `id` the active workspace. Refused if its local folder vanished or moved (L1-07).
     pub fn activate(&mut self, id: &WorkspaceId) -> anyhow::Result<()> {
-        let e = &self.entries[self.index_of(id)?];
-        if !root_still_valid(&e.ws.root_path, &e.ws.connection) {
-            return Err(ModelError::FolderMissing(e.ws.root_path.clone()).into());
+        let idx = self.index_of(id)?;
+        let ws = self.entries[idx].ws_clone();
+        if !root_still_valid(&ws.root_path, &ws.connection) {
+            return Err(ModelError::FolderMissing(ws.root_path).into());
         }
+        self.ensure_loaded_idx(idx)?;
         self.set_active(id)?;
         Ok(())
     }
@@ -140,17 +151,17 @@ impl WorkspaceModel {
         let idx = self.index_of(id)?;
         let alias = clean_label(alias, ALIAS_MAX_CHARS).map_err(ModelError::from)?;
         if !alias.is_empty()
-            && self
-                .entries
-                .iter()
-                .any(|e| &e.ws.id != id && e.ws.display_name() == alias)
+            && self.entries.iter().any(|e| {
+                let ws = e.ws.lock().expect("entry ws lock");
+                &ws.id != id && ws.display_name() == alias
+            })
         {
             return Err(ModelError::from(LabelError::Duplicate).into());
         }
-        let mut ws = self.entries[idx].ws.clone();
+        let mut ws = self.entries[idx].ws_clone();
         ws.display_alias = (!alias.is_empty()).then(|| alias.to_owned());
         self.persist_ws(&mut ws)?;
-        self.entries[idx].ws = ws;
+        *self.entries[idx].ws.lock().expect("entry ws lock") = ws;
         self.events.push(Ev::WorkspaceRenamed {
             workspace: id.clone(),
             alias: alias.to_owned(),
@@ -160,19 +171,22 @@ impl WorkspaceModel {
 
     /// Replace the strip order. `order` must be a permutation of the open workspaces.
     pub fn reorder(&mut self, order: &[WorkspaceId]) -> anyhow::Result<()> {
-        let current: Vec<&WorkspaceId> = self.entries.iter().map(|e| &e.ws.id).collect();
-        if !is_permutation(&current, order) {
+        let current: Vec<WorkspaceId> = self.entries.iter().map(Entry::ws_id).collect();
+        let current_refs: Vec<&WorkspaceId> = current.iter().collect();
+        if !is_permutation(&current_refs, order) {
             return Err(ModelError::InvalidOrder("not a permutation of the open workspaces").into());
         }
-        if current.iter().copied().eq(order.iter()) {
+        if current.iter().eq(order.iter()) {
             return Ok(());
         }
         let mut window = self.window.clone();
         window.workspace_order = order.to_vec();
         self.persist_window(&mut window)?;
         self.window = window;
+        let rank: HashMap<&WorkspaceId, usize> = order.iter().enumerate().map(|(i, id)| (id, i)).collect();
         self.entries
-            .sort_by_key(|e| order.iter().position(|o| o == &e.ws.id));
+            .sort_by_key(|e| rank.get(&e.ws_id()).copied().unwrap_or(usize::MAX));
+        self.rebuild_ws_index();
         self.events.push(Ev::WorkspacesReordered {
             order: order.to_vec(),
         });
@@ -195,14 +209,14 @@ impl WorkspaceModel {
             tracing::debug!(workspace = %ws, "attention update for unknown workspace");
             return;
         };
-        let mut cand = self.entries[idx].ws.clone();
+        let mut cand = self.entries[idx].ws_clone();
         let next = f(cand.attention);
         if next == cand.attention {
             return;
         }
         cand.attention = next;
         match self.persist_ws(&mut cand) {
-            Ok(()) => self.entries[idx].ws = cand,
+            Ok(()) => *self.entries[idx].ws.lock().expect("entry ws lock") = cand,
             Err(e) => tracing::warn!(error = %e, workspace = %ws, "could not persist attention"),
         }
     }
@@ -226,7 +240,8 @@ impl WorkspaceModel {
     fn next_accent(&self) -> AccentToken {
         let mut used = [0usize; AccentToken::ALL.len()];
         for e in &self.entries {
-            if let Some(i) = AccentToken::ALL.iter().position(|a| *a == e.ws.accent) {
+            let accent = e.ws.lock().expect("entry ws lock").accent;
+            if let Some(i) = AccentToken::ALL.iter().position(|a| *a == accent) {
                 used[i] += 1;
             }
         }
@@ -234,26 +249,40 @@ impl WorkspaceModel {
         AccentToken::nth(used.iter().position(|&n| n == min).unwrap_or(0))
     }
 
-    /// Make every workspace's persisted `order` equal its strip index.
+    /// Make every workspace's persisted `order` equal its strip index in ONE batched transaction (`CHR-017`).
     pub(crate) fn sync_orders(&mut self) -> Result<(), ModelError> {
-        for i in 0..self.entries.len() {
+        let mut updates: Vec<(WorkspaceId, i64)> = Vec::new();
+        for (i, entry) in self.entries.iter().enumerate() {
             let order = i64::try_from(i).unwrap_or(i64::MAX);
-            if self.entries[i].ws.order != order {
-                let mut ws = self.entries[i].ws.clone();
+            let ws = entry.ws.lock().expect("entry ws lock");
+            if ws.order != order {
+                updates.push((ws.id.clone(), order));
+            }
+        }
+        if updates.is_empty() {
+            return Ok(());
+        }
+        self.store.batch_update_workspace_orders(&updates)?;
+        for (i, entry) in self.entries.iter().enumerate() {
+            let order = i64::try_from(i).unwrap_or(i64::MAX);
+            let mut ws = entry.ws.lock().expect("entry ws lock");
+            if ws.order != order {
                 ws.order = order;
-                self.persist_ws(&mut ws)?;
-                self.entries[i].ws = ws;
+                ws.version += 1;
             }
         }
         Ok(())
     }
 }
 
-/// `true` if `order` contains exactly the items of `current`, each once.
-pub(crate) fn is_permutation<T: PartialEq>(current: &[&T], order: &[T]) -> bool {
-    order.len() == current.len()
-        && order.iter().all(|o| current.contains(&o))
-        && order.iter().enumerate().all(|(i, o)| !order[..i].contains(o))
+/// `true` if `order` contains exactly the items of `current`, each once — O(N) (`CHR-017`).
+pub(crate) fn is_permutation<T: Eq + Hash>(current: &[&T], order: &[T]) -> bool {
+    if order.len() != current.len() {
+        return false;
+    }
+    let set: HashSet<&T> = current.iter().copied().collect();
+    let mut seen: HashSet<&T> = HashSet::with_capacity(order.len());
+    order.iter().all(|o| set.contains(o) && seen.insert(o))
 }
 
 #[cfg(test)]

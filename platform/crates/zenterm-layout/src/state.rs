@@ -1,6 +1,6 @@
 //! [`LayoutState`]: the tree plus focus/magnify/ephemeral, and atomic actions.
 use crate::{
-    BlockId, Direction, DropZone, LayoutAction, LayoutError, LayoutNode, MAX_RATIO, MIN_RATIO, NodeId,
+    Axis, BlockId, Direction, DropZone, LayoutAction, LayoutError, LayoutNode, MAX_RATIO, MIN_RATIO, NodeId,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -60,15 +60,65 @@ impl LayoutState {
         Ok(())
     }
 
-    /// Serialize to the persisted JSON form.
+    /// Serialize to the persisted JSON form (iteratively, safe for 1,000+ deep trees, `PLT-018`).
     pub fn to_json(&self) -> serde_json::Value {
-        // Serializing plain data with string keys cannot fail.
-        serde_json::to_value(self).unwrap_or(serde_json::Value::Null)
+        let mut map = serde_json::Map::with_capacity(5);
+        map.insert(
+            "root".into(),
+            match &self.root {
+                Some(root) => node_to_json_iter(root),
+                None => serde_json::Value::Null,
+            },
+        );
+        map.insert(
+            "focus_stack".into(),
+            serde_json::to_value(&self.focus_stack).unwrap_or(serde_json::Value::Null),
+        );
+        map.insert(
+            "magnified".into(),
+            serde_json::to_value(&self.magnified).unwrap_or(serde_json::Value::Null),
+        );
+        map.insert(
+            "ephemeral".into(),
+            serde_json::to_value(&self.ephemeral).unwrap_or(serde_json::Value::Null),
+        );
+        map.insert("next_node_id".into(), serde_json::Value::from(self.next_node_id));
+        serde_json::Value::Object(map)
     }
 
-    /// Parse and [`validate`](Self::validate) a persisted layout.
+    /// Parse and [`validate`](Self::validate) a persisted layout (iteratively, safe for 1,000+
+    /// deep trees without hitting `serde` call-stack or recursion limits, `PLT-018`).
     pub fn from_json(v: &serde_json::Value) -> Result<Self, LayoutError> {
-        let s = Self::deserialize(v).map_err(|e| LayoutError::Json(e.to_string()))?;
+        let obj = v
+            .as_object()
+            .ok_or_else(|| LayoutError::Json("expected layout JSON object".into()))?;
+        let root = match obj.get("root") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(rv) => Some(node_from_json_iter(rv)?),
+        };
+        let focus_stack = match obj.get("focus_stack") {
+            None => Vec::new(),
+            Some(fv) => Vec::<BlockId>::deserialize(fv).map_err(|e| LayoutError::Json(e.to_string()))?,
+        };
+        let magnified = match obj.get("magnified") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(mv) => Some(BlockId::deserialize(mv).map_err(|e| LayoutError::Json(e.to_string()))?),
+        };
+        let ephemeral = match obj.get("ephemeral") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(ev) => Some(BlockId::deserialize(ev).map_err(|e| LayoutError::Json(e.to_string()))?),
+        };
+        let next_node_id = match obj.get("next_node_id") {
+            None => 0,
+            Some(nv) => NodeId::deserialize(nv).map_err(|e| LayoutError::Json(e.to_string()))?,
+        };
+        let s = Self {
+            root,
+            focus_stack,
+            magnified,
+            ephemeral,
+            next_node_id,
+        };
         s.validate()?;
         Ok(s)
     }
@@ -342,4 +392,145 @@ impl LayoutState {
         self.remove_from_tree(block)?;
         self.insert(block.clone(), Some(target), dir)
     }
+}
+
+/// Iterative serializer for [`LayoutNode`] (exact same JSON schema as `#[derive(Serialize)]`,
+/// zero recursion even for 1,000+ deep split trees, `PLT-018`).
+fn node_to_json_iter(root: &LayoutNode) -> serde_json::Value {
+    enum Step<'a> {
+        Visit(&'a LayoutNode),
+        AssembleSplit { id: NodeId, axis: Axis, ratio: f32 },
+    }
+    let mut stack = vec![Step::Visit(root)];
+    let mut out: Vec<serde_json::Value> = Vec::new();
+    while let Some(step) = stack.pop() {
+        match step {
+            Step::Visit(LayoutNode::Leaf { id, block }) => {
+                let mut m = serde_json::Map::with_capacity(3);
+                m.insert("type".into(), serde_json::Value::String("leaf".into()));
+                m.insert("id".into(), serde_json::Value::from(*id));
+                m.insert(
+                    "block".into(),
+                    serde_json::Value::String(block.as_str().to_owned()),
+                );
+                out.push(serde_json::Value::Object(m));
+            }
+            Step::Visit(LayoutNode::Split {
+                id,
+                axis,
+                ratio,
+                first,
+                second,
+            }) => {
+                stack.push(Step::AssembleSplit {
+                    id: *id,
+                    axis: *axis,
+                    ratio: *ratio,
+                });
+                stack.push(Step::Visit(second));
+                stack.push(Step::Visit(first));
+            }
+            Step::AssembleSplit { id, axis, ratio } => {
+                let second = out.pop().unwrap_or(serde_json::Value::Null);
+                let first = out.pop().unwrap_or(serde_json::Value::Null);
+                let mut m = serde_json::Map::with_capacity(6);
+                m.insert("type".into(), serde_json::Value::String("split".into()));
+                m.insert("id".into(), serde_json::Value::from(id));
+                m.insert(
+                    "axis".into(),
+                    serde_json::to_value(axis).unwrap_or(serde_json::Value::Null),
+                );
+                m.insert(
+                    "ratio".into(),
+                    serde_json::to_value(ratio).unwrap_or(serde_json::Value::Null),
+                );
+                m.insert("first".into(), first);
+                m.insert("second".into(), second);
+                out.push(serde_json::Value::Object(m));
+            }
+        }
+    }
+    out.pop().unwrap_or(serde_json::Value::Null)
+}
+
+/// Iterative deserializer for [`LayoutNode`] (zero call-stack recursion even for 1,000+ deep
+/// split trees, `PLT-018`).
+fn node_from_json_iter(root: &serde_json::Value) -> Result<LayoutNode, LayoutError> {
+    enum Step<'a> {
+        Parse(&'a serde_json::Value),
+        AssembleSplit { id: NodeId, axis: Axis, ratio: f32 },
+    }
+    let mut stack = vec![Step::Parse(root)];
+    let mut out: Vec<LayoutNode> = Vec::new();
+    while let Some(step) = stack.pop() {
+        match step {
+            Step::Parse(val) => {
+                let obj = val
+                    .as_object()
+                    .ok_or_else(|| LayoutError::Json("expected layout node object".into()))?;
+                let kind = obj
+                    .get("type")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or_else(|| LayoutError::Json("missing layout node type".into()))?;
+                let id = obj
+                    .get("id")
+                    .ok_or_else(|| LayoutError::Json("missing layout node id".into()))
+                    .and_then(|v| NodeId::deserialize(v).map_err(|e| LayoutError::Json(e.to_string())))?;
+                match kind {
+                    "leaf" => {
+                        let block = obj
+                            .get("block")
+                            .ok_or_else(|| LayoutError::Json("missing leaf block".into()))
+                            .and_then(|v| {
+                                BlockId::deserialize(v).map_err(|e| LayoutError::Json(e.to_string()))
+                            })?;
+                        out.push(LayoutNode::Leaf { id, block });
+                    }
+                    "split" => {
+                        let axis = obj
+                            .get("axis")
+                            .ok_or_else(|| LayoutError::Json("missing split axis".into()))
+                            .and_then(|v| {
+                                Axis::deserialize(v).map_err(|e| LayoutError::Json(e.to_string()))
+                            })?;
+                        let ratio = obj
+                            .get("ratio")
+                            .ok_or_else(|| LayoutError::Json("missing split ratio".into()))
+                            .and_then(|v| {
+                                f32::deserialize(v).map_err(|e| LayoutError::Json(e.to_string()))
+                            })?;
+                        let first = obj
+                            .get("first")
+                            .ok_or_else(|| LayoutError::Json("missing split first child".into()))?;
+                        let second = obj
+                            .get("second")
+                            .ok_or_else(|| LayoutError::Json("missing split second child".into()))?;
+                        stack.push(Step::AssembleSplit { id, axis, ratio });
+                        stack.push(Step::Parse(second));
+                        stack.push(Step::Parse(first));
+                    }
+                    other => {
+                        return Err(LayoutError::Json(format!("unknown layout node type {other:?}")));
+                    }
+                }
+            }
+            Step::AssembleSplit { id, axis, ratio } => {
+                let second = out
+                    .pop()
+                    .ok_or_else(|| LayoutError::Json("missing split second node".into()))?;
+                let first = out
+                    .pop()
+                    .ok_or_else(|| LayoutError::Json("missing split first node".into()))?;
+                out.push(LayoutNode::Split {
+                    id,
+                    axis,
+                    ratio,
+                    first: Box::new(first),
+                    second: Box::new(second),
+                });
+            }
+        }
+    }
+    out.pop()
+        .ok_or_else(|| LayoutError::Json("empty layout node".into()))
 }

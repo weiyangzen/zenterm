@@ -137,12 +137,13 @@ pub fn flood(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pro
     let parsed = Rc::new(Cell::new(None::<Instant>));
     let p = parsed.clone();
     let factory = TermViewFactory::default().with_options(crate::app::quiet_opts());
-    let factory =
-        factory.with_backend(spawn_argv(argv.clone(), started.clone())).with_zt_handler(move |_, req, _, _| {
+    let factory = factory.with_backend(spawn_argv(argv.clone(), started.clone())).with_zt_handler(
+        move |_, req, _, _| {
             if req["body"].as_str() == Some(FLOOD_DONE) {
                 p.set(Some(Instant::now()));
             }
-        });
+        },
+    );
     super::open(cx, server, hub, vec![Rc::new(factory)])?;
     let hub = hub.clone();
     Ok(cx.spawn(async move |cx| {
@@ -319,6 +320,187 @@ pub fn stress(server: &Server, hub: &Rc<Hub>, cx: &mut App) -> anyhow::Result<Pr
                 spread(&mut work)
             ),
         ])
+    }))
+}
+
+/// Seed 256 L1 workspaces × 256 L2 pages (65,536 pages in SQLite!) + a 206-block single page
+/// as the active page of `ws-0` + 16-block sampled pages (`MST-018`).
+fn seed_extreme_scale(server: &Server, root: &std::path::Path) -> anyhow::Result<()> {
+    let store = &server.store;
+    let mut win = store.get_window()?;
+    let shared_dir = root.join("extreme");
+    std::fs::create_dir_all(&shared_dir)?;
+    let raw_base = std::fs::canonicalize(&shared_dir)?.to_string_lossy().into_owned();
+    let base_path = zenterm_view_api::platform::strip_verbatim_str(&raw_base);
+
+    const WORKSPACES: usize = 256;
+    const PAGES_PER_WS: usize = 256;
+    const DENSE_BLOCKS: usize = 206;
+
+    for w in 0..WORKSPACES {
+        let path = format!("{base_path}/ws-{w:03}");
+        let mut ws = Workspace::new(&path, ConnectionRef::Local, AccentToken::Cobalt);
+        ws.id = WorkspaceId::new(format!("ws-{w:03}"));
+        ws.order = w as i64;
+        ws.tab_order = (0..PAGES_PER_WS).map(|t| TabId::new(format!("tab-{w:03}-{t:03}"))).collect();
+        ws.active_tab = ws.tab_order.first().cloned();
+        store.put_workspace(&ws)?;
+        let tabs: Vec<Tab> = ws
+            .tab_order
+            .iter()
+            .enumerate()
+            .map(|(t, id)| {
+                let kind = if t == 0 { TabKind::Main } else { TabKind::TermTab };
+                let mut tab = Tab::new(ws.id.clone(), kind, format!("p{t}"), &path);
+                tab.id = id.clone();
+                tab.order = t as i64;
+                tab
+            })
+            .collect();
+        store.put_tabs_batch(&tabs)?;
+        win.workspace_order.push(ws.id);
+    }
+
+    // Seed the 206-block deep split layout on ws-000's active page (tab-000-000).
+    let active_tab = TabId::new("tab-000-000");
+    let mut dense_layout = zenterm_layout::LayoutState::default();
+    for i in 0..DENSE_BLOCKS {
+        let bid = zenterm_view_api::BlockId::new(format!("blk-206-{i:04}"));
+        let mut b = zenterm_core::Block::new(active_tab.clone(), view_kind::TERM);
+        b.id = bid.clone();
+        b.cwd = Some(base_path.clone());
+        store.put_block(&b)?;
+        dense_layout.apply(&zenterm_layout::LayoutAction::Insert {
+            block: bid,
+            target: None,
+            dir: if i % 2 == 0 { zenterm_layout::Direction::Right } else { zenterm_layout::Direction::Down },
+        })?;
+    }
+    store.put_layout(&zenterm_core::LayoutRecord::new(active_tab, dense_layout.to_json()))?;
+
+    // Seed 16-block grids on sampled L2 tabs and sibling L1 workspaces so switching exercises real panes.
+    for (w, t) in [(0, 1), (0, 2), (0, 3), (1, 0), (2, 0), (3, 0)] {
+        let tid = TabId::new(format!("tab-{w:03}-{t:03}"));
+        let mut layout = zenterm_layout::LayoutState::default();
+        let mut block_ids = Vec::with_capacity(16);
+        for i in 0..16 {
+            let bid = zenterm_view_api::BlockId::new(format!("blk-{w:03}-{t:03}-{i:02}"));
+            let mut b = zenterm_core::Block::new(tid.clone(), view_kind::TERM);
+            b.id = bid.clone();
+            b.cwd = Some(base_path.clone());
+            store.put_block(&b)?;
+            block_ids.push(bid);
+        }
+        layout.apply(&zenterm_layout::LayoutAction::TileGrid { blocks: block_ids, rows: 4, cols: 4 })?;
+        store.put_layout(&zenterm_core::LayoutRecord::new(tid, layout.to_json()))?;
+    }
+
+    win.active_workspace = Some(WorkspaceId::new("ws-000"));
+    Ok(store.put_window(&win)?)
+}
+
+/// `extreme-scale` (`MST-018`): 256 L1 workspaces × 256 L2 pages (65,536 pages in SQLite!) +
+/// a 206-block active page rendered on the real GPUI macOS window with zero-flag default startup
+/// parameters. Measures cold open, 206-block virtualized scroll frame p95, rapid tab/workspace
+/// switch p95, bounded mounted pane count (`<= 48`), and auto-raised `RLIMIT_NOFILE`.
+pub fn extreme_scale(
+    server: &Server, hub: &Rc<Hub>, overrides: crate::StartupOverrides, cx: &mut App,
+) -> anyhow::Result<Probe> {
+    let dir = tempfile::tempdir()?;
+    seed_extreme_scale(server, dir.path())?;
+    let prompt = "\x1b]16162;ready\x07\x1b[34;7m ~/extreme \x1b[0m\x1b[32m\u{E0B0}\x1b[0m ok\r\n$ ";
+    let style = zenterm_window_shell::WindowStyle {
+        ignore_hover: true,
+        ..zenterm_window_shell::WindowStyle::default()
+    };
+    let mut config = zenterm_config::Config::default();
+    config.settings.reduce_motion = Some(true);
+    overrides.apply_to(&mut config.settings.scale);
+    let max_mounted_cap = config.settings.scale.max_mounted_panes;
+    let opts = zenterm_term_view::ViewOptions {
+        ring_bytes: config.settings.scale.vt_ring_bytes,
+        ..crate::app::quiet_opts()
+    };
+    let factory = Rc::new(crate::app::term_factory(hub, fake(prompt, |_| ()), opts));
+    let t_open = Instant::now();
+    let handle = crate::app::open_shell(cx, server, hub, vec![factory], config, style)?;
+    let hub = hub.clone();
+
+    Ok(cx.spawn(async move |cx| {
+        let _dir = dir;
+        let first = next_frame(cx, handle).await?;
+        let cold_open_ms = (first - t_open).as_secs_f64() * 1e3;
+
+        let (virtualized, open_mounted, open_visible) = handle.update(cx, |s, window, _| {
+            (s.is_canvas_virtualized(window), s.mounted_count(), s.visible_count())
+        })?;
+
+        // Scroll across the 206-block virtualized page and measure frame times.
+        let mut scroll_frames = Vec::with_capacity(24);
+        let mut max_mounted = open_mounted;
+        let mut last = next_frame(cx, handle).await?;
+        for step in 1..=24usize {
+            let target = (step as f32) * 260.0;
+            handle.update(cx, |s, window, cx| {
+                s.scroll_canvas_to(target, window, cx);
+            })?;
+            let now = next_frame(cx, handle).await?;
+            scroll_frames.push((now - last).as_secs_f64() * 1e3);
+            last = now;
+            let m = handle.update(cx, |s, _, _| s.mounted_count())?;
+            max_mounted = max_mounted.max(m);
+        }
+
+        // Rapidly switch across L2 pages and L1 workspaces in the 256×256 workspace tree.
+        let (next_tab, next_ws) = if cfg!(target_os = "macos") {
+            (Keystroke::parse("cmd-shift-]")?, Keystroke::parse("cmd-alt-]")?)
+        } else {
+            (Keystroke::parse("ctrl-tab")?, Keystroke::parse("ctrl-alt-]")?)
+        };
+        let mut switch_work = Vec::with_capacity(30);
+        let mut switch_frames = Vec::with_capacity(30);
+        let mut last = next_frame(cx, handle).await?;
+        for step in 0..30usize {
+            let key = if step % 5 == 4 { next_ws.clone() } else { next_tab.clone() };
+            let t0 = Instant::now();
+            cx.update_window(handle.into(), |_, window, cx| window.dispatch_keystroke(key, cx))?;
+            switch_work.push(ms(t0));
+            let now = next_frame(cx, handle).await?;
+            switch_frames.push((now - last).as_secs_f64() * 1e3);
+            last = now;
+            let m = handle.update(cx, |s, _, _| s.mounted_count())?;
+            max_mounted = max_mounted.max(m);
+        }
+
+        let live_terms = hub.all::<TermBlockView>().len();
+        let (nofile_soft, nofile_hard) = zenterm_config::current_nofile_limit()
+            .map(|(s, h)| (s.unwrap_or(0), h.unwrap_or(0)))
+            .unwrap_or((0, 0));
+        let mut lines = vec![
+            "ZT_EXTREME_SEED=256x256+206".into(),
+            format!("ZT_EXTREME_COLD_OPEN_MS={cold_open_ms:.1}"),
+            format!("ZT_EXTREME_VIRTUALIZED={}", u8::from(virtualized)),
+            format!("ZT_EXTREME_206_P95_FRAME_MS={:.1}", pct(&mut scroll_frames, 0.95)),
+            format!("ZT_EXTREME_SWITCH_P95_MS={:.1}", pct(&mut switch_work, 0.95)),
+            format!("ZT_EXTREME_SWITCH_FRAME_P95_MS={:.1}", pct(&mut switch_frames, 0.95)),
+            format!("ZT_EXTREME_MOUNTED_PANES={max_mounted}"),
+            format!("ZT_EXTREME_LIVE_TERMS={live_terms}"),
+            format!("ZT_EXTREME_OPEN_VISIBLE={open_visible}"),
+            format!("ZT_EXTREME_NOFILE_SOFT={nofile_soft}"),
+            format!("ZT_EXTREME_NOFILE_HARD={nofile_hard}"),
+            format!(
+                "ZT_EXTREME_DETAIL scroll_ms {} switch_ms {} switch_frame_ms {}",
+                spread(&mut scroll_frames),
+                spread(&mut switch_work),
+                spread(&mut switch_frames)
+            ),
+        ];
+        if !virtualized || max_mounted > max_mounted_cap {
+            lines.push(format!(
+                "ZT_PROBE_FAILED virtualized={virtualized} max_mounted={max_mounted} cap={max_mounted_cap}"
+            ));
+        }
+        Ok(lines)
     }))
 }
 

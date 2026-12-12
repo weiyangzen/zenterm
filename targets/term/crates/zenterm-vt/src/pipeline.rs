@@ -59,7 +59,7 @@ pub struct PipelineConfig {
 impl Default for PipelineConfig {
     fn default() -> Self {
         Self {
-            ring_bytes: 4 * 1024 * 1024,
+            ring_bytes: 512 * 1024,
             read_chunk: 64 * 1024,
             parse_batch: 256 * 1024,
             interactive_priority: true,
@@ -89,6 +89,10 @@ struct Shared {
     wake_armed: AtomicBool,
     /// The reader's latest read was part of a burst (see [`BURST_READ`]).
     burst: AtomicBool,
+    /// Reader pushed bytes without calling `unpark()` mid-burst (Dekker pair with `parser_parked`).
+    unsignaled: AtomicBool,
+    /// Parser is about to park / parked on an empty ring (Dekker pair with `unsignaled`).
+    parser_parked: AtomicBool,
     stop: AtomicBool,
     reader_done: AtomicBool,
     finished: AtomicBool,
@@ -139,6 +143,8 @@ impl VtPipeline {
         let shared = Arc::new(Shared {
             wake_armed: AtomicBool::new(true),
             burst: AtomicBool::new(false),
+            unsignaled: AtomicBool::new(false),
+            parser_parked: AtomicBool::new(false),
             stop: AtomicBool::new(false),
             reader_done: AtomicBool::new(false),
             finished: AtomicBool::new(false),
@@ -288,10 +294,20 @@ fn read_loop(
         unsignaled += n;
         if was_empty || !burst || unsignaled >= BURST_SIGNAL_BYTES {
             unsignaled = 0;
+            shared.unsignaled.store(false, Ordering::Release);
             parser.unpark();
+        } else {
+            // Dekker fence with `parse_loop`: if the parser already parked after draining,
+            // wake it immediately; otherwise the parser's SeqCst re-check sees these bytes.
+            shared.unsignaled.store(true, Ordering::SeqCst);
+            if shared.parser_parked.load(Ordering::SeqCst) {
+                unsignaled = 0;
+                shared.unsignaled.store(false, Ordering::Release);
+                parser.unpark();
+            }
         }
     }
-    shared.reader_done.store(true, Ordering::Release);
+    shared.reader_done.store(true, Ordering::SeqCst);
     parser.unpark();
 }
 
@@ -314,7 +330,20 @@ fn parse_loop<S: PipelineSink>(
                 sink.on_eof();
                 return;
             }
-            thread::park_timeout(Duration::from_millis(50));
+            // Zero-wakeup idle park (`TRM-015`): Dekker check prevents lost burst tails while
+            // letting completely idle terminals consume 0 wakeups/sec and 0% CPU.
+            shared.unsignaled.store(false, Ordering::Release);
+            shared.parser_parked.store(true, Ordering::SeqCst);
+            if consumer.slots() > 0
+                || shared.unsignaled.load(Ordering::SeqCst)
+                || shared.reader_done.load(Ordering::SeqCst)
+                || shared.stop.load(Ordering::SeqCst)
+            {
+                shared.parser_parked.store(false, Ordering::Release);
+                continue;
+            }
+            thread::park();
+            shared.parser_parked.store(false, Ordering::Release);
             continue;
         }
         // Mid-burst with little queued: let more arrive (bounded) and parse it in one batch.

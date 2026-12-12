@@ -1,7 +1,8 @@
 //! Layer-2 operations: term tabs, git worktree tabs, close (dirty guard), activate, rename, reorder.
 use crate::layer1::is_permutation;
 use crate::names::{LabelError, TAB_TITLE_MAX_CHARS, WorktreeNameError, clean_label, validate_worktree_name};
-use crate::{MAX_TABS_PER_WORKSPACE, ModelError, TabCloseOutcome, WORKTREES_DIR, WorkspaceModel, git};
+use crate::{ModelError, TabCloseOutcome, WORKTREES_DIR, WorkspaceModel, git};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use zenterm_core::{Tab, TabId, TabKind, WorkspaceId};
 use zenterm_view_api::TwoLayerChromeEvent as Ev;
@@ -10,10 +11,20 @@ impl WorkspaceModel {
     /// Append a free terminal tab rooted at the workspace folder and activate it.
     pub fn new_term_tab(&mut self, ws: &WorkspaceId) -> anyhow::Result<TabId> {
         let idx = self.index_of(ws)?;
+        self.ensure_loaded_idx(idx)?;
         self.check_tab_room(idx)?;
-        let e = &self.entries[idx];
-        let title = lowest_free(|n| format!("term {n}"), |t| e.tabs.iter().any(|x| x.title == t));
-        let tab = Tab::new(ws.clone(), TabKind::TermTab, title, e.ws.root_path.clone());
+        let ws_root = self.entries[idx].ws_clone().root_path;
+        let existing_titles: HashSet<String> = self.entries[idx]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_ref()
+            .expect("loaded")
+            .iter()
+            .map(|x| x.title.clone())
+            .collect();
+        let title = lowest_free(|n| format!("term {n}"), |t| existing_titles.contains(t));
+        let tab = Tab::new(ws.clone(), TabKind::TermTab, title, ws_root);
         Ok(self.push_tab(idx, tab)?)
     }
 
@@ -26,16 +37,24 @@ impl WorkspaceModel {
     pub fn new_worktree_tab(&mut self, ws: &WorkspaceId, name: &str) -> anyhow::Result<TabId> {
         validate_worktree_name(name).map_err(ModelError::from)?;
         let idx = self.index_of(ws)?;
+        self.ensure_loaded_idx(idx)?;
         self.check_tab_room(idx)?;
-        let e = &self.entries[idx];
-        if !e.ws.connection.is_local() {
+        let ws_snap = self.entries[idx].ws_clone();
+        if !ws_snap.connection.is_local() {
             return Err(ModelError::RemoteUnsupported("git worktree tabs").into());
         }
-        let worktree_named = |t: &Tab| matches!(&t.kind, TabKind::GitWorktree { name: n, .. } if n == name);
-        if e.tabs.iter().any(worktree_named) {
+        let worktree_exists = self.entries[idx]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_ref()
+            .expect("loaded")
+            .iter()
+            .any(|t| matches!(&t.kind, TabKind::GitWorktree { name: n, .. } if n == name));
+        if worktree_exists {
             return Err(ModelError::WorktreeExists(name.to_owned()).into());
         }
-        let root = PathBuf::from(&e.ws.root_path);
+        let root = PathBuf::from(&ws_snap.root_path);
         if !git::branch_name_ok(&root, name)? {
             return Err(ModelError::from(WorktreeNameError::GitRefFormat).into());
         }
@@ -87,20 +106,27 @@ impl WorkspaceModel {
     /// neighbour (else left) becomes active.
     pub fn close_tab(&mut self, tab: &TabId, force: bool) -> anyhow::Result<TabCloseOutcome> {
         let (wi, ti) = self.locate_tab(tab)?;
-        let e = &self.entries[wi];
-        let t = &e.tabs[ti];
-        match &t.kind {
+        let ws_snap = self.entries[wi].ws_clone();
+        let tab_kind = self.entries[wi]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_ref()
+            .expect("loaded")[ti]
+            .kind
+            .clone();
+        match &tab_kind {
             TabKind::Main => return Ok(TabCloseOutcome::RefusedMain),
             TabKind::TermTab => {}
             TabKind::GitWorktree { name, root: wt, .. } => {
-                let root = PathBuf::from(&e.ws.root_path);
+                let root = PathBuf::from(&ws_snap.root_path);
                 if let Some(changed_files) = remove_worktree(&root, name, Path::new(wt), force)? {
                     return Ok(TabCloseOutcome::RefusedDirty { changed_files });
                 }
             }
         }
 
-        let mut ws = e.ws.clone();
+        let mut ws = ws_snap;
         ws.tab_order.retain(|t| t != tab);
         let was_active = ws.active_tab.as_ref() == Some(tab);
         if was_active || ws.active_tab.is_none() {
@@ -113,9 +139,15 @@ impl WorkspaceModel {
 
         let ws_id = ws.id.clone();
         let next_active = ws.active_tab.clone();
-        let entry = &mut self.entries[wi];
-        entry.ws = ws;
-        entry.tabs.remove(ti);
+        *self.entries[wi].ws.lock().expect("entry ws lock") = ws;
+        self.entries[wi]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_mut()
+            .expect("loaded")
+            .remove(ti);
+        self.tab_to_ws.remove(tab);
         self.renumber_tabs(wi)?;
         self.events.push(Ev::TabClosed {
             workspace: ws_id.clone(),
@@ -133,14 +165,14 @@ impl WorkspaceModel {
     /// Make `tab` the active tab of its workspace.
     pub fn activate_tab(&mut self, tab: &TabId) -> anyhow::Result<()> {
         let (wi, _) = self.locate_tab(tab)?;
-        if self.entries[wi].ws.active_tab.as_ref() == Some(tab) {
+        let mut ws = self.entries[wi].ws_clone();
+        if ws.active_tab.as_ref() == Some(tab) {
             return Ok(());
         }
-        let mut ws = self.entries[wi].ws.clone();
         ws.active_tab = Some(tab.clone());
         self.persist_ws(&mut ws)?;
         let workspace = ws.id.clone();
-        self.entries[wi].ws = ws;
+        *self.entries[wi].ws.lock().expect("entry ws lock") = ws;
         self.events.push(Ev::TabActivated {
             workspace,
             tab: tab.clone(),
@@ -157,15 +189,23 @@ impl WorkspaceModel {
         if title.is_empty() {
             return Err(ModelError::from(LabelError::Empty).into());
         }
-        let tabs = &self.entries[wi].tabs;
-        if tabs.iter().any(|t| &t.id != tab && t.title == title) {
-            return Err(ModelError::from(LabelError::Duplicate).into());
-        }
-        let mut cand = tabs[ti].clone();
+        let mut cand = {
+            let guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
+            let tabs = guard.as_ref().expect("loaded");
+            if tabs.iter().any(|t| &t.id != tab && t.title == title) {
+                return Err(ModelError::from(LabelError::Duplicate).into());
+            }
+            tabs[ti].clone()
+        };
         cand.title = title.to_owned();
         self.store.put_tab(&cand)?;
         cand.version += 1;
-        self.entries[wi].tabs[ti] = cand;
+        self.entries[wi]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_mut()
+            .expect("loaded")[ti] = cand;
         self.events.push(Ev::TabRenamed {
             tab: tab.clone(),
             title: title.to_owned(),
@@ -176,23 +216,38 @@ impl WorkspaceModel {
     /// Replace the tab order of `ws`. `order` must be a permutation of its tabs with `Main` first.
     pub fn reorder_tabs(&mut self, ws: &WorkspaceId, order: &[TabId]) -> anyhow::Result<()> {
         let wi = self.index_of(ws)?;
-        let e = &self.entries[wi];
-        let current: Vec<&TabId> = e.tabs.iter().map(|t| &t.id).collect();
-        if !is_permutation(&current, order) {
+        self.ensure_loaded_idx(wi)?;
+        let current: Vec<TabId> = self.entries[wi]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_ref()
+            .expect("loaded")
+            .iter()
+            .map(|t| t.id.clone())
+            .collect();
+        let current_refs: Vec<&TabId> = current.iter().collect();
+        if !is_permutation(&current_refs, order) {
             return Err(ModelError::InvalidOrder("not a permutation of the workspace's tabs").into());
         }
-        if order.first() != current.first().copied() {
+        if order.first() != current.first() {
             return Err(ModelError::InvalidOrder("the main tab must stay first").into());
         }
-        if current.iter().copied().eq(order.iter()) {
+        if current.iter().eq(order.iter()) {
             return Ok(());
         }
-        let mut cand = e.ws.clone();
+        let mut cand = self.entries[wi].ws_clone();
         cand.tab_order = order.to_vec();
         self.persist_ws(&mut cand)?;
-        let entry = &mut self.entries[wi];
-        entry.ws = cand;
-        entry.tabs.sort_by_key(|t| order.iter().position(|o| o == &t.id));
+        *self.entries[wi].ws.lock().expect("entry ws lock") = cand;
+        let rank: HashMap<&TabId, usize> = order.iter().enumerate().map(|(i, id)| (id, i)).collect();
+        self.entries[wi]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_mut()
+            .expect("loaded")
+            .sort_by_key(|t| rank.get(&t.id).copied().unwrap_or(usize::MAX));
         self.renumber_tabs(wi)?;
         self.events.push(Ev::TabsReordered {
             workspace: ws.clone(),
@@ -205,7 +260,13 @@ impl WorkspaceModel {
     /// Returns the current branch label (`None` for non-worktree tabs).
     pub fn refresh_branch(&mut self, tab: &TabId) -> anyhow::Result<Option<String>> {
         let (wi, ti) = self.locate_tab(tab)?;
-        let mut cand = self.entries[wi].tabs[ti].clone();
+        let mut cand = self.entries[wi]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_ref()
+            .expect("loaded")[ti]
+            .clone();
         let TabKind::GitWorktree { branch, root, .. } = &mut cand.kind else {
             return Ok(None);
         };
@@ -214,30 +275,62 @@ impl WorkspaceModel {
             branch.clone_from(&now);
             self.store.put_tab(&cand)?;
             cand.version += 1;
-            self.entries[wi].tabs[ti] = cand;
+            self.entries[wi]
+                .tabs
+                .lock()
+                .expect("entry tabs lock")
+                .as_mut()
+                .expect("loaded")[ti] = cand;
         }
         Ok(Some(now))
     }
 
     fn check_tab_room(&self, idx: usize) -> Result<(), ModelError> {
-        if self.entries[idx].tabs.len() >= MAX_TABS_PER_WORKSPACE {
-            return Err(ModelError::TabLimit(MAX_TABS_PER_WORKSPACE));
+        let len = self.entries[idx]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_ref()
+            .map_or(0, Vec::len);
+        if len >= self.limits.max_tabs_per_workspace {
+            return Err(ModelError::TabLimit(self.limits.max_tabs_per_workspace));
         }
         Ok(())
     }
 
-    fn locate_tab(&self, tab: &TabId) -> Result<(usize, usize), ModelError> {
-        self.entries
-            .iter()
-            .enumerate()
-            .find_map(|(wi, e)| e.tabs.iter().position(|t| &t.id == tab).map(|ti| (wi, ti)))
-            .ok_or_else(|| ModelError::UnknownTab(tab.clone()))
+    fn locate_tab(&mut self, tab: &TabId) -> Result<(usize, usize), ModelError> {
+        let ws_id = if let Some(ws) = self.tab_to_ws.get(tab).cloned() {
+            Some(ws)
+        } else {
+            self.store.get_tab(tab)?.map(|t| t.workspace_id)
+        };
+        if let Some(ws) = ws_id
+            && let Some(&wi) = self.ws_index.get(&ws)
+        {
+            self.ensure_loaded_idx(wi)?;
+            if let Some(ti) = self.entries[wi]
+                .tabs
+                .lock()
+                .expect("entry tabs lock")
+                .as_ref()
+                .and_then(|tabs| tabs.iter().position(|t| &t.id == tab))
+            {
+                return Ok((wi, ti));
+            }
+        }
+        Err(ModelError::UnknownTab(tab.clone()))
     }
 
     /// Persist a new tab at the end of workspace `idx`, make it active, and emit events.
     fn push_tab(&mut self, idx: usize, mut tab: Tab) -> Result<TabId, ModelError> {
-        tab.order = i64::try_from(self.entries[idx].tabs.len()).unwrap_or(i64::MAX);
-        let mut ws = self.entries[idx].ws.clone();
+        let next_order = self.entries[idx]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_ref()
+            .map_or(0, Vec::len);
+        tab.order = i64::try_from(next_order).unwrap_or(i64::MAX);
+        let mut ws = self.entries[idx].ws_clone();
         ws.tab_order.push(tab.id.clone());
         ws.active_tab = Some(tab.id.clone());
         // Tab row first (FK parent exists); a crash before the workspace write leaves an
@@ -251,31 +344,54 @@ impl WorkspaceModel {
         }
         tab.version += 1;
         let id = tab.id.clone();
+        let ws_id = ws.id.clone();
         self.events.push(Ev::TabOpened {
-            workspace: ws.id.clone(),
+            workspace: ws_id.clone(),
             tab: id.clone(),
             kind: tab.kind.clone(),
         });
         self.events.push(Ev::TabActivated {
-            workspace: ws.id.clone(),
+            workspace: ws_id.clone(),
             tab: id.clone(),
         });
-        let entry = &mut self.entries[idx];
-        entry.ws = ws;
-        entry.tabs.push(tab);
+        *self.entries[idx].ws.lock().expect("entry ws lock") = ws;
+        self.entries[idx]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_mut()
+            .expect("loaded")
+            .push(tab);
+        self.tab_to_ws.insert(id.clone(), ws_id);
         Ok(id)
     }
 
-    /// Make every tab's persisted `order` equal its index.
+    /// Make every tab's persisted `order` equal its index in ONE batched transaction (`CHR-017`).
     fn renumber_tabs(&mut self, wi: usize) -> Result<(), ModelError> {
-        for i in 0..self.entries[wi].tabs.len() {
-            let order = i64::try_from(i).unwrap_or(i64::MAX);
-            if self.entries[wi].tabs[i].order != order {
-                let mut t = self.entries[wi].tabs[i].clone();
-                t.order = order;
-                self.store.put_tab(&t)?;
-                t.version += 1;
-                self.entries[wi].tabs[i] = t;
+        let mut updates: Vec<(TabId, i64)> = Vec::new();
+        {
+            let guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
+            if let Some(tabs) = guard.as_ref() {
+                for (i, t) in tabs.iter().enumerate() {
+                    let order = i64::try_from(i).unwrap_or(i64::MAX);
+                    if t.order != order {
+                        updates.push((t.id.clone(), order));
+                    }
+                }
+            }
+        }
+        if updates.is_empty() {
+            return Ok(());
+        }
+        self.store.batch_update_tab_orders(&updates)?;
+        let mut guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
+        if let Some(tabs) = guard.as_mut() {
+            for (i, t) in tabs.iter_mut().enumerate() {
+                let order = i64::try_from(i).unwrap_or(i64::MAX);
+                if t.order != order {
+                    t.order = order;
+                    t.version += 1;
+                }
             }
         }
         Ok(())
@@ -300,7 +416,8 @@ fn path_text(p: &Path) -> Result<String, ModelError> {
 }
 
 fn same_worktree_path(a: &Path, b: &Path) -> bool {
-    let norm = |p: &Path| zenterm_view_api::platform::strip_verbatim_str(&p.to_string_lossy()).replace('\\', "/");
+    let norm =
+        |p: &Path| zenterm_view_api::platform::strip_verbatim_str(&p.to_string_lossy()).replace('\\', "/");
     let (a, b) = (norm(a), norm(b));
     if cfg!(windows) {
         a.eq_ignore_ascii_case(&b)
@@ -402,6 +519,7 @@ fn rollback_worktree(root: &Path, dest: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::MAX_TABS_PER_WORKSPACE;
     use crate::OpenOutcome;
     use std::process::Command;
     use std::sync::Arc;
