@@ -204,7 +204,9 @@ pub(crate) fn configure(conn: &Connection, file_backed: bool) -> Result<()> {
     conn.execute_batch(
         "PRAGMA foreign_keys = ON;
          PRAGMA trusted_schema = OFF;
-         PRAGMA synchronous = NORMAL;",
+         PRAGMA synchronous = NORMAL;
+         PRAGMA cache_size = -16384;
+         PRAGMA temp_store = MEMORY;",
     )?;
     let fk: i64 = conn.query_row("PRAGMA foreign_keys", [], |r| r.get(0))?;
     if fk != 1 {
@@ -217,6 +219,7 @@ pub(crate) fn configure(conn: &Connection, file_backed: bool) -> Result<()> {
                 "journal_mode is {mode}, expected wal"
             )));
         }
+        let _ = conn.execute_batch("PRAGMA mmap_size = 67108864;");
     }
     Ok(())
 }

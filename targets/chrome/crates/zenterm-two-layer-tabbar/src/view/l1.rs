@@ -61,6 +61,8 @@ const APP_MENU_W: f32 = 26.0;
 const APP_MENU_H: f32 = 24.0;
 const WIN_BTN_W: f32 = 36.0;
 const WIN_CONTROLS_W: f32 = WIN_BTN_W * 3.0;
+/// Viewport horizontal overscan (px) for virtualized L1/L2 tab strips (`CHR-017`).
+pub(super) const TAB_OVERSCAN_PX: f32 = 160.0;
 
 impl TwoLayerTabBar {
     pub(super) fn render_l1(
@@ -129,16 +131,43 @@ impl TwoLayerTabBar {
         };
         let to_vp = |x: f32| m.flare + x - scroll;
 
-        // Paint order: inactive, then active (silhouette over neighbours), then dragged.
+        // Viewport virtualization (`CHR-017`): only materialize GPUI Div trees for L1 cards
+        // intersecting `[-TAB_OVERSCAN_PX, vp_w + TAB_OVERSCAN_PX]` (plus active, dragged, or
+        // actively renamed tabs). Paint order: inactive, then active silhouette, then dragged.
         let n = self.snapshot.workspaces.len();
+        let vis_lo = -TAB_OVERSCAN_PX;
+        let vis_hi = vp_w + TAB_OVERSCAN_PX;
+        let is_renaming = |i: usize| {
+            self.rename.as_ref().is_some_and(
+                |r| matches!(&r.target, TabHit::Workspace(w) if *w == self.snapshot.workspaces[i].id),
+            )
+        };
         let mut order: Vec<usize> = (0..n)
-            .filter(|&i| Some(i) != active && Some(i) != frame.dragging)
+            .filter(|&i| {
+                if Some(i) == active || Some(i) == frame.dragging {
+                    return false;
+                }
+                if is_renaming(i) {
+                    return true;
+                }
+                let x = to_vp(frame.shown_x[i]);
+                let w = frame.slots[i].w;
+                x + w >= vis_lo && x <= vis_hi
+            })
             .collect();
         order.extend(active.filter(|&a| Some(a) != frame.dragging));
         order.extend(frame.dragging);
 
-        let mut tabs: Vec<AnyElement> = Vec::with_capacity(n + n.saturating_sub(1) + 2);
-        tabs.extend(self.l1_separators(&frame.shown_x, &frame.slots, active, frame.dragging, &to_vp, hair));
+        let mut tabs: Vec<AnyElement> = Vec::with_capacity(order.len() * 2 + 2);
+        tabs.extend(self.l1_separators(
+            &frame.shown_x,
+            &frame.slots,
+            active,
+            frame.dragging,
+            &to_vp,
+            vp_w,
+            hair,
+        ));
         for i in order {
             let x = to_vp(frame.shown_x[i]);
             let w = frame.slots[i].w;
@@ -331,18 +360,21 @@ impl TwoLayerTabBar {
                     window.zoom_window();
                 }),
             )
-            .child(btn("l1-win-close", WindowControlArea::Close, "×", true).on_mouse_up(
-                MouseButton::Left,
-                |_, window, cx| {
-                    cx.stop_propagation();
-                    window.remove_window();
-                },
-            ))
+            .child(
+                btn("l1-win-close", WindowControlArea::Close, "×", true).on_mouse_up(
+                    MouseButton::Left,
+                    |_, window, cx| {
+                        cx.stop_propagation();
+                        window.remove_window();
+                    },
+                ),
+            )
             .into_any_element()
     }
 
     /// 1 px separators centred in the 2 px gaps, hidden next to the active, hovered or
     /// dragged tab (Chrome rule).
+    #[allow(clippy::too_many_arguments)]
     fn l1_separators(
         &self,
         shown_x: &[f32],
@@ -350,6 +382,7 @@ impl TwoLayerTabBar {
         active: Option<usize>,
         dragging: Option<usize>,
         to_vp: &dyn Fn(f32) -> f32,
+        vp_w: f32,
         hair: f32,
     ) -> Vec<AnyElement> {
         separators(
@@ -359,6 +392,7 @@ impl TwoLayerTabBar {
             slots,
             |i| Some(i) == active || Some(i) == dragging || self.is_hovered(Layer::One, i),
             to_vp,
+            vp_w,
             hair,
             self.palette.hairline_subtle,
         )
@@ -730,7 +764,7 @@ impl TwoLayerTabBar {
     }
 }
 
-/// Separators for one strip (shared with Layer 2).
+/// Separators for one strip (shared with Layer 2), culled to the visible viewport (`CHR-017`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn separators(
     m: &ChromeMetrics,
@@ -739,15 +773,21 @@ pub(super) fn separators(
     slots: &[crate::geometry::TabGeom],
     hidden: impl Fn(usize) -> bool,
     to_vp: &dyn Fn(f32) -> f32,
+    vp_w: f32,
     hair: f32,
     color: gpui::Hsla,
 ) -> Vec<AnyElement> {
     let mut out = Vec::new();
+    let vis_lo = -TAB_OVERSCAN_PX;
+    let vis_hi = vp_w + TAB_OVERSCAN_PX;
     for i in 0..slots.len().saturating_sub(1) {
         if hidden(i) || hidden(i + 1) {
             continue;
         }
         let x = to_vp(shown_x[i] + slots[i].w + m.gap / 2.0) - hair / 2.0;
+        if x < vis_lo || x > vis_hi {
+            continue;
+        }
         out.push(
             div()
                 .absolute()

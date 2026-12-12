@@ -1,5 +1,6 @@
 //! Pure geometry over a [`LayoutState`]: pane rects, drop zones, neighbours.
-use crate::{Axis, BlockId, Direction, DropZone, LayoutNode, LayoutState, Rect};
+use crate::{Axis, BlockId, Direction, DropZone, LayoutNode, LayoutState, NodeId, Rect};
+use std::collections::HashMap;
 
 /// Share of the bounds the ephemeral overlay occupies (centered).
 pub const EPHEMERAL_SCALE: f32 = 0.7;
@@ -10,16 +11,73 @@ const FOCUS_BOUNDS: Rect = Rect::new(0.0, 0.0, 1000.0, 1000.0);
 /// Tolerance when testing whether a pane lies beyond an edge.
 const EPS: f32 = 1e-3;
 
-/// Cells of `node` along `axis`: a split on `axis` adds up its children, anything else is one.
+/// Cells of `node` along `axis`: a split on `axis` adds up its children, anything else is one
+/// (iterative, `PLT-018`).
 pub(crate) fn cells(node: &LayoutNode, axis: Axis) -> usize {
-    match node {
-        LayoutNode::Split {
-            axis: a,
-            first,
-            second,
-            ..
-        } if *a == axis => cells(first, axis) + cells(second, axis),
-        _ => 1,
+    let mut total = 0usize;
+    let mut stack = vec![node];
+    while let Some(cur) = stack.pop() {
+        match cur {
+            LayoutNode::Split {
+                axis: a,
+                first,
+                second,
+                ..
+            } if *a == axis => {
+                stack.push(second);
+                stack.push(first);
+            }
+            _ => total += 1,
+        }
+    }
+    total
+}
+
+/// Precompute `(horizontal_cells, vertical_cells)` for every node under `root` in a single
+/// iterative O(N) post-order pass (`PLT-018`), eliminating O(N²) `cells()` recomputations in
+/// `compute_rects`, `dividers`, `balance`, and `snapshot`.
+pub(crate) fn precompute_cells(root: &LayoutNode) -> HashMap<NodeId, (usize, usize)> {
+    let mut order: Vec<&LayoutNode> = Vec::new();
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        order.push(node);
+        if let LayoutNode::Split { first, second, .. } = node {
+            stack.push(first);
+            stack.push(second);
+        }
+    }
+    let mut counts = HashMap::with_capacity(order.len());
+    for node in order.into_iter().rev() {
+        match node {
+            LayoutNode::Leaf { id, .. } => {
+                counts.insert(*id, (1usize, 1usize));
+            }
+            LayoutNode::Split {
+                id,
+                axis,
+                first,
+                second,
+                ..
+            } => {
+                let (fh, fv) = counts.get(&first.id()).copied().unwrap_or((1, 1));
+                let (sh, sv) = counts.get(&second.id()).copied().unwrap_or((1, 1));
+                let pair = match axis {
+                    Axis::Horizontal => (fh + sh, 1),
+                    Axis::Vertical => (1, fv + sv),
+                };
+                counts.insert(*id, pair);
+            }
+        }
+    }
+    counts
+}
+
+#[inline]
+pub(crate) fn cached_cells(counts: &HashMap<NodeId, (usize, usize)>, id: NodeId, axis: Axis) -> usize {
+    let (h, v) = counts.get(&id).copied().unwrap_or((1, 1));
+    match axis {
+        Axis::Horizontal => h,
+        Axis::Vertical => v,
     }
 }
 
@@ -43,8 +101,13 @@ pub(crate) fn split_cells(rect: Rect, axis: Axis, ratio: f32, gap: f32, a: usize
     rect.split(axis, (first / avail).clamp(0.0, 1.0), gap)
 }
 
-/// [`split_cells`] for a split node; `None` for a leaf.
-pub(crate) fn split_node(node: &LayoutNode, rect: Rect, gap: f32) -> Option<(Rect, Rect)> {
+/// O(1) [`split_cells`] using precomputed cell counts from [`precompute_cells`].
+pub(crate) fn split_node_cached(
+    node: &LayoutNode,
+    rect: Rect,
+    gap: f32,
+    counts: &HashMap<NodeId, (usize, usize)>,
+) -> Option<(Rect, Rect)> {
     let LayoutNode::Split {
         axis,
         ratio,
@@ -60,19 +123,23 @@ pub(crate) fn split_node(node: &LayoutNode, rect: Rect, gap: f32) -> Option<(Rec
         *axis,
         *ratio,
         gap,
-        cells(first, *axis),
-        cells(second, *axis),
+        cached_cells(counts, first.id(), *axis),
+        cached_cells(counts, second.id(), *axis),
     ))
 }
 
-/// Call `f` for every leaf of `node` with its rect inside `rect`, in order.
-fn visit<'a>(node: &'a LayoutNode, rect: Rect, gap: f32, f: &mut impl FnMut(&'a BlockId, Rect)) {
-    match node {
-        LayoutNode::Leaf { block, .. } => f(block, rect),
-        LayoutNode::Split { first, second, .. } => {
-            let (a, b) = split_node(node, rect, gap).expect("split");
-            visit(first, a, gap, f);
-            visit(second, b, gap, f);
+/// Call `f` for every leaf of `node` with its rect inside `rect`, in order — iterative O(N) (`PLT-018`).
+fn visit<'a>(root: &'a LayoutNode, rect: Rect, gap: f32, f: &mut impl FnMut(&'a BlockId, Rect)) {
+    let counts = precompute_cells(root);
+    let mut stack = vec![(root, rect)];
+    while let Some((node, r)) = stack.pop() {
+        match node {
+            LayoutNode::Leaf { block, .. } => f(block, r),
+            LayoutNode::Split { first, second, .. } => {
+                let (a, b) = split_node_cached(node, r, gap, &counts).expect("split");
+                stack.push((second, b));
+                stack.push((first, a));
+            }
         }
     }
 }

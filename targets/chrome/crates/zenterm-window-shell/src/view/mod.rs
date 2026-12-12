@@ -23,12 +23,13 @@ use gpui::{
     SharedString, Subscription, Window, WindowAppearance,
 };
 use icons::Icon;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
+use zenterm_config::ScaleSettings;
 use zenterm_core::new_id;
 use zenterm_layout::{DropZone, GridOptions, Rect, optimize_grid_dims};
 use zenterm_secrets::SecretStore;
@@ -40,13 +41,13 @@ use zenterm_two_layer_tabbar::{
 use zenterm_vault::{
     HostProtocol, TemplatePaneSpec, VaultSnapshot, VaultStore, WorkspaceTemplate, resolve_host,
 };
-use zenterm_view_api::host::{BlockViewRegistry, HostRequest, ShellHostApi};
+use zenterm_view_api::host::{BlockView, BlockViewRegistry, HostRequest, ShellHostApi};
 use zenterm_view_api::{
     BlockCommand, BlockId, BlockSpec, BlockStatus, ConnectionRef, DesignTokens, DualSftpTarget, HostError,
     InteractiveChallenge, InteractiveResponse, LayoutControl, Placement, TabControl, TabId, ThemeMode, Toast,
     ToastKind, view_kind,
 };
-use zenterm_workspace_model::{CloseOutcome, TabCloseOutcome};
+use zenterm_workspace_model::{CloseOutcome, ModelLimits, TabCloseOutcome};
 
 /// View kind opened by the rail's settings item (mounted through the registry like any
 /// other kind; a placeholder until a settings view is registered).
@@ -165,6 +166,16 @@ pub struct WindowShell {
     pub(crate) open_picker: bool,
     /// Per-tab Broadcast Input membership (`V15` §3.3).
     broadcast_groups: HashMap<TabId, Vec<BlockId>>,
+    /// Extreme-scale viewport & LRU hibernation bounds (`V170` `CHR-018`).
+    scale: ScaleSettings,
+    /// LRU order of mounted views (front = oldest, back = most recently visible/accessed).
+    mount_lru: VecDeque<BlockId>,
+    /// Blocks currently visible in the active viewport (for `BlockView::set_visible`).
+    visible_blocks: HashSet<BlockId>,
+    /// Per-tab vertical scroll offset when a dense page (> `max_visible_tiles`) virtualizes.
+    canvas_scroll_y: HashMap<TabId, f32>,
+    /// Last rendered canvas dimensions `(w, h)` to detect resizes in virtualized mode.
+    last_canvas_size: (f32, f32),
     _subscriptions: Vec<Subscription>,
 }
 
@@ -178,6 +189,9 @@ pub fn mode_of_appearance(a: WindowAppearance) -> ThemeMode {
 
 /// The ENV indicator tooltip of a workspace / tab meta (names only).
 fn env_tooltip(meta: &std::collections::BTreeMap<String, serde_json::Value>) -> Option<String> {
+    if !meta.contains_key(crate::env::META_KEY) {
+        return None;
+    }
     crate::env::layer_from_meta(meta)
         .ok()
         .and_then(|l| indicator_tooltip(&l))
@@ -248,7 +262,8 @@ impl WindowShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let shared = Shared::new(tokens.clone());
+        let shared = Shared::new(tokens.clone(), core.model().store().clone());
+        let scale = deps.config.settings.scale.clone();
         let host: Rc<dyn ShellHostApi> = Rc::new(ShellHost {
             shell: cx.entity().downgrade(),
             shared: shared.clone(),
@@ -344,6 +359,11 @@ impl WindowShell {
             auth_modal: None,
             open_picker: false,
             broadcast_groups: HashMap::new(),
+            scale,
+            mount_lru: VecDeque::new(),
+            visible_blocks: HashSet::new(),
+            canvas_scroll_y: HashMap::new(),
+            last_canvas_size: (0.0, 0.0),
             _subscriptions: vec![sub, appearance, bounds],
         };
         this.after_change(window, cx);
@@ -363,9 +383,9 @@ impl WindowShell {
     }
 
     /// Set (`Some`) or clear the host badge shown in `block`'s header. Returns `false` if
-    /// nothing is mounted for `block`.
+    /// `block` does not exist (works for both mounted and hibernated blocks, `CHR-018`).
     pub fn set_badge(&mut self, block: &BlockId, badge: Option<String>, cx: &mut Context<Self>) -> bool {
-        if !self.shared.views.borrow().contains_key(block) {
+        if !self.shared.exists(block) {
             return false;
         }
         match badge {
@@ -567,9 +587,13 @@ impl WindowShell {
     }
 
     /// The window moved or resized: write the bounds once they have been still for
-    /// [`crate::ui_state::BOUNDS_DEBOUNCE_MS`].
+    /// [`crate::ui_state::BOUNDS_DEBOUNCE_MS`], and re-sync virtualized mounts if active.
     fn bounds_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.last_bounds = Some(crate::ui_state::SavedBounds::of(window.window_bounds()));
+        if self.is_active_tab_virtualized() {
+            self.sync_mounts(window, cx);
+            cx.notify();
+        }
         if self.state_file.is_none() {
             return;
         }
@@ -612,30 +636,297 @@ impl WindowShell {
         cx.notify();
     }
 
-    /// Mount views for every restored block; drop views whose block is gone.
+    /// Number of block views currently mounted in the bounded LRU pool (`CHR-018`).
+    pub fn mounted_count(&self) -> usize {
+        self.shared.views.borrow().len()
+    }
+
+    /// Number of block views currently visible in the active viewport (`CHR-018`).
+    pub fn visible_count(&self) -> usize {
+        self.visible_blocks.len()
+    }
+
+    /// Active [`ScaleSettings`] governing viewport virtualization and LRU hibernation.
+    pub fn scale_settings(&self) -> &ScaleSettings {
+        &self.scale
+    }
+
+    /// `true` when the active tab is rendered in flat virtualized grid mode (`> max_visible_tiles`
+    /// blocks and unmagnified, `CHR-018`).
+    pub fn is_active_tab_virtualized(&self) -> bool {
+        self.core.active_panes().is_some_and(|(_, p)| {
+            p.layout.magnified.is_none() && p.layout.blocks().len() > self.scale.max_visible_tiles
+        })
+    }
+
+    /// Alias taking `&Window` for probes / external callers.
+    pub fn is_canvas_virtualized(&self, _window: &Window) -> bool {
+        self.is_active_tab_virtualized()
+    }
+
+    /// Current vertical scroll offset (px) of the active tab's virtualized grid (`0.0` otherwise).
+    pub fn canvas_scroll_y(&self) -> f32 {
+        self.core
+            .active_tab_id()
+            .and_then(|t| self.canvas_scroll_y.get(&t).copied())
+            .unwrap_or(0.0)
+    }
+
+    /// Scroll the active virtualized canvas grid by `delta_y` px (positive reveals lower rows).
+    pub fn scroll_canvas_by(&mut self, delta_y: f32, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let cur = self.canvas_scroll_y();
+        self.scroll_canvas_to(cur + delta_y, window, cx)
+    }
+
+    /// Scroll the active virtualized canvas grid to `target_scroll_y` px (clamped), mounting
+    /// newly visible panes and updating visibility/LRU state.
+    pub fn scroll_canvas_to(
+        &mut self,
+        target_scroll_y: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some((tab, p)) = self.core.active_panes() else {
+            return false;
+        };
+        let blocks = p.layout.blocks();
+        if p.layout.magnified.is_some() || blocks.len() <= self.scale.max_visible_tiles {
+            return false;
+        }
+        let (w, h) = self.effective_canvas_size(window);
+        let area = pane_area(w, h, &self.tokens);
+        let gap = self.tokens.geometry.pane_gap;
+        let plan = render::compute_virtual_grid(&blocks, area, gap, &self.scale, target_scroll_y);
+        let prev = self.canvas_scroll_y.get(&tab).copied().unwrap_or(0.0);
+        if (plan.scroll_y - prev).abs() < 0.5 {
+            return false;
+        }
+        self.canvas_scroll_y.insert(tab, plan.scroll_y);
+        self.sync_mounts(window, cx);
+        cx.notify();
+        true
+    }
+
+    /// Model scale limits matching `self.scale`.
+    fn model_limits(&self) -> ModelLimits {
+        ModelLimits {
+            max_workspaces: self.scale.max_workspaces,
+            max_tabs_per_workspace: self.scale.max_tabs_per_workspace,
+        }
+    }
+
+    /// Canvas size falling back to initial `WindowStyle::size` before first layout pass.
+    fn effective_canvas_size(&self, window: &Window) -> (f32, f32) {
+        let (w, h) = self.canvas_size(window);
+        if w > 1.0 && h > 1.0 {
+            (w, h)
+        } else {
+            (
+                (self.style.size.0 - rail_width(&self.tokens, self.rail_collapsed)).max(320.0),
+                (self.style.size.1 - chrome_height(&self.tokens)).max(200.0),
+            )
+        }
+    }
+
+    /// Record `block` as most recently used in the mount LRU pool.
+    fn touch_mount_lru(&mut self, block: &BlockId) {
+        if self.mount_lru.back() == Some(block) {
+            return;
+        }
+        if let Some(pos) = self.mount_lru.iter().position(|b| b == block) {
+            self.mount_lru.remove(pos);
+        }
+        self.mount_lru.push_back(block.clone());
+    }
+
+    /// Mount `block` on demand (waking a hibernated block/tab from SQLite if needed),
+    /// returning its mounted [`BlockView`]. Used by `SendToBlock` (`CHR-018`).
+    pub(crate) fn ensure_mounted(
+        &mut self,
+        block: &BlockId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Rc<dyn BlockView>> {
+        if let Some(v) = self.shared.view(block) {
+            self.touch_mount_lru(block);
+            return Some(v);
+        }
+        self.core.ensure_block_loaded(block)?;
+        let mut spec = self.core.spec(block)?.clone();
+        self.fill_env(&mut spec);
+        let view: Rc<dyn BlockView> = Rc::from(mount(
+            &self.registry,
+            spec,
+            self.host.clone(),
+            &self.tokens,
+            window,
+            cx,
+        ));
+        let vis = self.visible_blocks.contains(block);
+        view.set_visible(vis, cx);
+        self.shared.views.borrow_mut().insert(block.clone(), view.clone());
+        self.touch_mount_lru(block);
+        self.evict_lru_views(cx);
+        Some(view)
+    }
+
+    /// Compute the block ids currently visible in the active tab's viewport (+ focused + overlay).
+    fn compute_visible_blocks(&self, window: &Window) -> Vec<BlockId> {
+        let Some((tab, p)) = self.core.active_panes() else {
+            return Vec::new();
+        };
+        let (w, h) = self.effective_canvas_size(window);
+        let area = pane_area(w, h, &self.tokens);
+        let gap = self.tokens.geometry.pane_gap;
+        let tiled = p.layout.blocks();
+        let mut out: Vec<BlockId> =
+            if p.layout.magnified.is_none() && tiled.len() > self.scale.max_visible_tiles {
+                let scroll = self.canvas_scroll_y.get(&tab).copied().unwrap_or(0.0);
+                let plan = render::compute_virtual_grid(&tiled, area, gap, &self.scale, scroll);
+                plan.visible.into_iter().map(|(id, _)| id).collect()
+            } else {
+                p.layout
+                    .compute_rects(area, gap)
+                    .into_iter()
+                    .map(|(id, _)| id)
+                    .collect()
+            };
+        if let Some(ep) = &p.layout.ephemeral
+            && !out.contains(ep)
+        {
+            out.push(ep.clone());
+        }
+        if let Some(foc) = p.layout.focused()
+            && !out.contains(foc)
+        {
+            out.push(foc.clone());
+        }
+        out
+    }
+
+    /// Mount ONLY blocks currently visible in the active viewport, update visibility gates
+    /// (`BlockView::set_visible`), and hibernate least-recently-used hidden panes beyond
+    /// `self.scale.max_mounted_panes` (`CHR-018`).
     fn sync_mounts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let wanted: Vec<BlockSpec> = self.core.all_specs().cloned().collect();
-        let keep: HashSet<&BlockId> = wanted.iter().map(|s| &s.block_id).collect();
+        let visible_now = self.compute_visible_blocks(window);
+        let mut newly_mounted = HashSet::new();
+
+        for id in &visible_now {
+            if self.shared.views.borrow().contains_key(id) {
+                continue;
+            }
+            let Some(mut spec) = self.core.spec(id).cloned() else {
+                continue;
+            };
+            self.fill_env(&mut spec);
+            let view: Rc<dyn BlockView> = Rc::from(mount(
+                &self.registry,
+                spec,
+                self.host.clone(),
+                &self.tokens,
+                window,
+                cx,
+            ));
+            self.shared.views.borrow_mut().insert(id.clone(), view);
+            newly_mounted.insert(id.clone());
+        }
+
+        let visible_set: HashSet<BlockId> = visible_now.iter().cloned().collect();
+        // Gate hidden panes off so timers/blinks/polls stop immediately.
+        let hidden: Vec<BlockId> = self
+            .visible_blocks
+            .iter()
+            .filter(|id| !visible_set.contains(*id))
+            .cloned()
+            .collect();
+        for id in hidden {
+            if let Some(v) = self.shared.view(&id) {
+                v.set_visible(false, cx);
+            }
+        }
+        // Mark visible panes active and refresh their LRU recency.
+        for id in &visible_now {
+            if (!self.visible_blocks.contains(id) || newly_mounted.contains(id))
+                && let Some(v) = self.shared.view(id)
+            {
+                v.set_visible(true, cx);
+            }
+            self.touch_mount_lru(id);
+        }
+        self.visible_blocks = visible_set;
+
+        // Evict cold/deleted hidden views beyond the bounded LRU pool.
+        self.evict_lru_views(cx);
+    }
+
+    /// Hibernate least-recently-used hidden views when mounted count exceeds
+    /// `scale.max_mounted_panes`, preserving visible, overlay, and active-broadcast blocks.
+    fn evict_lru_views(&mut self, cx: &mut Context<Self>) {
+        let mut pinned = self.visible_blocks.clone();
+        if let Some((_, p)) = self.core.active_panes()
+            && let Some(ep) = &p.layout.ephemeral
+        {
+            pinned.insert(ep.clone());
+        }
+        for group in self.broadcast_groups.values() {
+            for b in group {
+                pinned.insert(b.clone());
+            }
+        }
+
+        // First hibernate/drop any non-pinned view whose block was closed or whose tab was
+        // evicted from `ShellCore`'s bounded tab cache.
         let stale: Vec<BlockId> = self
             .shared
             .views
             .borrow()
             .keys()
-            .filter(|b| !keep.contains(b))
+            .filter(|id| !pinned.contains(*id) && self.core.spec(id).is_none())
             .cloned()
             .collect();
-        for b in stale {
-            self.unmount(&b, window, cx);
+        for id in stale {
+            if self.shared.store.get_block(&id).ok().flatten().is_none() {
+                self.drop_closed_view(&id, cx);
+            } else {
+                self.hibernate_view(&id, cx);
+            }
         }
-        for mut spec in wanted {
-            if self.shared.views.borrow().contains_key(&spec.block_id) {
+
+        let effective_cap = self.scale.max_mounted_panes.max(pinned.len());
+        let mut attempts = self.mount_lru.len();
+        while self.shared.views.borrow().len() > effective_cap && attempts > 0 {
+            attempts -= 1;
+            let Some(cand) = self.mount_lru.pop_front() else {
+                break;
+            };
+            if !self.shared.views.borrow().contains_key(&cand) {
                 continue;
             }
-            self.fill_env(&mut spec);
-            let id = spec.block_id.clone();
-            let view = mount(&self.registry, spec, self.host.clone(), &self.tokens, window, cx);
-            self.shared.views.borrow_mut().insert(id, Rc::from(view));
+            if pinned.contains(&cand) {
+                self.mount_lru.push_back(cand);
+                continue;
+            }
+            self.hibernate_view(&cand, cx);
         }
+    }
+
+    /// Hibernate a hidden block view (frees VT threads + ring + GPUI entity while preserving
+    /// SQLite rows, durable `zenterm-jobd` session, and host badges).
+    fn hibernate_view(&mut self, block: &BlockId, cx: &mut Context<Self>) {
+        if let Some(v) = self.shared.views.borrow_mut().remove(block) {
+            v.set_visible(false, cx);
+        }
+        self.visible_blocks.remove(block);
+        if self.focused_view.as_ref() == Some(block) {
+            self.focused_view = None;
+        }
+        self.mount_lru.retain(|b| b != block);
+    }
+
+    /// Drop a permanently closed block's view + badge.
+    fn drop_closed_view(&mut self, block: &BlockId, cx: &mut Context<Self>) {
+        self.hibernate_view(block, cx);
+        self.shared.badges.borrow_mut().remove(block);
     }
 
     /// Layered env for a newly mounted local terminal (§3, §4: remote terminals get none).
@@ -662,12 +953,8 @@ impl WindowShell {
         spec.env = crate::env::overrides(&r);
     }
 
-    fn unmount(&mut self, block: &BlockId, _window: &mut Window, _cx: &mut Context<Self>) {
-        self.shared.views.borrow_mut().remove(block);
-        self.shared.badges.borrow_mut().remove(block);
-        if self.focused_view.as_ref() == Some(block) {
-            self.focused_view = None;
-        }
+    fn unmount(&mut self, block: &BlockId, _window: &mut Window, cx: &mut Context<Self>) {
+        self.drop_closed_view(block, cx);
     }
 
     /// The block that should hold keyboard focus: the overlay if shown, else the focused pane.
@@ -963,11 +1250,8 @@ impl WindowShell {
         if self.auth_modal.is_some() {
             cx.stop_propagation();
             let mods = &ev.keystroke.modifiers;
-            let primary = zenterm_view_api::platform::is_primary_edit_modifier(
-                mods.control,
-                mods.alt,
-                mods.platform,
-            );
+            let primary =
+                zenterm_view_api::platform::is_primary_edit_modifier(mods.control, mods.alt, mods.platform);
             match ev.keystroke.key.as_str() {
                 "escape" => {
                     self.resolve_auth_modal(false, cx);
@@ -1038,11 +1322,8 @@ impl WindowShell {
             }
             cx.stop_propagation();
             let mods = &ev.keystroke.modifiers;
-            let primary = zenterm_view_api::platform::is_primary_edit_modifier(
-                mods.control,
-                mods.alt,
-                mods.platform,
-            );
+            let primary =
+                zenterm_view_api::platform::is_primary_edit_modifier(mods.control, mods.alt, mods.platform);
             match ev.keystroke.key.as_str() {
                 "escape" => self.palette = None,
                 "up" | "arrowup" => {
@@ -1202,8 +1483,18 @@ impl WindowShell {
             return;
         }
         let from = p.layout.focused().cloned();
+        let tiled = p.layout.blocks();
+        let virtualized = p.layout.magnified.is_none() && tiled.len() > self.scale.max_visible_tiles;
         let target = match nav {
-            PaneNav::Cycle { forward } => cycle_target(&p.layout.blocks(), from.as_ref(), forward),
+            PaneNav::Cycle { forward } => cycle_target(&tiled, from.as_ref(), forward),
+            PaneNav::Dir(d) if virtualized => {
+                let (w, h) = self.effective_canvas_size(window);
+                let area = pane_area(w, h, &self.tokens);
+                let (cols, _, _) =
+                    render::virtual_grid_metrics(area, self.tokens.geometry.pane_gap, &self.scale);
+                from.as_ref()
+                    .and_then(|f| render::virtual_grid_neighbor(&tiled, f, d, cols))
+            }
             PaneNav::Dir(d) => {
                 let mut tree = p.layout.clone();
                 tree.magnified = None;
@@ -1280,9 +1571,9 @@ impl WindowShell {
             .any(|t| &t.id == tab && t.is_main())
     }
 
-    /// Focus `block`, activating its tab first if needed.
+    /// Focus `block`, activating its tab (and scrolling it into view if virtualized) first.
     pub(crate) fn focus_block(&mut self, block: &BlockId, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(tab) = self.core.tab_of(block)
+        if let Some(tab) = self.core.ensure_block_loaded(block)
             && self.core.active_tab_id().as_ref() != Some(&tab)
         {
             if let Some(ws) = self.core.workspace_of(&tab)
@@ -1293,6 +1584,25 @@ impl WindowShell {
             }
             if let Err(e) = self.core.model_mut().activate_tab(&tab) {
                 tracing::warn!(error = %e, "activate tab for focus");
+            }
+        }
+        // If the active tab is virtualized, scroll `block` into the visible window before mounting.
+        if let Some((tab, p)) = self.core.active_panes() {
+            let tiled = p.layout.blocks();
+            if p.layout.magnified.is_none() && tiled.len() > self.scale.max_visible_tiles {
+                let (w, h) = self.effective_canvas_size(window);
+                let area = pane_area(w, h, &self.tokens);
+                let cur = self.canvas_scroll_y.get(&tab).copied().unwrap_or(0.0);
+                if let Some(next_scroll) = render::virtual_scroll_into_view(
+                    &tiled,
+                    block,
+                    area,
+                    self.tokens.geometry.pane_gap,
+                    &self.scale,
+                    cur,
+                ) {
+                    self.canvas_scroll_y.insert(tab, next_scroll);
+                }
             }
         }
         if self.core.focused().as_ref() == Some(block) && self.focused_view.as_ref() == Some(block) {
@@ -1492,13 +1802,18 @@ impl WindowShell {
             (tab, Placement::ReplaceFocused, None)
         } else {
             let tab = if let Some(tid) = tab_id {
-                if self.core.panes(&tid).is_none() {
+                if self
+                    .core
+                    .ensure_tab_by_id(&tid)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?
+                    .is_none()
+                {
                     return Err(HostError::Other(format!("unknown tab {tid}")));
                 }
                 tid
             } else if let Some(ref tb) = target_block {
                 self.core
-                    .tab_of(tb)
+                    .ensure_block_loaded(tb)
                     .ok_or_else(|| HostError::NoSuchBlock(tb.clone()))?
             } else {
                 self.core
@@ -1604,22 +1919,25 @@ impl WindowShell {
         cx: &mut Context<Self>,
     ) -> Result<serde_json::Value, HostError> {
         let tab = match tab_id {
-            Some(t) => t,
+            Some(t) => {
+                let _ = self.core.ensure_tab_by_id(&t);
+                t
+            }
             None => match &op {
                 LayoutControl::Move { block, .. } => self
                     .core
-                    .tab_of(block)
+                    .ensure_block_loaded(block)
                     .ok_or_else(|| HostError::NoSuchBlock(block.clone()))?,
                 LayoutControl::Swap { a, .. } => self
                     .core
-                    .tab_of(a)
+                    .ensure_block_loaded(a)
                     .ok_or_else(|| HostError::NoSuchBlock(a.clone()))?,
                 LayoutControl::Resize {
                     target: zenterm_view_api::ResizeTarget::Block(b),
                     ..
                 } => self
                     .core
-                    .tab_of(b)
+                    .ensure_block_loaded(b)
                     .ok_or_else(|| HostError::NoSuchBlock(b.clone()))?,
                 _ => self
                     .core
@@ -1746,7 +2064,7 @@ impl WindowShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<serde_json::Value, HostError> {
-        if self.core.tab_of(block_id).is_none() {
+        if self.core.ensure_block_loaded(block_id).is_none() {
             return Err(HostError::NoSuchBlock(block_id.clone()));
         }
         match self
@@ -1973,7 +2291,10 @@ impl WindowShell {
             HostRequest::CloseBlock { block_id } => self.close_block(&block_id, window, cx),
             HostRequest::FocusBlock { block_id } => self.focus_block(&block_id, window, cx),
             HostRequest::SendToBlock { block_id, cmd } => {
-                if let Some(v) = self.shared.view(&block_id)
+                if let Some(v) = self
+                    .shared
+                    .view(&block_id)
+                    .or_else(|| self.ensure_mounted(&block_id, window, cx))
                     && let Err(e) = v.handle_command(cmd, window, cx)
                 {
                     self.toast(ToastKind::Warning, e.to_string(), cx);
@@ -2656,7 +2977,7 @@ impl WindowShell {
     /// `env.set`, changed their meta).
     fn reload_model(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.core.model().store().clone();
-        match zenterm_workspace_model::WorkspaceModel::load(store) {
+        match zenterm_workspace_model::WorkspaceModel::load_with_limits(store, self.model_limits()) {
             Ok(m) => {
                 *self.core.model_mut() = m;
                 self.after_change(window, cx);

@@ -34,9 +34,7 @@ pub mod transport;
 mod tests;
 
 pub use client::{ClientError, DEFAULT_CALL_TIMEOUT, RpcClient};
-pub use frame::{
-    Frame, MAX_FRAME_BYTES, RpcError, read_frame, read_frame_body, read_frame_len, write_frame,
-};
+pub use frame::{Frame, MAX_FRAME_BYTES, RpcError, read_frame, read_frame_body, read_frame_len, write_frame};
 pub use peer::{PeerCred, current_uid, peer_cred};
 pub use router::{CallCtx, Handler, Router};
 pub use server::{EventSink, RpcServer};

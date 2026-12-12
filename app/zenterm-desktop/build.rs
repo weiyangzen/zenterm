@@ -29,12 +29,7 @@ fn main() {
     let rc_file = win_pkg.join("zenterm.rc");
     if let Ok(out_dir) = std::env::var("OUT_DIR") {
         let res_path = PathBuf::from(out_dir).join("zenterm.res");
-        let status = Command::new("rc.exe")
-            .arg("/nologo")
-            .arg("/fo")
-            .arg(&res_path)
-            .arg(&rc_file)
-            .status();
+        let status = Command::new("rc.exe").arg("/nologo").arg("/fo").arg(&res_path).arg(&rc_file).status();
         if let Ok(s) = status
             && s.success()
         {

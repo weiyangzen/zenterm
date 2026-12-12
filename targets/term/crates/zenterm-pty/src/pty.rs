@@ -350,10 +350,10 @@ impl ExitWatcher {
 
 impl Drop for ExitWatcher {
     fn drop(&mut self) {
-        if let Some(child) = self.child.take() {
-            if let Some(pid) = child.process_id().filter(|_| self.status.get().is_none()) {
-                reap_in_background(child, Arc::clone(&self.status), pid);
-            }
+        if let Some(child) = self.child.take()
+            && let Some(pid) = child.process_id().filter(|_| self.status.get().is_none())
+        {
+            reap_in_background(child, Arc::clone(&self.status), pid);
         }
     }
 }

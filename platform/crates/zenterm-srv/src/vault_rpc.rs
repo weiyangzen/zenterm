@@ -223,12 +223,7 @@ pub fn register_vault_methods(
             let path = p
                 .path
                 .map(PathBuf::from)
-                .unwrap_or_else(|| {
-                    dirs::home_dir()
-                        .unwrap_or_default()
-                        .join(".ssh")
-                        .join("config")
-                });
+                .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".ssh").join("config"));
             let hosts = discover_ssh_config_hosts(&path)
                 .map_err(|e| RpcError::internal(format!("ssh_config discover: {e}")))?;
             to_json(&hosts)

@@ -369,8 +369,8 @@ fn inspect_open_network_sockets(pid: u32) -> Result<String, String> {
     #[cfg(target_os = "linux")]
     {
         let mut inodes = std::collections::HashSet::new();
-        let fd_dir = std::fs::read_dir(format!("/proc/{pid}/fd"))
-            .map_err(|e| format!("read /proc/{pid}/fd: {e}"))?;
+        let fd_dir =
+            std::fs::read_dir(format!("/proc/{pid}/fd")).map_err(|e| format!("read /proc/{pid}/fd: {e}"))?;
         for entry in fd_dir.flatten() {
             if let Ok(target) = std::fs::read_link(entry.path()) {
                 let s = target.to_string_lossy();

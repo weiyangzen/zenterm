@@ -250,10 +250,7 @@ impl ConnManager {
 
     fn known_hosts_file(&self) -> PathBuf {
         self.known_hosts_path.lock().clone().unwrap_or_else(|| {
-            dirs::home_dir()
-                .unwrap_or_else(default_fallback_dir)
-                .join(".ssh")
-                .join("known_hosts")
+            dirs::home_dir().unwrap_or_else(default_fallback_dir).join(".ssh").join("known_hosts")
         })
     }
 
@@ -454,10 +451,7 @@ impl ConnManager {
         let ConnectionRef::Ssh { user, host, port } = cref else {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "not an SSH connection"));
         };
-        let cfg_path = dirs::home_dir()
-            .unwrap_or_else(default_fallback_dir)
-            .join(".ssh")
-            .join("config");
+        let cfg_path = dirs::home_dir().unwrap_or_else(default_fallback_dir).join(".ssh").join("config");
         let resolved = load_ssh_config_full(&cfg_path, host).ok();
         if let Some(r) = &resolved
             && r.proxy_command.is_some()
@@ -561,10 +555,8 @@ impl ConnManager {
             if spec.meta.get("ssh:use_system_ssh").and_then(|v| v.as_bool()) == Some(true)
                 && let ConnectionRef::Ssh { user, host, port } = cref
             {
-                let cfg_path = dirs::home_dir()
-                    .unwrap_or_else(default_fallback_dir)
-                    .join(".ssh")
-                    .join("config");
+                let cfg_path =
+                    dirs::home_dir().unwrap_or_else(default_fallback_dir).join(".ssh").join("config");
                 let resolved = load_ssh_config_full(&cfg_path, host).ok();
                 let mut target = resolved.as_ref().map(|r| r.target.clone()).unwrap_or_else(|| SshTarget {
                     host: host.clone(),
@@ -752,17 +744,11 @@ impl PassphraseAuthPrompt for UiPassphrasePrompt {
 }
 
 fn default_os_user() -> String {
-    std::env::var("USER")
-        .or_else(|_| std::env::var("USERNAME"))
-        .unwrap_or_else(|_| "root".into())
+    std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_else(|_| "root".into())
 }
 
 fn default_fallback_dir() -> PathBuf {
-    if cfg!(windows) {
-        PathBuf::from(r"C:\")
-    } else {
-        PathBuf::from("/")
-    }
+    if cfg!(windows) { PathBuf::from(r"C:\") } else { PathBuf::from("/") }
 }
 
 #[cfg(test)]

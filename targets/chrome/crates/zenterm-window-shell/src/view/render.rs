@@ -12,13 +12,185 @@ use crate::window::{
     ZoomWindow,
 };
 use gpui::{
-    AnyElement, Context, IntoElement, MouseButton, ParentElement, Render, Styled, Window, deferred, div,
-    prelude::*, px,
+    AnyElement, Context, IntoElement, MouseButton, ParentElement, Render, ScrollWheelEvent, SharedString,
+    Styled, Window, deferred, div, prelude::*, px,
 };
 use std::time::Instant;
+use zenterm_config::ScaleSettings;
+use zenterm_layout::Rect;
 use zenterm_two_layer_tabbar::TabBarEvent;
+use zenterm_two_layer_tabbar::keys::PaneDir;
 use zenterm_view_api::platform::shortcut_hint;
-use zenterm_view_api::{ThemeMode, ToastKind, view_kind};
+use zenterm_view_api::{BlockId, ThemeMode, ToastKind, view_kind};
+
+/// Pure layout plan for the flat virtualized canvas grid (`CHR-018`) activated automatically
+/// whenever an unmagnified page exceeds `ScaleSettings::max_visible_tiles` (default `36`),
+/// such as a `206`-block page. Guarantees `visible.len() <= scale.max_visible_tiles`.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct VirtualGridPlan {
+    pub cols: usize,
+    pub tile_w: f32,
+    pub tile_h: f32,
+    pub total_blocks: usize,
+    pub total_height: f32,
+    pub scroll_y: f32,
+    pub max_scroll: f32,
+    pub first_shown: usize,
+    pub last_shown: usize,
+    pub visible: Vec<(BlockId, Rect)>,
+}
+
+/// Compute tile dimensions `(cols, tile_w, tile_h)` for the virtualized grid viewport.
+pub(super) fn virtual_grid_metrics(area: Rect, gap: f32, scale: &ScaleSettings) -> (usize, f32, f32) {
+    let max_tiles = scale.max_visible_tiles.max(1);
+    let min_w = scale.min_tile_width.max(120.0);
+    let min_h = scale.min_tile_height.max(80.0);
+    let avail_w = area.w.max(min_w);
+    let avail_h = area.h.max(min_h);
+    let max_cols = ((avail_w + gap) / (min_w + gap)).floor().clamp(1.0, 6.0) as usize;
+    let cols = max_cols.min(max_tiles).max(1);
+    let tile_w = ((avail_w - gap * (cols.saturating_sub(1) as f32)) / (cols as f32)).max(64.0);
+    let max_rows_cap = (max_tiles / cols).max(1);
+    let min_h_for_cap = (avail_h / (max_rows_cap as f32) - gap).max(0.0);
+    let tile_h = min_h.max(min_h_for_cap).max(64.0);
+    (cols, tile_w, tile_h)
+}
+
+/// Compute ONLY the panes intersecting `[scroll_y, scroll_y + area.h]` for a dense page.
+pub(super) fn compute_virtual_grid(
+    blocks: &[BlockId],
+    area: Rect,
+    gap: f32,
+    scale: &ScaleSettings,
+    raw_scroll_y: f32,
+) -> VirtualGridPlan {
+    let (cols, tile_w, tile_h) = virtual_grid_metrics(area, gap, scale);
+    let total_blocks = blocks.len();
+    if total_blocks == 0 {
+        return VirtualGridPlan {
+            cols,
+            tile_w,
+            tile_h,
+            total_blocks: 0,
+            total_height: 0.0,
+            scroll_y: 0.0,
+            max_scroll: 0.0,
+            first_shown: 0,
+            last_shown: 0,
+            visible: Vec::new(),
+        };
+    }
+    let total_rows = total_blocks.div_ceil(cols);
+    let row_pitch = tile_h + gap;
+    let total_height = total_rows as f32 * tile_h + (total_rows.saturating_sub(1)) as f32 * gap;
+    let max_scroll = (total_height - area.h).max(0.0);
+    let scroll_y = if raw_scroll_y.is_finite() {
+        raw_scroll_y.clamp(0.0, max_scroll)
+    } else {
+        0.0
+    };
+
+    let mut first_row = (scroll_y / row_pitch).floor().max(0.0) as usize;
+    if first_row < total_rows && (first_row as f32 * row_pitch + tile_h) <= scroll_y + 0.5 {
+        first_row += 1;
+    }
+    first_row = first_row.min(total_rows.saturating_sub(1));
+
+    let mut last_row =
+        (((scroll_y + area.h) / row_pitch).floor().max(0.0) as usize).min(total_rows.saturating_sub(1));
+    if last_row > first_row && (last_row as f32 * row_pitch) >= (scroll_y + area.h - 0.5) {
+        last_row -= 1;
+    }
+
+    let max_tiles = scale.max_visible_tiles.max(1);
+    let mut visible = Vec::with_capacity(((last_row - first_row + 1) * cols).min(max_tiles));
+    let mut first_idx = None;
+    let mut last_idx = 0usize;
+    'rows: for r in first_row..=last_row {
+        let y = area.y + r as f32 * row_pitch - scroll_y;
+        for c in 0..cols {
+            let idx = r * cols + c;
+            if idx >= total_blocks || visible.len() >= max_tiles {
+                break 'rows;
+            }
+            let x = area.x + c as f32 * (tile_w + gap);
+            if first_idx.is_none() {
+                first_idx = Some(idx);
+            }
+            last_idx = idx;
+            visible.push((blocks[idx].clone(), Rect::new(x, y, tile_w, tile_h)));
+        }
+    }
+
+    let (first_shown, last_shown) = match first_idx {
+        Some(f) => (f + 1, last_idx + 1),
+        None => (0, 0),
+    };
+
+    VirtualGridPlan {
+        cols,
+        tile_w,
+        tile_h,
+        total_blocks,
+        total_height,
+        scroll_y,
+        max_scroll,
+        first_shown,
+        last_shown,
+        visible,
+    }
+}
+
+/// Compute the adjusted `scroll_y` needed to bring `target` into view in the virtual grid,
+/// or `None` if already fully visible (or unknown).
+pub(super) fn virtual_scroll_into_view(
+    blocks: &[BlockId],
+    target: &BlockId,
+    area: Rect,
+    gap: f32,
+    scale: &ScaleSettings,
+    current_scroll_y: f32,
+) -> Option<f32> {
+    let idx = blocks.iter().position(|b| b == target)?;
+    let (cols, _, tile_h) = virtual_grid_metrics(area, gap, scale);
+    let total_rows = blocks.len().div_ceil(cols);
+    let row_pitch = tile_h + gap;
+    let total_height = total_rows as f32 * tile_h + (total_rows.saturating_sub(1)) as f32 * gap;
+    let max_scroll = (total_height - area.h).max(0.0);
+    let scroll_y = if current_scroll_y.is_finite() {
+        current_scroll_y.clamp(0.0, max_scroll)
+    } else {
+        0.0
+    };
+    let row = idx / cols;
+    let top = row as f32 * row_pitch;
+    let bottom = top + tile_h;
+    if top < scroll_y {
+        Some(top.clamp(0.0, max_scroll))
+    } else if bottom > scroll_y + area.h {
+        Some((bottom - area.h).clamp(0.0, max_scroll))
+    } else {
+        None
+    }
+}
+
+/// Directional neighbour in the flat virtualized grid (`⌘⌥Arrow` navigation).
+pub(super) fn virtual_grid_neighbor(
+    blocks: &[BlockId],
+    from: &BlockId,
+    dir: PaneDir,
+    cols: usize,
+) -> Option<BlockId> {
+    let idx = blocks.iter().position(|b| b == from)?;
+    let cols = cols.max(1);
+    let next = match dir {
+        PaneDir::Left => idx.checked_sub(1)?,
+        PaneDir::Right => (idx + 1 < blocks.len()).then_some(idx + 1)?,
+        PaneDir::Up => idx.checked_sub(cols)?,
+        PaneDir::Down => (idx + cols < blocks.len()).then_some(idx + cols)?,
+    };
+    blocks.get(next).cloned()
+}
 
 impl Render for WindowShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -43,7 +215,9 @@ impl Render for WindowShell {
             .relative()
             .flex()
             .flex_col()
-            .when(!cfg!(target_os = "macos") || self.style.opaque, |d| d.bg(self.colors.window_bg))
+            .when(!cfg!(target_os = "macos") || self.style.opaque, |d| {
+                d.bg(self.colors.window_bg)
+            })
             .font_family(t.typography.ui_family.clone())
             .text_size(px(t.typography.ui_size))
             .text_color(self.colors.text)
@@ -117,23 +291,57 @@ impl Render for WindowShell {
 
 impl WindowShell {
     fn render_canvas(&mut self, w: f32, h: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if (self.last_canvas_size.0 - w).abs() > 1.0 || (self.last_canvas_size.1 - h).abs() > 1.0 {
+            self.last_canvas_size = (w, h);
+            if self.is_active_tab_virtualized() {
+                self.sync_mounts(window, cx);
+            }
+        }
         let t = self.tokens.clone();
         let gap = t.geometry.pane_gap;
         let area = pane_area(w, h, &t);
-        let rects = self.core.rects(area, gap);
-        let (ephemeral, magnified, focused) = match self.core.active_panes() {
-            Some((_, p)) => (
+        let (active_tab, ephemeral, magnified, focused, tiled_blocks) = match self.core.active_panes() {
+            Some((tab, p)) => (
+                Some(tab),
                 p.layout.ephemeral.clone(),
                 p.layout.magnified.clone(),
                 p.layout.focused().cloned(),
+                p.layout.blocks(),
             ),
-            None => (None, None, None),
+            None => (None, None, None, None, Vec::new()),
+        };
+        let virtualized = magnified.is_none() && tiled_blocks.len() > self.scale.max_visible_tiles;
+        let mut virtual_hud = None;
+        let rects = if virtualized {
+            let raw_scroll = active_tab
+                .as_ref()
+                .and_then(|id| self.canvas_scroll_y.get(id).copied())
+                .unwrap_or(0.0);
+            let plan = compute_virtual_grid(&tiled_blocks, area, gap, &self.scale, raw_scroll);
+            if let Some(tab_id) = active_tab.as_ref() {
+                self.canvas_scroll_y.insert(tab_id.clone(), plan.scroll_y);
+            }
+            virtual_hud = Some(self.render_virtual_hud(&plan, cx));
+            let mut list = plan.visible;
+            if let Some(ref ep) = ephemeral {
+                const EPHEMERAL_SCALE: f32 = 0.7;
+                let ew = area.w * EPHEMERAL_SCALE;
+                let eh = area.h * EPHEMERAL_SCALE;
+                let er = Rect::new(area.x + (area.w - ew) * 0.5, area.y + (area.h - eh) * 0.5, ew, eh);
+                list.push((ep.clone(), er));
+            }
+            list
+        } else {
+            self.core.rects(area, gap)
         };
         let overlay_open = ephemeral.is_some();
         let mut panes = Vec::with_capacity(rects.len());
         let mut overlay = None;
         for (block, rect) in rects {
             let is_overlay = ephemeral.as_ref() == Some(&block);
+            if !is_overlay && (rect.w < 2.0 || rect.h < 2.0) {
+                continue;
+            }
             let props = PaneProps {
                 focused: if overlay_open {
                     is_overlay
@@ -153,7 +361,11 @@ impl WindowShell {
             }
         }
         let empty = panes.is_empty() && overlay.is_none();
-        let drop = self.drop_overlay(Instant::now());
+        let drop = if virtualized {
+            None
+        } else {
+            self.drop_overlay(Instant::now())
+        };
         if drop.is_some_and(|(_, animating)| animating) {
             window.request_animation_frame();
         }
@@ -168,11 +380,24 @@ impl WindowShell {
             .min_w_0()
             .overflow_hidden()
             .bg(c.window_bg)
-            .on_drag_move::<DraggedPane>(cx.listener(Self::on_drag_move))
-            .on_drop::<DraggedPane>(cx.listener(Self::on_drop))
+            .when(virtualized, |d| {
+                d.on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, window, cx| {
+                    let dy = f32::from(ev.delta.pixel_delta(px(32.0)).y);
+                    if this.scroll_canvas_by(-dy, window, cx) {
+                        cx.stop_propagation();
+                    }
+                }))
+            })
+            .when(!virtualized, |d| {
+                d.on_drag_move::<DraggedPane>(cx.listener(Self::on_drag_move))
+                    .on_drop::<DraggedPane>(cx.listener(Self::on_drop))
+            })
             .children(panes)
-            .children(self.render_dividers(w, h, cx))
-            .children(self.divider_listener(cx))
+            .when(!virtualized, |d| {
+                d.children(self.render_dividers(w, h, cx))
+                    .children(self.divider_listener(cx))
+            })
+            .children(virtual_hud)
             .when_some(overlay, |d, el| {
                 let block = ephemeral.clone();
                 d.child(
@@ -210,6 +435,74 @@ impl WindowShell {
             })
             .when(empty, |d| d.child(self.render_empty(cx)))
             .child(toasts)
+            .into_any_element()
+    }
+
+    /// Compact floating HUD pill for virtualized dense pages (`> max_visible_tiles` blocks, `CHR-018`).
+    fn render_virtual_hud(&self, plan: &VirtualGridPlan, cx: &mut Context<Self>) -> AnyElement {
+        let t = &self.tokens;
+        let c = &self.colors;
+        let s = &t.spacing;
+        let hover = !self.style.ignore_hover;
+        let page_step = (plan.tile_h + t.geometry.pane_gap) * 2.0;
+        let label = format!(
+            "Showing {}–{} of {} panes",
+            plan.first_shown, plan.last_shown, plan.total_blocks
+        );
+        let zoom_hint = format!("{} Zoom", shortcut_hint("⌘M", "Ctrl+Shift+M"));
+        let can_up = plan.scroll_y > 0.5;
+        let can_down = plan.scroll_y + 0.5 < plan.max_scroll;
+        div()
+            .id("virtual-canvas-hud")
+            .absolute()
+            .top(px(s.sm))
+            .right(px(s.md))
+            .h(px(26.0))
+            .px(px(s.sm))
+            .flex()
+            .items_center()
+            .gap(px(s.xs + s.xxs))
+            .rounded_full()
+            .bg(c.elevated)
+            .border_1()
+            .border_color(c.hairline_strong)
+            .shadow(elevation(c, s.xs, s.md))
+            .text_size(px(t.typography.ui_size_small))
+            .text_color(c.text_secondary)
+            .occlude()
+            .child(SharedString::from(label))
+            .child(
+                div()
+                    .id("virtual-hud-up")
+                    .px(px(s.xs))
+                    .rounded(px(s.xs))
+                    .cursor_pointer()
+                    .text_color(if can_up { c.text } else { c.text_muted })
+                    .when(hover && can_up, |d| d.hover(|d| d.bg(c.hover)))
+                    .child("▲")
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.scroll_canvas_by(-page_step, window, cx);
+                    })),
+            )
+            .child(
+                div()
+                    .id("virtual-hud-down")
+                    .px(px(s.xs))
+                    .rounded(px(s.xs))
+                    .cursor_pointer()
+                    .text_color(if can_down { c.text } else { c.text_muted })
+                    .when(hover && can_down, |d| d.hover(|d| d.bg(c.hover)))
+                    .child("▼")
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.scroll_canvas_by(page_step, window, cx);
+                    })),
+            )
+            .child(div().text_color(c.text_muted).child("·"))
+            .child(
+                div()
+                    .text_color(c.text_muted)
+                    .child(SharedString::from(zoom_hint)),
+            )
             .into_any_element()
     }
 
@@ -290,7 +583,11 @@ impl WindowShell {
                             .text_size(px(t.typography.ui_size_small))
                             .text_color(c.text)
                             .child("Open Folder…")
-                            .child(div().text_color(c.text_muted).child(shortcut_hint("⇧⌘O", "Ctrl+Shift+O")))
+                            .child(
+                                div()
+                                    .text_color(c.text_muted)
+                                    .child(shortcut_hint("⇧⌘O", "Ctrl+Shift+O")),
+                            )
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.bar_event(TabBarEvent::OpenFolder, window, cx)
                             })),
@@ -311,7 +608,11 @@ impl WindowShell {
                             .text_size(px(t.typography.ui_size_small))
                             .text_color(c.text)
                             .child("Quick Connect SSH…")
-                            .child(div().text_color(c.text_muted).child(shortcut_hint("⇧⌘K", "Ctrl+Shift+K")))
+                            .child(
+                                div()
+                                    .text_color(c.text_muted)
+                                    .child(shortcut_hint("⇧⌘K", "Ctrl+Shift+K")),
+                            )
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.open_command_palette(window, cx)),
                             ),
@@ -342,11 +643,12 @@ impl WindowShell {
                 .bg(c.hairline)
                 .into_any_element()
         };
+        type AppMenuAction = Box<dyn Fn(&mut WindowShell, &mut Window, &mut Context<WindowShell>) + 'static>;
         let item = |id: &'static str,
                     label: &'static str,
                     hint: Option<&'static str>,
                     active: bool,
-                    action: Box<dyn Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static>|
+                    action: AppMenuAction|
          -> AnyElement {
             let display = if active {
                 format!("✓ {label}")
@@ -523,5 +825,93 @@ impl WindowShell {
             .with_priority(2)
             .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids(n: usize) -> Vec<BlockId> {
+        (0..n).map(|i| BlockId::new(format!("blk-{i:04}"))).collect()
+    }
+
+    #[test]
+    fn virtual_grid_206_blocks_bounds_visible_panes_and_scrolls_smoothly() {
+        let blocks = ids(206);
+        let area = Rect::new(8.0, 8.0, 1220.0, 720.0);
+        let scale = ScaleSettings::default();
+        let top = compute_virtual_grid(&blocks, area, 4.0, &scale, 0.0);
+        assert_eq!(top.cols, 5);
+        assert!(top.visible.len() <= scale.max_visible_tiles);
+        assert_eq!(top.first_shown, 1);
+        assert_eq!(top.last_shown, top.visible.len());
+        assert!(top.max_scroll > 5000.0);
+
+        // Scroll to the middle: shows middle slice, never exceeds max_visible_tiles.
+        let mid = compute_virtual_grid(&blocks, area, 4.0, &scale, top.max_scroll * 0.5);
+        assert!(mid.visible.len() <= scale.max_visible_tiles);
+        assert!(mid.first_shown > 80 && mid.last_shown < 160);
+
+        // Scroll past the bottom: clamps cleanly and reveals pane #206.
+        let bot = compute_virtual_grid(&blocks, area, 4.0, &scale, 999_999.0);
+        assert!((bot.scroll_y - top.max_scroll).abs() < 0.01);
+        assert_eq!(bot.last_shown, 206);
+        assert!(bot.visible.len() <= scale.max_visible_tiles);
+        assert_eq!(bot.visible.last().map(|(b, _)| b.as_str()), Some("blk-0205"));
+    }
+
+    #[test]
+    fn virtual_grid_1000_blocks_and_4k_display_never_exceed_max_visible_tiles() {
+        let blocks = ids(1000);
+        let area = Rect::new(0.0, 0.0, 3840.0, 2160.0);
+        let scale = ScaleSettings::default();
+        for offset in [0.0_f32, 333.0, 4200.0, 25_000.0, 999_999.0] {
+            let plan = compute_virtual_grid(&blocks, area, 4.0, &scale, offset);
+            assert!(
+                plan.visible.len() <= scale.max_visible_tiles,
+                "offset {offset} yielded {} visible tiles > {}",
+                plan.visible.len(),
+                scale.max_visible_tiles
+            );
+            assert!(!plan.visible.is_empty());
+        }
+    }
+
+    #[test]
+    fn virtual_scroll_into_view_and_directional_neighbor() {
+        let blocks = ids(206);
+        let area = Rect::new(0.0, 0.0, 1220.0, 720.0);
+        let scale = ScaleSettings::default();
+        // Block 0 is already visible at scroll 0.
+        assert_eq!(
+            virtual_scroll_into_view(&blocks, &blocks[0], area, 4.0, &scale, 0.0),
+            None
+        );
+        // Block 150 is far below: scroll_into_view jumps so it becomes visible.
+        let scrolled =
+            virtual_scroll_into_view(&blocks, &blocks[150], area, 4.0, &scale, 0.0).expect("must scroll");
+        let plan = compute_virtual_grid(&blocks, area, 4.0, &scale, scrolled);
+        assert!(
+            plan.visible.iter().any(|(b, _)| b == &blocks[150]),
+            "block 150 must be in visible slice after scroll_into_view"
+        );
+        // Directional neighbor on 5-column grid.
+        assert_eq!(
+            virtual_grid_neighbor(&blocks, &blocks[12], PaneDir::Right, 5),
+            Some(blocks[13].clone())
+        );
+        assert_eq!(
+            virtual_grid_neighbor(&blocks, &blocks[12], PaneDir::Left, 5),
+            Some(blocks[11].clone())
+        );
+        assert_eq!(
+            virtual_grid_neighbor(&blocks, &blocks[12], PaneDir::Down, 5),
+            Some(blocks[17].clone())
+        );
+        assert_eq!(
+            virtual_grid_neighbor(&blocks, &blocks[12], PaneDir::Up, 5),
+            Some(blocks[7].clone())
+        );
     }
 }

@@ -366,3 +366,24 @@ fn actions_serialize_and_replay_deterministically() {
     assert_eq!(replay(&back).unwrap(), replay(&actions).unwrap());
     assert!(replay(&[LayoutAction::Remove { block: b("x") }]).is_err());
 }
+
+#[test]
+fn deep_300_node_split_chain_json_roundtrips_iteratively() {
+    let mut s = LayoutState::new();
+    for i in 0..300 {
+        s.apply(&LayoutAction::Insert {
+            block: BlockId::new(format!("b-{i:04}")),
+            target: None,
+            dir: if i % 2 == 0 {
+                Direction::Right
+            } else {
+                Direction::Down
+            },
+        })
+        .unwrap();
+    }
+    let v = s.to_json();
+    let back = LayoutState::from_json(&v).expect("300-deep layout must roundtrip");
+    assert_eq!(back, s);
+    assert_eq!(back.blocks().len(), 300);
+}

@@ -7,18 +7,19 @@ use crate::ui_state::{SavedBounds, UiState, display_bounds};
 use crate::view::WindowShell;
 use crate::{ShellDeps, WindowStyle};
 use anyhow::Context as _;
-#[cfg(target_os = "macos")]
-use gpui::{Menu, MenuItem, OsAction, SystemMenuType};
 use gpui::{
     App, AppContext, Bounds, Global, KeyBinding, Point, TitlebarOptions, WindowBackgroundAppearance,
     WindowBounds, WindowDecorations, WindowHandle, WindowKind, WindowOptions, actions, point, px, size,
 };
+#[cfg(target_os = "macos")]
+use gpui::{Menu, MenuItem, OsAction, SystemMenuType};
 use std::path::Path;
 use std::sync::Arc;
+use zenterm_config::ScaleSettings;
 use zenterm_cwd::HotCwdBus;
 use zenterm_store::Store;
 use zenterm_view_api::{BlockSpec, ConnectionRef, DesignTokens, view_kind};
-use zenterm_workspace_model::WorkspaceModel;
+use zenterm_workspace_model::{ModelLimits, WorkspaceModel};
 
 actions!(
     zenterm_shell,
@@ -266,9 +267,14 @@ pub(crate) fn window_options(
 }
 
 /// The shell state a launch starts from: the workspaces in `store` (or, on a first run, one
-/// workspace at `launch_dir`) with the active workspace's layouts restored.
-fn load_core(store: Arc<Store>, bus: Arc<HotCwdBus>, launch_dir: Option<&Path>) -> anyhow::Result<ShellCore> {
-    let mut model = WorkspaceModel::load(store).context("loading workspaces")?;
+/// workspace at `launch_dir`) with ONLY the active tab's layout restored (`CHR-018`).
+fn load_core(
+    store: Arc<Store>,
+    bus: Arc<HotCwdBus>,
+    launch_dir: Option<&Path>,
+    limits: ModelLimits,
+) -> anyhow::Result<ShellCore> {
+    let mut model = WorkspaceModel::load_with_limits(store, limits).context("loading workspaces")?;
     if model.workspaces().is_empty()
         && let Some(dir) = launch_dir
     {
@@ -283,34 +289,54 @@ fn load_core(store: Arc<Store>, bus: Arc<HotCwdBus>, launch_dir: Option<&Path>) 
     Ok(core)
 }
 
-/// The blocks the main window will mount first (the active tab's panes), resolving a first
-/// run exactly as [`open_main_window`] will — the workspace it creates is persisted, so the
-/// window then restores it. Lets start-up work for those blocks (e.g. spawning their
-/// processes) begin on another thread while the window is being created.
+/// The blocks the main window will mount first (bounded to visible startup tiles on the active
+/// tab), resolving a first run exactly as [`open_main_window`] will — the workspace it creates
+/// is persisted, so the window then restores it. Lets start-up work for those blocks (e.g.
+/// spawning their processes) begin on another thread while the window is being created,
+/// without ever pre-spawning 206+ shells on a dense page (`CHR-018`).
 pub fn launch_specs(
     store: Arc<Store>,
     bus: Arc<HotCwdBus>,
     launch_dir: Option<&Path>,
 ) -> anyhow::Result<Vec<BlockSpec>> {
-    let core = load_core(store, bus, launch_dir)?;
+    let scale = ScaleSettings::default();
+    let limits = ModelLimits {
+        max_workspaces: scale.max_workspaces,
+        max_tabs_per_workspace: scale.max_tabs_per_workspace,
+    };
+    let cap = scale.max_visible_tiles.min(16);
+    let core = load_core(store, bus, launch_dir, limits)?;
     Ok(core
         .active_panes()
-        .map(|(_, p)| p.specs.values().cloned().collect())
+        .map(|(_, p)| {
+            p.layout
+                .blocks()
+                .into_iter()
+                .filter_map(|id| p.specs.get(&id).cloned())
+                .take(cap)
+                .collect()
+        })
         .unwrap_or_default())
 }
 
 /// Open the main zenterm window.
 ///
 /// Loads the workspace model from `deps.store` (opening `deps.launch_dir` when the store is
-/// empty), restores the active workspace's layouts, wires the hot-CWD bus and mounts block
+/// empty), restores the active tab's layout, wires the hot-CWD bus and mounts visible block
 /// views from `deps.registry`. The app menus are installed once the first frame is up.
 pub fn open_main_window(cx: &mut App, deps: ShellDeps) -> anyhow::Result<WindowHandle<WindowShell>> {
     let reduce = resolve_reduce_motion(deps.config.settings.reduce_motion, os_reduce_motion);
     let tokens = with_reduce_motion(deps.tokens.clone(), reduce);
+    let scale = &deps.config.settings.scale;
+    let limits = ModelLimits {
+        max_workspaces: scale.max_workspaces,
+        max_tabs_per_workspace: scale.max_tabs_per_workspace,
+    };
     let core = load_core(
         deps.store.clone(),
         deps.cwd_bus.clone(),
         deps.launch_dir.as_deref(),
+        limits,
     )?;
 
     let ui = deps.state_file.as_deref().map(UiState::load).unwrap_or_default();

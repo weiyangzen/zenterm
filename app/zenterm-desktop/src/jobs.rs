@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use zenterm_config::ScaleSettings;
 use zenterm_store::Store;
 use zenterm_term_view::DurableJobs;
-use zenterm_view_api::BlockId;
 
 /// File name of the holder binary, shipped next to the app binary.
 pub const HOLDER_BIN: &str = if cfg!(windows) { "zenterm-jobd.exe" } else { "zenterm-jobd" };
@@ -38,10 +38,16 @@ pub fn holder_alive(jobs: &DurableJobs) -> bool {
     jobs.client().and_then(|c| c.ping().map_err(std::io::Error::other)).is_ok()
 }
 
-/// Make sure a holder serves `jobs`' socket: reuse a running one (the one that kept the panes
-/// alive across a crash), else start `zenterm-jobd --detach` and wait for it. `false` means
-/// panes fall back to in-process PTYs (the restore layer does that by itself).
+/// Make sure a holder serves `jobs`' socket using default [`ScaleSettings`].
 pub fn ensure_holder(jobs: &DurableJobs) -> bool {
+    ensure_holder_with_scale(jobs, &ScaleSettings::default())
+}
+
+/// Make sure a holder serves `jobs`' socket: reuse a running one (the one that kept the panes
+/// alive across a crash), else start `zenterm-jobd --detach` configured with `scale` ring
+/// and `RLIMIT_NOFILE` settings (`MST-018`) and wait for it. `false` means panes fall back
+/// to in-process PTYs (the restore layer does that by itself).
+pub fn ensure_holder_with_scale(jobs: &DurableJobs, scale: &ScaleSettings) -> bool {
     if holder_alive(jobs) {
         return true;
     }
@@ -49,7 +55,7 @@ pub fn ensure_holder(jobs: &DurableJobs) -> bool {
         tracing::warn!("{HOLDER_BIN} not found; terminals will not survive a crash");
         return false;
     };
-    if let Err(e) = start_holder(&bin, jobs.socket_path()) {
+    if let Err(e) = start_holder(&bin, jobs.socket_path(), scale) {
         tracing::warn!(error = %e, bin = %bin.display(), "cannot start the job holder");
         return false;
     }
@@ -64,12 +70,16 @@ pub fn ensure_holder(jobs: &DurableJobs) -> bool {
     false
 }
 
-fn start_holder(bin: &Path, socket: &Path) -> std::io::Result<()> {
+fn start_holder(bin: &Path, socket: &Path, scale: &ScaleSettings) -> std::io::Result<()> {
     let mut cmd = Command::new(bin);
     cmd.arg("--socket")
         .arg(socket)
         .arg("--idle-exit")
         .arg(HOLDER_IDLE_EXIT_SECS.to_string())
+        .arg("--ring-bytes")
+        .arg(scale.job_ring_bytes.to_string())
+        .arg("--nofile-limit")
+        .arg(scale.nofile_limit.to_string())
         .arg("--detach")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -88,25 +98,18 @@ fn start_holder(bin: &Path, socket: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Whether `block` still exists in `store` (its pane is open or restorable).
-fn block_exists(store: &Store, block: &BlockId) -> bool {
-    match store.get_block(block) {
-        Ok(found) => found.is_some(),
-        // When unsure, keep the job: reaping is destructive.
-        Err(_) => true,
-    }
-}
-
 /// Reap now, then every [`REAP_EVERY`] on a helper thread: kills and removes the jobs of
-/// panes that were closed (their block row is gone). Closing a pane only unmounts its view,
-/// which detaches; this is what ends its shell.
-pub fn start_reaper(jobs: Arc<DurableJobs>, store: Arc<Store>) {
+/// panes that were closed (their block row is gone). Uses a single batched SQLite query per
+/// tick via [`Store::existing_block_ids`] (`MST-018`).
+pub fn start_reaper(jobs: Arc<DurableJobs>, store: Arc<Store>, scale: ScaleSettings) {
     std::thread::Builder::new()
         .name("zenterm-job-reaper".into())
         .spawn(move || {
             loop {
-                if holder_alive(&jobs) || ensure_holder(&jobs) {
-                    let n = jobs.reap_orphans(&|b| block_exists(&store, b));
+                if holder_alive(&jobs) || ensure_holder_with_scale(&jobs, &scale) {
+                    let n = jobs.reap_orphans_batch(&|ids| {
+                        store.existing_block_ids(ids).map_err(anyhow::Error::from)
+                    });
                     if n > 0 {
                         tracing::debug!(reaped = n, "removed jobs of closed panes");
                     }

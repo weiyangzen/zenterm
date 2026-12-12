@@ -27,32 +27,46 @@ impl LayoutNode {
         }
     }
 
-    /// Visit every block in order (left→right / top→bottom).
+    /// Visit every block in order (left→right / top→bottom), iteratively (`PLT-018`).
     pub fn for_each_block<'a>(&'a self, f: &mut impl FnMut(&'a BlockId)) {
-        match self {
-            LayoutNode::Leaf { block, .. } => f(block),
-            LayoutNode::Split { first, second, .. } => {
-                first.for_each_block(f);
-                second.for_each_block(f);
+        let mut stack = vec![self];
+        while let Some(node) = stack.pop() {
+            match node {
+                LayoutNode::Leaf { block, .. } => f(block),
+                LayoutNode::Split { first, second, .. } => {
+                    stack.push(second);
+                    stack.push(first);
+                }
             }
         }
     }
 
-    /// Visit every node (pre-order).
+    /// Visit every node (pre-order), iteratively (`PLT-018`).
     pub fn for_each_node<'a>(&'a self, f: &mut impl FnMut(&'a LayoutNode)) {
-        f(self);
-        if let LayoutNode::Split { first, second, .. } = self {
-            first.for_each_node(f);
-            second.for_each_node(f);
+        let mut stack = vec![self];
+        while let Some(node) = stack.pop() {
+            f(node);
+            if let LayoutNode::Split { first, second, .. } = node {
+                stack.push(second);
+                stack.push(first);
+            }
         }
     }
 
-    /// Number of leaves.
+    /// Number of leaves (iterative, `PLT-018`).
     pub fn leaf_count(&self) -> usize {
-        match self {
-            LayoutNode::Leaf { .. } => 1,
-            LayoutNode::Split { first, second, .. } => first.leaf_count() + second.leaf_count(),
+        let mut count = 0usize;
+        let mut stack = vec![self];
+        while let Some(node) = stack.pop() {
+            match node {
+                LayoutNode::Leaf { .. } => count += 1,
+                LayoutNode::Split { first, second, .. } => {
+                    stack.push(second);
+                    stack.push(first);
+                }
+            }
         }
+        count
     }
 
     /// `true` if some leaf shows `block`.
@@ -60,45 +74,54 @@ impl LayoutNode {
         self.find_leaf(block).is_some()
     }
 
-    /// The leaf showing `block`.
+    /// The leaf showing `block` (iterative, `PLT-018`).
     pub fn find_leaf(&self, block: &BlockId) -> Option<&LayoutNode> {
-        match self {
-            LayoutNode::Leaf { block: b, .. } => (b == block).then_some(self),
-            LayoutNode::Split { first, second, .. } => {
-                first.find_leaf(block).or_else(|| second.find_leaf(block))
-            }
-        }
-    }
-
-    /// Mutable access to the leaf showing `block`.
-    pub(crate) fn find_leaf_mut(&mut self, block: &BlockId) -> Option<&mut LayoutNode> {
-        match self {
-            LayoutNode::Leaf { block: b, .. } => {
-                if b == block {
-                    Some(self)
-                } else {
-                    None
+        let mut stack = vec![self];
+        while let Some(node) = stack.pop() {
+            match node {
+                LayoutNode::Leaf { block: b, .. } => {
+                    if b == block {
+                        return Some(node);
+                    }
+                }
+                LayoutNode::Split { first, second, .. } => {
+                    stack.push(second);
+                    stack.push(first);
                 }
             }
-            LayoutNode::Split { first, second, .. } => match first.find_leaf_mut(block) {
-                Some(n) => Some(n),
-                None => second.find_leaf_mut(block),
-            },
         }
+        None
     }
 
-    /// Mutable access to the node with `id`.
+    /// Mutable access to the leaf showing `block` (iterative, `PLT-018`).
+    pub(crate) fn find_leaf_mut(&mut self, block: &BlockId) -> Option<&mut LayoutNode> {
+        let mut stack = vec![self];
+        while let Some(node) = stack.pop() {
+            let is_match = matches!(node, LayoutNode::Leaf { block: b, .. } if b == block);
+            if is_match {
+                return Some(node);
+            }
+            if let LayoutNode::Split { first, second, .. } = node {
+                stack.push(second);
+                stack.push(first);
+            }
+        }
+        None
+    }
+
+    /// Mutable access to the node with `id` (iterative, `PLT-018`).
     pub(crate) fn find_node_mut(&mut self, id: NodeId) -> Option<&mut LayoutNode> {
-        if self.id() == id {
-            return Some(self);
+        let mut stack = vec![self];
+        while let Some(node) = stack.pop() {
+            if node.id() == id {
+                return Some(node);
+            }
+            if let LayoutNode::Split { first, second, .. } = node {
+                stack.push(second);
+                stack.push(first);
+            }
         }
-        match self {
-            LayoutNode::Leaf { .. } => None,
-            LayoutNode::Split { first, second, .. } => match first.find_node_mut(id) {
-                Some(n) => Some(n),
-                None => second.find_node_mut(id),
-            },
-        }
+        None
     }
 
     /// Mutable access to the block shown by the leaf.
@@ -130,21 +153,49 @@ impl LayoutNode {
 
     /// Remove the leaf showing `block` from a subtree that has at least two
     /// leaves; its parent split is replaced by the sibling. Returns `false` if
-    /// no such leaf exists below this node.
+    /// no such leaf exists below this node (iterative, `PLT-018`).
     pub(crate) fn remove_descendant(&mut self, block: &BlockId) -> bool {
-        let LayoutNode::Split { first, second, .. } = self else {
-            return false;
-        };
         let is_target = |n: &LayoutNode| matches!(n, LayoutNode::Leaf { block: b, .. } if b == block);
-        let keep = if is_target(first) {
-            std::mem::replace(second.as_mut(), placeholder())
-        } else if is_target(second) {
-            std::mem::replace(first.as_mut(), placeholder())
-        } else {
-            return first.remove_descendant(block) || second.remove_descendant(block);
+        let mut stack = vec![self];
+        while let Some(cur) = stack.pop() {
+            let keep = match cur {
+                LayoutNode::Split { first, second, .. } if is_target(first) => {
+                    Some(std::mem::replace(second.as_mut(), placeholder()))
+                }
+                LayoutNode::Split { first, second, .. } if is_target(second) => {
+                    Some(std::mem::replace(first.as_mut(), placeholder()))
+                }
+                _ => None,
+            };
+            if let Some(keep) = keep {
+                *cur = keep;
+                return true;
+            }
+            if let LayoutNode::Split { first, second, .. } = cur {
+                stack.push(second);
+                stack.push(first);
+            }
+        }
+        false
+    }
+}
+
+impl Drop for LayoutNode {
+    /// Iterative drop so even arbitrarily deep split chains never overflow the stack (`PLT-018`).
+    fn drop(&mut self) {
+        let LayoutNode::Split { first, second, .. } = self else {
+            return;
         };
-        *self = keep;
-        true
+        let mut stack = vec![
+            std::mem::replace(first.as_mut(), placeholder()),
+            std::mem::replace(second.as_mut(), placeholder()),
+        ];
+        while let Some(mut node) = stack.pop() {
+            if let LayoutNode::Split { first, second, .. } = &mut node {
+                stack.push(std::mem::replace(first.as_mut(), placeholder()));
+                stack.push(std::mem::replace(second.as_mut(), placeholder()));
+            }
+        }
     }
 }
 

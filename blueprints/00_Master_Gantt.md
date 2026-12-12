@@ -1,9 +1,9 @@
 # 00_Master — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/00_Master_Blueprint.md` (`blueprint_id: top`, `sha256: dcc766550f7988b2`).
+> **READ-ONLY PROJECTION** generated from `blueprints/00_Master_Blueprint.md` (`blueprint_id: top`, `sha256: 2eb7487306d0c03f`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **17** | Accepted `[x]`: **16** | Submitted `[_]`: **0** | Open `[ ]`: **1** | Total Est LOC: **5,650**
+- Items: **18** | Accepted `[x]`: **17** | Submitted `[_]`: **0** | Open `[ ]`: **1** | Total Est LOC: **6,430**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -24,6 +24,7 @@
 | `L4` | `[x]` | `MST-015` | Assemble Zenterm v1.6.0 Full Desktop Termius Parity (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.5, GitHub Issue `#2` Phase 2 / P1): workspace `1.6.0`; wire Serial, Telnet (red cleartext badge), and Mosh channels, Snippets + Multi-Host Parallel Runner, Broadcast Input, Host Group → Bento Grid + Workspace Templates, and Remote SSH live `Sysinfo`/`Processes` into `app/zenterm-desktop`; update `docs/COMMUNITY_TESTING.md`; headless E2E gate proving PTY serial-pair, mock Telnet, parallel multi-host runner, Broadcast synchronization, remote stats, full non-regression, security audits, release build, and Linux check | `800 / loc<1800` | `[MST-014, plt#PLT-016, term#TRM-013, chrome#CHR-015, files#FIL-006]` | `verify/gates/gate_mst_v16_assembly.sh` |
 | `L4` | `[x]` | `MST-016` | Zenterm v2.0.0–v3.0.0 Long-Term Termius Roadmap Closure (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §4, `DEC-14`, `DEC-16`, Phase 3 & Phase 4): expand child blueprints and execute `v2.0.0` (AWS EC2/DigitalOcean read-only inventory sync, Docker/Kubernetes/Tailscale channels, Windows GPUI/DX12 + WSL2 VFS) and `v3.0.0` (`zenterm-mobile-ffi` UniFFI bridge for iOS/Android native clients + self-hostable zero-knowledge E2EE Team Vault sync server `zenterm-sync-srv` with RBAC/key rotation/audit) | `600 / loc<2000` | `[MST-015]` | `verify/gates/gate_mst_v2_v3_roadmap.sh` |
 | `L4` | `[x]` | `MST-017` | Assemble Zenterm v1.6.1 Adversarial Grill Hardening (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §1–§3): workspace `1.6.1`; wire `ConnManager` MITM Red-Alert modal dispatch (strict fail-closed, zero 1-click bypass), interactive `PasswordPrompt`/`PassphrasePrompt` fallback, dead-connection eviction on reconnect, and lazy SFTP auto-connect; fix `zt ssh` native transport key alignment (preserving legacy test), `zt tunnel start/stop`, and `zt broadcast on` all-panes activation; prove real non-deadlocking async GPUI TOFU/MITM/Password/SFTP/Hosts CRUD/CLI end-to-end flows; update `docs/COMMUNITY_TESTING.md`; pass full v1.1–v1.6.1 non-regression, `cargo-deny`/`cargo-audit`/`unsafe_audit`/`secret_scan`, isolated release build (`ZT_RELEASE_OUT=target/release-bundle-1.6.1`), codesign verify, Linux compile check, and `zt_validate_stack` | `950 / loc<2400` | `[MST-016, plt#PLT-017, term#TRM-014, chrome#CHR-016, files#FIL-007]` | `verify/gates/gate_mst_v161_assembly.sh` |
+| `L4` | `[x]` | `MST-018` | Assemble & Release Zenterm v1.7.0 Extreme-Scale Architecture (`blueprints/V170_EXTREME_SCALE_SPEC.md` §1–§4, `b3ehive v3.3`): bump workspace to `1.7.0`; activate all extreme-scale defaults on zero-flag startup (`zenterm_config::raise_nofile_limit` before daemon/GPUI/jobd, `[scale]` `512×512×256` limits, `max_mounted_panes = 48`, `max_visible_tiles = 36`, `512 KiB` VT/job rings, optional CLI flags `--max-mounted-panes`, `--max-visible-tiles`, `--nofile-limit`, `--ring-bytes`); pass `job_ring_bytes`/`nofile_limit` to `zenterm-jobd` and batch `start_reaper` lookups via `Store::existing_block_ids`; make `zt` seamlessly support hibernated panes and grids up to `256`; add `--probe extreme-scale` (256 L1 × 256 L2 = 65,536 pages + 206-block active page, proving fast cold open, `<= 16.7 ms` p95 frame/switch, bounded mounted panes `<= 48`, bounded threads, raised `RLIMIT_NOFILE`); update `docs/COMMUNITY_TESTING.md` & `packaging/build_release.sh`; pass `gate_plt_v170_scale`, `gate_trm_v170_scale`, `gate_fil_v170_scale`, `gate_chr_v170_model_tabbar`, `gate_chr_v170_shell_canvas`, full non-regression + live macOS probes (`extreme-scale`, `stress`, `flood`, `latency`), `unsafe_audit`/`boundary_check`/`secret_scan`, isolated macOS `1.7.0` release bundle (`ZT_RELEASE_OUT=target/release-bundle-1.7.0`, `codesign --verify --deep --strict`, `hdiutil verify`), and `zt_validate_stack` | `780 / loc<2200` | `[MST-017, plt#PLT-018, term#TRM-015, chrome#CHR-018, files#FIL-008]` | `verify/gates/gate_mst_v170_assembly.sh` |
 
 ```mermaid
 flowchart LR
@@ -44,6 +45,7 @@ flowchart LR
     MST_015["MST-015 [x]"]
     MST_016["MST-016 [x]"]
     MST_017["MST-017 [x]"]
+    MST_018["MST-018 [x]"]
     MST_001 --> MST_002
     MST_002 --> MST_003
     MST_003 --> MST_004
@@ -60,4 +62,5 @@ flowchart LR
     MST_014 --> MST_015
     MST_015 --> MST_016
     MST_016 --> MST_017
+    MST_017 --> MST_018
 ```

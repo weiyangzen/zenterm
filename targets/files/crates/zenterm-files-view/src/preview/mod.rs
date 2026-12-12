@@ -63,7 +63,7 @@ impl Focusable for PreviewPane {
 /// Convert a decoded RGBA raster into GPUI's BGRA render image.
 fn to_render_image(r: &RasterImage) -> Option<Arc<RenderImage>> {
     let mut bgra = r.rgba.clone();
-    for px in bgra.chunks_exact_mut(4) {
+    for px in bgra.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
     let buf = image::RgbaImage::from_raw(r.width, r.height, bgra)?;
@@ -356,7 +356,10 @@ impl PreviewPane {
             .when(editing, |d| {
                 d.child(
                     button("save", "Save", th, dirty)
-                        .child(keycap(zenterm_view_api::platform::shortcut_hint("⌘S", "Ctrl+S"), th))
+                        .child(keycap(
+                            zenterm_view_api::platform::shortcut_hint("⌘S", "Ctrl+S"),
+                            th,
+                        ))
                         .when(dirty, |b| b.on_click(cx.listener(|this, _, _, cx| this.save(cx)))),
                 )
                 .child(

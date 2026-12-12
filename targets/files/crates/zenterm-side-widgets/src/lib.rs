@@ -173,6 +173,23 @@ impl BlockViewFactory for ProcessesFactory {
     }
 }
 
+/// Visibility hook implemented by side-widget views (`FIL-008`).
+pub trait VisibilityTarget: Sized + 'static {
+    fn set_widget_visible(&mut self, visible: bool, cx: &mut gpui::Context<Self>);
+}
+
+impl VisibilityTarget for SysinfoView {
+    fn set_widget_visible(&mut self, visible: bool, cx: &mut gpui::Context<Self>) {
+        self.set_visible(visible, cx);
+    }
+}
+
+impl VisibilityTarget for ProcessesView {
+    fn set_widget_visible(&mut self, visible: bool, cx: &mut gpui::Context<Self>) {
+        self.set_visible(visible, cx);
+    }
+}
+
 /// A mounted widget block.
 pub struct WidgetBlock<V: 'static> {
     spec: BlockSpec,
@@ -181,7 +198,7 @@ pub struct WidgetBlock<V: 'static> {
     title: &'static str,
 }
 
-impl<V: Focusable + gpui::Render + 'static> BlockView for WidgetBlock<V> {
+impl<V: Focusable + gpui::Render + VisibilityTarget + 'static> BlockView for WidgetBlock<V> {
     fn kind(&self) -> &'static str {
         self.kind
     }
@@ -209,6 +226,9 @@ impl<V: Focusable + gpui::Render + 'static> BlockView for WidgetBlock<V> {
             }
             _ => Err(HostError::Unsupported),
         }
+    }
+    fn set_visible(&self, visible: bool, cx: &mut App) {
+        self.view.update(cx, |v, cx| v.set_widget_visible(visible, cx));
     }
     fn spec(&self, _: &App) -> BlockSpec {
         self.spec.clone()

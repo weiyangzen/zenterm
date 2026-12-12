@@ -2,7 +2,7 @@
 //! status dots, `⎇ branch` pills, live CWD chip, `[+]` / `[▾ +wt]`).
 
 use super::env_tag::env_tag_width;
-use super::l1::{L1Info, separators};
+use super::l1::{L1Info, TAB_OVERSCAN_PX, separators};
 use super::paint::{self, Icon};
 use super::text::{TextCache, TextRole};
 use super::{Hover, Layer, TwoLayerTabBar};
@@ -162,14 +162,34 @@ impl TwoLayerTabBar {
         };
         let to_vp = |x: f32| m.flare + x - scroll;
 
+        // Viewport virtualization (`CHR-017`): only build GPUI Div trees and running-dot
+        // animations for L2 tabs intersecting `[-TAB_OVERSCAN_PX, vp_w + TAB_OVERSCAN_PX]`
+        // (plus active, dragged, or actively renamed tabs).
         let n = self.snapshot.tabs.len();
+        let vis_lo = -TAB_OVERSCAN_PX;
+        let vis_hi = vp_w + TAB_OVERSCAN_PX;
+        let is_renaming = |i: usize| {
+            self.rename
+                .as_ref()
+                .is_some_and(|r| matches!(&r.target, TabHit::Tab(tid) if *tid == self.snapshot.tabs[i].id))
+        };
         let mut order: Vec<usize> = (0..n)
-            .filter(|&i| Some(i) != active && Some(i) != frame.dragging)
+            .filter(|&i| {
+                if Some(i) == active || Some(i) == frame.dragging {
+                    return false;
+                }
+                if is_renaming(i) {
+                    return true;
+                }
+                let x = to_vp(frame.shown_x[i]);
+                let w = frame.slots[i].w;
+                x + w >= vis_lo && x <= vis_hi
+            })
             .collect();
         order.extend(active.filter(|&a| Some(a) != frame.dragging));
         order.extend(frame.dragging);
 
-        let mut tabs: Vec<AnyElement> = Vec::with_capacity(2 * n + 2);
+        let mut tabs: Vec<AnyElement> = Vec::with_capacity(order.len() * 2 + 2);
         tabs.extend(separators(
             &m,
             sm,
@@ -177,6 +197,7 @@ impl TwoLayerTabBar {
             &frame.slots,
             |i| Some(i) == active || Some(i) == frame.dragging || self.is_hovered(Layer::Two, i),
             &to_vp,
+            vp_w,
             hair,
             self.palette.hairline_subtle,
         ));

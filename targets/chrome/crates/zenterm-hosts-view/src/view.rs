@@ -98,6 +98,7 @@ pub struct HostsView {
     focus: FocusHandle,
     active_input: Option<InputTarget>,
     host_port_text: String,
+    visible: bool,
     _poll: Task<()>,
 }
 
@@ -118,7 +119,10 @@ impl HostsView {
             loop {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 let ok = this.update(cx, |v, cx| {
-                    if v.model.section == HostsSection::Tunnels && !v.model.active_tunnels.is_empty() {
+                    if v.visible
+                        && v.model.section == HostsSection::Tunnels
+                        && !v.model.active_tunnels.is_empty()
+                    {
                         v.model.refresh_active_tunnels();
                         cx.notify();
                     }
@@ -135,7 +139,20 @@ impl HostsView {
             focus: cx.focus_handle(),
             active_input: None,
             host_port_text: "22".into(),
+            visible: true,
             _poll: poll,
+        }
+    }
+
+    /// Gate the 1 s active-tunnel poll when hidden in an inactive tab or off-screen (`CHR-018`).
+    pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if self.visible == visible {
+            return;
+        }
+        self.visible = visible;
+        if visible && self.model.section == HostsSection::Tunnels && !self.model.active_tunnels.is_empty() {
+            self.model.refresh_active_tunnels();
+            cx.notify();
         }
     }
 
@@ -500,11 +517,8 @@ impl HostsView {
         }
         let k = &ev.keystroke;
         let mods = &k.modifiers;
-        let primary = zenterm_view_api::platform::is_primary_edit_modifier(
-            mods.control,
-            mods.alt,
-            mods.platform,
-        );
+        let primary =
+            zenterm_view_api::platform::is_primary_edit_modifier(mods.control, mods.alt, mods.platform);
         let is_port = matches!(
             self.active_input,
             Some(
@@ -3245,5 +3259,8 @@ impl BlockView for HostsBlock {
     }
     fn spec(&self, _cx: &App) -> BlockSpec {
         self.spec.clone()
+    }
+    fn set_visible(&self, visible: bool, cx: &mut App) {
+        self.view.update(cx, |v, cx| v.set_visible(visible, cx));
     }
 }

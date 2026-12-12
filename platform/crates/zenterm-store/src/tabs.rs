@@ -1,5 +1,5 @@
 //! Layer-2 tab and per-tab layout persistence.
-use crate::codec::{json_col, to_json, version_col, version_param};
+use crate::codec::{deep_json_col, json_col, to_json, version_col, version_param};
 use crate::error::Result;
 use crate::store::Store;
 use crate::workspaces::{load_workspace, store_workspace};
@@ -66,6 +66,44 @@ impl Store {
         })
     }
 
+    /// Bulk-insert or update many tabs in a single transaction (`PLT-018` / `MST-018`).
+    pub fn put_tabs_batch(&self, tabs: &[Tab]) -> Result<()> {
+        if tabs.is_empty() {
+            return Ok(());
+        }
+        let encoded: Vec<(String, String)> = tabs
+            .iter()
+            .map(|t| Ok((to_json("tab.kind", &t.kind)?, to_json("tab.meta", &t.meta)?)))
+            .collect::<Result<_>>()?;
+        self.write(|tx| {
+            let mut st = tx.prepare_cached(
+                "INSERT INTO tabs (id, workspace_id, kind, title, root_path, sort_order, meta, version)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 + 1)
+                 ON CONFLICT (id) DO UPDATE SET
+                     workspace_id = excluded.workspace_id,
+                     kind = excluded.kind,
+                     title = excluded.title,
+                     root_path = excluded.root_path,
+                     sort_order = excluded.sort_order,
+                     meta = excluded.meta,
+                     version = max(tabs.version + 1, excluded.version)",
+            )?;
+            for (t, (kind, meta)) in tabs.iter().zip(&encoded) {
+                st.execute(params![
+                    t.id.as_str(),
+                    t.workspace_id.as_str(),
+                    kind,
+                    t.title,
+                    t.root_path,
+                    t.order,
+                    meta,
+                    version_param(t.version),
+                ])?;
+            }
+            Ok(())
+        })
+    }
+
     /// Fetch a tab by id.
     pub fn get_tab(&self, id: &TabId) -> Result<Option<Tab>> {
         self.read(|c| load_tab(c, id))
@@ -77,6 +115,36 @@ impl Store {
             let mut st = c.prepare_cached(select_tab!("WHERE workspace_id = ?1 ORDER BY sort_order, id"))?;
             let rows = st.query_map([ws.as_str()], row_to_tab)?;
             Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+    }
+
+    /// Count tabs grouped by `workspace_id` in one indexed scan (`PLT-018`).
+    pub fn count_tabs_by_workspace(&self) -> Result<std::collections::HashMap<WorkspaceId, usize>> {
+        self.read(|c| {
+            let mut st = c.prepare_cached("SELECT workspace_id, count(*) FROM tabs GROUP BY workspace_id")?;
+            let mut rows = st.query([])?;
+            let mut out = std::collections::HashMap::new();
+            while let Some(r) = rows.next()? {
+                let ws: String = r.get(0)?;
+                let count: i64 = r.get(1)?;
+                out.insert(WorkspaceId::new(ws), usize::try_from(count.max(0)).unwrap_or(0));
+            }
+            Ok(out)
+        })
+    }
+
+    /// Update `sort_order` for many tabs in a single `IMMEDIATE` transaction (`PLT-018`).
+    pub fn batch_update_tab_orders(&self, updates: &[(TabId, i64)]) -> Result<()> {
+        if updates.is_empty() {
+            return Ok(());
+        }
+        self.write(|tx| {
+            let mut st =
+                tx.prepare_cached("UPDATE tabs SET sort_order = ?1, version = version + 1 WHERE id = ?2")?;
+            for (id, order) in updates {
+                st.execute(params![order, id.as_str()])?;
+            }
+            Ok(())
         })
     }
 
@@ -127,7 +195,7 @@ impl Store {
                 .query_row([tab.as_str()], |r| {
                     Ok(LayoutRecord {
                         tab_id: TabId::new(r.get::<_, String>(0)?),
-                        tree: json_col(r, 1)?,
+                        tree: deep_json_col(r, 1)?,
                         version: version_col(r, 2)?,
                     })
                 })

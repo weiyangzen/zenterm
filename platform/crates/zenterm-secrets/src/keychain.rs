@@ -73,8 +73,7 @@ mod imp {
     }
 
     pub(super) fn get(service: &str, account: &str) -> Result<Option<SecretString>, SecretError> {
-        let opts =
-            PasswordOptions::new_generic_password(&KeychainStore::service_name(service), account);
+        let opts = PasswordOptions::new_generic_password(&KeychainStore::service_name(service), account);
         match generic_password(opts) {
             Ok(bytes) => String::from_utf8(bytes)
                 .map(|s| Some(SecretString::from(s)))
@@ -84,11 +83,7 @@ mod imp {
         }
     }
 
-    pub(super) fn set(
-        service: &str,
-        account: &str,
-        secret: &SecretString,
-    ) -> Result<(), SecretError> {
+    pub(super) fn set(service: &str, account: &str, secret: &SecretString) -> Result<(), SecretError> {
         set_generic_password(
             &KeychainStore::service_name(service),
             account,
@@ -143,9 +138,7 @@ mod imp {
                     SecretError::Backend(msg)
                 }
             }
-            oo7::dbus::Error::Dismissed => {
-                SecretError::Backend("system keyring prompt was dismissed".into())
-            }
+            oo7::dbus::Error::Dismissed => SecretError::Backend("system keyring prompt was dismissed".into()),
             other => {
                 let msg = other.to_string();
                 if msg.to_ascii_lowercase().contains("locked") {
@@ -158,11 +151,7 @@ mod imp {
     }
 
     fn attrs<'a>(svc: &'a str, account: &'a str) -> std::collections::HashMap<&'static str, &'a str> {
-        std::collections::HashMap::from([
-            ("application", APP_ID),
-            ("service", svc),
-            ("account", account),
-        ])
+        std::collections::HashMap::from([("application", APP_ID), ("service", svc), ("account", account)])
     }
 
     async fn open_collection() -> Result<oo7::dbus::Collection<'static>, SecretError> {
@@ -214,11 +203,7 @@ mod imp {
         })
     }
 
-    pub(super) fn set(
-        service: &str,
-        account: &str,
-        secret: &SecretString,
-    ) -> Result<(), SecretError> {
+    pub(super) fn set(service: &str, account: &str, secret: &SecretString) -> Result<(), SecretError> {
         if !has_session_bus() {
             return Err(SecretError::Unavailable);
         }
@@ -267,8 +252,8 @@ mod imp {
     use secrecy::{ExposeSecret, SecretString};
     use windows_sys::Win32::Foundation::ERROR_NOT_FOUND;
     use windows_sys::Win32::Security::Credentials::{
-        CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree,
-        CredReadW, CredWriteW,
+        CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree, CredReadW,
+        CredWriteW,
     };
     use zeroize::Zeroize;
 
@@ -425,11 +410,7 @@ mod imp {
         }
     }
 
-    pub(super) fn set(
-        service: &str,
-        account: &str,
-        secret: &SecretString,
-    ) -> Result<(), SecretError> {
+    pub(super) fn set(service: &str, account: &str, secret: &SecretString) -> Result<(), SecretError> {
         let base = encode_win_target(&KeychainStore::service_name(service), account);
         let prev_chunks = read_raw(&base)
             .ok()
@@ -499,11 +480,7 @@ mod imp {
         Err(SecretError::Unavailable)
     }
 
-    pub(super) fn set(
-        _service: &str,
-        _account: &str,
-        _secret: &SecretString,
-    ) -> Result<(), SecretError> {
+    pub(super) fn set(_service: &str, _account: &str, _secret: &SecretString) -> Result<(), SecretError> {
         Err(SecretError::Unavailable)
     }
 
@@ -601,7 +578,9 @@ mod tests {
     fn linux_locked_collection_fails_closed() {
         assert!(!KeychainStore::is_supported_runtime());
         let k = KeychainStore::new();
-        let err = k.get("probe", "locked").expect_err("locked keyring must fail closed");
+        let err = k
+            .get("probe", "locked")
+            .expect_err("locked keyring must fail closed");
         match err {
             SecretError::Backend(msg) if msg.to_ascii_lowercase().contains("locked") => {}
             other => panic!("expected locked SecretError::Backend, got: {other:?}"),
@@ -649,7 +628,10 @@ mod tests {
         // 1. Short Unicode secret
         let s1 = SecretString::from("win-roundtrip-v161-\u{4f60}\u{597d}-!".to_owned());
         k.set(svc, &acct, &s1).unwrap();
-        assert_eq!(k.get(svc, &acct).unwrap().unwrap().expose_secret(), s1.expose_secret());
+        assert_eq!(
+            k.get(svc, &acct).unwrap().unwrap().expose_secret(),
+            s1.expose_secret()
+        );
 
         // 2. Multi-chunk secret (> 2400 B CRED_MAX_CREDENTIAL_BLOB_SIZE margin)
         let big_str = format!("BEGIN-{}-END", "AbCdEf0123456789".repeat(350));

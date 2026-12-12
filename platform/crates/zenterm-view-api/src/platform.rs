@@ -49,11 +49,7 @@ pub const fn is_link_open_modifier(control: bool, platform: bool) -> bool {
 /// Selects a short macOS vs Linux/Windows keyboard shortcut hint string for UI chrome labels.
 #[inline]
 pub const fn shortcut_hint(macos: &'static str, other: &'static str) -> &'static str {
-    if cfg!(target_os = "macos") {
-        macos
-    } else {
-        other
-    }
+    if cfg!(target_os = "macos") { macos } else { other }
 }
 
 /// Returns the platform label for the OS display name in Settings copy.

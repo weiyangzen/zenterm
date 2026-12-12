@@ -7,7 +7,7 @@
 //! mounts views for the blocks it describes.
 
 use anyhow::Context as _;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Arc;
 use zenterm_core::{Block, LayoutRecord, Tab, Workspace, new_id};
 use zenterm_cwd::{ActiveContext, HotCwdBus, RootRef};
@@ -54,11 +54,18 @@ pub enum CloseBlock {
     },
 }
 
+/// Default bound on cached in-memory tab layouts (`CHR-018`). Cold tabs are evicted from
+/// RAM while their SQLite `layouts` and `blocks` rows stay untouched and reload on demand.
+pub const DEFAULT_MAX_CACHED_TABS: usize = 32;
+
 /// Headless shell state. See the module docs.
 pub struct ShellCore {
     model: WorkspaceModel,
     bus: Arc<HotCwdBus>,
     tabs: HashMap<TabId, TabPanes>,
+    block_to_tab: HashMap<BlockId, TabId>,
+    tab_lru: VecDeque<TabId>,
+    max_cached_tabs: usize,
     default_kind: String,
 }
 
@@ -66,6 +73,7 @@ impl std::fmt::Debug for ShellCore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ShellCore")
             .field("tabs", &self.tabs.len())
+            .field("cached_blocks", &self.block_to_tab.len())
             .field("default_kind", &self.default_kind)
             .finish_non_exhaustive()
     }
@@ -78,7 +86,51 @@ impl ShellCore {
             model,
             bus,
             tabs: HashMap::new(),
+            block_to_tab: HashMap::new(),
+            tab_lru: VecDeque::new(),
+            max_cached_tabs: DEFAULT_MAX_CACHED_TABS,
             default_kind: default_kind.to_owned(),
+        }
+    }
+
+    /// Override the bounded in-memory cached tab limit (`>= 1`).
+    pub fn with_max_cached_tabs(mut self, limit: usize) -> Self {
+        self.max_cached_tabs = limit.max(1);
+        self
+    }
+
+    /// Number of Layer-2 tabs currently hydrated in memory.
+    pub fn cached_tab_count(&self) -> usize {
+        self.tabs.len()
+    }
+
+    fn touch_tab_lru(&mut self, tab: &TabId) {
+        if self.tab_lru.back() == Some(tab) {
+            return;
+        }
+        if let Some(pos) = self.tab_lru.iter().position(|t| t == tab) {
+            self.tab_lru.remove(pos);
+        }
+        self.tab_lru.push_back(tab.clone());
+    }
+
+    fn evict_cold_tabs(&mut self, keep: Option<&TabId>) {
+        let active = self.active_tab_id();
+        let mut attempts = self.tab_lru.len();
+        while self.tabs.len() > self.max_cached_tabs && attempts > 0 {
+            attempts -= 1;
+            let Some(cand) = self.tab_lru.pop_front() else {
+                break;
+            };
+            if keep == Some(&cand) || active.as_ref() == Some(&cand) {
+                self.tab_lru.push_back(cand);
+                continue;
+            }
+            if let Some(panes) = self.tabs.remove(&cand) {
+                for b in panes.specs.keys() {
+                    self.block_to_tab.remove(b);
+                }
+            }
         }
     }
 
@@ -133,26 +185,49 @@ impl ShellCore {
         self.tabs.values().flat_map(|p| p.specs.values())
     }
 
-    /// Spec of a block in any restored tab.
+    /// Spec of a block in any restored tab (O(1) via reverse index).
     pub fn spec(&self, block: &BlockId) -> Option<&BlockSpec> {
-        self.tabs.values().find_map(|p| p.specs.get(block))
+        let tab = self.block_to_tab.get(block)?;
+        self.tabs.get(tab)?.specs.get(block)
     }
 
-    /// Tab holding `block`.
+    /// Tab holding `block` (O(1) via reverse index).
     pub fn tab_of(&self, block: &BlockId) -> Option<TabId> {
-        self.tabs
-            .iter()
-            .find(|(_, p)| p.specs.contains_key(block))
-            .map(|(t, _)| t.clone())
+        self.block_to_tab.get(block).cloned()
     }
 
-    /// Workspace owning `tab`.
+    /// Workspace owning `tab` (O(1) via workspace model index).
     pub fn workspace_of(&self, tab: &TabId) -> Option<WorkspaceId> {
-        self.model
-            .workspaces()
-            .into_iter()
-            .find(|w| w.tab_order.contains(tab))
-            .map(|w| w.id)
+        self.model.workspace_of_tab(tab)
+    }
+
+    /// Ensure `block`'s owning tab is loaded in memory (waking a hibernated tab from SQLite
+    /// on demand) and return its [`TabId`], or `None` if no such block exists in the store.
+    pub fn ensure_block_loaded(&mut self, block: &BlockId) -> Option<TabId> {
+        if let Some(tab) = self.block_to_tab.get(block).cloned() {
+            self.touch_tab_lru(&tab);
+            return Some(tab);
+        }
+        let row = self.model.store().get_block(block).ok().flatten()?;
+        self.model.workspace_of_tab(&row.tab_id)?;
+        let tab = self.model.store().get_tab(&row.tab_id).ok().flatten()?;
+        self.ensure_tab(&tab).ok()?;
+        self.block_to_tab.get(block).cloned()
+    }
+
+    /// Ensure `tab_id` is hydrated in memory (restoring from SQLite on demand).
+    pub fn ensure_tab_by_id(&mut self, tab_id: &TabId) -> anyhow::Result<Option<&TabPanes>> {
+        if self.tabs.contains_key(tab_id) {
+            self.touch_tab_lru(tab_id);
+            return Ok(self.tabs.get(tab_id));
+        }
+        if self.model.workspace_of_tab(tab_id).is_none() {
+            return Ok(None);
+        }
+        let Some(tab) = self.model.store().get_tab(tab_id)? else {
+            return Ok(None);
+        };
+        self.ensure_tab(&tab).map(Some)
     }
 
     /// Restore every tab of `ws` (store → layout), creating default panes where none exist.
@@ -174,8 +249,13 @@ impl ShellCore {
                     self.default_panes(tab)?
                 }
             };
+            for id in panes.specs.keys() {
+                self.block_to_tab.insert(id.clone(), tab.id.clone());
+            }
             self.tabs.insert(tab.id.clone(), panes);
         }
+        self.touch_tab_lru(&tab.id);
+        self.evict_cold_tabs(Some(&tab.id));
         self.tabs
             .get(&tab.id)
             .context("tab panes vanished while restoring")
@@ -301,7 +381,8 @@ impl ShellCore {
             return Err(e);
         }
         if let Some(panes) = self.tabs.get_mut(tab) {
-            panes.specs.insert(id, spec);
+            panes.specs.insert(id.clone(), spec);
+            self.block_to_tab.insert(id, tab.clone());
         }
         if let Some(old) = old_overlay {
             // `SetEphemeral` already dropped it from the layout.
@@ -375,7 +456,9 @@ impl ShellCore {
         }
         if let Some(panes) = self.tabs.get_mut(tab) {
             for spec in specs {
-                panes.specs.insert(spec.block_id.clone(), spec);
+                let id = spec.block_id.clone();
+                panes.specs.insert(id.clone(), spec);
+                self.block_to_tab.insert(id, tab.clone());
             }
         }
         Ok(new_ids)
@@ -480,6 +563,7 @@ impl ShellCore {
         if let Some(p) = self.tabs.get_mut(tab) {
             p.specs.remove(block);
         }
+        self.block_to_tab.remove(block);
         self.model.store().delete_block(block)?;
         self.bus.remove_block(block);
         Ok(())
@@ -487,7 +571,7 @@ impl ShellCore {
 
     /// Close `block`. The last pane of a tab is never removed here.
     pub fn close_block(&mut self, block: &BlockId) -> anyhow::Result<CloseBlock> {
-        let tab = self.tab_of(block).context("unknown block")?;
+        let tab = self.ensure_block_loaded(block).context("unknown block")?;
         // The freed space is shared proportionally among the row (V13 §2.2).
         match self.apply(&tab, &LayoutAction::Close { block: block.clone() }) {
             Ok(()) => {}
@@ -502,7 +586,7 @@ impl ShellCore {
 
     /// Focus `block` in its tab (moving it to the MRU front) and tell the bus.
     pub fn focus(&mut self, block: &BlockId) -> anyhow::Result<()> {
-        let tab = self.tab_of(block).context("unknown block")?;
+        let tab = self.ensure_block_loaded(block).context("unknown block")?;
         let panes = self.tabs.get(&tab).context("unknown tab")?;
         if panes.layout.ephemeral.as_ref() == Some(block) {
             // The overlay is not part of the focus stack; it still becomes the hot block.
@@ -528,7 +612,7 @@ impl ShellCore {
     /// Drag-and-drop: move `block` next to `target` (side zones: a proportional close and
     /// add, V13 §2.2) or swap (centre).
     pub fn move_block(&mut self, block: &BlockId, target: &BlockId, zone: DropZone) -> anyhow::Result<()> {
-        let tab = self.tab_of(block).context("unknown block")?;
+        let tab = self.ensure_block_loaded(block).context("unknown block")?;
         match zone.direction() {
             Some(dir) if block != target => self.apply_all(
                 &tab,
@@ -594,7 +678,8 @@ impl ShellCore {
             return Err(e);
         }
         if let Some(panes) = self.tabs.get_mut(tab) {
-            panes.specs.insert(id, spec);
+            panes.specs.insert(id.clone(), spec);
+            self.block_to_tab.insert(id, tab.clone());
         }
         Ok(())
     }
@@ -656,7 +741,7 @@ impl ShellCore {
         block: &BlockId,
         updates: &serde_json::Map<String, serde_json::Value>,
     ) -> anyhow::Result<bool> {
-        let Some(tab) = self.tab_of(block) else {
+        let Some(tab) = self.ensure_block_loaded(block) else {
             return Ok(false);
         };
         let Some(spec) = self.tabs.get_mut(&tab).and_then(|p| p.specs.get_mut(block)) else {
@@ -706,10 +791,11 @@ impl ShellCore {
         }
     }
 
-    /// Restore the active tab and push the active context + focused block to the bus.
+    /// Restore ONLY the active tab (never eagerly hydrating all 512 tabs of a workspace,
+    /// `CHR-018`) and push the active context + focused block to the bus.
     pub fn refresh(&mut self) -> anyhow::Result<()> {
-        if let Some(ws) = self.model.active_id().cloned() {
-            self.ensure_workspace(&ws)?;
+        if let Some(tab) = self.active_tab() {
+            self.ensure_tab(&tab)?;
         }
         self.bus.set_context(self.active_context());
         self.bus.set_focus(self.focused());
@@ -718,22 +804,26 @@ impl ShellCore {
 
     /// Drop panes of tabs the model no longer has; returns their blocks (to unmount).
     pub fn forget_closed(&mut self) -> Vec<BlockId> {
-        let live: std::collections::HashSet<TabId> = self
-            .model
-            .workspaces()
-            .into_iter()
-            .flat_map(|w| w.tab_order)
+        let dead: Vec<TabId> = self
+            .tabs
+            .keys()
+            .filter(|t| self.model.workspace_of_tab(t).is_none())
+            .cloned()
             .collect();
-        let dead: Vec<TabId> = self.tabs.keys().filter(|t| !live.contains(*t)).cloned().collect();
         let mut gone = Vec::new();
-        for t in dead {
-            if let Some(p) = self.tabs.remove(&t) {
+        if dead.is_empty() {
+            return gone;
+        }
+        for t in &dead {
+            if let Some(p) = self.tabs.remove(t) {
                 for b in p.specs.into_keys() {
+                    self.block_to_tab.remove(&b);
                     self.bus.remove_block(&b);
                     gone.push(b);
                 }
             }
         }
+        self.tab_lru.retain(|t| self.tabs.contains_key(t));
         gone
     }
 
@@ -1019,5 +1109,53 @@ mod tests {
         f.core.refresh().expect("refresh");
         assert_eq!(f.core.forget_closed(), blocks);
         assert!(f.core.panes(&t).is_none());
+    }
+
+    #[test]
+    fn refresh_restores_only_active_tab_and_evicts_cold_tabs_lru() {
+        use zenterm_workspace_model::ModelLimits;
+        let store = Arc::new(Store::open_in_memory().expect("store"));
+        let dir = tempfile::tempdir().expect("tmp");
+        let mut model =
+            WorkspaceModel::load_with_limits(store.clone(), ModelLimits::scale_default()).expect("model");
+        let ws = match model.open_folder(dir.path(), ConnectionRef::Local).expect("open") {
+            OpenOutcome::Opened(id) => id,
+            _ => panic!("expected Opened"),
+        };
+        let mut tab_ids = vec![model.active_tab(&ws).expect("main").id];
+        for _ in 0..49 {
+            tab_ids.push(model.new_term_tab(&ws).expect("tab"));
+        }
+        assert_eq!(tab_ids.len(), 50);
+
+        // Cold open with 50 tabs in SQLite: refresh() must hydrate ONLY the active tab (1, not 50!).
+        let cold_model =
+            WorkspaceModel::load_with_limits(store.clone(), ModelLimits::scale_default()).expect("reload");
+        let mut core = ShellCore::new(cold_model, HotCwdBus::new("/h"), view_kind::TERM);
+        core.refresh().expect("refresh");
+        assert_eq!(
+            core.cached_tab_count(),
+            1,
+            "refresh() must hydrate ONLY the active tab"
+        );
+
+        // Remember the block on tab 0, then cycle through all 50 tabs.
+        core.model_mut().activate_tab(&tab_ids[0]).expect("act 0");
+        core.refresh().expect("refresh 0");
+        let block0 = core.focused().expect("block 0");
+        for tid in &tab_ids[1..] {
+            core.model_mut().activate_tab(tid).expect("act");
+            core.refresh().expect("refresh");
+            assert!(
+                core.cached_tab_count() <= DEFAULT_MAX_CACHED_TABS,
+                "cached tabs {} exceeded cap {}",
+                core.cached_tab_count(),
+                DEFAULT_MAX_CACHED_TABS
+            );
+        }
+        // Tab 0 was evicted from RAM cache, but SQLite rows survive and wake on demand.
+        assert!(core.panes(&tab_ids[0]).is_none());
+        assert_eq!(core.ensure_block_loaded(&block0), Some(tab_ids[0].clone()));
+        assert!(core.spec(&block0).is_some());
     }
 }

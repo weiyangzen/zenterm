@@ -54,6 +54,119 @@ pub struct Settings {
     pub env: EnvLayer,
     /// Terminal crash recovery (`[term]`, `blueprints/V12_FIXES_SPEC.md` §4).
     pub term: TermSettings,
+    /// Extreme-scale capacity, LRU pane hibernation, canvas virtualization, ring buffers and
+    /// FD limit defaults (`[scale]`, `blueprints/V170_EXTREME_SCALE_SPEC.md` §2).
+    pub scale: ScaleSettings,
+}
+
+/// `[scale]`: extreme-scale runtime budgets activated by default on zero-flag startup.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ScaleSettings {
+    /// Maximum Layer-1 workspaces ("tabs").
+    pub max_workspaces: usize,
+    /// Maximum Layer-2 pages ("tabs") per workspace.
+    pub max_tabs_per_workspace: usize,
+    /// Maximum blocks/panes allowed per single page.
+    pub max_blocks_per_tab: usize,
+    /// Maximum live mounted `BlockView`s retained in the LRU pool (cold panes hibernate cleanly).
+    pub max_mounted_panes: usize,
+    /// Single-page block count threshold above which the canvas switches to a virtualized grid viewport.
+    pub max_visible_tiles: usize,
+    /// Per-terminal SPSC PTY→VT ring buffer size in bytes.
+    pub vt_ring_bytes: usize,
+    /// Per-durable-job replay ring size in bytes passed to `zenterm-jobd`.
+    pub job_ring_bytes: usize,
+    /// Target soft `RLIMIT_NOFILE` applied at startup to both `zenterm-desktop` and `zenterm-jobd`.
+    pub nofile_limit: u64,
+    /// Minimum readable tile width (logical px) in virtualized dense-canvas mode.
+    pub min_tile_width: f32,
+    /// Minimum readable tile height (logical px) in virtualized dense-canvas mode.
+    pub min_tile_height: f32,
+}
+
+impl Default for ScaleSettings {
+    fn default() -> Self {
+        Self {
+            max_workspaces: 512,
+            max_tabs_per_workspace: 512,
+            max_blocks_per_tab: 256,
+            max_mounted_panes: 48,
+            max_visible_tiles: 36,
+            vt_ring_bytes: 512 * 1024,
+            job_ring_bytes: 512 * 1024,
+            nofile_limit: 65_536,
+            min_tile_width: 240.0,
+            min_tile_height: 160.0,
+        }
+    }
+}
+
+impl ScaleSettings {
+    /// Validate scale bounds.
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        if !(1..=4096).contains(&self.max_workspaces) {
+            return Err(ConfigError::Invalid(format!(
+                "scale.max_workspaces {} outside 1..=4096",
+                self.max_workspaces
+            )));
+        }
+        if !(1..=4096).contains(&self.max_tabs_per_workspace) {
+            return Err(ConfigError::Invalid(format!(
+                "scale.max_tabs_per_workspace {} outside 1..=4096",
+                self.max_tabs_per_workspace
+            )));
+        }
+        if !(1..=1024).contains(&self.max_blocks_per_tab) {
+            return Err(ConfigError::Invalid(format!(
+                "scale.max_blocks_per_tab {} outside 1..=1024",
+                self.max_blocks_per_tab
+            )));
+        }
+        if !(4..=256).contains(&self.max_mounted_panes) {
+            return Err(ConfigError::Invalid(format!(
+                "scale.max_mounted_panes {} outside 4..=256",
+                self.max_mounted_panes
+            )));
+        }
+        if !(4..=64).contains(&self.max_visible_tiles) {
+            return Err(ConfigError::Invalid(format!(
+                "scale.max_visible_tiles {} outside 4..=64",
+                self.max_visible_tiles
+            )));
+        }
+        if !(65_536..=16_777_216).contains(&self.vt_ring_bytes) {
+            return Err(ConfigError::Invalid(format!(
+                "scale.vt_ring_bytes {} outside 65536..=16777216",
+                self.vt_ring_bytes
+            )));
+        }
+        if !(65_536..=16_777_216).contains(&self.job_ring_bytes) {
+            return Err(ConfigError::Invalid(format!(
+                "scale.job_ring_bytes {} outside 65536..=16777216",
+                self.job_ring_bytes
+            )));
+        }
+        if !(1024..=1_048_576).contains(&self.nofile_limit) {
+            return Err(ConfigError::Invalid(format!(
+                "scale.nofile_limit {} outside 1024..=1048576",
+                self.nofile_limit
+            )));
+        }
+        if !self.min_tile_width.is_finite() || !(120.0..=1200.0).contains(&self.min_tile_width) {
+            return Err(ConfigError::Invalid(format!(
+                "scale.min_tile_width {} outside 120..=1200",
+                self.min_tile_width
+            )));
+        }
+        if !self.min_tile_height.is_finite() || !(80.0..=900.0).contains(&self.min_tile_height) {
+            return Err(ConfigError::Invalid(format!(
+                "scale.min_tile_height {} outside 80..=900",
+                self.min_tile_height
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// `[term]`: terminal crash recovery and opt-in automation security switch.
@@ -97,6 +210,7 @@ impl Default for Settings {
             files_show_hidden: false,
             env: EnvLayer::default(),
             term: TermSettings::default(),
+            scale: ScaleSettings::default(),
         }
     }
 }
@@ -133,6 +247,7 @@ impl Settings {
             }
         }
         check_opt_str("default_shell", self.default_shell.as_deref())?;
+        self.scale.validate()?;
         Ok(())
     }
 }

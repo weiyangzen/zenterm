@@ -96,9 +96,21 @@ Deliver a blazing-fast, `#![forbid(unsafe_code)]` pure-Rust `files` explorer & p
   - estimate_basis: ConnVfsFactory auto-connect (~80) + async dual-pane refresh/scroll/polling/switcher/DnD (~380) + Sysinfo Disk/Net/Load + Processes badge (~120) + tests & gate (~100)
   - capability: [virtualized-files-view, ssh-tunnels-sftp-engine]
   - canon: [C-ZT-V161-GRILL-SPEC]
+- [x] [FIL-008] Visibility-Gated Side-View Polling (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.3): implement `BlockView::set_visible` on `FilesBlock`/`FilesView` (gating the 40 ms `POLL_INTERVAL` loop while hidden and catching up on `set_visible(true)`) and on `WidgetBlock`/`SysinfoView`/`ProcessesView` (suspending 1 s / 2 s telemetry sampling while hidden and refreshing immediately on becoming visible) so warm background tabs consume zero idle CPU
+  - layer: L3
+  - depends_on: [FIL-007, plt#PLT-018]
+  - owned_paths: targets/files/crates/zenterm-files-view/src/, targets/files/crates/zenterm-side-widgets/src/, verify/gates/gate_fil_v170_scale.sh
+  - oracle: verify/gates/gate_fil_v170_scale.sh
+  - tier: T1
+  - budget: loc<900
+  - est_loc: 220
+  - estimate_basis: FilesView/FilesBlock visible flag (~60) + SysinfoView/ProcessesView/WidgetBlock visible gate (~80) + unit tests & gate (~80)
+  - capability: [virtualized-files-view, extreme-scale-runtime]
+  - canon: [C-ZT-V170-SCALE-SPEC]
 
 ## Decisions
 
 - DECIDE auto_pin_on_file_open=true because `DEC-05` locks live Follow by default for directory browsing while preventing a background `cd` from interrupting active file reading/editing; else users lose scroll position mid-edit.
 - DECIDE zero_html_js_preview_engine=tree_sitter_plus_safe_cmark because rendering untrusted repository Markdown or SVG inside a WebView/Chromium engine opens XSS and SSRF vectors (`DEC-02`) and adds `> 200 MB` RAM; else pure-Rust GPUI text/vector layout renders code and docs in `< 5 MB` with zero script attack surface.
 - DECIDE safe_cd_hot_term_requires_ready_prompt=true because injecting `cd` bytes into a busy PTY running `vim`/`python`/`claude` corrupts the running program; gating on OSC 16162 `shell:state == "ready"` plus shell-specific quoting keeps bidirectional navigation safe; else offer "Open split terminal here" when busy.
+- DECIDE side_view_visibility_polling_gate=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.3) because `FilesView` (`40 ms`), `SysinfoView` (`1 s`), and `ProcessesView` (`2 s`) otherwise keep waking the UI/background executors even while mounted in warm background tabs; gating their loops on `BlockView::set_visible` yields zero idle overhead while immediately refreshing on tab switch.

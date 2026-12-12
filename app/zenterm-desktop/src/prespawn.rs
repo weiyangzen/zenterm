@@ -71,9 +71,11 @@ fn start(
         zenterm_window_shell::launch_specs(server.store.clone(), server.cwd.clone(), launch_dir.as_deref())
             .inspect_err(|e| tracing::debug!(error = %e, "no early shells"))
             .ok()?;
+    let cap = zenterm_config::ScaleSettings::default().max_visible_tiles.min(16);
     let specs: Vec<BlockSpec> = specs
         .into_iter()
         .filter(|s| s.view == view_kind::TERM && s.connection.is_local() && s.cwd.is_some())
+        .take(cap)
         .collect();
     if specs.is_empty() {
         return None;

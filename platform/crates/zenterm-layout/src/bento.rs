@@ -5,7 +5,7 @@
 //! horizontal chain); its **cells** are the children that are not splits on that axis.
 //! Balancing gives every cell of a chain the same share of the chain, independent of the
 //! window size, so resizing the window keeps the proportions.
-use crate::geometry::{cells, split_node};
+use crate::geometry::{cached_cells, cells, precompute_cells, split_node_cached};
 use crate::{
     Axis, BlockId, Direction, LayoutError, LayoutNode, LayoutState, MAX_RATIO, MIN_RATIO, NodeId, Rect,
 };
@@ -27,75 +27,100 @@ pub struct Divider {
     pub span: Rect,
 }
 
-/// Balanced ratio of a split on `axis`.
-fn balanced_ratio(first: &LayoutNode, second: &LayoutNode, axis: Axis) -> f32 {
-    let (a, b) = (cells(first, axis), cells(second, axis));
-    (a as f32 / (a + b) as f32).clamp(MIN_RATIO, MAX_RATIO)
-}
-
-/// Balance the chain rooted at `node` (every split reachable through same-axis links).
+/// Balance the chain rooted at `node` (every split reachable through same-axis links) — iterative O(N).
 fn balance_chain(node: &mut LayoutNode) {
-    let LayoutNode::Split {
-        axis,
-        ratio,
-        first,
-        second,
-        ..
-    } = node
-    else {
+    let LayoutNode::Split { axis, .. } = node else {
         return;
     };
     let axis = *axis;
-    *ratio = balanced_ratio(first, second, axis);
-    for child in [first.as_mut(), second.as_mut()] {
-        if matches!(child, LayoutNode::Split { axis: a, .. } if *a == axis) {
-            balance_chain(child);
+    let counts = precompute_cells(node);
+    let mut stack = vec![node];
+    while let Some(cur) = stack.pop() {
+        let LayoutNode::Split {
+            axis: a,
+            ratio,
+            first,
+            second,
+            ..
+        } = cur
+        else {
+            continue;
+        };
+        if *a != axis {
+            continue;
+        }
+        let ca = cached_cells(&counts, first.id(), axis);
+        let cb = cached_cells(&counts, second.id(), axis);
+        *ratio = (ca as f32 / (ca + cb) as f32).clamp(MIN_RATIO, MAX_RATIO);
+        stack.push(second.as_mut());
+        stack.push(first.as_mut());
+    }
+}
+
+/// Balance every chain of the tree — iterative O(N).
+fn balance_all(node: &mut LayoutNode) {
+    let counts = precompute_cells(node);
+    let mut stack = vec![node];
+    while let Some(cur) = stack.pop() {
+        if let LayoutNode::Split {
+            axis,
+            ratio,
+            first,
+            second,
+            ..
+        } = cur
+        {
+            let ca = cached_cells(&counts, first.id(), *axis);
+            let cb = cached_cells(&counts, second.id(), *axis);
+            *ratio = (ca as f32 / (ca + cb) as f32).clamp(MIN_RATIO, MAX_RATIO);
+            stack.push(second.as_mut());
+            stack.push(first.as_mut());
         }
     }
 }
 
-/// Balance every chain of the tree.
-fn balance_all(node: &mut LayoutNode) {
-    if let LayoutNode::Split {
-        axis,
-        ratio,
-        first,
-        second,
-        ..
-    } = node
-    {
-        *ratio = balanced_ratio(first, second, *axis);
-        balance_all(first);
-        balance_all(second);
+/// Splits from the root down to the node with `id` (inclusive), or `None` if absent — iterative O(N).
+fn path_to(root: &LayoutNode, id: NodeId) -> Option<Vec<&LayoutNode>> {
+    let mut parent: HashMap<NodeId, &LayoutNode> = HashMap::new();
+    let mut stack = vec![root];
+    let mut found = None;
+    while let Some(node) = stack.pop() {
+        if node.id() == id {
+            found = Some(node);
+            break;
+        }
+        if let LayoutNode::Split { first, second, .. } = node {
+            parent.insert(second.id(), node);
+            parent.insert(first.id(), node);
+            stack.push(second);
+            stack.push(first);
+        }
     }
+    let mut cur = found?;
+    let mut path = vec![cur];
+    while let Some(&p) = parent.get(&cur.id()) {
+        path.push(p);
+        cur = p;
+    }
+    path.reverse();
+    Some(path)
 }
 
-/// Splits from the root down to the node with `id` (inclusive), or `None` if absent.
-fn path_to(root: &LayoutNode, id: NodeId) -> Option<Vec<&LayoutNode>> {
-    if root.id() == id {
-        return Some(vec![root]);
-    }
-    if let LayoutNode::Split { first, second, .. } = root {
-        for c in [first.as_ref(), second.as_ref()] {
-            if let Some(mut p) = path_to(c, id) {
-                p.insert(0, root);
-                return Some(p);
-            }
+/// Rect of the node with `id` inside `rect` (the rect of `root`) — iterative O(N).
+fn rect_of(root: &LayoutNode, rect: Rect, gap: f32, id: NodeId) -> Option<Rect> {
+    let counts = precompute_cells(root);
+    let mut stack = vec![(root, rect)];
+    while let Some((node, r)) = stack.pop() {
+        if node.id() == id {
+            return Some(r);
+        }
+        if let LayoutNode::Split { first, second, .. } = node {
+            let (a, b) = split_node_cached(node, r, gap, &counts)?;
+            stack.push((second, b));
+            stack.push((first, a));
         }
     }
     None
-}
-
-/// Rect of the node with `id` inside `rect` (the rect of `node`).
-fn rect_of(node: &LayoutNode, rect: Rect, gap: f32, id: NodeId) -> Option<Rect> {
-    if node.id() == id {
-        return Some(rect);
-    }
-    let LayoutNode::Split { first, second, .. } = node else {
-        return None;
-    };
-    let (a, b) = split_node(node, rect, gap)?;
-    rect_of(first, a, gap, id).or_else(|| rect_of(second, b, gap, id))
 }
 
 fn along(r: Rect, axis: Axis) -> (f32, f32) {
@@ -105,26 +130,39 @@ fn along(r: Rect, axis: Axis) -> (f32, f32) {
     }
 }
 
-/// Smallest extent of `node` along `axis` when every pane is at least `min` (w, h).
-fn min_extent(node: &LayoutNode, axis: Axis, min: (f32, f32), gap: f32) -> f32 {
-    match node {
-        LayoutNode::Leaf { .. } => match axis {
-            Axis::Horizontal => min.0,
-            Axis::Vertical => min.1,
-        },
-        LayoutNode::Split {
-            axis: a,
-            first,
-            second,
-            ..
-        } => {
-            let (f, s) = (
-                min_extent(first, axis, min, gap),
-                min_extent(second, axis, min, gap),
-            );
-            if *a == axis { f + gap + s } else { f.max(s) }
+/// Smallest extent of `node` along `axis` when every pane is at least `min` (w, h) — iterative O(N).
+fn min_extent(root: &LayoutNode, axis: Axis, min: (f32, f32), gap: f32) -> f32 {
+    let leaf_min = match axis {
+        Axis::Horizontal => min.0,
+        Axis::Vertical => min.1,
+    };
+    let mut order: Vec<&LayoutNode> = Vec::new();
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        order.push(node);
+        if let LayoutNode::Split { first, second, .. } = node {
+            stack.push(first);
+            stack.push(second);
         }
     }
+    let mut vals: HashMap<NodeId, f32> = HashMap::with_capacity(order.len());
+    for node in order.into_iter().rev() {
+        let v = match node {
+            LayoutNode::Leaf { .. } => leaf_min,
+            LayoutNode::Split {
+                axis: a,
+                first,
+                second,
+                ..
+            } => {
+                let f = vals.get(&first.id()).copied().unwrap_or(leaf_min);
+                let s = vals.get(&second.id()).copied().unwrap_or(leaf_min);
+                if *a == axis { f + gap + s } else { f.max(s) }
+            }
+        };
+        vals.insert(node.id(), v);
+    }
+    vals.get(&root.id()).copied().unwrap_or(leaf_min)
 }
 
 impl LayoutState {
@@ -187,7 +225,7 @@ impl LayoutState {
         }
     }
 
-    /// Every divider of the tiled tree inside `bounds` (none while a pane is magnified).
+    /// Every divider of the tiled tree inside `bounds` (none while a pane is magnified) — iterative O(N) (`PLT-018`).
     pub fn dividers(&self, bounds: Rect, gap: f32) -> Vec<Divider> {
         let mut out = Vec::new();
         if self
@@ -197,7 +235,12 @@ impl LayoutState {
         {
             return out;
         }
-        fn walk(n: &LayoutNode, rect: Rect, gap: f32, out: &mut Vec<Divider>) {
+        let Some(root) = &self.root else {
+            return out;
+        };
+        let counts = precompute_cells(root);
+        let mut stack = vec![(root, bounds)];
+        while let Some((n, rect)) = stack.pop() {
             if let LayoutNode::Split {
                 id,
                 axis,
@@ -205,7 +248,7 @@ impl LayoutState {
                 second,
                 ..
             } = n
-                && let Some((a, b)) = split_node(n, rect, gap)
+                && let Some((a, b)) = split_node_cached(n, rect, gap, &counts)
             {
                 let gutter = match axis {
                     Axis::Horizontal => Rect::new(a.x + a.w, rect.y, b.x - (a.x + a.w), rect.h),
@@ -217,12 +260,9 @@ impl LayoutState {
                     gutter,
                     span: rect,
                 });
-                walk(first, a, gap, out);
-                walk(second, b, gap, out);
+                stack.push((second, b));
+                stack.push((first, a));
             }
-        }
-        if let Some(root) = &self.root {
-            walk(root, bounds, gap, &mut out);
         }
         out
     }
@@ -302,61 +342,105 @@ impl LayoutState {
     }
 }
 
-/// Cells of `node` along `axis`, in order.
-fn cell_nodes(node: &LayoutNode, axis: Axis, out: &mut Vec<NodeId>) {
-    match node {
-        LayoutNode::Split {
+/// Cells of `node` along `axis`, in order (iterative, `PLT-018`).
+fn cell_nodes(root: &LayoutNode, axis: Axis, out: &mut Vec<NodeId>) {
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        match node {
+            LayoutNode::Split {
+                axis: a,
+                first,
+                second,
+                ..
+            } if *a == axis => {
+                stack.push(second);
+                stack.push(first);
+            }
+            _ => out.push(node.id()),
+        }
+    }
+}
+
+/// Share of each cell of `node`'s chain on `axis` (product of the ratios down the chain) — iterative.
+fn shares(root: &LayoutNode, axis: Axis, init_scale: f32, out: &mut HashMap<NodeId, f32>) {
+    let mut stack = vec![(root, init_scale)];
+    while let Some((node, scale)) = stack.pop() {
+        match node {
+            LayoutNode::Split {
+                axis: a,
+                ratio,
+                first,
+                second,
+                ..
+            } if *a == axis => {
+                stack.push((second, scale * (1.0 - ratio)));
+                stack.push((first, scale * ratio));
+            }
+            _ => {
+                out.insert(node.id(), scale);
+            }
+        }
+    }
+}
+
+/// Set the ratios of `node`'s chain on `axis` so each cell gets `share[cell]` (relative) — iterative.
+fn set_shares(root: &mut LayoutNode, axis: Axis, share: &HashMap<NodeId, f32>) -> f32 {
+    // Pass 1 (immutable): compute total share of every same-axis subtree bottom-up.
+    let mut order: Vec<&LayoutNode> = Vec::new();
+    let mut stack = vec![&*root];
+    while let Some(node) = stack.pop() {
+        order.push(node);
+        if let LayoutNode::Split {
             axis: a,
             first,
             second,
             ..
-        } if *a == axis => {
-            cell_nodes(first, axis, out);
-            cell_nodes(second, axis, out);
+        } = node
+            && *a == axis
+        {
+            stack.push(first);
+            stack.push(second);
         }
-        _ => out.push(node.id()),
     }
-}
-
-/// Share of each cell of `node`'s chain on `axis` (product of the ratios down the chain).
-fn shares(node: &LayoutNode, axis: Axis, scale: f32, out: &mut HashMap<NodeId, f32>) {
-    match node {
-        LayoutNode::Split {
+    let mut totals: HashMap<NodeId, f32> = HashMap::with_capacity(order.len());
+    for node in order.into_iter().rev() {
+        let total = match node {
+            LayoutNode::Split {
+                axis: a,
+                first,
+                second,
+                ..
+            } if *a == axis => {
+                totals.get(&first.id()).copied().unwrap_or(0.0)
+                    + totals.get(&second.id()).copied().unwrap_or(0.0)
+            }
+            _ => share.get(&node.id()).copied().unwrap_or(0.0),
+        };
+        totals.insert(node.id(), total);
+    }
+    let root_total = totals.get(&root.id()).copied().unwrap_or(0.0);
+    // Pass 2 (mutable): assign ratios iteratively.
+    let mut mstack = vec![root];
+    while let Some(node) = mstack.pop() {
+        if let LayoutNode::Split {
             axis: a,
             ratio,
             first,
             second,
             ..
-        } if *a == axis => {
-            shares(first, axis, scale * ratio, out);
-            shares(second, axis, scale * (1.0 - ratio), out);
-        }
-        _ => {
-            out.insert(node.id(), scale);
-        }
-    }
-}
-
-/// Set the ratios of `node`'s chain on `axis` so each cell gets `share[cell]` (relative).
-/// Returns the chain's total share.
-fn set_shares(node: &mut LayoutNode, axis: Axis, share: &HashMap<NodeId, f32>) -> f32 {
-    match node {
-        LayoutNode::Split {
-            axis: a,
-            ratio,
-            first,
-            second,
-            ..
-        } if *a == axis => {
-            let f = set_shares(first, axis, share);
-            let s = set_shares(second, axis, share);
+        } = node
+            && *a == axis
+        {
+            let f = totals.get(&first.id()).copied().unwrap_or(0.0);
+            let s = totals.get(&second.id()).copied().unwrap_or(0.0);
             if f + s > 0.0 {
                 *ratio = (f / (f + s)).clamp(MIN_RATIO, MAX_RATIO);
             }
-            f + s
+            mstack.push(second.as_mut());
+            mstack.push(first.as_mut());
         }
-        _ => share.get(&node.id()).copied().unwrap_or(0.0),
     }
+    root_total
 }
 
 impl LayoutState {
@@ -589,15 +673,19 @@ impl LayoutState {
     }
 }
 
-/// The node with `id` below `node`.
-fn find(node: &LayoutNode, id: NodeId) -> Option<&LayoutNode> {
-    if node.id() == id {
-        return Some(node);
+/// The node with `id` below `root` (iterative, `PLT-018`).
+fn find(root: &LayoutNode, id: NodeId) -> Option<&LayoutNode> {
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        if node.id() == id {
+            return Some(node);
+        }
+        if let LayoutNode::Split { first, second, .. } = node {
+            stack.push(second);
+            stack.push(first);
+        }
     }
-    match node {
-        LayoutNode::Split { first, second, .. } => find(first, id).or_else(|| find(second, id)),
-        LayoutNode::Leaf { .. } => None,
-    }
+    None
 }
 
 /// `pos` moved onto the nearest of `lines` when within `threshold`, else unchanged.

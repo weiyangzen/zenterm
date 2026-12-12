@@ -5,7 +5,7 @@
 use serde_json::json;
 use zenterm_desktop::app::{apply_font_settings, spec_argv};
 use zenterm_desktop::zt::{META_ARGV, plan};
-use zenterm_desktop::{Mode, golden, parse_mode};
+use zenterm_desktop::{Mode, StartupOverrides, golden, parse_cli, parse_mode};
 use zenterm_view_api::host::HostRequest;
 use zenterm_view_api::{
     BlockId, BlockSpec, DesignTokens, HostError, LayoutControl, LayoutZone, Placement, ResizeTarget,
@@ -21,11 +21,33 @@ fn modes_parse() {
     assert_eq!(parse_mode(&[]), Ok(Mode::Normal));
     assert_eq!(parse_mode(&args(&["-psn_0_1234"])), Ok(Mode::Normal));
     assert_eq!(parse_mode(&args(&["--probe", "flood"])), Ok(Mode::Probe("flood".into())));
+    assert_eq!(parse_mode(&args(&["--probe", "extreme-scale"])), Ok(Mode::Probe("extreme-scale".into())));
     assert_eq!(
         parse_mode(&args(&["--golden", "main", "--theme", "light"])),
         Ok(Mode::Golden { dark: false })
     );
     assert_eq!(parse_mode(&args(&["--golden", "main"])), Ok(Mode::Golden { dark: true }));
+    let (mode, ov) = parse_cli(&args(&[
+        "--max-mounted-panes",
+        "64",
+        "--max-visible-tiles",
+        "24",
+        "--nofile-limit",
+        "32768",
+        "--ring-bytes",
+        "524288",
+    ]))
+    .expect("cli overrides");
+    assert_eq!(mode, Mode::Normal);
+    assert_eq!(
+        ov,
+        StartupOverrides {
+            max_mounted_panes: Some(64),
+            max_visible_tiles: Some(24),
+            nofile_limit: Some(32_768),
+            ring_bytes: Some(524_288),
+        }
+    );
 }
 
 #[test]

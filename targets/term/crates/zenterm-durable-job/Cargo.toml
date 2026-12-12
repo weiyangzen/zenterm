@@ -26,6 +26,7 @@ thread-priority = "3.1"
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.31", default-features = false, features = ["signal"] }
+rustix = { version = "1.1", default-features = false, features = ["std", "process"] }
 
 [target.'cfg(windows)'.dependencies]
 zenterm-secrets = { workspace = true }

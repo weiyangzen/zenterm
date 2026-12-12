@@ -619,7 +619,8 @@ impl SettingsView {
             return;
         }
         let primary = zenterm_view_api::platform::is_primary_edit_modifier(m.control, m.alt, m.platform);
-        let allow_text = zenterm_view_api::platform::is_text_input_char_modifier(m.control, m.alt, m.platform);
+        let allow_text =
+            zenterm_view_api::platform::is_text_input_char_modifier(m.control, m.alt, m.platform);
         if primary && ks.key.eq_ignore_ascii_case("c") {
             if let Some(e) = self.edit.as_ref() {
                 let is_secret = e.field == Field::Value

@@ -420,12 +420,21 @@ mod tests {
             "plain Ctrl+C is SIGINT"
         );
         assert_eq!(classify(&ks("ctrl-="), m, true), Some(PaneKey::Zoom(Zoom::In)));
-        assert_eq!(classify(&ks("ctrl-shift-="), m, true), Some(PaneKey::Zoom(Zoom::In)));
+        assert_eq!(
+            classify(&ks("ctrl-shift-="), m, true),
+            Some(PaneKey::Zoom(Zoom::In))
+        );
         assert_eq!(classify(&ks("ctrl-+"), m, true), Some(PaneKey::Zoom(Zoom::In)));
         assert_eq!(classify(&ks("ctrl--"), m, true), Some(PaneKey::Zoom(Zoom::Out)));
         assert_eq!(classify(&ks("ctrl-0"), m, true), Some(PaneKey::Zoom(Zoom::Reset)));
-        assert_eq!(classify(&ks("ctrl-shift-up"), m, true), Some(PaneKey::Prompt(PromptDir::Prev)));
-        assert_eq!(classify(&ks("ctrl-shift-down"), m, true), Some(PaneKey::Prompt(PromptDir::Next)));
+        assert_eq!(
+            classify(&ks("ctrl-shift-up"), m, true),
+            Some(PaneKey::Prompt(PromptDir::Prev))
+        );
+        assert_eq!(
+            classify(&ks("ctrl-shift-down"), m, true),
+            Some(PaneKey::Prompt(PromptDir::Next))
+        );
         for (chord, expected) in [
             ("ctrl-c", 0x03u8),
             ("ctrl-d", 0x04),

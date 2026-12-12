@@ -209,6 +209,9 @@ impl BlockView for FilesBlock {
     fn spec(&self, cx: &App) -> BlockSpec {
         self.view.read(cx).spec(&self.spec)
     }
+    fn set_visible(&self, visible: bool, cx: &mut App) {
+        self.view.update(cx, |v, cx| v.set_visible(visible, cx));
+    }
 }
 
 /// Factory for the standalone `preview` block.

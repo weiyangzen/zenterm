@@ -134,9 +134,11 @@ impl WindowShell {
                                         .child(icon(Icon::Folder, 15.0, c.text))
                                         .child("Open Local Folder…"),
                                 )
-                                .child(div().text_color(c.text_muted).child(
-                                    zenterm_view_api::platform::shortcut_hint("⇧⌘O", "Ctrl+Shift+O"),
-                                ))
+                                .child(
+                                    div().text_color(c.text_muted).child(
+                                        zenterm_view_api::platform::shortcut_hint("⇧⌘O", "Ctrl+Shift+O"),
+                                    ),
+                                )
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.open_picker = false;
                                     this.pick_folder(window, cx);
@@ -161,9 +163,11 @@ impl WindowShell {
                                         .child(icon(Icon::Server, 15.0, c.ring))
                                         .child("Quick Connect SSH / Host…"),
                                 )
-                                .child(div().text_color(c.text_muted).child(
-                                    zenterm_view_api::platform::shortcut_hint("⇧⌘K", "Ctrl+Shift+K"),
-                                ))
+                                .child(
+                                    div().text_color(c.text_muted).child(
+                                        zenterm_view_api::platform::shortcut_hint("⇧⌘K", "Ctrl+Shift+K"),
+                                    ),
+                                )
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.open_picker = false;
                                     this.open_command_palette(window, cx);

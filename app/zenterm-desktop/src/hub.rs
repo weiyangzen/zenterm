@@ -59,14 +59,28 @@ impl Hub {
         all.into_iter().filter_map(|(id, v)| Some((id, v.view().downcast::<T>().ok()?))).collect()
     }
 
-    /// Whether `block` is mounted.
+    /// Whether `block` is mounted OR persisted (hibernated) in the store (`MST-018`).
     pub fn contains(&self, block: &BlockId) -> bool {
-        self.bound().is_some_and(|b| b.blocks.view(block).is_some())
+        self.bound().is_some_and(|b| b.blocks.exists(block))
     }
 
-    /// The persisted spec of `block` (never reads the block's own entity).
+    /// The persisted spec of `block` (never reads the block's own entity; falls back to
+    /// SQLite when the block's tab is hibernated, `MST-018`).
     pub fn spec(&self, block: &BlockId, cx: &App) -> Option<BlockSpec> {
-        self.shell()?.upgrade()?.read(cx).core().spec(block).cloned()
+        let shell = self.shell()?.upgrade()?;
+        let core = shell.read(cx).core();
+        if let Some(spec) = core.spec(block) {
+            return Some(spec.clone());
+        }
+        let row = core.model().store().get_block(block).ok().flatten()?;
+        Some(BlockSpec {
+            block_id: row.id,
+            view: row.view,
+            connection: row.connection,
+            cwd: row.cwd,
+            meta: row.meta,
+            env: Vec::new(),
+        })
     }
 
     /// The header title the shell shows for `block` (shell / foreground process for a

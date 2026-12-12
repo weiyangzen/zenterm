@@ -247,7 +247,11 @@ fn is_windows_backslash_path(base: &str) -> bool {
 }
 
 fn join_dst(base: &str, name: &str) -> String {
-    let sep = if is_windows_backslash_path(base) { '\\' } else { '/' };
+    let sep = if is_windows_backslash_path(base) {
+        '\\'
+    } else {
+        '/'
+    };
     if base.ends_with(sep) {
         format!("{base}{name}")
     } else {

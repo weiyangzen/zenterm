@@ -177,6 +177,17 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - estimate_basis: async PendingBackend/ConnPhase connect & reconnect (~260) + deferred startup snippet + broadcast paste/toggle + local echo + search-bar offset (~140) + tests & gate (~120)
   - capability: [term-pty-durable, ssh-tunnels-sftp-engine]
   - canon: [C-ZT-V161-GRILL-SPEC]
+- [x] [TRM-015] Zero-Wakeup Idle VT Pipeline, `paint_layer` `BoundsTree` Isolation, Async Off-UI-Thread `POLL` & Compact Rings (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.2): eliminate the 50 ms idle wakeup storm in `zenterm-vt::VtPipeline::parse_loop` (`thread::park()` when idle with atomic `pending_tail` flush) and lower default `PipelineConfig::ring_bytes` from `4 MiB` to `512 KiB` (configurable via `ViewOptions::ring_bytes`); in `zenterm-term-view`, wrap `TermBlockView::paint_grid` Steps 0–4 inside `window.paint_layer(bounds, ...)` (collapsing ~4,000 GPUI `BoundsTree` insertions/pane into 1 while keeping cursor/IME/prompt ticks on top after the layer), implement `BlockView::set_visible` (pausing blink/pulse/poll and clearing `RowCache<RowPaint>` while hidden), and move `DurableBackend::proc_info` / `foreground_name` / `process_cwd` polling onto `cx.background_executor()` (zero blocking UDS RPC on GPUI main thread); in `zenterm-durable-job`, reduce `DEFAULT_RING_BYTES` to `512 KiB` and call `zenterm_config::raise_nofile_limit` in `zenterm-jobd` startup (plus `--nofile-limit`)
+  - layer: L3
+  - depends_on: [TRM-014, plt#PLT-018]
+  - owned_paths: targets/term/crates/zenterm-vt/src/, targets/term/crates/zenterm-term-view/src/, targets/term/crates/zenterm-durable-job/src/, verify/gates/gate_trm_v170_scale.sh
+  - oracle: verify/gates/gate_trm_v170_scale.sh
+  - tier: T1
+  - budget: loc<1800
+  - est_loc: 540
+  - estimate_basis: pipeline.rs zero-wakeup park & 512 KiB ring (~90) + term-view paint_layer/set_visible/async proc_info (~260) + durable-job ring & nofile raise (~60) + unit tests & gate (~130)
+  - capability: [term-pty-durable, extreme-scale-runtime]
+  - canon: [C-ZT-V170-SCALE-SPEC]
 
 ## Decisions
 
@@ -192,3 +203,6 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
 - DECIDE nerd_font_explicit_cascade=true (2026-12-07, `V141_FIXES_AND_INJECT_SPEC.md` §2.2) because macOS CoreText does not globally scan installed fonts for BMP PUA (`U+E000..=U+F8FF`) without an explicit `kCTFontCascadeListAttribute` entry (only piggybacking on Plane-15 scans like `U+F0D57`); attaching discovered Nerd Font families via GPUI `FontFallbacks` fixes OMP `Working…` and per-turn stats icons without unsafe code or bundling copyrighted fonts.
 - DECIDE silent_benign_tui_probes=true (2026-12-07, `V141_FIXES_AND_INJECT_SPEC.md` §2.2) because bare `codex`/`claude`/`omp`/`vim` routinely emit `OSC 10/11 ?`, `DECRQSS`, `DCS`/`APC`, and `CSI 14t/18t` on startup; keeping T-04 stripping in `zenterm-vt` while silencing routine probes in `TermSession` stops false-alarm toasts without weakening security.
 - DECIDE bracketed_paste_trusts_decset2004=true (2026-12-07, `V142_PASTE_UX_SPEC.md` §1–§2) because when `DECSET 2004` (`ESC[?2004h`) is active and embedded `200~`/`201~` spoof markers are stripped, newlines inside `ESC[200~...ESC[201~]` cannot execute; normalizing `\r\n`/`\r` → `\n` eliminates double blank lines across `codex`/`zsh`/`vim`, and skipping shell-command regexes in bracketed `Composer` targets (`alt_screen || agent`) removes false-positive modals while keeping T-05 spoof/control/oversize/shell-prompt protections 100% intact.
+- DECIDE vt_idle_zero_wakeup_park=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.2) because `sample 65796` proved `326` idle `zenterm-vt-parser` threads waking every `50 ms` at `ThreadPriority::Max` generated `35,860` samples (`301.7%` CPU); switching to `thread::park()` when idle with an atomic `pending_tail` flag eliminates idle wakeups to `0/s` while keeping burst latency sub-millisecond.
+- DECIDE term_paint_layer_isolation=steps_0_to_4 (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §1.2 & §3.2) because GPUI `0.2.2` inserts every unlayered quad/sprite into a global `BoundsTree` with O(N²) `find_max_ordering` across panes; wrapping grid Steps 0–4 inside `window.paint_layer(bounds, ...)` collapses ~4,000 insertions/pane into 1 while painting the solid cursor quad + inverted cursor glyph after the layer preserves exact GPUI quad-before-sprite z-order.
+- DECIDE async_term_proc_poll_and_512k_rings=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.2) because calling `DurableBackend::proc_info` synchronously on the GPUI main thread every `750 ms` blocked UI frames on UDS `recvfrom`, and `4 MiB` SPSC + `2 MiB` job rings burned `6 MiB`/pane; offloading `proc_info` to `background_executor` and defaulting both rings to `512 KiB` cuts per-pane memory 6× with zero `100 MiB` flood throughput regression.

@@ -18,12 +18,15 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 use zenterm_durable_job::{JobServer, JobServerConfig, default_socket_path};
 
-const USAGE: &str =
-    "usage: zenterm-jobd [--socket PATH] [--db PATH] [--ring-bytes N] [--idle-exit SECS] [--detach]";
+const USAGE: &str = "usage: zenterm-jobd [--socket PATH] [--db PATH] [--ring-bytes N] [--nofile-limit N] [--idle-exit SECS] [--detach]";
+
+/// Default target soft `RLIMIT_NOFILE` for `zenterm-jobd` (`TRM-015`).
+const DEFAULT_NOFILE_LIMIT: u64 = 65_536;
 
 #[derive(Debug, PartialEq)]
 struct Args {
     config: JobServerConfig,
+    nofile_limit: u64,
     detach: bool,
 }
 
@@ -31,6 +34,7 @@ fn parse(mut argv: impl Iterator<Item = String>) -> Result<Option<Args>, String>
     let mut socket = None;
     let mut db = None;
     let mut ring_bytes = None;
+    let mut nofile_limit = DEFAULT_NOFILE_LIMIT;
     let mut idle = None;
     let mut detach = false;
     while let Some(a) = argv.next() {
@@ -44,6 +48,11 @@ fn parse(mut argv: impl Iterator<Item = String>) -> Result<Option<Args>, String>
                         .parse::<usize>()
                         .map_err(|e| format!("--ring-bytes: {e}"))?,
                 )
+            }
+            "--nofile-limit" => {
+                nofile_limit = value("--nofile-limit")?
+                    .parse::<u64>()
+                    .map_err(|e| format!("--nofile-limit: {e}"))?;
             }
             "--idle-exit" => {
                 idle = Some(Duration::from_secs(
@@ -64,7 +73,53 @@ fn parse(mut argv: impl Iterator<Item = String>) -> Result<Option<Args>, String>
         config.ring_bytes = n;
     }
     config.idle_exit = idle;
-    Ok(Some(Args { config, detach }))
+    Ok(Some(Args {
+        config,
+        nofile_limit,
+        detach,
+    }))
+}
+
+/// Raise `RLIMIT_NOFILE` safely via `rustix::process` (`#![forbid(unsafe_code)]`, `TRM-015`).
+fn raise_nofile(target: u64) {
+    #[cfg(unix)]
+    {
+        use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+        let cur = getrlimit(Resource::Nofile);
+        let desired = match cur.maximum {
+            Some(max) => target.min(max),
+            None => target,
+        };
+        if let Some(soft) = cur.current
+            && soft >= desired
+        {
+            return;
+        }
+        for cand in [desired, 16_384, 10_240, 4_096] {
+            let capped = match cur.maximum {
+                Some(max) => cand.min(max),
+                None => cand,
+            };
+            if let Some(soft) = cur.current
+                && capped <= soft
+            {
+                continue;
+            }
+            if setrlimit(
+                Resource::Nofile,
+                Rlimit {
+                    current: Some(capped),
+                    maximum: cur.maximum,
+                },
+            )
+            .is_ok()
+            {
+                return;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = target;
 }
 
 fn detach() -> Result<u32, String> {
@@ -114,6 +169,7 @@ fn main() -> ExitCode {
             }
         };
     }
+    raise_nofile(args.nofile_limit);
     let socket = args.config.socket_path.clone();
     let server = match JobServer::bind(args.config) {
         Ok(s) => s,

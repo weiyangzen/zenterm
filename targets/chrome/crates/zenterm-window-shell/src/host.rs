@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use zenterm_cwd::HotCwdBus;
+use zenterm_store::Store;
 use zenterm_view_api::host::{BlockView, HostRequest, ShellHostApi};
 use zenterm_view_api::{BlockHeader, BlockId, DesignTokens, HostError, HotCwdSnapshot, TermStateUpdate};
 
@@ -19,16 +20,19 @@ use zenterm_view_api::{BlockHeader, BlockId, DesignTokens, HostError, HotCwdSnap
 pub(crate) struct Shared {
     /// Current tokens (theme + Reduce Motion applied).
     pub tokens: RefCell<DesignTokens>,
-    /// Every mounted block view, across all restored tabs.
+    /// Store handle used for lock-free existence checks on hibernated blocks (`CHR-018`).
+    pub store: Arc<Store>,
+    /// Currently mounted block views (bounded LRU pool, `CHR-018`).
     pub views: RefCell<HashMap<BlockId, Rc<dyn BlockView>>>,
     /// Host-set header badges (e.g. `zt badge`), overriding the view's own.
     pub badges: RefCell<HashMap<BlockId, String>>,
 }
 
 impl Shared {
-    pub fn new(tokens: DesignTokens) -> Rc<Self> {
+    pub fn new(tokens: DesignTokens, store: Arc<Store>) -> Rc<Self> {
         Rc::new(Self {
             tokens: RefCell::new(tokens),
+            store,
             views: RefCell::new(HashMap::new()),
             badges: RefCell::new(HashMap::new()),
         })
@@ -37,6 +41,14 @@ impl Shared {
     /// The mounted view of `block` (the borrow is released before returning).
     pub fn view(&self, block: &BlockId) -> Option<Rc<dyn BlockView>> {
         self.views.borrow().get(block).cloned()
+    }
+
+    /// `true` when `block` is currently mounted OR persisted in SQLite (hibernated).
+    pub fn exists(&self, block: &BlockId) -> bool {
+        if self.views.borrow().contains_key(block) {
+            return true;
+        }
+        self.store.get_block(block).ok().flatten().is_some()
     }
 
     /// The header shown for `block`: the view's, with the host badge applied.
@@ -59,6 +71,11 @@ impl MountedBlocks {
     /// The view mounted for `block`.
     pub fn view(&self, block: &BlockId) -> Option<Rc<dyn BlockView>> {
         self.0.view(block)
+    }
+
+    /// `true` if `block` is mounted OR persisted (hibernated) in the store (`CHR-018`).
+    pub fn exists(&self, block: &BlockId) -> bool {
+        self.0.exists(block)
     }
 
     /// Every mounted view (in no particular order).
@@ -90,7 +107,7 @@ pub(crate) struct ShellHost {
 
 impl ShellHost {
     fn require(&self, block: &BlockId) -> Result<(), HostError> {
-        if self.shared.views.borrow().contains_key(block) {
+        if self.shared.exists(block) {
             Ok(())
         } else {
             Err(HostError::NoSuchBlock(block.clone()))
@@ -121,10 +138,20 @@ impl ShellHostApi for ShellHost {
         match &req {
             HostRequest::SendToBlock { block_id, cmd } => {
                 // Synchronous so the caller learns e.g. `TerminalBusy` (DEC-05).
-                let view = self
-                    .shared
-                    .view(block_id)
-                    .ok_or_else(|| HostError::NoSuchBlock(block_id.clone()))?;
+                // On a hibernated block, wake it on demand if it exists in SQLite (`CHR-018`).
+                let view = match self.shared.view(block_id) {
+                    Some(v) => v,
+                    None => {
+                        if !self.shared.exists(block_id) {
+                            return Err(HostError::NoSuchBlock(block_id.clone()));
+                        }
+                        self.shell
+                            .update(cx, |s, cx| s.ensure_mounted(block_id, window, cx))
+                            .ok()
+                            .flatten()
+                            .ok_or_else(|| HostError::NoSuchBlock(block_id.clone()))?
+                    }
+                };
                 return view.handle_command(cmd.clone(), window, cx);
             }
             HostRequest::CloseBlock { block_id }

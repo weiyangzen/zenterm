@@ -260,7 +260,9 @@ impl PromptIndex {
                 let history_delta = snap.old_history - new_history;
                 let mut prev: Option<(i32, i32)> = None;
                 for (mark, entry) in self.marks.iter_mut().zip(&snap.entries) {
-                    let line = if let Some((prev_old, prev_new)) = prev.filter(|&(po, _)| po == entry.old_line) {
+                    let line = if let Some((prev_old, prev_new)) =
+                        prev.filter(|&(po, _)| po == entry.old_line)
+                    {
                         let _ = prev_old;
                         prev_new
                     } else {
@@ -277,9 +279,15 @@ impl PromptIndex {
                                 c == entry.text
                             })
                             .or_else(|| {
-                                pick_nearest_line(min_line, top, bottom, expected, preferred, &row_texts, |c| {
-                                    prefix_reflow_match(&entry.text, c, snap.old_cols, new_cols)
-                                })
+                                pick_nearest_line(
+                                    min_line,
+                                    top,
+                                    bottom,
+                                    expected,
+                                    preferred,
+                                    &row_texts,
+                                    |c| prefix_reflow_match(&entry.text, c, snap.old_cols, new_cols),
+                                )
                             })
                             .unwrap_or_else(|| entry.old_line.clamp(min_line, bottom - 1))
                         }

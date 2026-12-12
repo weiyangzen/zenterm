@@ -16,15 +16,20 @@ use zenterm_view_api::{BlockSpec, host::BlockViewFactory};
 use zenterm_window_shell::{WindowShell, WindowStyle};
 
 /// Every probe name.
-pub const NAMES: [&str; 6] = ["latency", "flood", "stress", "hotcwd", "security", "ime"];
+pub const NAMES: [&str; 7] = ["latency", "flood", "stress", "extreme-scale", "hotcwd", "security", "ime"];
 /// Hard deadline for any probe (never hang a gate).
 const DEADLINE: Duration = Duration::from_secs(180);
 
 /// A running probe: resolves to its `ZT_*` lines (or the failure).
 pub type Probe = Task<anyhow::Result<Vec<String>>>;
 
-/// Run probe `name` and exit the process with its outcome.
+/// Run probe `name` with default startup parameters and exit the process with its outcome.
 pub fn run(name: &str) {
+    run_with_overrides(name, crate::StartupOverrides::default());
+}
+
+/// Run probe `name` with optional CLI [`crate::StartupOverrides`] and exit with its outcome.
+pub fn run_with_overrides(name: &str, overrides: crate::StartupOverrides) {
     // Never touch the user's data: probes write to the store.
     if std::env::var_os(zenterm_config::paths::ENV_HOME).is_none() {
         app::fatal("probes need ZENTERM_HOME (a scratch directory)");
@@ -48,6 +53,7 @@ pub fn run(name: &str) {
             "latency" => perf::latency(&server, &hub, cx),
             "flood" => perf::flood(&server, &hub, cx),
             "stress" => perf::stress(&server, &hub, cx),
+            "extreme-scale" => perf::extreme_scale(&server, &hub, overrides, cx),
             "hotcwd" => hotcwd::run(&server, &hub, cx),
             "security" => security::run(&server, &hub, cx),
             _ => perf::ime(&server, &hub, cx),

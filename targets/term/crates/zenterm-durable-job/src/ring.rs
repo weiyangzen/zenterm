@@ -2,8 +2,9 @@
 
 use std::collections::VecDeque;
 
-/// Default ring capacity: 2 MiB of the most recent output.
-pub const DEFAULT_RING_BYTES: usize = 2 * 1024 * 1024;
+/// Default ring capacity: 512 KiB of the most recent output (`TRM-015`, reduced from 2 MiB
+/// so hundreds of durable jobs stay compact in RSS; overridable via `--ring-bytes`).
+pub const DEFAULT_RING_BYTES: usize = 512 * 1024;
 
 /// A fixed-capacity byte ring holding the most recent output of a job.
 ///
@@ -121,7 +122,7 @@ mod tests {
     }
 
     #[test]
-    fn default_is_two_mebibytes() {
-        assert_eq!(DEFAULT_RING_BYTES, 2 << 20);
+    fn default_is_five_twelve_kibibytes() {
+        assert_eq!(DEFAULT_RING_BYTES, 512 * 1024);
     }
 }

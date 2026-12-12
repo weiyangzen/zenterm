@@ -124,7 +124,10 @@ fn ensure_private_dir(dir: &Path) -> Result<()> {
 fn ensure_private_dir(dir: &Path) -> Result<()> {
     match fs::symlink_metadata(dir) {
         Ok(m) if zenterm_secrets::win_sec::is_reparse_point(&m) => {
-            return Err(StoreError::unsafe_path(dir, "parent directory is a reparse point"));
+            return Err(StoreError::unsafe_path(
+                dir,
+                "parent directory is a reparse point",
+            ));
         }
         Ok(m) if !m.is_dir() => {
             return Err(StoreError::unsafe_path(dir, "parent is not a directory"));

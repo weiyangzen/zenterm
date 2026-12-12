@@ -1,49 +1,69 @@
 //! Restoring the model from the store, repairing partial writes so the structural
 //! invariants hold: strip order covers every workspace exactly once, each workspace has
 //! exactly one `Main` tab at index 0, and every active pointer references a member.
-use crate::{Entry, MAIN_TAB_TITLE, ModelError, WorkspaceModel};
-use std::collections::HashSet;
+use crate::{Entry, MAIN_TAB_TITLE, ModelError, ModelLimits, WorkspaceModel};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use zenterm_core::{Tab, TabKind, Workspace, WorkspaceId};
+use zenterm_core::{Tab, TabId, TabKind, Workspace, WorkspaceId};
 use zenterm_store::Store;
 
 impl WorkspaceModel {
-    /// Load the model from `store` (an empty store yields an empty model; the caller opens
-    /// the launch folder). Repairs are persisted immediately.
+    /// Load the model from `store` with legacy v1.0 limits (`64 × 32`, `CHR-001` non-regression).
+    /// An empty store yields an empty model; repairs are persisted immediately.
     pub fn load(store: Arc<Store>) -> anyhow::Result<Self> {
-        let mut window = store.get_window()?;
-        let mut all = store.list_workspaces()?;
+        Self::load_with_limits(store, ModelLimits::legacy())
+    }
 
-        // Strip order: the window's order first (deduped, existing only), then any
+    /// Load the model from `store` with explicit [`ModelLimits`] (`CHR-017`).
+    ///
+    /// Executes O(1) SQLite queries on startup: loads the workspace strip and hydrates Layer-2
+    /// tabs ONLY for the active workspace. Inactive workspaces load their tabs lazily on first
+    /// access (`tabs()`, `active_tab()`, `activate()`, or tab mutation).
+    pub fn load_with_limits(store: Arc<Store>, limits: ModelLimits) -> anyhow::Result<Self> {
+        let mut window = store.get_window()?;
+        let all = store.list_workspaces()?;
+
+        // O(W) strip ordering: window's order first (deduped, existing only), then any
         // workspace the window does not know yet (a write interrupted before the window).
-        let mut seen = HashSet::new();
-        let mut ordered: Vec<Workspace> = Vec::with_capacity(all.len());
+        let mut by_id: HashMap<WorkspaceId, Workspace> = all.into_iter().map(|w| (w.id.clone(), w)).collect();
+        let mut ordered: Vec<Workspace> = Vec::with_capacity(by_id.len());
+        let mut seen = HashSet::with_capacity(by_id.len());
         for id in &window.workspace_order {
             if seen.insert(id.clone())
-                && let Some(i) = all.iter().position(|w| &w.id == id)
+                && let Some(ws) = by_id.remove(id)
             {
-                ordered.push(all.swap_remove(i));
+                ordered.push(ws);
             }
         }
-        all.sort_by(|a, b| (a.order, a.created_ms, &a.id).cmp(&(b.order, b.created_ms, &b.id)));
-        ordered.extend(all);
+        let mut rest: Vec<Workspace> = by_id.into_values().collect();
+        rest.sort_by(|a, b| (a.order, a.created_ms, &a.id).cmp(&(b.order, b.created_ms, &b.id)));
+        ordered.extend(rest);
 
-        let mut model = WorkspaceModel {
-            store,
-            window: window.clone(),
-            entries: Vec::with_capacity(ordered.len()),
-            events: Vec::new(),
-        };
-        for ws in ordered {
-            let entry = model.restore_entry(ws)?;
-            model.entries.push(entry);
+        let mut ws_index = HashMap::with_capacity(ordered.len());
+        let mut tab_to_ws = HashMap::new();
+        let mut entries = Vec::with_capacity(ordered.len());
+        for (i, ws) in ordered.into_iter().enumerate() {
+            ws_index.insert(ws.id.clone(), i);
+            for tid in &ws.tab_order {
+                tab_to_ws.insert(tid.clone(), ws.id.clone());
+            }
+            entries.push(Entry::new(ws, None));
         }
 
-        let order: Vec<WorkspaceId> = model.entries.iter().map(|e| e.ws.id.clone()).collect();
+        let order: Vec<WorkspaceId> = entries.iter().map(Entry::ws_id).collect();
         let active_ok = window
             .active_workspace
             .as_ref()
-            .is_some_and(|a| order.contains(a));
+            .is_some_and(|a| ws_index.contains_key(a));
+        let mut model = WorkspaceModel {
+            store,
+            window: window.clone(),
+            limits,
+            entries,
+            ws_index,
+            tab_to_ws,
+            events: Vec::new(),
+        };
         if window.workspace_order != order || !active_ok {
             if !active_ok {
                 window.active_workspace = order.first().cloned();
@@ -54,24 +74,51 @@ impl WorkspaceModel {
         }
         model.window = window;
         model.sync_orders()?;
+        // Eagerly hydrate ONLY the active workspace on startup (O(1) startup queries!).
+        if let Some(active_ws) = model.window.active_workspace.clone()
+            && let Some(&idx) = model.ws_index.get(&active_ws)
+        {
+            model.ensure_loaded_idx(idx)?;
+        }
         Ok(model)
     }
 
-    /// Order a workspace's tabs by its `tab_order`, guarantee a single `Main` at index 0 and a
-    /// valid `active_tab`, and persist any repair.
-    fn restore_entry(&self, mut ws: Workspace) -> Result<Entry, ModelError> {
-        let mut rows = self.store.list_tabs(&ws.id)?;
-        let mut tabs: Vec<Tab> = Vec::with_capacity(rows.len());
+    /// Hydrate and repair `entry`'s tabs from SQLite if not yet loaded (`CHR-017`).
+    pub(crate) fn ensure_entry_tabs(&self, entry: &Entry) -> Result<(), ModelError> {
+        {
+            let guard = entry.tabs.lock().expect("entry tabs lock");
+            if guard.is_some() {
+                return Ok(());
+            }
+        }
+        let mut ws = entry.ws_clone();
+        let tabs = self.restore_tabs_for(&mut ws)?;
+        *entry.ws.lock().expect("entry ws lock") = ws;
+        *entry.tabs.lock().expect("entry tabs lock") = Some(tabs);
+        Ok(())
+    }
+
+    /// Order a workspace's tabs by its `tab_order` in O(M), guarantee a single `Main` at index 0
+    /// and a valid `active_tab`, and persist any repair in a single batched transaction.
+    fn restore_tabs_for(&self, ws: &mut Workspace) -> Result<Vec<Tab>, ModelError> {
+        let rows = self.store.list_tabs(&ws.id)?;
+        let mut by_id: HashMap<TabId, Tab> = rows.into_iter().map(|t| (t.id.clone(), t)).collect();
+        let mut tabs: Vec<Tab> = Vec::with_capacity(by_id.len());
+        let mut seen = HashSet::with_capacity(by_id.len());
         for id in &ws.tab_order {
-            if let Some(i) = rows.iter().position(|t| &t.id == id) {
-                tabs.push(rows.remove(i));
+            if seen.insert(id.clone())
+                && let Some(t) = by_id.remove(id)
+            {
+                tabs.push(t);
             }
         }
         // Tabs written before their workspace row was updated keep their relative order.
-        tabs.extend(rows);
+        let mut leftover: Vec<Tab> = by_id.into_values().collect();
+        leftover.sort_by(|a, b| (a.order, &a.id).cmp(&(b.order, &b.id)));
+        tabs.extend(leftover);
 
         // Exactly one Main, at index 0.
-        let mut repaired = Vec::new();
+        let mut repaired_kind = HashSet::new();
         match tabs.iter().position(Tab::is_main) {
             Some(0) => {}
             Some(i) => {
@@ -87,15 +134,23 @@ impl WorkspaceModel {
         }
         for t in tabs.iter_mut().skip(1).filter(|t| t.is_main()) {
             t.kind = TabKind::TermTab;
-            repaired.push(t.id.clone());
+            repaired_kind.insert(t.id.clone());
         }
+        let mut order_updates = Vec::new();
         for (i, t) in tabs.iter_mut().enumerate() {
             let order = i64::try_from(i).unwrap_or(i64::MAX);
-            if t.order != order || repaired.contains(&t.id) {
+            if repaired_kind.contains(&t.id) {
                 t.order = order;
                 self.store.put_tab(t)?;
                 t.version += 1;
+            } else if t.order != order {
+                t.order = order;
+                order_updates.push((t.id.clone(), order));
+                t.version += 1;
             }
+        }
+        if !order_updates.is_empty() {
+            self.store.batch_update_tab_orders(&order_updates)?;
         }
 
         let tab_order: Vec<_> = tabs.iter().map(|t| t.id.clone()).collect();
@@ -105,9 +160,9 @@ impl WorkspaceModel {
                 ws.active_tab = tab_order.first().cloned();
             }
             ws.tab_order = tab_order;
-            self.persist_ws(&mut ws)?;
+            self.persist_ws(ws)?;
         }
-        Ok(Entry { ws, tabs })
+        Ok(tabs)
     }
 }
 

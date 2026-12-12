@@ -78,7 +78,8 @@
     "headless-daemon-runtime",
     "termius-1to1-learn",
     "encrypted-vault-core",
-    "ssh-tunnels-sftp-engine"
+    "ssh-tunnels-sftp-engine",
+    "extreme-scale-runtime"
   ],
   "boundaries": {
     "platform_root": "platform",

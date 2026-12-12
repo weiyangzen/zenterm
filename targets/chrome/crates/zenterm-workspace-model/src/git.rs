@@ -213,7 +213,10 @@ fn git(dir: &Path, op: &'static str, args: &[&OsStr]) -> Result<Output, GitError
     }
     cmd.env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", if cfg!(windows) { "NUL" } else { "/dev/null" })
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
         .env("LC_ALL", "C")
         .arg("-C")
         .arg(dir)

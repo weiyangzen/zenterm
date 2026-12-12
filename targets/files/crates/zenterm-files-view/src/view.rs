@@ -60,6 +60,7 @@ pub struct FilesView {
     >,
     pub(crate) queue_open: bool,
     pub(crate) chmod_modal: Option<crate::dual_ui::ChmodModal>,
+    visible: bool,
     _tasks: Vec<Task<()>>,
 }
 
@@ -174,6 +175,7 @@ impl FilesView {
             transfer_watch: std::collections::HashMap::new(),
             queue_open: open_dual,
             chmod_modal: None,
+            visible: true,
             _tasks: tasks,
         };
         if this.dual.is_some() {
@@ -500,9 +502,33 @@ impl FilesView {
         }
     }
 
+    /// Visibility lifecycle hook (`FIL-008`): suspends 40 ms background polling while hidden
+    /// and catches up immediately when becoming visible again.
+    pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if self.visible == visible {
+            return;
+        }
+        self.visible = visible;
+        if visible {
+            let snapshot = self.host.hot_cwd(cx);
+            let fx = self.ctl.on_hot_tick(Some(snapshot));
+            self.apply_passive(fx, cx);
+            self.poll_dual_transfers(cx);
+            cx.notify();
+        }
+    }
+
+    /// Whether this files view is currently visible in the shell viewport.
+    pub fn is_visible(&self) -> bool {
+        self.visible
+    }
+
     /// Background tick (poll / hot-CWD doorbell / Transfer Queue progress). Applies
     /// hot-CWD snapshots WITHOUT touching focus and auto-refreshes destination panes (`FIL-007`).
     fn tick(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if !self.visible {
+            return;
+        }
         let snapshot = self.host.hot_cwd(cx);
         let fx = self.ctl.on_hot_tick(Some(snapshot));
         self.apply_passive(fx, cx);
@@ -885,7 +911,10 @@ impl FilesView {
                     .gap(px(2.0))
                     .child(
                         icon_button("back", "←", th, model.can_back())
-                            .tip(zenterm_view_api::platform::shortcut_hint("Back  ⌘[", "Back  Alt+←"), th)
+                            .tip(
+                                zenterm_view_api::platform::shortcut_hint("Back  ⌘[", "Back  Alt+←"),
+                                th,
+                            )
                             .on_click(cx.listener(|this, _, window, cx| {
                                 let fx = this.ctl.back();
                                 this.apply(fx, window, cx);
@@ -1038,16 +1067,19 @@ impl FilesView {
             .border_color(th.hairline)
             .overflow_hidden()
             .child(div().flex_none().w(px(16.0)))
-            .child(div().flex_1().min_w(px(120.0)).child(col("col-name", "Name", SortKey::Name, cx)))
-            .child(div().flex_none().w(px(16.0)))
             .child(
                 div()
-                    .flex_none()
-                    .w(px(72.0))
-                    .flex()
-                    .justify_end()
-                    .child(col("col-size", "Size", SortKey::Size, cx)),
+                    .flex_1()
+                    .min_w(px(120.0))
+                    .child(col("col-name", "Name", SortKey::Name, cx)),
             )
+            .child(div().flex_none().w(px(16.0)))
+            .child(div().flex_none().w(px(72.0)).flex().justify_end().child(col(
+                "col-size",
+                "Size",
+                SortKey::Size,
+                cx,
+            )))
             .child(div().flex_none().w(px(104.0)).flex().justify_end().child(col(
                 "col-mod",
                 "Modified",
@@ -1055,13 +1087,12 @@ impl FilesView {
                 cx,
             )))
             .when(wide, |d| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .w(px(96.0))
-                        .pl(th.space(3))
-                        .child(col("col-kind", "Kind", SortKey::Kind, cx)),
-                )
+                d.child(div().flex_none().w(px(96.0)).pl(th.space(3)).child(col(
+                    "col-kind",
+                    "Kind",
+                    SortKey::Kind,
+                    cx,
+                )))
             })
     }
 
@@ -1120,7 +1151,9 @@ impl FilesView {
                             .when(r.is_dir, |d| d.font_weight(FontWeight::MEDIUM))
                             .child(r.name.clone()),
                     )
-                    .when(r.is_symlink, |d| d.child(div().flex_none().text_color(th.muted).child("↗"))),
+                    .when(r.is_symlink, |d| {
+                        d.child(div().flex_none().text_color(th.muted).child("↗"))
+                    }),
             )
             .child(div().flex_none().child(match r.badge {
                 Some(c) => Self::badge(c, th),

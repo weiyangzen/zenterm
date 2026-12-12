@@ -96,6 +96,34 @@ impl Store {
         })
     }
 
+    /// Return the subset of `ids` that currently exist in `blocks`, in chunked queries under one
+    /// read lock (`PLT-018`, eliminates N-query orphan-reaper loops).
+    pub fn existing_block_ids(&self, ids: &[BlockId]) -> Result<std::collections::HashSet<BlockId>> {
+        let mut present = std::collections::HashSet::with_capacity(ids.len());
+        if ids.is_empty() {
+            return Ok(present);
+        }
+        self.read(|c| {
+            for chunk in ids.chunks(500) {
+                let mut sql = String::from("SELECT id FROM blocks WHERE id IN (");
+                for i in 0..chunk.len() {
+                    if i > 0 {
+                        sql.push(',');
+                    }
+                    sql.push('?');
+                }
+                sql.push(')');
+                let mut st = c.prepare(&sql)?;
+                let refs: Vec<&str> = chunk.iter().map(BlockId::as_str).collect();
+                let mut rows = st.query(rusqlite::params_from_iter(refs))?;
+                while let Some(r) = rows.next()? {
+                    present.insert(BlockId::new(r.get::<_, String>(0)?));
+                }
+            }
+            Ok(present)
+        })
+    }
+
     /// Delete a block; jobs attached to it are detached (`block_id` becomes `None`).
     pub fn delete_block(&self, id: &BlockId) -> Result<()> {
         self.write(|tx| {

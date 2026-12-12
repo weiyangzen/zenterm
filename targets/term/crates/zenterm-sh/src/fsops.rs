@@ -179,8 +179,7 @@ pub fn remove(path: &Path, recursive: bool) -> io::Result<()> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::FileTypeExt;
-        if md.file_type().is_symlink_dir()
-            || (zenterm_secrets::win_sec::is_reparse_point(&md) && md.is_dir())
+        if md.file_type().is_symlink_dir() || (zenterm_secrets::win_sec::is_reparse_point(&md) && md.is_dir())
         {
             return fs::remove_dir(path);
         }

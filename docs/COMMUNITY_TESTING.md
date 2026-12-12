@@ -21,6 +21,7 @@ B=target/release/zenterm-desktop
 $B --probe latency    # ZT_PROCESS_P95_US, ZT_P95_US (key-to-photon), ZT_REFRESH_US
 $B --probe flood      # ZT_FLOOD_MS, ZT_FLOOD_RAW_PTY_MIBS
 $B --probe stress     # ZT_STRESS_P95_FRAME_MS
+$B --probe extreme-scale # ZT_EXTREME_COLD_OPEN_MS, ZT_EXTREME_206_P95_FRAME_MS, ZT_EXTREME_MOUNTED_PANES
 $B --probe hotcwd     # ZT_HOTCWD_LOCAL_MS, ZT_HOTCWD_SSH_MS, ZT_FOCUS_STEAL
 $B --probe security   # ZT_SECURITY_CASES, ZT_SECURITY_FAILURES
 $B --probe ime        # ZT_IME_COMMIT
@@ -172,3 +173,10 @@ Each takes a minute in a normal Zenterm window. Report anything that does not be
 3. **Full HostsView CRUD & Pure-Rust Ed25519 Keygen**: Create groups, hosts (including detected serial ports), `-L`/`-R`/`-D` tunnels with live TX/RX poll, `{{var}}` snippets + non-blocking **Multi-Host** execution, Ed25519 keys with optional passphrase, and export/import `.ztvault` bundles.
 4. **Dual-Pane SFTP Auto-Connect & Endpoint Switching**: Open **Dual-Pane SFTP** on an unconnected Vault host: SFTP auto-connects lazily, supports `Local ↔ Remote` and `Remote ↔ Remote` endpoint switching plus drag-and-drop copy, auto-refreshes destination panes upon `TransferEngine` completion, and restores Dual-Pane state across restarts.
 5. **`zt` CLI Parity**: Run `zt ssh <host>` (uses native `zenterm-conn` by default; `zt ssh --help` documents `--system-ssh`), `zt tunnel start <id-or-label>`, `zt tunnel stop <id-or-label>`, and `zt broadcast on` across multi-pane tabs.
+
+## v1.7.0 checks: extreme-scale stability (512×512 tabs/pages + 206+ single-page blocks out of the box)
+
+1. **Zero-Flag Default Startup**: Launch `Zenterm.app` normally with no flags or custom `settings.toml`. Startup automatically raises `RLIMIT_NOFILE` (up to `65536`, gracefully clamped to macOS `rlim_max`), enables lazy per-workspace tab hydration, enables `512 × 512 × 256` scale limits, and bounds live mounted panes to `48` (LRU hibernation) with `512 KiB` per-pane rings.
+2. **206+ Panes on One Page (Virtualized Canvas Viewport)**: Open a page with `> 36` panes (e.g., `206` panes). The canvas automatically switches to the flat virtualized grid viewport (`Showing X–Y of N panes · ▲ ▼ · ⌘M Zoom`), rendering only visible panes with smooth scrolling, zero stack overflow, and instant `⌘M` single-pane zoom. Pages with `<= 36` panes remain 100% standard bento layout with draggable dividers.
+3. **Hundreds of Workspaces & Pages + Durable Hibernation**: Create or open hundreds of L1 workspaces and L2 pages, switch rapidly via `⌃⇥` / `⌘⌥]` / tabbar wheel scroll, and return to earlier pages: hidden panes pause timers/polls and hibernate smoothly beyond 48 mounted panes while durable local shells stay alive in `zenterm-jobd` and reattach seamlessly on return (or on `zt send` / `zt focus`).
+4. **Live Extreme-Scale Probe**: Run `ZENTERM_HOME=$(mktemp -d) target/release/zenterm-desktop --probe extreme-scale` (seeds `256` workspaces × `256` pages = `65,536` pages + a `206`-block active page) and verify `ZT_EXTREME_VIRTUALIZED=1`, `ZT_EXTREME_MOUNTED_PANES <= 48`, and `ZT_EXTREME_NOFILE_SOFT >= 4096`.
