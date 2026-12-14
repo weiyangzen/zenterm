@@ -27,6 +27,7 @@ pub mod keys;
 pub mod motion;
 pub mod mount;
 pub mod palette;
+pub mod resize;
 pub mod state;
 pub mod ui_state;
 mod view;

@@ -5,6 +5,10 @@ use super::icons::{Icon, icon};
 use super::pane::{PaneProps, elevation, ring};
 use super::{DraggedPane, WindowShell};
 use crate::geometry::pane_area;
+use crate::resize::{
+    RESIZE_CORNER_PX, RESIZE_EDGE_PX, RESIZE_TOP_CORNER_H, RESIZE_TOP_CORNER_W, RESIZE_TOP_EDGE_PX,
+    RESIZE_TOP_RIGHT_CORNER_W, active_resize_edges, cursor_for_resize_edge,
+};
 use crate::window::{
     BalancePanes, ClosePane, CommandPalette, EditCopy, EditFind, EditPaste, EditSelectAll, Minimize,
     NewTermTab, NewWorktreeTab, OpenFolder, OpenHosts, OpenSettings, SplitDown, SplitRight, ThemeDark,
@@ -12,8 +16,8 @@ use crate::window::{
     ZoomWindow,
 };
 use gpui::{
-    AnyElement, Context, IntoElement, MouseButton, ParentElement, Render, ScrollWheelEvent, SharedString,
-    Styled, Window, deferred, div, prelude::*, px,
+    AnyElement, Bounds, Context, Decorations, IntoElement, MouseButton, ParentElement, Render, ResizeEdge,
+    ScrollWheelEvent, SharedString, Styled, Window, canvas, deferred, div, point, prelude::*, px, size,
 };
 use std::time::Instant;
 use zenterm_config::ScaleSettings;
@@ -206,6 +210,8 @@ impl Render for WindowShell {
         let open_picker = self.render_open_picker(cx);
         let palette = self.render_palette(cx);
         let auth_modal = self.render_auth_modal(cx);
+        let csd_frame = self.render_csd_frame(window);
+        let resize_handles = self.render_resize_handles(window);
         let t = &self.tokens;
         div()
             .id("zenterm-window-shell")
@@ -286,10 +292,167 @@ impl Render for WindowShell {
             .children(open_picker)
             .children(palette)
             .children(auth_modal)
+            .children(csd_frame)
+            .children(resize_handles)
     }
 }
 
 impl WindowShell {
+    /// Subtle token-driven `1 px` outer border on floating Linux client-decorated windows so
+    /// dark windows have a crisp, discoverable resize perimeter against dark desktops without
+    /// altering macOS or SSD (`Decorations::Server`) frames (`CHR-020`).
+    fn render_csd_frame(&self, window: &Window) -> Option<AnyElement> {
+        if cfg!(target_os = "macos") || window.is_maximized() || window.is_fullscreen() {
+            return None;
+        }
+        let Decorations::Client { tiling } = window.window_decorations() else {
+            return None;
+        };
+        if tiling.is_tiled() {
+            return None;
+        }
+        let border = self.colors.hairline_strong;
+        Some(
+            canvas(
+                |_, _, _| (),
+                move |b, _, window, _| {
+                    let w = b.size.width;
+                    let h = b.size.height;
+                    let t = px(1.0);
+                    window.paint_quad(gpui::fill(Bounds::new(b.origin, size(w, t)), border));
+                    window.paint_quad(gpui::fill(
+                        Bounds::new(point(b.origin.x, b.bottom() - t), size(w, t)),
+                        border,
+                    ));
+                    window.paint_quad(gpui::fill(Bounds::new(b.origin, size(t, h)), border));
+                    window.paint_quad(gpui::fill(
+                        Bounds::new(point(b.right() - t, b.origin.y), size(t, h)),
+                        border,
+                    ));
+                },
+            )
+            .absolute()
+            .inset_0()
+            .into_any_element(),
+        )
+    }
+
+    /// 8-direction transparent `.occlude()` perimeter resize handles mounted ONLY on floating
+    /// client-decorated (`Decorations::Client`) windows (`CHR-020`).
+    fn render_resize_handles(&self, window: &Window) -> Vec<AnyElement> {
+        let Decorations::Client { tiling } = window.window_decorations() else {
+            return Vec::new();
+        };
+        let mask = active_resize_edges(tiling, window.is_maximized(), window.is_fullscreen());
+        if !mask.any() {
+            return Vec::new();
+        }
+        let strip = |id: &'static str, edge: ResizeEdge| {
+            div()
+                .id(id)
+                .absolute()
+                .occlude()
+                .cursor(cursor_for_resize_edge(edge))
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    cx.stop_propagation();
+                    window.start_window_resize(edge);
+                })
+        };
+        let mut out = Vec::with_capacity(8);
+        if mask.top {
+            let l = if mask.top_left { RESIZE_TOP_CORNER_W } else { 0.0 };
+            let r = if mask.top_right {
+                RESIZE_TOP_RIGHT_CORNER_W
+            } else {
+                0.0
+            };
+            out.push(
+                strip("win-resize-n", ResizeEdge::Top)
+                    .top_0()
+                    .left(px(l))
+                    .right(px(r))
+                    .h(px(RESIZE_TOP_EDGE_PX))
+                    .into_any_element(),
+            );
+        }
+        if mask.bottom {
+            let l = if mask.bottom_left { RESIZE_CORNER_PX } else { 0.0 };
+            let r = if mask.bottom_right { RESIZE_CORNER_PX } else { 0.0 };
+            out.push(
+                strip("win-resize-s", ResizeEdge::Bottom)
+                    .bottom_0()
+                    .left(px(l))
+                    .right(px(r))
+                    .h(px(RESIZE_EDGE_PX))
+                    .into_any_element(),
+            );
+        }
+        if mask.left {
+            let t = if mask.top_left { RESIZE_TOP_CORNER_H } else { 0.0 };
+            let b = if mask.bottom_left { RESIZE_CORNER_PX } else { 0.0 };
+            out.push(
+                strip("win-resize-w", ResizeEdge::Left)
+                    .left_0()
+                    .top(px(t))
+                    .bottom(px(b))
+                    .w(px(RESIZE_EDGE_PX))
+                    .into_any_element(),
+            );
+        }
+        if mask.right {
+            let t = if mask.top_right { RESIZE_TOP_CORNER_H } else { 0.0 };
+            let b = if mask.bottom_right { RESIZE_CORNER_PX } else { 0.0 };
+            out.push(
+                strip("win-resize-e", ResizeEdge::Right)
+                    .right_0()
+                    .top(px(t))
+                    .bottom(px(b))
+                    .w(px(RESIZE_EDGE_PX))
+                    .into_any_element(),
+            );
+        }
+        if mask.top_left {
+            out.push(
+                strip("win-resize-nw", ResizeEdge::TopLeft)
+                    .top_0()
+                    .left_0()
+                    .w(px(RESIZE_TOP_CORNER_W))
+                    .h(px(RESIZE_TOP_CORNER_H))
+                    .into_any_element(),
+            );
+        }
+        if mask.top_right {
+            out.push(
+                strip("win-resize-ne", ResizeEdge::TopRight)
+                    .top_0()
+                    .right_0()
+                    .w(px(RESIZE_TOP_RIGHT_CORNER_W))
+                    .h(px(RESIZE_TOP_CORNER_H))
+                    .into_any_element(),
+            );
+        }
+        if mask.bottom_left {
+            out.push(
+                strip("win-resize-sw", ResizeEdge::BottomLeft)
+                    .bottom_0()
+                    .left_0()
+                    .w(px(RESIZE_CORNER_PX))
+                    .h(px(RESIZE_CORNER_PX))
+                    .into_any_element(),
+            );
+        }
+        if mask.bottom_right {
+            out.push(
+                strip("win-resize-se", ResizeEdge::BottomRight)
+                    .bottom_0()
+                    .right_0()
+                    .w(px(RESIZE_CORNER_PX))
+                    .h(px(RESIZE_CORNER_PX))
+                    .into_any_element(),
+            );
+        }
+        out
+    }
     fn render_canvas(&mut self, w: f32, h: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if (self.last_canvas_size.0 - w).abs() > 1.0 || (self.last_canvas_size.1 - h).abs() > 1.0 {
             self.last_canvas_size = (w, h);

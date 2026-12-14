@@ -10,8 +10,9 @@ use crate::labels::badge_text;
 use crate::metrics::ChromeMetrics;
 use crate::snapshot::L1Card;
 use gpui::{
-    AnyElement, Bounds, Context, FontWeight, MouseButton, ScrollWheelEvent, Window, WindowControlArea,
-    canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, size,
+    AnyElement, Bounds, ContentMask, Context, CursorStyle, ElementInputHandler, FontWeight, MouseButton,
+    ScrollWheelEvent, SharedString, TextRun, UnderlineStyle, Window, WindowControlArea, canvas, div, font,
+    linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 use std::time::Instant;
 use zenterm_view_api::AccentToken;
@@ -63,6 +64,28 @@ const WIN_BTN_W: f32 = 36.0;
 const WIN_CONTROLS_W: f32 = WIN_BTN_W * 3.0;
 /// Viewport horizontal overscan (px) for virtualized L1/L2 tab strips (`CHR-017`).
 pub(super) const TAB_OVERSCAN_PX: f32 = 160.0;
+/// Minimum width (px) of a Layer-1 card while its inline rename field is active (`CHR-019`).
+const L1_RENAME_MIN_W: f32 = 180.0;
+/// Expanded maximum width (px) available to an actively renamed L1/L2 tab (`CHR-019`).
+pub(super) const RENAME_MAX_W: f32 = 260.0;
+/// Top-edge inset (px) applied to Windows `WindowControlArea` hitboxes while floating so
+/// `WM_NCHITTEST` reaches `HTTOP` / `HTTOPLEFT` / `HTTOPRIGHT` (`CHR-020`).
+pub const WIN_TOP_RESIZE_INSET_PX: f32 = 6.0;
+
+/// Compute the top-edge inset (px) for `WindowControlArea` hit regions (`CHR-020`).
+///
+/// On floating Windows windows, GPUI checks `WindowControlArea::{Drag, Min, Max, Close}`
+/// before `DefWindowProcW` and before its `cursor_point.y <= frame_y` (`HTTOP`) fallback.
+/// Offsetting those control areas downward by `6 px` restores top-edge and top-corner
+/// resizing without affecting maximized, fullscreen, macOS, or Linux windows.
+#[inline]
+pub const fn win_top_resize_inset(is_windows: bool, maximized: bool, fullscreen: bool) -> f32 {
+    if is_windows && !maximized && !fullscreen {
+        WIN_TOP_RESIZE_INSET_PX
+    } else {
+        0.0
+    }
+}
 
 impl TwoLayerTabBar {
     pub(super) fn render_l1(
@@ -93,29 +116,66 @@ impl TwoLayerTabBar {
         };
         let hair = 1.0 / window.scale_factor().max(1.0);
 
+        let renaming_idx = self.rename.as_ref().and_then(|r| match &r.target {
+            TabHit::Workspace(wid) => self.snapshot.workspaces.iter().position(|c| &c.id == wid),
+            TabHit::Tab(_) => None,
+        });
+        let rename_buf_text = self.rename.as_ref().map(|r| r.buffer.text().to_owned());
         let natural: Vec<f32> = self
             .snapshot
             .workspaces
             .iter()
-            .map(|c| natural_width(&mut self.text, window, &self.tokens.typography, &m, c))
+            .enumerate()
+            .map(|(i, c)| {
+                if renaming_idx == Some(i)
+                    && let Some(ref txt) = rename_buf_text
+                {
+                    let tw = self
+                        .text
+                        .width(window, &self.tokens.typography, TextRole::Label, txt);
+                    (m.l1.pad_x + m.dot + m.inner_gap + tw + 2.0 * m.inner_gap_tight + 24.0 + m.l1.pad_x)
+                        .max(L1_RENAME_MIN_W)
+                } else {
+                    let w = natural_width(&mut self.text, window, &self.tokens.typography, &m, c);
+                    if renaming_idx.is_some() {
+                        w.min(sm.max_w)
+                    } else {
+                        w
+                    }
+                }
+            })
             .collect();
         let keys: Vec<&str> = self.snapshot.workspaces.iter().map(|c| c.id.as_str()).collect();
         let add_gap = m.flare + m.xxs();
         let avail = (width - tabs_lead - trail_inset - m.add - add_gap).max(0.0);
         let active = self.snapshot.active_workspace;
         let dur = self.duration();
+        let effective_max_w = if renaming_idx.is_some() {
+            sm.max_w.max(RENAME_MAX_W)
+        } else {
+            sm.max_w
+        };
         let frame = self.l1.frame(
             &keys,
             &natural,
             active,
             avail,
-            (sm.min_w, sm.max_w, m.gap),
+            (sm.min_w, effective_max_w, m.gap),
             m.fade,
             0,
             dur,
             now,
         );
         self.l1_slots.clone_from(&frame.slots);
+        if let Some(ri) = renaming_idx
+            && let Some(g) = frame.slots.get(ri)
+        {
+            self.l1.scroll = crate::geometry::clamp_scroll(
+                crate::geometry::reveal_scroll(self.l1.scroll, *g, avail, m.fade),
+                frame.content,
+                avail,
+            );
+        }
         let scroll = self.l1.scroll;
 
         let vp_left = tabs_lead - m.flare;
@@ -212,6 +272,11 @@ impl TwoLayerTabBar {
             }))
             .children(tabs);
 
+        let top_inset = win_top_resize_inset(
+            cfg!(target_os = "windows"),
+            window.is_maximized(),
+            window.is_fullscreen(),
+        );
         let p = &self.palette;
         let row = div()
             .relative()
@@ -224,7 +289,10 @@ impl TwoLayerTabBar {
                 div()
                     .id("l1-drag-region")
                     .absolute()
-                    .inset_0()
+                    .top(px(top_inset))
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
                     .window_control_area(WindowControlArea::Drag)
                     .on_mouse_down(MouseButton::Left, |ev, window, _| {
                         if ev.click_count >= 2 {
@@ -261,7 +329,7 @@ impl TwoLayerTabBar {
                 cx,
             ))
             .when(show_win_controls, |d| {
-                d.child(self.window_controls(sm.row_h, window.is_maximized()))
+                d.child(self.window_controls(sm.row_h, window.is_maximized(), top_inset))
             })
             .children(self.drag_listener(Layer::One, cx));
         (row.into_any_element(), info)
@@ -304,21 +372,21 @@ impl TwoLayerTabBar {
     }
 
     /// Right-aligned 36 × 34 px client window control buttons (minimize, maximize/restore, close).
-    fn window_controls(&self, row_h: f32, maximized: bool) -> AnyElement {
+    fn window_controls(&self, row_h: f32, maximized: bool, top_inset: f32) -> AnyElement {
         let p = &self.palette;
         let hover_enabled = self.hover_enabled;
         let hover_bg = p.hover;
         let hover_fg = p.text;
         let close_bg = p.error;
         let btn = |id: &'static str, area: WindowControlArea, glyph: &'static str, is_close: bool| {
-            div()
+            let mut d = div()
                 .id(id)
+                .relative()
                 .w(px(WIN_BTN_W))
                 .h(px(row_h))
                 .flex()
                 .items_center()
                 .justify_center()
-                .window_control_area(area)
                 .text_color(p.text_secondary)
                 .when(hover_enabled, |d| {
                     d.hover(move |s| {
@@ -330,7 +398,21 @@ impl TwoLayerTabBar {
                     })
                 })
                 .child(glyph)
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+            if top_inset > 0.0 {
+                d = d.child(
+                    div()
+                        .absolute()
+                        .top(px(top_inset))
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .window_control_area(area),
+                );
+            } else {
+                d = d.window_control_area(area);
+            }
+            d
         };
         div()
             .id("l1-window-controls")
@@ -491,16 +573,21 @@ impl TwoLayerTabBar {
                 .into_any_element(),
         };
         let t = &self.tokens.typography;
+        let is_renaming_this = renaming.is_some();
         let content = div()
             .relative()
             .flex()
             .items_center()
             .h_full()
             .pl(px(sm.pad_x))
-            .pr(px(sm.pad_x - m.inner_gap_tight))
+            .pr(px(if is_renaming_this {
+                sm.pad_x
+            } else {
+                sm.pad_x - m.inner_gap_tight
+            }))
             .child(dot.flex_shrink_0().mr(px(m.inner_gap)))
             .child(label)
-            .when(!card.connection.is_local(), |d| {
+            .when(!is_renaming_this && !card.connection.is_local(), |d| {
                 d.child(
                     div()
                         .flex_shrink_0()
@@ -519,39 +606,41 @@ impl TwoLayerTabBar {
                         .child(SSH_TAG),
                 )
             })
-            .when_some(card.env.as_deref(), |d, names| {
-                d.child(self.env_tag(("l1-env", i), names))
-            })
-            .when_some(badge_text(card.attention), |d, b| {
-                d.child(with_tnum(
-                    div()
-                        .flex_shrink_0()
-                        .ml(px(m.inner_gap_tight))
-                        .h(px(m.badge_h))
-                        .min_w(px(m.badge_h))
-                        .px(px(m.inner_gap_tight))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .bg(p.badge_bg)
-                        .text_size(px(t.ui_size_small))
-                        .line_height(px(m.badge_h))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(p.warn)
-                        .child(b),
+            .when(!is_renaming_this, |d| {
+                d.when_some(card.env.as_deref(), |d, names| {
+                    d.child(self.env_tag(("l1-env", i), names))
+                })
+                .when_some(badge_text(card.attention), |d, b| {
+                    d.child(with_tnum(
+                        div()
+                            .flex_shrink_0()
+                            .ml(px(m.inner_gap_tight))
+                            .h(px(m.badge_h))
+                            .min_w(px(m.badge_h))
+                            .px(px(m.inner_gap_tight))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .bg(p.badge_bg)
+                            .text_size(px(t.ui_size_small))
+                            .line_height(px(m.badge_h))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.warn)
+                            .child(b),
+                    ))
+                })
+                .child(self.close_button(
+                    ("l1-close", i),
+                    Layer::One,
+                    i,
+                    is_active || hovered,
+                    close_hovered,
+                    if is_active { p.hover_on_l2 } else { p.hover },
+                    TabBarEvent::CloseWorkspace(id.clone()),
+                    cx,
                 ))
-            })
-            .child(self.close_button(
-                ("l1-close", i),
-                Layer::One,
-                i,
-                is_active || hovered,
-                close_hovered,
-                if is_active { p.hover_on_l2 } else { p.hover },
-                TabBarEvent::CloseWorkspace(id.clone()),
-                cx,
-            ));
+            });
         let _ = window;
 
         let key = id.as_str().to_owned();
@@ -569,9 +658,18 @@ impl TwoLayerTabBar {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
+                    if this
+                        .rename
+                        .as_ref()
+                        .is_some_and(|r| matches!(&r.target, TabHit::Workspace(w) if *w == id_sel))
+                    {
+                        cx.stop_propagation();
+                        return;
+                    }
                     if ev.click_count >= 2 {
                         this.l1.press = None;
                         this.begin_rename(TabHit::Workspace(id_sel.clone()), window, cx);
+                        cx.stop_propagation();
                         return;
                     }
                     if !is_active {
@@ -621,25 +719,93 @@ impl TwoLayerTabBar {
             .into_any_element()
     }
 
-    /// Inline rename editor (replaces the label while editing).
+    /// Inline rename editor (replaces the label while editing, `CHR-019`).
+    ///
+    /// Renders via a `ShapedLine` canvas with horizontal cursor-follow scrolling, native
+    /// `EntityInputHandler` IME composition & preedit underline, selection highlight, crisp
+    /// caret bar, pointer caret/selection interaction, and click-outside commit.
     pub(super) fn rename_field(&self, r: &Rename, h: f32, cx: &mut Context<Self>) -> AnyElement {
         let p = &self.palette;
         let m = self.metrics;
         let border = if r.error.is_some() { p.error } else { p.accent };
         let text = r.buffer.text().to_owned();
-        let body = if r.buffer.is_pristine() {
-            div().flex().items_center().child(
-                div()
-                    .bg(crate::palette::hsla(self.tokens.terminal.selection))
-                    .child(text),
-            )
-        } else {
-            div()
-                .flex()
-                .items_center()
-                .child(text)
-                .child(div().w(px(1.0)).h(px(14.0)).ml(px(1.0)).bg(p.text))
-        };
+        let sel = r.buffer.selection();
+        let cursor = r.buffer.cursor();
+        let marked = r.buffer.marked();
+        let scroll_cell = r.scroll_x.clone();
+        let bounds_cell = r.text_bounds.clone();
+        let shaped_cell = r.shaped.clone();
+        let focus = self.focus.clone();
+        let entity = cx.entity();
+        let text_color = p.text;
+        let selection_bg = crate::palette::hsla(self.tokens.terminal.selection);
+        let ui_family = self.tokens.typography.ui_family.clone();
+        let ui_size = self.tokens.typography.ui_size;
+        let line_h = px(18.0);
+
+        let text_canvas = canvas(
+            |_, _, _| (),
+            move |bounds, _, window, cx| {
+                window.handle_input(&focus, ElementInputHandler::new(bounds, entity.clone()), cx);
+                let view_w = f32::from(bounds.size.width).max(1.0);
+                let base_font = font(ui_family.clone());
+                let runs = build_rename_runs(&text, marked.as_ref(), base_font, text_color);
+                let shaped = window.text_system().shape_line(
+                    SharedString::from(text.clone()),
+                    px(ui_size),
+                    &runs,
+                    None,
+                );
+                let caret_x = f32::from(shaped.x_for_index(cursor));
+                let text_w = f32::from(shaped.width);
+                let pad = 6.0_f32.min(view_w * 0.25);
+                let max_scroll = (text_w + 2.0 - view_w).max(0.0);
+                let mut sx = scroll_cell.get().clamp(0.0, max_scroll);
+                if caret_x - sx < pad {
+                    sx = (caret_x - pad).max(0.0);
+                } else if caret_x - sx > view_w - pad {
+                    sx = (caret_x - (view_w - pad)).min(max_scroll);
+                }
+                scroll_cell.set(sx);
+                bounds_cell.set(Some(bounds));
+                *shaped_cell.borrow_mut() = Some(shaped.clone());
+
+                window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                    let bh = f32::from(bounds.size.height);
+                    let sel_h = f32::from(line_h).min(bh).max(1.0);
+                    let sel_y = bounds.origin.y + px(((bh - sel_h) * 0.5).max(0.0));
+                    if sel.start < sel.end {
+                        let x0 = (f32::from(shaped.x_for_index(sel.start)) - sx).max(0.0);
+                        let x1 = (f32::from(shaped.x_for_index(sel.end)) - sx).min(view_w);
+                        if x1 > x0 {
+                            window.paint_quad(gpui::fill(
+                                Bounds::new(
+                                    point(bounds.origin.x + px(x0), sel_y),
+                                    size(px(x1 - x0), px(sel_h)),
+                                ),
+                                selection_bg,
+                            ));
+                        }
+                    }
+                    let text_y = bounds.origin.y + ((bounds.size.height - line_h) * 0.5).max(px(0.0));
+                    let _ = shaped.paint(point(bounds.origin.x - px(sx), text_y), line_h, window, cx);
+                    if sel.start == sel.end {
+                        let caret_h = 14.0_f32.min(bh).max(2.0);
+                        let caret_y = bounds.origin.y + px(((bh - caret_h) * 0.5).max(0.0));
+                        let cx_pos = (caret_x - sx).clamp(0.0, (view_w - 1.5).max(0.0));
+                        window.paint_quad(gpui::fill(
+                            Bounds::new(
+                                point(bounds.origin.x + px(cx_pos), caret_y),
+                                size(px(1.5), px(caret_h)),
+                            ),
+                            text_color,
+                        ));
+                    }
+                });
+            },
+        )
+        .size_full();
+
         div()
             .id("rename-field")
             .flex_1()
@@ -649,18 +815,36 @@ impl TwoLayerTabBar {
             .flex()
             .items_center()
             .overflow_hidden()
-            .whitespace_nowrap()
             .rounded(px(m.radius_sm))
             .bg(p.canvas)
             .border(px(self.tokens.geometry.focus_ring_width))
             .border_color(border)
-            .text_color(p.text)
-            .line_height(px(18.0))
+            .cursor(CursorStyle::IBeam)
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                this.finish_rename(true, cx);
+            }))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|_, _, _, cx| cx.stop_propagation()),
+                cx.listener(|this, ev: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    window.focus(&this.focus);
+                    let idx = this.rename_index_for_point(ev.position);
+                    if let Some(r) = this.rename.as_mut() {
+                        if ev.click_count >= 3 {
+                            r.buffer.select_all();
+                            r.selecting = false;
+                        } else if ev.click_count == 2 {
+                            r.buffer.select_word_at(idx);
+                            r.selecting = false;
+                        } else {
+                            r.buffer.set_cursor(idx, ev.modifiers.shift);
+                            r.selecting = true;
+                        }
+                        cx.notify();
+                    }
+                }),
             )
-            .child(body)
+            .child(text_canvas)
             .into_any_element()
     }
 
@@ -802,9 +986,65 @@ pub(super) fn separators(
     out
 }
 
+/// Build GPUI `TextRun`s for the inline rename line, underlining any active IME marked span.
+fn build_rename_runs(
+    text: &str,
+    marked: Option<&std::ops::Range<usize>>,
+    base_font: gpui::Font,
+    color: gpui::Hsla,
+) -> Vec<TextRun> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let plain = |len: usize| TextRun {
+        len,
+        font: base_font.clone(),
+        color,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let Some(m) = marked.filter(|m| m.start < m.end && m.end <= text.len()) else {
+        return vec![plain(text.len())];
+    };
+    let mut runs = Vec::with_capacity(3);
+    if m.start > 0 {
+        runs.push(plain(m.start));
+    }
+    runs.push(TextRun {
+        len: m.end - m.start,
+        font: base_font.clone(),
+        color,
+        background_color: None,
+        underline: Some(UnderlineStyle {
+            thickness: px(1.0),
+            color: Some(color),
+            wavy: false,
+        }),
+        strikethrough: None,
+    });
+    if m.end < text.len() {
+        runs.push(plain(text.len() - m.end));
+    }
+    runs
+}
+
 impl ChromeMetrics {
     /// `space.xxs` (2 px) — the optical gap between a flare and the next control.
-    fn xxs(&self) -> f32 {
+    pub(super) fn xxs(&self) -> f32 {
         self.gap
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_top_resize_inset_only_when_floating_on_windows() {
+        assert_eq!(win_top_resize_inset(true, false, false), WIN_TOP_RESIZE_INSET_PX);
+        assert_eq!(win_top_resize_inset(true, true, false), 0.0);
+        assert_eq!(win_top_resize_inset(true, false, true), 0.0);
+        assert_eq!(win_top_resize_inset(false, false, false), 0.0);
     }
 }

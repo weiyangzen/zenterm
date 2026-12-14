@@ -25,6 +25,7 @@ pub struct PrepareOptions {
     pub login: bool,
 }
 
+#[allow(clippy::derivable_impls)]
 impl Default for PrepareOptions {
     fn default() -> Self {
         Self {

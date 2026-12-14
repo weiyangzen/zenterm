@@ -1,0 +1,13 @@
+ok: rustfmt zenterm-window-shell zenterm-two-layer-tabbar
+ok: clippy -D warnings zenterm-window-shell zenterm-two-layer-tabbar
+ok: cargo test zenterm-window-shell zenterm-two-layer-tabbar
+ok: unsafe audit (window-shell + tabbar)
+ok: token-driven styling
+ok: static CHR-020 invariants
+ok: closure: v171 rename & resize suite
+ok: non-regression gate_chr_tabbar
+ok: non-regression gate_chr_keys
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+PASS gate_chr_v171_resize

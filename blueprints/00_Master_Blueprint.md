@@ -256,6 +256,16 @@ flowchart TD
   - est_loc: 780
   - estimate_basis: desktop CLI/startup nofile+scale wiring + batch reaper + zt hibernation (~220) + probe extreme-scale (~220) + packaging/docs (~80) + assembly gate (~260)
   - canon: [C-ZT-V170-SCALE-SPEC, C-B3EHIVE-V3]
+- [x] [MST-019] Assemble & Release Zenterm v1.7.1 Cross-Platform Tab/Page Rename UX & Linux/Windows Window Resize (`blueprints/V171_RENAME_RESIZE_SPEC.md` §1–§3, `b3ehive v3.3`): bump workspace to `1.7.1`; update `README.md` & `docs/COMMUNITY_TESTING.md` with `v1.7.1` rename UX (IME, caret/selection, clipboard, error popover, focus return) and Linux CSD / Windows top-edge resize verification checks; pass `gate_chr_v171_rename`, `gate_chr_v171_resize`, full workspace `fmt`/`clippy -D warnings`/`cargo test`, `unsafe_audit`/`boundary_check`/`secret_scan`, `zt_validate_stack`, isolated macOS `1.7.1` release bundle (`ZT_RELEASE_OUT=target/release-bundle-1.7.1`, `codesign --verify --deep --strict`, `hdiutil verify`, `SHA256SUMS`) + live macOS probes, Linux `x86_64` build & headless Wayland/X11 verification, Windows `x86_64-pc-windows-msvc` `cargo-xwin` check, and publish GitHub Release `v1.7.1`
+  - layer: L4
+  - depends_on: [MST-018, chrome#CHR-019, chrome#CHR-020]
+  - owned_paths: Cargo.toml, README.md, docs/COMMUNITY_TESTING.md, blueprints/V171_RENAME_RESIZE_SPEC.md, packaging/, verify/gates/gate_mst_v171_assembly.sh
+  - oracle: verify/gates/gate_mst_v171_assembly.sh
+  - tier: T2
+  - budget: loc<900
+  - est_loc: 280
+  - estimate_basis: version bump + README & COMMUNITY_TESTING updates (~80) + gate_mst_v171_assembly.sh modelled on gate_mst_v170_assembly.sh (~120) + packaging polish (~80)
+  - canon: [C-ZT-V171-RENAME-RESIZE-SPEC, C-B3EHIVE-V3]
 
 ## Decisions
 
@@ -276,3 +286,4 @@ flowchart TD
 - DECIDE v1_6_1_grill_hardening=minor_append_3rounds (operator, 2026-12-09: 3-round adversarial user-feel grill → blueprint patch → code fix) because eliminating the GPUI main-thread TOFU/2FA deadlock (`R1`), wiring MITM Red-Alert & interactive Password/Passphrase prompts (`R2`), completing Hosts/Tunnels/Snippets/Identities/Ed25519-Keygen/`.ztvault` interactive UI (`R3`), repairing `zt ssh/tunnel/broadcast` CLI wiring (`R4`), and fixing Dual-Pane SFTP scroll/auto-connect/async polling (`R5`) plus `Y1`–`Y9` UX polish hardens `v1.6.0` into daily-driver quality without reopening accepted `[x]` items; new ids `PLT-017`, `TRM-014`, `CHR-016`, `FIL-007`, `MST-017`.
 - DECIDE v1_7_0_extreme_scale=minor_append_b3ehive_v3_3 (operator, 2026-12-12: hundreds of L1 tabs × hundreds of L2 pages × dozens of panes + 206-block single-page draw freeze fix) because forensic sampling of live `Zenterm.app` `1.6.1` (`PID 65796`: `301.7%` CPU, `1.8 GiB` RAM, `1,002` threads, `2,951` jobd FDs on just 326 blocks) plus `Window::new -> draw -> Div::paint` / `BoundsTree` analysis proved seven compounding bottlenecks across platform, term, files, chrome, and desktop startup; appending `PLT-018`, `TRM-015`, `FIL-008`, `CHR-017`, `CHR-018`, `MST-018` onto the original 6-blueprint stack with empirical LOC estimates and per-item blocking oracles resolves all seven root causes without reopening any accepted `[x]` item.
 - DECIDE extreme_scale_default_startup_zero_flags=true (operator, 2026-12-12: "并且默认启动参数要能支持") because macOS `.app` launches via Finder/LaunchServices pass no CLI flags and inherit soft `RLIMIT_NOFILE = 256`; auto-raising `RLIMIT_NOFILE` via safe `rustix::process` + defaulting `[scale]` to `512×512×256`, `max_mounted_panes = 48`, `max_visible_tiles = 36`, `512 KiB` VT/job rings guarantees extreme-scale stability out of the box while optional `[scale]` TOML keys and CLI flags remain available for power tuning.
+- DECIDE v1_7_1_rename_resize=minor_append_b3ehive_v3_3 (operator, 2026-12-14: consolidate dev onto local Mac; fix Mac/Linux/Windows tab & page rename UX; fix Linux CSD window resize and Windows top-edge resize; release `v1.7.1`) because forensic audit proved all three platforms share the `TwoLayerTabBar` inline-rename defects, Linux CSD lacked `start_window_resize` edge handles, and Windows `l1-drag-region`/`l1-window-controls` blocked top-edge `HTTOP` hit-testing; appending `CHR-019`, `CHR-020`, `MST-019` under `V171_RENAME_RESIZE_SPEC.md` preserves every accepted `[x]` item and non-regression gate intact.
