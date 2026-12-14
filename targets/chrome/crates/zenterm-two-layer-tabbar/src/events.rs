@@ -62,6 +62,9 @@ pub enum TabBarEvent {
         /// Window position in logical px.
         y: f32,
     },
+    /// An inline rename closed explicitly via `Enter` or `Escape`; the host should return
+    /// keyboard focus to the active block (`CHR-019`).
+    RenameEnded,
     /// A pane route the bar does not own, forwarded to the canvas.
     Pane(PaneAction),
 }
@@ -192,7 +195,10 @@ pub fn apply_event(model: &mut WorkspaceModel, ev: &TabBarEvent) -> anyhow::Resu
             model.reorder_tabs(&ws, order)?;
             Applied::Done
         }
-        TabBarEvent::OpenFolder | TabBarEvent::ContextMenu { .. } | TabBarEvent::Pane(_) => Applied::Host,
+        TabBarEvent::OpenFolder
+        | TabBarEvent::ContextMenu { .. }
+        | TabBarEvent::RenameEnded
+        | TabBarEvent::Pane(_) => Applied::Host,
     })
 }
 

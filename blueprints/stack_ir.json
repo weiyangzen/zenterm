@@ -4,7 +4,7 @@
       "blueprint_id": "chrome",
       "path": "blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md",
       "role": "leaf",
-      "sha256": "d6b1ea59ff3149e495e520cd3bb06173622a648367b6fa84249d9927db45f458"
+      "sha256": "f3d8ef8ce0fb9e511ac0bda3a60b4dd1aae137a3fdb960dc8778579bf0a807e5"
     },
     {
       "blueprint_id": "files",
@@ -34,7 +34,7 @@
       "blueprint_id": "top",
       "path": "blueprints/00_Master_Blueprint.md",
       "role": "master",
-      "sha256": "2eb7487306d0c03fa488294fda635e5d15a06088ecd83b5af1fa09d13087075b"
+      "sha256": "100491e1d20e2eb2676f73a4173d4106640f3983e52831e26c60035264960ee6"
     }
   ],
   "budget_enforcement": "cap_only",
@@ -202,8 +202,28 @@
     },
     {
       "from": "chrome#CHR-018",
+      "kind": "local",
+      "to": "chrome#CHR-019"
+    },
+    {
+      "from": "chrome#CHR-018",
       "kind": "cross",
       "to": "top#MST-018"
+    },
+    {
+      "from": "chrome#CHR-019",
+      "kind": "local",
+      "to": "chrome#CHR-020"
+    },
+    {
+      "from": "chrome#CHR-019",
+      "kind": "cross",
+      "to": "top#MST-019"
+    },
+    {
+      "from": "chrome#CHR-020",
+      "kind": "cross",
+      "to": "top#MST-019"
     },
     {
       "from": "files#FIL-001",
@@ -889,6 +909,11 @@
       "from": "top#MST-017",
       "kind": "local",
       "to": "top#MST-018"
+    },
+    {
+      "from": "top#MST-018",
+      "kind": "local",
+      "to": "top#MST-019"
     }
   ],
   "layers": [
@@ -1795,6 +1820,129 @@
           "verify",
           "gates",
           "gate_chr_v170_shell_canvas.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 1800,
+      "capabilities": [
+        "two-layer-chrome"
+      ],
+      "est_loc": 820,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "CHR-019",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar",
+          "src"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "mod.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "v171_rename_resize.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "main.rs"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_v171_rename.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 1000,
+      "capabilities": [
+        "two-layer-chrome"
+      ],
+      "est_loc": 380,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "CHR-020",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "resize.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "lib.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "render.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar",
+          "src",
+          "view",
+          "l1.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "v171_rename_resize.rs"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_v171_resize.sh"
         ]
       ],
       "role": "leaf",
@@ -4373,6 +4521,44 @@
       "role": "master",
       "source_files": null,
       "state": "accepted"
+    },
+    {
+      "blueprint_id": "top",
+      "budget_loc": 900,
+      "capabilities": [],
+      "est_loc": 280,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "MST-019",
+      "layer": "L4",
+      "owned_paths": [
+        [
+          "Cargo.toml"
+        ],
+        [
+          "README.md"
+        ],
+        [
+          "docs",
+          "COMMUNITY_TESTING.md"
+        ],
+        [
+          "blueprints",
+          "V171_RENAME_RESIZE_SPEC.md"
+        ],
+        [
+          "packaging"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_mst_v171_assembly.sh"
+        ]
+      ],
+      "role": "master",
+      "source_files": null,
+      "state": "accepted"
     }
   ],
   "owned_paths_policy": "dag_ordered",
@@ -4484,6 +4670,9 @@
     "top#MST-016",
     "chrome#CHR-018",
     "top#MST-017",
-    "top#MST-018"
+    "chrome#CHR-019",
+    "top#MST-018",
+    "chrome#CHR-020",
+    "top#MST-019"
   ]
 }

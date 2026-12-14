@@ -392,7 +392,7 @@ fn inspect_open_network_sockets(pid: u32) -> Result<String, String> {
                 }
             }
         }
-        return Ok(hits.join("; "));
+        Ok(hits.join("; "))
     }
     #[cfg(all(unix, not(target_os = "linux")))]
     {

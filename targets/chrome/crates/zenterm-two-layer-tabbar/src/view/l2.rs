@@ -2,7 +2,7 @@
 //! status dots, `⎇ branch` pills, live CWD chip, `[+]` / `[▾ +wt]`).
 
 use super::env_tag::env_tag_width;
-use super::l1::{L1Info, TAB_OVERSCAN_PX, separators};
+use super::l1::{L1Info, RENAME_MAX_W, TAB_OVERSCAN_PX, separators};
 use super::paint::{self, Icon};
 use super::text::{TextCache, TextRole};
 use super::{Hover, Layer, TwoLayerTabBar};
@@ -60,6 +60,8 @@ fn natural_width(
 
 /// Never shorten a branch below this many characters (the title truncates instead).
 const MIN_BRANCH_CHARS: usize = 8;
+/// Minimum width (px) of a Layer-2 tab while its inline rename field is active (`CHR-019`).
+const L2_RENAME_MIN_W: f32 = 168.0;
 
 fn pill_width(
     text: &mut TextCache,
@@ -103,11 +105,50 @@ impl TwoLayerTabBar {
         });
         let chip_reserve = if chip.is_some() { chip_w + m.inner_gap } else { 0.0 };
 
+        let renaming_idx = self.rename.as_ref().and_then(|r| match &r.target {
+            TabHit::Tab(tid) => self.snapshot.tabs.iter().position(|t| &t.id == tid),
+            TabHit::Workspace(_) => None,
+        });
+        let rename_buf_text = self.rename.as_ref().map(|r| r.buffer.text().to_owned());
+        let effective_max_w = if renaming_idx.is_some() {
+            sm.max_w.max(RENAME_MAX_W)
+        } else {
+            sm.max_w
+        };
         let (natural, pills): (Vec<f32>, Vec<Option<String>>) = self
             .snapshot
             .tabs
             .iter()
-            .map(|it| natural_width(&mut self.text, window, &self.tokens.typography, &m, it))
+            .enumerate()
+            .map(|(i, it)| {
+                if renaming_idx == Some(i)
+                    && let Some(ref txt) = rename_buf_text
+                {
+                    let gap = m.inner_gap_tight + 2.0;
+                    let tw = self
+                        .text
+                        .width(window, &self.tokens.typography, TextRole::Label, txt);
+                    let w = (m.l2.pad_x
+                        + m.status_dot
+                        + gap
+                        + m.icon
+                        + gap
+                        + tw
+                        + 2.0 * m.inner_gap_tight
+                        + 24.0
+                        + m.l2.pad_x)
+                        .max(L2_RENAME_MIN_W);
+                    (w, None)
+                } else {
+                    let (w, pill) = natural_width(&mut self.text, window, &self.tokens.typography, &m, it);
+                    let w = if renaming_idx.is_some() {
+                        w.min(sm.max_w)
+                    } else {
+                        w
+                    };
+                    (w, pill)
+                }
+            })
             .unzip();
         let buttons_w = m.add + m.inner_gap_tight + m.add_wt_w;
         let add_gap = m.flare + m.gap;
@@ -115,7 +156,8 @@ impl TwoLayerTabBar {
         // The `└` connector sits under the active card's dot and L2 indents with it, as far
         // as the strip still fits; past that L2 stops indenting and the connector is
         // dropped (the connected silhouette alone parents the strip).
-        let (l2_content, _) = crate::geometry::layout_tabs(&natural, f32::MAX, sm.min_w, sm.max_w, m.gap);
+        let (l2_content, _) =
+            crate::geometry::layout_tabs(&natural, f32::MAX, sm.min_w, effective_max_w, m.gap);
         let needed = crate::geometry::content_width(&l2_content)
             + add_gap
             + buttons_w
@@ -140,13 +182,22 @@ impl TwoLayerTabBar {
             &natural,
             active,
             avail,
-            (sm.min_w, sm.max_w, m.gap),
+            (sm.min_w, effective_max_w, m.gap),
             m.fade,
             1,
             dur,
             now,
         );
         self.l2_slots.clone_from(&frame.slots);
+        if let Some(ri) = renaming_idx
+            && let Some(g) = frame.slots.get(ri)
+        {
+            self.l2.scroll = crate::geometry::clamp_scroll(
+                crate::geometry::reveal_scroll(self.l2.scroll, *g, avail, m.fade),
+                frame.content,
+                avail,
+            );
+        }
         let scroll = self.l2.scroll;
 
         let vp_left = tabs_x - m.flare;
@@ -450,13 +501,14 @@ impl TwoLayerTabBar {
             ),
             _ => None,
         };
+        let is_renaming_this = renaming.is_some();
         let content = div()
             .relative()
             .flex()
             .items_center()
             .h_full()
             .pl(px(sm.pad_x))
-            .pr(px(if it.closable() {
+            .pr(px(if !is_renaming_this && it.closable() {
                 sm.pad_x - m.inner_gap_tight
             } else {
                 sm.pad_x
@@ -464,21 +516,23 @@ impl TwoLayerTabBar {
             .child(status)
             .child(icon_el)
             .child(label)
-            .when_some(it.env.as_deref(), |d, names| {
-                d.child(self.env_tag(("l2-env", i), names))
-            })
-            .children(pill)
-            .when(it.closable(), |d| {
-                d.child(self.close_button(
-                    ("l2-close", i),
-                    Layer::Two,
-                    i,
-                    is_active || hovered,
-                    close_hovered,
-                    p.hover,
-                    TabBarEvent::CloseTab(id.clone()),
-                    cx,
-                ))
+            .when(!is_renaming_this, |d| {
+                d.when_some(it.env.as_deref(), |d, names| {
+                    d.child(self.env_tag(("l2-env", i), names))
+                })
+                .children(pill)
+                .when(it.closable(), |d| {
+                    d.child(self.close_button(
+                        ("l2-close", i),
+                        Layer::Two,
+                        i,
+                        is_active || hovered,
+                        close_hovered,
+                        p.hover,
+                        TabBarEvent::CloseTab(id.clone()),
+                        cx,
+                    ))
+                })
             });
 
         let key = id.as_str().to_owned();
@@ -497,9 +551,18 @@ impl TwoLayerTabBar {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
+                    if this
+                        .rename
+                        .as_ref()
+                        .is_some_and(|r| matches!(&r.target, TabHit::Tab(tid) if *tid == id_sel))
+                    {
+                        cx.stop_propagation();
+                        return;
+                    }
                     if ev.click_count >= 2 {
                         this.l2.press = None;
                         this.begin_rename(TabHit::Tab(id_sel.clone()), window, cx);
+                        cx.stop_propagation();
                         return;
                     }
                     if !is_active {

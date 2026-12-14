@@ -220,6 +220,28 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
   - estimate_basis: ShellCore lazy active-tab restore + block_to_tab + LRU TabPanes (~220) + WindowShell bounded LRU mount/hibernate + set_visible (~260) + render_canvas virtualized 206+ viewport + HUD + scroll (~260) + HostsView set_visible + closure tests & gate (~220)
   - capability: [two-layer-chrome, tiling-layout-engine, extreme-scale-runtime]
   - canon: [C-ZT-V170-SCALE-SPEC]
+- [x] [CHR-019] Cross-Platform Tab/Page Inline Rename Overhaul (macOS, Linux, Windows) (`blueprints/V171_RENAME_RESIZE_SPEC.md` §2.1): upgrade `RenameBuffer` in `zenterm-two-layer-tabbar` with byte cursor, selection anchor, IME marked range, `RENAME_BUFFER_MAX_BYTES = 192`, arrow/word/home/end/shift-selection motions, forward delete, word/line delete, clipboard copy/cut/paste sanitization, undo-to-initial, and UTF-16 range conversions while preserving legacy `RenameBuffer` API compatibility; implement GPUI `EntityInputHandler` on `TwoLayerTabBar` with shaped-line canvas rendering, horizontal cursor-follow scrolling, click/drag/double-click/triple-click selection, `IBeam` cursor, IME preedit underline & candidate popup anchoring, dynamic tab expansion while renaming, `on_mouse_down_out` click-away commit, ghost-rename snapshot guard, and token-styled validation error popover; emit `TabBarEvent::RenameEnded` and update `WindowShell` (`view/mod.rs`) to bypass capture-phase chrome shortcuts while `tabbar.is_renaming()` and restore focus to the active terminal pane on explicit `Enter`/`Escape` exit
+  - layer: L3
+  - depends_on: [CHR-018]
+  - owned_paths: targets/chrome/crates/zenterm-two-layer-tabbar/src/, targets/chrome/crates/zenterm-window-shell/src/view/mod.rs, targets/chrome/tests/closure/tests/closure/v171_rename_resize.rs, targets/chrome/tests/closure/tests/closure/main.rs, verify/gates/gate_chr_v171_rename.sh
+  - oracle: verify/gates/gate_chr_v171_rename.sh
+  - tier: T1
+  - budget: loc<1800
+  - est_loc: 820
+  - estimate_basis: RenameBuffer cursor/selection/IME/word motions (~260) + TwoLayerTabBar EntityInputHandler, shaped rename canvas, error pill, dynamic width & click-out (~340) + WindowShell rename capture guard & focus return (~40) + headless GPUI closure tests & gate (~180)
+  - capability: [two-layer-chrome]
+  - canon: [C-ZT-V171-RENAME-RESIZE-SPEC]
+- [x] [CHR-020] Linux CSD 8-Direction Window Resize & Windows Top-Edge Resize Fix (`blueprints/V171_RENAME_RESIZE_SPEC.md` §2.2): add `#![forbid(unsafe_code)]` `targets/chrome/crates/zenterm-window-shell/src/resize.rs` defining tiling/maximized/fullscreen-aware 8-direction `ResizeEdge` geometry (`active_resize_edges`, `resize_edge_at`, `cursor_for_resize_edge`); mount transparent `.occlude()` perimeter resize handles calling `window.start_window_resize(edge)` with matching `CursorStyle::Resize*` and subtle `1 px` `hairline_strong` outer frame in `WindowShell::render` whenever `window.window_decorations()` is `Decorations::Client { tiling }` (fixing Linux GNOME Wayland / Sway floating / X11 CSD resize without touching macOS or SSD goldens); add `win_top_resize_inset` in `zenterm-two-layer-tabbar/src/view/l1.rs` offsetting `WindowControlArea::{Drag, Min, Max, Close}` hit areas by `6 px` from the top edge on unmaximized Windows windows so `WM_NCHITTEST` reaches `HTTOP`/`HTTOPLEFT`/`HTTOPRIGHT`
+  - layer: L3
+  - depends_on: [CHR-019]
+  - owned_paths: targets/chrome/crates/zenterm-window-shell/src/resize.rs, targets/chrome/crates/zenterm-window-shell/src/lib.rs, targets/chrome/crates/zenterm-window-shell/src/view/render.rs, targets/chrome/crates/zenterm-two-layer-tabbar/src/view/l1.rs, targets/chrome/tests/closure/tests/closure/v171_rename_resize.rs, verify/gates/gate_chr_v171_resize.sh
+  - oracle: verify/gates/gate_chr_v171_resize.sh
+  - tier: T1
+  - budget: loc<1000
+  - est_loc: 380
+  - estimate_basis: window-shell resize.rs geometry & tests (~140) + render.rs 8-edge CSD overlay & frame (~110) + l1.rs Windows top resize inset (~30) + closure tests & gate (~100)
+  - capability: [two-layer-chrome]
+  - canon: [C-ZT-V171-RENAME-RESIZE-SPEC]
 
 ## Decisions
 
@@ -250,3 +272,5 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
 - DECIDE tabbar_l1_l2_viewport_virtualization=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.4) because rendering GPUI `Div` trees and pulsing animations for `512` L1 workspaces and `512` L2 tabs every frame causes O(W + M) draw cost and `TextCache` thrashing; virtualizing both strips with left/right pixel spacers keeps per-frame chrome elements bounded at `<= 25` regardless of total tab count.
 - DECIDE bounded_lru_mount_hibernation_pool=48_default (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.5) because mounting `all_specs()` across hundreds of tabs spawned thousands of threads and gigabytes of rings; mounting only active visible panes and evicting LRU hidden views above `max_mounted_panes` (`48` default) bounds memory/threads/FDs in O(1) while preserving SQLite rows and live `zenterm-jobd` shells cleanly across hibernation.
 - DECIDE dense_canvas_virtualized_viewport_over_36=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §1.2 & §3.5) because drawing `206+` full pane + divider `Div` trees simultaneously in one frame triggers deep `Div::paint` / `BoundsTree` stalls and unreadable sub-pixel panes; switching automatically to a flat scrollable virtualized grid viewport above `max_visible_tiles` (`36` default) bounds per-frame rendered panes to `<= 24` and `Div` depth to `<= 10` while keeping normal `<= 36`-pane bento layouts bit-for-bit unchanged.
+- DECIDE tabbar_rename_entity_input_handler=true (2026-12-14, `V171_RENAME_RESIZE_SPEC.md` §2.1) because `on_key_down`-only append-only editing broke CJK IME, cursor navigation, partial editing, clipboard paste, and focus return across macOS/Linux/Windows; implementing GPUI `EntityInputHandler` + full caret/selection `RenameBuffer` + shaped-line horizontal scroll + validation popover + `WindowShell` capture guard/focus return delivers native inline rename across all three OSes without leaving the tab bar.
+- DECIDE linux_csd_perimeter_resize_overlay=true (2026-12-14, `V171_RENAME_RESIZE_SPEC.md` §2.2) because Linux GNOME Wayland (Mutter) and composited CSD windows strip native WM resize borders while `WindowBackgroundAppearance::Opaque` cannot rely on transparent shadow margins; mounting 8 `.occlude()` perimeter hit-zones calling `window.start_window_resize(edge)` with OS resize cursors (only when `Decorations::Client { tiling }` and unmaximized/non-fullscreen) plus a `6 px` top `WindowControlArea` inset on unmaximized Windows restores full 8-direction resizing on Linux and Windows with zero macOS/SSD visual regression.

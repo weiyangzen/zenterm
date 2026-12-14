@@ -37,7 +37,7 @@ pub use keys::{
 pub use labels::{RenameError, label};
 pub use metrics::ChromeMetrics;
 pub use snapshot::{L1Card, L2Item, L2Kind, LiveState, TabBarSnapshot, TabStatus};
-pub use view::TwoLayerTabBar;
+pub use view::{TwoLayerTabBar, WIN_TOP_RESIZE_INSET_PX, win_top_resize_inset};
 
 /// Normalize a GPUI keystroke into a [`KeyChord`] for [`route_keystroke`].
 pub fn chord_from_keystroke(k: &gpui::Keystroke) -> KeyChord {

@@ -4,7 +4,7 @@ Zenterm is a fast, local-first, security-hardened terminal workspace and Termius
 
 ![Zenterm main window (dark)](app/zenterm-desktop/tests/golden/main-dark.png)
 
-> **Status: v1.6.1 (Termius-parity desktop + 3-round hardened community-testing build).** Runs daily on macOS (Apple Silicon). Linux compiles (`cargo-zigbuild`) and smoke-checks in CI; real hardware Serial/Mosh, custom `ProxyCommand` bastions, and live Linux Wayland/X11 desktop execution are flagged as community-testing items in [docs/COMMUNITY_TESTING.md](docs/COMMUNITY_TESTING.md). Windows DX12/WSL2 and mobile FFI remain on the `v2.0` / `v3.0` roadmap.
+> **Status: v1.7.1 (Extreme-scale + cross-platform Tab/Page inline rename & Linux/Windows resize polish).** Runs daily on macOS (Apple Silicon) and Linux (Ubuntu 24.04 Wayland/X11). Windows `x86_64-pc-windows-msvc` builds and verifies in cross-compile/CI; real hardware Serial/Mosh and custom `ProxyCommand` bastions are tracked in [docs/COMMUNITY_TESTING.md](docs/COMMUNITY_TESTING.md).
 
 ## What it is
 
@@ -30,11 +30,11 @@ Zenterm is a fast, local-first, security-hardened terminal workspace and Termius
 
 ## Install
 
-Download pre-built releases from [Releases](https://github.com/weiyangzen/zenterm/releases), or build from source below (`v1.6.1` can be built directly on macOS into an isolated bundle):
+Download pre-built releases from [Releases](https://github.com/weiyangzen/zenterm/releases), or build from source below (`v1.7.1` can be built directly on macOS into an isolated bundle):
 
 | Platform | Asset |
 |---|---|
-| macOS 13+ on Apple Silicon | `Zenterm-<version>-arm64.dmg` (e.g. `Zenterm-1.6.1-arm64.dmg`) |
+| macOS 13+ on Apple Silicon | `Zenterm-<version>-arm64.dmg` (e.g. `Zenterm-1.7.1-arm64.dmg`) |
 | Linux (Ubuntu 24.04 x86_64) | `zenterm-<version>-x86_64-linux.tar.gz` |
 | `zt` helper | `zenterm-sh-<target>` (`aarch64-apple-darwin`, static musl `x86_64` / `aarch64-unknown-linux-musl`) |
 
@@ -53,7 +53,7 @@ You need Rust 1.97 or newer (pinned in `rust-toolchain.toml`).
 ```sh
 cargo run --release -p zenterm-desktop                                # run desktop app
 cargo build --release -p zenterm-sh                                   # build zt CLI helper
-ZT_RELEASE_OUT=target/release-bundle-1.6.1 packaging/build_release.sh # isolated macOS .app/.dmg, musl zt, SBOM, SHA256SUMS
+ZT_RELEASE_OUT=target/release-bundle-1.7.1 packaging/build_release.sh # isolated macOS .app/.dmg, musl zt, SBOM, SHA256SUMS
 ```
 
 Ubuntu 24.04 build dependencies:

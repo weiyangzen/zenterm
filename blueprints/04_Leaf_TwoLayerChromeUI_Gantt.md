@@ -1,9 +1,9 @@
 # 04_Leaf_TwoLayerChromeUI — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: d6b1ea59ff3149e4`).
+> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: f3d8ef8ce0fb9e51`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **18** | Accepted `[x]`: **18** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **13,750**
+- Items: **20** | Accepted `[x]`: **20** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **14,950**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -25,6 +25,8 @@
 | `L3` | `[x]` | `CHR-016` | Interactive `HostsView` Full CRUD, Ed25519 Keygen, `.ztvault` UI, Scroll Containers & `WindowShell` Paste/Logging/Broadcast Polish (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §1–§3): render complete DesignTokens-styled interactive forms in `zenterm-hosts-view` (Host Editor Drawer with Create/Edit/Delete/Favorite/Protocol/Group/Identity/Jump/Serial Port picker, `+ Group`, `+ Tunnel` + 1 s live TX/RX poll, `+ Snippet` + `{{var}}` inputs + Multi-Host checkboxes, `+ Identity` + Ed25519 Keygen + copy public key, `.ztvault` Export/Import + `Copy ~/.ssh/config`, Templates naming/Delete/`refresh()`, Search bar, `.overflow_y_scroll()` everywhere, remove `.take(12)` truncation, preserve alias on `~/.ssh/config` Connect); upgrade `zenterm-window-shell` with `⌘V` paste + `⌘A`/clear in `⇧⌘K` Palette & `AuthModalState`, `session_logging` → `term:log_path` (`0600`), and `SetBroadcastActiveTab` / `ToggleBroadcastPane` | `1,450 / loc<3200` | `[CHR-015, plt#PLT-017]` | `verify/gates/gate_chr_v161_grill.sh` |
 | `L3` | `[x]` | `CHR-017` | Lazy Extreme-Scale `WorkspaceModel` (`512×512`) & Viewport-Virtualized Dual-Row `TabBar` (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.4): add `ModelLimits` (`DEFAULT_SCALE_MAX_WORKSPACES = 512`, `DEFAULT_SCALE_MAX_TABS_PER_WORKSPACE = 512`, preserving legacy `MAX_WORKSPACES = 64` for `WorkspaceModel::load` / `CHR-001` non-regression), lazy per-workspace tab loading (`O(1)` SQLite startup queries loading only active workspace tabs until inactive workspaces are accessed), O(N) `HashMap` ordering in `load.rs`, single-transaction batched `sync_orders`/`renumber_tabs`, O(1) `ws_index`/`tab_to_ws` indices and non-cloning slice accessors; virtualize both Layer-1 (`l1.rs`) and Layer-2 (`l2.rs`) strips in `zenterm-two-layer-tabbar` so only tabs intersecting `[scroll - overscan, scroll + viewport + overscan]` (plus active/dragged) construct GPUI `Div` trees and pulsing animations (with exact left/right pixel spacers), raise `TextCache` cap to `16_384` with half-eviction instead of full-wipe thrashing, and eliminate per-frame strip `HashMap` rebuilds | `780 / loc<2200` | `[CHR-016, plt#PLT-018]` | `verify/gates/gate_chr_v170_model_tabbar.sh` |
 | `L3` | `[x]` | `CHR-018` | `WindowShell` Bounded LRU Mount/Hibernation Pool, Virtualized `206+`-Block Canvas Viewport & O(1) Shell State (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.5): wire `ModelLimits` from `config.settings.scale` in `ShellCore::open`, restore ONLY the active tab in `ShellCore::refresh` (never `ensure_workspace` hydrating 500 tabs), add O(1) `block_to_tab` index and LRU `TabPanes` eviction; replace never-evict `sync_mounts()` across `all_specs()` with active-visible-only mounting + bounded LRU hibernation pool (`max_mounted_panes = 48` default, calling `BlockView::set_visible` on visibility transitions, evicting cold hidden views without deleting SQLite/durable jobs, waking on demand for tab switch/scroll/focus/`zt send`); add Virtualized Canvas Grid Viewport in `render_canvas` when `rects.len() > max_visible_tiles` (`36` default) and `!magnified` (wheel-scrollable flat grid rendering only ~12–24 visible panes + `Showing X–Y of N panes` HUD pill, preserving bit-for-bit bento tiling & dividers for normal `<= 36`-pane pages); pause `HostsView` tunnel poll when hidden via `BlockView::set_visible`; cache tabbar `env_tooltip` metadata in `live_state()` | `960 / loc<2800` | `[CHR-017, plt#PLT-018]` | `verify/gates/gate_chr_v170_shell_canvas.sh` |
+| `L3` | `[x]` | `CHR-019` | Cross-Platform Tab/Page Inline Rename Overhaul (macOS, Linux, Windows) (`blueprints/V171_RENAME_RESIZE_SPEC.md` §2.1): upgrade `RenameBuffer` in `zenterm-two-layer-tabbar` with byte cursor, selection anchor, IME marked range, `RENAME_BUFFER_MAX_BYTES = 192`, arrow/word/home/end/shift-selection motions, forward delete, word/line delete, clipboard copy/cut/paste sanitization, undo-to-initial, and UTF-16 range conversions while preserving legacy `RenameBuffer` API compatibility; implement GPUI `EntityInputHandler` on `TwoLayerTabBar` with shaped-line canvas rendering, horizontal cursor-follow scrolling, click/drag/double-click/triple-click selection, `IBeam` cursor, IME preedit underline & candidate popup anchoring, dynamic tab expansion while renaming, `on_mouse_down_out` click-away commit, ghost-rename snapshot guard, and token-styled validation error popover; emit `TabBarEvent::RenameEnded` and update `WindowShell` (`view/mod.rs`) to bypass capture-phase chrome shortcuts while `tabbar.is_renaming()` and restore focus to the active terminal pane on explicit `Enter`/`Escape` exit | `820 / loc<1800` | `[CHR-018]` | `verify/gates/gate_chr_v171_rename.sh` |
+| `L3` | `[x]` | `CHR-020` | Linux CSD 8-Direction Window Resize & Windows Top-Edge Resize Fix (`blueprints/V171_RENAME_RESIZE_SPEC.md` §2.2): add `#![forbid(unsafe_code)]` `targets/chrome/crates/zenterm-window-shell/src/resize.rs` defining tiling/maximized/fullscreen-aware 8-direction `ResizeEdge` geometry (`active_resize_edges`, `resize_edge_at`, `cursor_for_resize_edge`); mount transparent `.occlude()` perimeter resize handles calling `window.start_window_resize(edge)` with matching `CursorStyle::Resize*` and subtle `1 px` `hairline_strong` outer frame in `WindowShell::render` whenever `window.window_decorations()` is `Decorations::Client { tiling }` (fixing Linux GNOME Wayland / Sway floating / X11 CSD resize without touching macOS or SSD goldens); add `win_top_resize_inset` in `zenterm-two-layer-tabbar/src/view/l1.rs` offsetting `WindowControlArea::{Drag, Min, Max, Close}` hit areas by `6 px` from the top edge on unmaximized Windows windows so `WM_NCHITTEST` reaches `HTTOP`/`HTTOPLEFT`/`HTTOPRIGHT` | `380 / loc<1000` | `[CHR-019]` | `verify/gates/gate_chr_v171_resize.sh` |
 
 ```mermaid
 flowchart LR
@@ -46,6 +48,8 @@ flowchart LR
     CHR_016["CHR-016 [x]"]
     CHR_017["CHR-017 [x]"]
     CHR_018["CHR-018 [x]"]
+    CHR_019["CHR-019 [x]"]
+    CHR_020["CHR-020 [x]"]
     CHR_001 --> CHR_002
     CHR_002 --> CHR_003
     CHR_003 --> CHR_004
@@ -65,4 +69,6 @@ flowchart LR
     CHR_015 --> CHR_016
     CHR_016 --> CHR_017
     CHR_017 --> CHR_018
+    CHR_018 --> CHR_019
+    CHR_019 --> CHR_020
 ```

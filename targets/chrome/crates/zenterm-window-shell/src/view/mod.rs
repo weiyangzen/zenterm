@@ -474,6 +474,11 @@ impl WindowShell {
         });
     }
 
+    /// The two-layer tab bar entity owned by this shell.
+    pub fn tabbar(&self) -> Entity<TwoLayerTabBar> {
+        self.tabbar.clone()
+    }
+
     /// The headless state (model, layouts, bus).
     pub fn core(&self) -> &ShellCore {
         &self.core
@@ -983,6 +988,24 @@ impl WindowShell {
         self.focused_view = target;
     }
 
+    /// Unconditionally restore GPUI keyboard focus to the active block (or shell root),
+    /// even when `self.focused_view == self.focus_target()` (e.g. after inline tab rename).
+    fn refocus_active_block(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let target = self.focus_target();
+        match target.as_ref().and_then(|b| self.shared.view(b)) {
+            Some(v) => {
+                v.set_focused(true, window, cx);
+                let handle = v.focus_handle(cx);
+                window.focus(&handle);
+                self.focused_view = target;
+            }
+            None => {
+                window.focus(&self.focus);
+                self.focused_view = None;
+            }
+        }
+    }
+
     /// Push a fresh snapshot (model + live block state) to the tab bar.
     fn sync_bar(&mut self, cx: &mut Context<Self>) {
         let live = self.live_state(cx);
@@ -1107,6 +1130,10 @@ impl WindowShell {
                     y: *y,
                 });
                 cx.notify();
+                return;
+            }
+            TabBarEvent::RenameEnded => {
+                self.refocus_active_block(window, cx);
                 return;
             }
             _ => {}
@@ -1433,6 +1460,13 @@ impl WindowShell {
         // `Esc` during a TAB / PAGE drag puts the tab back (V13 §2.1).
         if ev.keystroke.key == "escape" && self.tabbar.update(cx, |bar, cx| bar.cancel_drag(cx)) {
             cx.stop_propagation();
+            return;
+        }
+        // While an inline TAB / PAGE rename is active, let editing / navigation / selection
+        // chords reach `TwoLayerTabBar` instead of being hijacked by chrome shortcuts
+        // (e.g. `Cmd+Shift+Left/Right` line-selection vs tab reorder, `Cmd+W`, `Cmd+1..9`,
+        // `CHR-019`).
+        if self.tabbar.read(cx).is_renaming() {
             return;
         }
         let route = route_platform_chrome(&ev.keystroke).unwrap_or(ChromeRoute::Terminal);

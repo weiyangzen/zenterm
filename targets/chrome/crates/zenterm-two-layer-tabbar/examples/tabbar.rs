@@ -276,6 +276,7 @@ impl Fixture {
                         .unwrap_or(0);
                 }
             }
+            TabBarEvent::RenameEnded => {}
             other => eprintln!("host event: {other:?}"),
         }
     }

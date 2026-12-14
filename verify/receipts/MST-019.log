@@ -1,0 +1,52 @@
+ok: static MST-019 invariants (1.7.1 version, README, COMMUNITY_TESTING, spec)
+ok: gate_chr_v171_rename
+ok: gate_chr_v171_resize
+ok: workspace rustfmt
+ok: workspace clippy -D warnings
+ok: workspace unit & integration tests
+ok: workspace unsafe audit
+ok: workspace boundary check
+ok: secret scan
+ok: b3ehive validate stack
+ok: b3ehive validate boundaries
+ok: cargo dependency boundaries
+ok: macOS 1.7.1 release build (target/release-bundle-1.7.1)
+ok: codesign --verify --deep --strict (target/release-bundle-1.7.1/Zenterm.app)
+ok: hdiutil verify (target/release-bundle-1.7.1/Zenterm-1.7.1-arm64.dmg)
+ok: zenterm-sh-aarch64-apple-darwin: 1747472 bytes (<= 6 MB)
+ok: SHA256SUMS verify
+--- live probe: ime ---
+ZT_IME_COMMIT=你好
+ok: live ime probe passed
+--- live probe: extreme-scale ---
+ZT_EXTREME_SEED=256x256+206
+ZT_EXTREME_COLD_OPEN_MS=541.6
+ZT_EXTREME_VIRTUALIZED=1
+ZT_EXTREME_206_P95_FRAME_MS=49.9
+ZT_EXTREME_SWITCH_P95_MS=4.7
+ZT_EXTREME_SWITCH_FRAME_P95_MS=67.8
+ZT_EXTREME_MOUNTED_PANES=48
+ZT_EXTREME_LIVE_TERMS=48
+ZT_EXTREME_OPEN_VISIBLE=26
+ZT_EXTREME_NOFILE_SOFT=65536
+ZT_EXTREME_NOFILE_HARD=0
+ZT_EXTREME_DETAIL scroll_ms p50=42.5 p95=49.9 p99=51.5 max=51.5 n=24 switch_ms p50=2.5 p95=4.7 p99=5.8 max=5.8 n=30 switch_frame_ms p50=8.6 p95=67.8 p99=71.1 max=71.1 n=30
+ok: live extreme-scale probe passed (mounted=48<=48, nofile_soft=65536>=4096)
+--- live probe: stress ---
+ZT_STRESS_LAYOUT=10x5x4
+ZT_STRESS_P95_FRAME_MS=10.0
+ZT_STRESS_DETAIL mounted_panes=48 frame_ms p50=8.3 p95=10.0 p99=10.5 max=10.8 n=300 switch_ms p50=0.7 p95=1.5 p99=1.9 max=2.2 n=300
+ok: live stress probe passed
+--- live probe: latency ---
+ZT_P95_US=12831
+ZT_PROCESS_P95_US=6697
+ZT_REFRESH_US=8410
+ZT_LATENCY_DETAIL us key_to_paint p50=4484.6 p95=12831.3 p99=15643.2 max=17189.9 n=240 key_to_ready p50=109.8 p95=6697.2 p99=9766.4 max=10613.0 n=240
+ok: live latency probe passed
+--- live probe: flood ---
+ZT_FLOOD_MS=854
+ZT_FLOOD_MIBS=117.1
+ZT_FLOOD_RAW_PTY_MIBS=169.3
+ZT_FLOOD_DETAIL payload_bytes=104857600 bytes=104857658 parsed_ms=844 painted_ms=854 mib_per_s=117.1
+ok: live flood probe passed
+PASS gate_mst_v171_assembly

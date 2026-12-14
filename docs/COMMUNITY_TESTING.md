@@ -180,3 +180,18 @@ Each takes a minute in a normal Zenterm window. Report anything that does not be
 2. **206+ Panes on One Page (Virtualized Canvas Viewport)**: Open a page with `> 36` panes (e.g., `206` panes). The canvas automatically switches to the flat virtualized grid viewport (`Showing X–Y of N panes · ▲ ▼ · ⌘M Zoom`), rendering only visible panes with smooth scrolling, zero stack overflow, and instant `⌘M` single-pane zoom. Pages with `<= 36` panes remain 100% standard bento layout with draggable dividers.
 3. **Hundreds of Workspaces & Pages + Durable Hibernation**: Create or open hundreds of L1 workspaces and L2 pages, switch rapidly via `⌃⇥` / `⌘⌥]` / tabbar wheel scroll, and return to earlier pages: hidden panes pause timers/polls and hibernate smoothly beyond 48 mounted panes while durable local shells stay alive in `zenterm-jobd` and reattach seamlessly on return (or on `zt send` / `zt focus`).
 4. **Live Extreme-Scale Probe**: Run `ZENTERM_HOME=$(mktemp -d) target/release/zenterm-desktop --probe extreme-scale` (seeds `256` workspaces × `256` pages = `65,536` pages + a `206`-block active page) and verify `ZT_EXTREME_VIRTUALIZED=1`, `ZT_EXTREME_MOUNTED_PANES <= 48`, and `ZT_EXTREME_NOFILE_SOFT >= 4096`.
+
+## v1.7.1 checks (Cross-Platform Tab/Page Rename UX & Linux/Windows Window Resize)
+
+1. **Tab (L1) & Page (L2) Inline Rename with IME & Full Editing (macOS, Linux, Windows)**:
+   - Double-click (or right-click → **Rename…**) any Layer-1 TAB or Layer-2 PAGE. Verify the tab expands cleanly to fit the editor, pressing `→` or `←` collapses the initial selection without wiping the existing name, and `Shift+Arrows`, word motions (`⌥←/→` on macOS, `Ctrl+←/→` on Linux/Windows), `⌘/Ctrl+A/C/X/V/Z`, mouse click/drag/double-click selection, and horizontal scroll on long names all behave natively.
+   - Switch to a CJK IME (macOS Pinyin / Linux IBus or Fcitx5 / Windows Microsoft Pinyin) and compose Chinese characters (up to 32 chars on L1, 48 chars on L2): verify marked preedit underline renders cleanly, candidate window anchors below the rename field, and committing + `Enter` persists the CJK name.
+   - Verify pressing `⌘⇧←/→` (macOS) or `⌘W`/`Ctrl+Shift+W` while renaming never reorders or closes tabs.
+   - Enter a duplicate or empty name and press `Enter`: verify the editor stays open with a readable error popover below the field.
+   - Press `Enter` or `Esc` to finish renaming: verify keyboard focus returns immediately to the active terminal pane so typing resumes without clicking the canvas. Clicking anywhere outside the rename box (drag bar, sibling tab, terminal) commits a valid edit.
+2. **Linux CSD 8-Direction Window Resize (GNOME Wayland, Sway Floating, Composited X11)**:
+   - Launch `zenterm-desktop` on a Linux Wayland (e.g. Ubuntu 24.04 GNOME/Mutter) or composited X11 session.
+   - Hover all 4 edges (`N/S/W/E`) and 4 corners (`NW/NE/SW/SE`): verify the matching OS resize cursor appears (`↕`, `↔`, `↖↘`, `↗↙`) and dragging smoothly resizes the window down to `640×400` and back up while keeping the leading `≡` menu button and trailing `−`/`□`/`×` window controls unobstructed.
+   - Maximize or fullscreen the window and verify resize handles disable cleanly; unmaximize and verify all 8 directions resume.
+3. **Windows 11 Top-Edge Resize (`WM_NCHITTEST`)**:
+   - Launch `zenterm-desktop.exe` floating on Windows 11. Hover the top `0..6 px` edge (above both the titlebar drag region and the `−`/`□`/`×` controls) and top-left/top-right corners: verify `↕` / `↖↘` / `↗↙` resize cursors appear and dragging resizes the top edge cleanly while `y >= 6 px` preserves titlebar drag, double-click maximize, and Windows 11 Snap Layouts.

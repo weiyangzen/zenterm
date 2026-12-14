@@ -49,3 +49,6 @@ PLT-011	verify/gates/gate_plt_theme.sh	0	36ebf4a6b73e38a2fd6a1d0c19bcf99b0f82fab
 CHR-010	verify/gates/gate_chr_settings_paste.sh	0	db6664e73e02face273f5de692637749ca67cc16191b1d964481a6163f031cde	b56fe86ac8ea32effabd53446a755134720aac94	2026-12-06T16:17:15	30	zenterm-exec-spec/v1
 CHR-011	verify/gates/gate_chr_theme_state.sh	0	2fc34e6aa9671c2da6e0e84ba39e1d971721052a6fcb9d9ede3a298716f500eb	0b4c10dda66cc8b291b5db8ddb15251eec112ee3	2026-12-06T16:23:58	118	zenterm-exec-spec/v1
 MST-010	verify/gates/gate_mst_v131_assembly.sh	0	3f7aa90f632abba18dbd8fd570949235d779460a4513d916b5f1ad51a7f54482	d65c666f7170c01f600e2d36252ab21e241161d5	2026-12-06T17:13:28	311	zenterm-exec-spec/v1
+CHR-019	verify/gates/gate_chr_v171_rename.sh	0	972ae5f19710da956b954e22cc2a34817f7a8cb5da726265d0d1c8f275950ed9	351cdccb92ea7f2933ed28a424784c2cf7fefa83	2026-12-14T17:53:30	93	zenterm-exec-spec/v1
+CHR-020	verify/gates/gate_chr_v171_resize.sh	0	6701520043136329f89e6ad46b55d5e27001bdb1652cf3806de057dc77b6924d	351cdccb92ea7f2933ed28a424784c2cf7fefa83	2026-12-14T17:56:55	25	zenterm-exec-spec/v1
+MST-019	verify/gates/gate_mst_v171_assembly.sh	0	4677f21184955309e6a3e88004babe32e8a0a0fb09ed2780d4d4567d79f2e209	351cdccb92ea7f2933ed28a424784c2cf7fefa83	2026-12-14T17:58:46	323	zenterm-exec-spec/v1

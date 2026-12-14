@@ -24,6 +24,7 @@ mod shortcuts;
 mod theme_state;
 mod v141_security_switch;
 mod v170_scale;
+mod v171_rename_resize;
 
 use zenterm_core::{ConnectionRef, WorkspaceId};
 use zenterm_workspace_model::{ModelError, OpenOutcome, WorkspaceModel};
