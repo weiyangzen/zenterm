@@ -7,7 +7,7 @@ mod file;
 mod jobmanager;
 mod layout;
 mod meta;
-mod push;
+pub(crate) mod push;
 mod rcfiles;
 mod send;
 mod tab;
@@ -50,6 +50,8 @@ pub const COMMANDS: &[Command] = &[
     layout::CLOSE,
     layout::MOVE,
     layout::LAYOUT,
+    crate::dag_cli::AGENTS,
+    crate::dag_cli::DAG,
     tab::TAB,
     send::SEND,
     file::FILE,
@@ -110,6 +112,8 @@ mod tests {
             "close",
             "move",
             "layout",
+            "agents",
+            "dag",
             "tab",
             "send",
             "file",

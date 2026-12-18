@@ -17,6 +17,7 @@ use crate::bridge::Bridges;
 use crate::config::{ServerConfig, StartOptions};
 use crate::env::{EnvDeps, EnvService};
 use crate::methods::register_core_methods;
+use crate::synergy::{SynergyRegistry, register_synergy_methods};
 use crate::vault_rpc::register_vault_methods;
 use crate::zt::{ZtBridge, ZtHandler};
 
@@ -40,6 +41,8 @@ pub struct Server {
     pub broker: Arc<Broker>,
     /// The Hot-Window CWD bus; its snapshots are published on [`TOPIC_CWD_HOT`].
     pub cwd: Arc<HotCwdBus>,
+    /// Live synergy agent registry (`PLT-019`).
+    pub synergy: SynergyRegistry,
     /// RPC router; leaves add their own methods, e.g. `server.router.register("term.", …)`.
     pub router: Router,
     config: Arc<RwLock<Config>>,
@@ -80,6 +83,8 @@ impl Server {
         let cwd = HotCwdBus::new(cfg.home.clone());
         let router = Router::new();
         register_core_methods(&router, Arc::clone(&store), Arc::clone(&broker), Arc::clone(&cwd));
+        let synergy = SynergyRegistry::new();
+        register_synergy_methods(&router, synergy.clone(), Arc::clone(&cwd), Arc::clone(&broker));
         let zt_bridge = ZtBridge::new(cfg.config_dir.clone());
         zt_bridge.register(&router);
         let secrets: Arc<dyn zenterm_secrets::SecretStore> = opts
@@ -149,6 +154,7 @@ impl Server {
             vault,
             broker,
             cwd,
+            synergy,
             router,
             config,
             config_dir: cfg.config_dir,

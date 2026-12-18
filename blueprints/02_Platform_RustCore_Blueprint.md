@@ -220,6 +220,17 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - estimate_basis: zenterm-config ScaleSettings + limits.rs (~180) + view-api set_visible (~15) + zenterm-store pragmas + batch queries (~165) + zenterm-layout iterative O(N) refactor + MAX_GRID_BLOCKS=256 (~320) + unit tests & gate (~180)
   - capability: [secure-uds-rpc-config, view-api-design-tokens, clean-object-store, tiling-layout-engine, extreme-scale-runtime]
   - canon: [C-ZT-V170-SCALE-SPEC]
+- [x] [PLT-019] Dual-Mode Preset BentoBox Solver & Agent-Relation DAG Core (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §3): add `#![forbid(unsafe_code)]` `zenterm-layout/src/preset.rs` implementing `zenpi`-compatible 3-column responsive `PresetKind` (`Project`, `Goal`, `Learn`, `Review`, `Session`), `PageViewMode` (`Freeform | Preset | Dashboard`), `BentoLayoutSpec` v1 JSON codec, and deterministic slot-binding (`map_blocks_to_preset`) with zero restarts on mode switch; add `zenterm-layout/src/agent_graph.rs` implementing `AgentGraphSnapshot` v1 (`agents`, typed edges `spawn | depends_on | handoff | worktree_of | shared_goal`), connected-component partitioning (isolated `deg == 0` agents → Independent Cards vs `|V| >= 2` components → deterministic Sugiyama layered rank + barycenter crossing reduction + orthogonal/Bezier waypoints), and bounded read-only ingest of `<project>/.zenpi/dag.json` + `blueprints/stack_ir.json` + `zenterm-jobd`/`HotCwdBus` metadata; expose `PageModeOp` / `AgentGraphQuery` in `zenterm-view-api` and `zenterm-srv`
+  - layer: L2
+  - depends_on: [PLT-018]
+  - owned_paths: platform/crates/zenterm-layout/src/preset.rs, platform/crates/zenterm-layout/src/agent_graph.rs, platform/crates/zenterm-layout/src/lib.rs, platform/crates/zenterm-view-api/src/synergy.rs, platform/crates/zenterm-view-api/src/lib.rs, platform/crates/zenterm-srv/src/synergy.rs, verify/gates/gate_plt_v180_synergy.sh
+  - oracle: verify/gates/gate_plt_v180_synergy.sh
+  - tier: T1
+  - budget: loc<2400
+  - est_loc: 1450
+  - estimate_basis: zenterm-layout preset.rs mirroring zenpi/src/layout.rs (1617 LOC baseline -> ~480 pure preset+codec) + agent_graph.rs Sugiyama solver & DagStore ingest (~520) + view-api/srv synergy RPC types (~210) + property/unit tests & gate (~240)
+  - capability: [tiling-layout-engine, view-api-design-tokens, headless-daemon-runtime, zenpi-synergy-bento-dag]
+  - canon: [C-ZT-V180-ZENPI-SYNERGY-SPEC]
 
 ## Decisions
 
@@ -239,3 +250,5 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
 - DECIDE nofile_auto_raise_via_rustix=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §2–§3.1) because macOS LaunchServices launches `.app` bundles with soft `RLIMIT_NOFILE = 256` (hitting `EMFILE` at ~35 panes) while `zenterm-config` already depends on safe `rustix::process` (`#![forbid(unsafe_code)]`); a graceful descending clamp (`target -> 16384 -> 10240 -> 4096`) raises soft FDs cleanly at startup with zero `unsafe` code; else extreme-scale sessions crash with `Too many open files`.
 - DECIDE layout_iterative_on_linear=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.1) because recursive `LayoutNode` traversals risk stack overflow on deep unbalanced split chains and recomputing `cells()` per split made `compute_rects`/`dividers` O(N²) every frame; bottom-up iterative cell counts deliver O(N) stack-safe geometry with 100% bit-identical rects on every existing fixture.
 - DECIDE block_view_visibility_hook_in_view_api=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.1) because `term`, `files`, `side-widgets`, and `hosts` all need `WindowShell` to suspend timers and drop render caches when panes leave the visible viewport without introducing `leaf -> leaf` imports; a default no-op `BlockView::set_visible` keeps every existing mock/implementor backward compatible.
+- DECIDE synergy_schemas_versioned_json_zero_crate_coupling=true (2026-12-19, `V180_ZENPI_SYNERGY_SPEC.md` §3) because `zenterm` (GPUI desktop) and `zenpi` (zero-GPU TUI + headless agent) serve distinct audiences and live in separate repositories; exchanging `BentoLayoutSpec` v1, `AgentGraphSnapshot` v1, and `HeadlessAgentBridge` v1 as strictly bounded JSON/JSONL keeps both repos independently buildable while guaranteeing 1:1 layout and DAG parity.
+- DECIDE agent_graph_partition_isolated_vs_dag=true (2026-12-19, `V180_ZENPI_SYNERGY_SPEC.md` §3.2) because forcing unrelated standalone agents into a sparse graph wastes screen space and confuses hierarchy; partitioning connected components strictly into `deg == 0` Independent Bento Cards and `|V| >= 2` Sugiyama Layered DAGs inside `zenterm-layout` ensures identical visual topology across `zenterm` GPUI, `zt dag` CLI, and `zenpi` TUI.

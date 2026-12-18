@@ -347,6 +347,28 @@ fn pump_daemon(server: &Server, hub: &Rc<Hub>, handle: WindowHandle<WindowShell>
             s.set_theme_override(pin, w, cx);
         });
     });
+    pump(forward(server, "synergy:layout_mode"), handle, cx, move |ev, w, cx| {
+        let Ok(op) = serde_json::from_value::<zenterm_view_api::PageModeOp>(ev.data.clone()) else {
+            tracing::debug!(payload = %ev.data, "ignoring invalid synergy:layout_mode event");
+            return;
+        };
+        let tab = ev.data.get("tab").and_then(serde_json::Value::as_str).map(zenterm_view_api::TabId::new);
+        let _ = handle.update(cx, |s, _, cx| {
+            if let Err(e) = s.apply_mode_op_for_tab(tab.as_ref(), op, w, cx) {
+                tracing::debug!(error = %e, "synergy:layout_mode apply failed");
+            }
+        });
+    });
+    let synergy = server.synergy.clone();
+    let cwd_bus = Arc::clone(&server.cwd);
+    pump(forward(server, zenterm_srv::TOPIC_AGENT_GRAPH), handle, cx, move |_, _, cx| {
+        let cwd = cwd_bus.resolve().cwd;
+        let root = (!cwd.is_empty()).then_some(cwd);
+        let snap = synergy.snapshot(root.as_deref());
+        let _ = handle.update(cx, |s, _, cx| {
+            s.set_agent_graph(snap, cx);
+        });
+    });
 }
 
 /// The theme `settings.toml` pins (`theme = "dark"` / `"light"`), if any; else the OS
@@ -374,6 +396,10 @@ impl gpui::Global for Daemon {}
 /// Shared desktop connection manager, registered on GPUI `App` (`MST-017`).
 pub struct DesktopConnMgr(pub Arc<ConnManager>);
 impl gpui::Global for DesktopConnMgr {}
+
+/// Shared headless `zenpi` worker bridge, registered on GPUI `App` (`MST-020`).
+pub struct DesktopZenpiBridge(pub crate::zenpi_bridge::ZenpiBridge);
+impl gpui::Global for DesktopZenpiBridge {}
 
 /// Open the main window over `server` with `factories` (bound to `hub`).
 pub fn open_shell(
@@ -501,6 +527,8 @@ pub fn run_normal_with_overrides(overrides: crate::StartupOverrides) {
         let secrets: Arc<dyn SecretStore> = Arc::new(zenterm_secrets::KeychainStore::new());
         let conn_mgr = Arc::new(ConnManager::new(server.vault.clone(), Arc::clone(&secrets)));
         cx.set_global(DesktopConnMgr(Arc::clone(&conn_mgr)));
+        let zenpi_bridge = crate::zenpi_bridge::ZenpiBridge::new(server.synergy.clone(), None);
+        cx.set_global(DesktopZenpiBridge(zenpi_bridge));
         let facs = factories_with_conn_mgr(
             &hub,
             &server,
@@ -538,6 +566,9 @@ pub fn run_normal_with_overrides(overrides: crate::StartupOverrides) {
         cx.set_global(Daemon(Some(server)));
         let quit_jobs = jobs.clone();
         cx.on_app_quit(move |cx| {
+            if let Some(bridge) = cx.try_global::<DesktopZenpiBridge>() {
+                bridge.0.shutdown_all();
+            }
             // A normal quit ends every terminal; a crash never reaches this, so the holder keeps
             // the panes for the next launch.
             if durable {

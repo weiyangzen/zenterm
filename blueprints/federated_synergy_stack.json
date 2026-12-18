@@ -1,0 +1,109 @@
+{
+  "schema_version": "b3ehive-federated-synergy/v1",
+  "federation_id": "zenkit-labs-zenterm-zenpi-synergy-v180",
+  "protocol": "b3ehive v3.3",
+  "status": "draft_pending_operator_review",
+  "design_principle": "求同存异: zenterm leads GPUI desktop maturity/craft/SSH; zenpi leads zero-GPU TUI + owned Rust pi headless agent runtime; both share zero-coupling JSON/JSONL contracts",
+  "master_stack": {
+    "repo_id": "zenterm",
+    "repo_path": ".",
+    "stack_manifest": "blueprints/blueprint_stack.json",
+    "master_entry_item": "top#MST-020",
+    "master_blueprint": "blueprints/00_Master_Blueprint.md",
+    "synergy_spec": "blueprints/V180_ZENPI_SYNERGY_SPEC.md",
+    "synergy_canon_id": "C-ZT-V180-ZENPI-SYNERGY-SPEC",
+    "items": [
+      "chrome#CHR-021",
+      "plt#PLT-019",
+      "term#TRM-016",
+      "chrome#CHR-022",
+      "chrome#CHR-023",
+      "top#MST-020"
+    ]
+  },
+  "child_stacks": [
+    {
+      "repo_id": "zenpi",
+      "repo_path": "../zenpi",
+      "stack_manifest": "blueprints/blueprint_stack.json",
+      "child_master_item": "zpm#ZPM-002",
+      "child_master_blueprint": "blueprints/00_Zenpi_Master_Blueprint.md",
+      "synergy_spec": "blueprints/ZENPI_V3_SYNERGY_SPEC.md",
+      "synergy_canon_id": "C-ZPI-V3-SYNERGY-SPEC",
+      "pi_learn_reference": {
+        "repo_path": "../pi-mono",
+        "pinned_commit": "bbb61e34a"
+      },
+      "items": [
+        "zpm#ZPM-001",
+        "zpp#ZPP-001",
+        "zpp#ZPP-002",
+        "zpp#ZPP-003",
+        "zpp#ZPP-004",
+        "zpt#ZPT-001",
+        "zpt#ZPT-002",
+        "zpt#ZPT-003",
+        "zpt#ZPT-004",
+        "zpo#ZPO-001",
+        "zpo#ZPO-002",
+        "zpo#ZPO-003",
+        "zpm#ZPM-002",
+        "zpm#ZPM-003"
+      ]
+    }
+  ],
+  "shared_contracts": [
+    {
+      "name": "BentoLayoutSpec",
+      "version": 1,
+      "modes": ["Freeform", "Preset(Project|Goal|Learn|Review|Session)", "Dashboard"],
+      "zenterm_owner": "plt#PLT-019",
+      "zenpi_owner": "zpp#ZPP-001"
+    },
+    {
+      "name": "AgentGraphSnapshot",
+      "version": 1,
+      "partition_rule": "isolated deg==0 nodes render as Independent Bento Cards; connected components |V|>=2 render as Sugiyama layered DAGs",
+      "edge_kinds": ["spawn", "depends_on", "handoff", "worktree_of", "shared_goal"],
+      "zenterm_owner": "plt#PLT-019",
+      "zenpi_owner": "zpp#ZPP-002"
+    },
+    {
+      "name": "HeadlessAgentBridge",
+      "version": 1,
+      "transport": "LF-JSONL over local stdio or SSH exec channel with from_sequence disconnect replay",
+      "zenterm_owner": "top#MST-020",
+      "zenpi_owner": "zpp#ZPP-003"
+    }
+  ],
+  "execution_waves": [
+    {
+      "wave": "Wave 0",
+      "title": "Immediate UX Hotfix + Child Canon Freeze",
+      "zenterm_items": ["chrome#CHR-021"],
+      "zenpi_items": ["zpm#ZPM-001"],
+      "can_run_in_parallel": true
+    },
+    {
+      "wave": "Wave 1",
+      "title": "Shared Schemas, Preset/Freeform Layout Engines, Agent Graph Solver, Pi 1:1 Parity & Durable Session Core",
+      "zenterm_items": ["plt#PLT-019"],
+      "zenpi_items": ["zpp#ZPP-001", "zpp#ZPP-002", "zpp#ZPP-003", "zpp#ZPP-004"],
+      "can_run_in_parallel": true
+    },
+    {
+      "wave": "Wave 2",
+      "title": "Dual-Surface Implementation (zenterm Preset Bento + Headless DAG + zt dag CLI; zenpi TUI Craft Overhaul + Dual Bento + DAG + Hardened SSH Disconnect Recovery)",
+      "zenterm_items": ["term#TRM-016", "chrome#CHR-022", "chrome#CHR-023"],
+      "zenpi_items": ["zpt#ZPT-001", "zpt#ZPT-002", "zpt#ZPT-003", "zpt#ZPT-004", "zpo#ZPO-001", "zpo#ZPO-002", "zpo#ZPO-003"],
+      "can_run_in_parallel": true
+    },
+    {
+      "wave": "Wave 3",
+      "title": "Cross-Project Live Interop Verification & Coordinated Releases (zenterm v1.8.0 + zenpi v0.2.0)",
+      "zenterm_items": ["top#MST-020"],
+      "zenpi_items": ["zpm#ZPM-002", "zpm#ZPM-003"],
+      "can_run_in_parallel": false
+    }
+  ]
+}

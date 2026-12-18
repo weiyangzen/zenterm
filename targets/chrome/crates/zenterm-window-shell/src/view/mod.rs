@@ -1,12 +1,15 @@
 //! The GPUI [`WindowShell`] entity: owns the [`ShellCore`], the tab bar, the mounted block
 //! views and the transient UI state (drop overlay, toasts, rail collapse).
 
+mod agent_dashboard;
 mod colors;
+mod dag_canvas;
 mod divider;
 mod icons;
 mod menu;
 mod overlays;
 mod pane;
+mod preset_bento;
 mod rail;
 mod render;
 
@@ -44,8 +47,8 @@ use zenterm_vault::{
 use zenterm_view_api::host::{BlockView, BlockViewRegistry, HostRequest, ShellHostApi};
 use zenterm_view_api::{
     BlockCommand, BlockId, BlockSpec, BlockStatus, ConnectionRef, DesignTokens, DualSftpTarget, HostError,
-    InteractiveChallenge, InteractiveResponse, LayoutControl, Placement, TabControl, TabId, ThemeMode, Toast,
-    ToastKind, view_kind,
+    InteractiveChallenge, InteractiveResponse, LayoutControl, PageViewMode, Placement, TabControl, TabId,
+    ThemeMode, Toast, ToastKind, view_kind,
 };
 use zenterm_workspace_model::{CloseOutcome, ModelLimits, TabCloseOutcome};
 
@@ -176,6 +179,8 @@ pub struct WindowShell {
     canvas_scroll_y: HashMap<TabId, f32>,
     /// Last rendered canvas dimensions `(w, h)` to detect resizes in virtualized mode.
     last_canvas_size: (f32, f32),
+    /// Headless Agent Dashboard & Relation DAG UI state (`CHR-023`).
+    dashboard: agent_dashboard::DashboardUiState,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -323,6 +328,12 @@ impl WindowShell {
             _ => None,
         };
         let rail = rail_items(&deps.config, &deps.registry);
+        let focus = cx.focus_handle();
+        let blur_sub = cx.on_blur(&focus, window, |this, _window, cx| {
+            if this.divider_drag.is_some() {
+                this.divider_release(cx);
+            }
+        });
         let mut this = Self {
             core,
             shared,
@@ -332,7 +343,7 @@ impl WindowShell {
             colors: Colors::new(&tokens),
             tokens,
             tabbar,
-            focus: cx.focus_handle(),
+            focus,
             style: deps.style,
             home: deps.home,
             rail_collapsed: ui.rail_collapsed,
@@ -364,7 +375,8 @@ impl WindowShell {
             visible_blocks: HashSet::new(),
             canvas_scroll_y: HashMap::new(),
             last_canvas_size: (0.0, 0.0),
-            _subscriptions: vec![sub, appearance, bounds],
+            dashboard: agent_dashboard::DashboardUiState::default(),
+            _subscriptions: vec![sub, appearance, bounds, blur_sub],
         };
         this.after_change(window, cx);
         this.sync_theme(window, cx);
@@ -813,7 +825,18 @@ impl WindowShell {
     /// (`BlockView::set_visible`), and hibernate least-recently-used hidden panes beyond
     /// `self.scale.max_mounted_panes` (`CHR-018`).
     fn sync_mounts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let visible_now = self.compute_visible_blocks(window);
+        let syn = self.core.active_synergy();
+        let visible_now = if syn.mode == PageViewMode::Dashboard && syn.suspend_vt {
+            Vec::new()
+        } else if syn.mode == PageViewMode::Preset {
+            self.core
+                .active_tab_id()
+                .and_then(|tab| self.core.preset_assignment(&tab))
+                .map(|a| a.bindings.into_values().collect())
+                .unwrap_or_default()
+        } else {
+            self.compute_visible_blocks(window)
+        };
         let mut newly_mounted = HashSet::new();
 
         for id in &visible_now {

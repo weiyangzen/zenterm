@@ -21,11 +21,13 @@
 #![forbid(unsafe_code)]
 
 mod action;
+mod agent_graph;
 mod bento;
 mod error;
 mod geometry;
 mod grid;
 mod node;
+mod preset;
 mod state;
 mod types;
 
@@ -33,12 +35,26 @@ mod types;
 mod tests;
 
 pub use action::LayoutAction;
+pub use agent_graph::{
+    AGENT_GRAPH_SCHEMA_VERSION, AgentEdgeDto, AgentEdgeKind, AgentGraphError, AgentGraphSnapshot, AgentKind,
+    AgentNodeDto, AgentRuntimeMode, AgentStatus, DAG_CARD_H, DAG_CARD_W, DAG_CLUSTER_PAD, DAG_NODE_GAP_X,
+    DAG_RANK_GAP_Y, DagClusterLayout, DagEdgeLayout, DagNodeLayout, MAX_AGENT_GRAPH_BYTES, MAX_GRAPH_EDGES,
+    MAX_GRAPH_NODES, PartitionedAgentGraph, discover_project_agent_graph, ingest_stack_ir_edges,
+    ingest_zenpi_dag_json, merge_agent_snapshots, parse_agent_graph_bytes, partition_agent_graph,
+};
 pub use bento::{Divider, PLACE_MAX_COLUMNS, snap};
 pub use error::LayoutError;
 pub use grid::{
     GridOptions, GridPlan, LayoutSnapshot, MAX_GRID_BLOCKS, SnapshotKind, SnapshotNode, optimize_grid_dims,
 };
 pub use node::LayoutNode;
+pub use preset::{
+    BENTO_LAYOUT_SCHEMA_VERSION, BentoLayoutSpec, DashboardFilter, DashboardLayoutSpec, FreeformLayoutSpec,
+    FreeformNodeSpec, MAX_BENTO_SPEC_BYTES, PRESET_COMPACT_WIDTH, PRESET_STANDARD_WIDTH, PRESET_WIDE_WIDTH,
+    PageViewMode, PresetBreakpoint, PresetColumn, PresetError, PresetGeometry, PresetKind, PresetLayoutSpec,
+    PresetRatios, PresetRect, PresetSlotSpec, RowWeights, SlotAssignment, compute_preset_rects,
+    map_blocks_to_preset, preset_slots,
+};
 pub use state::{LayoutState, replay};
 pub use types::{Axis, Direction, DropZone, MAX_RATIO, MIN_RATIO, NodeId, Rect};
 pub use zenterm_view_api::BlockId;

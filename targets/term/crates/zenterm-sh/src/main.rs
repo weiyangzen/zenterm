@@ -12,6 +12,7 @@
 
 mod cli;
 mod cmd;
+mod dag_cli;
 mod error;
 mod fsops;
 mod inband;

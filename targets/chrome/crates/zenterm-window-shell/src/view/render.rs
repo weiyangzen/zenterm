@@ -25,7 +25,7 @@ use zenterm_layout::Rect;
 use zenterm_two_layer_tabbar::TabBarEvent;
 use zenterm_two_layer_tabbar::keys::PaneDir;
 use zenterm_view_api::platform::shortcut_hint;
-use zenterm_view_api::{BlockId, ThemeMode, ToastKind, view_kind};
+use zenterm_view_api::{BlockId, PageViewMode, ThemeMode, ToastKind, view_kind};
 
 /// Pure layout plan for the flat virtualized canvas grid (`CHR-018`) activated automatically
 /// whenever an unmagnified page exceeds `ScaleSettings::max_visible_tiles` (default `36`),
@@ -454,6 +454,11 @@ impl WindowShell {
         out
     }
     fn render_canvas(&mut self, w: f32, h: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        match self.core.active_synergy().mode {
+            PageViewMode::Preset => return self.render_preset_canvas(w, h, window, cx),
+            PageViewMode::Dashboard => return self.render_agent_dashboard(w, h, window, cx),
+            PageViewMode::Freeform => {}
+        }
         if (self.last_canvas_size.0 - w).abs() > 1.0 || (self.last_canvas_size.1 - h).abs() > 1.0 {
             self.last_canvas_size = (w, h);
             if self.is_active_tab_virtualized() {
@@ -597,6 +602,7 @@ impl WindowShell {
                 )
             })
             .when(empty, |d| d.child(self.render_empty(cx)))
+            .child(self.render_mode_switcher(cx))
             .child(toasts)
             .into_any_element()
     }
@@ -669,7 +675,7 @@ impl WindowShell {
             .into_any_element()
     }
 
-    fn render_toasts(&self, _cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_toasts(&self, _cx: &mut Context<Self>) -> AnyElement {
         let t = &self.tokens;
         let c = &self.colors;
         let s = &t.spacing;
@@ -708,7 +714,7 @@ impl WindowShell {
             .into_any_element()
     }
 
-    fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = &self.tokens;
         let c = &self.colors;
         let hover = !self.style.ignore_hover;

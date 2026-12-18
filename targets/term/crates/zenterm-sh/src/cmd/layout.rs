@@ -74,7 +74,8 @@ pub const LAYOUT: Command = Command {
            zt layout tree [-t <tab-id>]\n  \
            zt layout resize <node-or-block-id> (--ratio <f> | --width-share <f> | --height-share <f>) [-t <tab-id>]\n  \
            zt layout balance [-t <tab-id>] [-n <node-id>]\n  \
-           zt layout optimize [-t <tab-id>] [--min-cols <n>] [--min-rows <n>] [--aspect <f>] [--grid <R>x<C>]\n\n\
+           zt layout optimize [-t <tab-id>] [--min-cols <n>] [--min-rows <n>] [--aspect <f>] [--grid <R>x<C>]\n  \
+           zt layout mode <freeform|preset <kind>|dashboard> [-t <tab-id>] [--filter <all|running|attention|linked|standalone>] [--keep-vt]\n\n\
            All layout commands require the local UDS daemon (never in-band).\n",
     spec: Spec::new(&[
         Flag::value("tab", Some('t')),
@@ -86,6 +87,8 @@ pub const LAYOUT: Command = Command {
         Flag::value("min-rows", None),
         Flag::value("aspect", None),
         Flag::value("grid", None),
+        Flag::value("filter", None),
+        Flag::switch("keep-vt", None),
     ]),
     run: layout,
     hidden: false,
@@ -502,10 +505,95 @@ fn format_tree(node: &Value, depth: usize, out: &mut String) {
     }
 }
 
+fn layout_mode(ctx: &Ctx, m: &Matches) -> Result<()> {
+    let target = m
+        .pos(1)
+        .ok_or_else(|| CliError::Usage("layout mode: expected freeform|preset <kind>|dashboard".into()))?;
+    let (mut op, label) = match target {
+        "freeform" => {
+            m.max_positionals(2, "layout mode freeform")?;
+            (json!({ "op": "set_freeform" }), "freeform".to_owned())
+        }
+        "preset" => {
+            m.max_positionals(3, "layout mode preset")?;
+            let kind = m.pos(2).ok_or_else(|| {
+                CliError::Usage("layout mode preset: missing <project|goal|learn|review|session>".into())
+            })?;
+            let norm = match kind.to_ascii_lowercase().as_str() {
+                "project" => "project",
+                "goal" => "goal",
+                "learn" => "learn",
+                "review" => "review",
+                "session" => "session",
+                other => {
+                    return Err(CliError::Invalid(format!(
+                        "layout mode preset: invalid kind {:?} (expected project|goal|learn|review|session)",
+                        sanitize(other)
+                    )));
+                }
+            };
+            (
+                json!({ "op": "set_preset", "kind": norm }),
+                format!("preset {norm}"),
+            )
+        }
+        "dashboard" => {
+            m.max_positionals(2, "layout mode dashboard")?;
+            let filter = match m.value("filter").unwrap_or("all") {
+                "all" | "running" | "attention" | "linked" | "standalone" => {
+                    m.value("filter").unwrap_or("all")
+                }
+                other => {
+                    return Err(CliError::Invalid(format!(
+                        "layout mode dashboard: invalid --filter {:?} (expected all|running|attention|linked|standalone)",
+                        sanitize(other)
+                    )));
+                }
+            };
+            let suspend_vt = !m.flag("keep-vt");
+            (
+                json!({
+                    "op": "set_dashboard",
+                    "filter": filter,
+                    "headless_suspend_vt": suspend_vt,
+                }),
+                format!("dashboard ({filter})"),
+            )
+        }
+        other => {
+            return Err(CliError::Usage(format!(
+                "layout mode: unknown mode {:?} (expected freeform|preset <kind>|dashboard)",
+                sanitize(other)
+            )));
+        }
+    };
+
+    if let Some(tab) = m.value("tab") {
+        if !valid_block_ref(tab) {
+            return Err(CliError::Invalid(format!(
+                "layout mode: invalid --tab id {:?}",
+                sanitize(tab)
+            )));
+        }
+        if let Some(obj) = op.as_object_mut() {
+            obj.insert("tab".into(), json!(tab));
+        }
+    }
+
+    let reply = ctx.call("layout", "synergy.layout_mode", op)?;
+    if ctx.json {
+        return output::json(&reply);
+    }
+    output::out(&format!("layout mode: {label}\n"))
+}
+
 fn layout(ctx: &Ctx, m: &Matches) -> Result<()> {
-    let action = m
-        .pos(0)
-        .ok_or_else(|| CliError::Usage("layout: missing action (tree|resize|balance|optimize)".into()))?;
+    let action = m.pos(0).ok_or_else(|| {
+        CliError::Usage("layout: missing action (tree|resize|balance|optimize|mode)".into())
+    })?;
+    if action == "mode" {
+        return layout_mode(ctx, m);
+    }
     let mut req = request("layout");
     req.insert("action".into(), json!(action));
     if let Some(tab) = m.value("tab") {
@@ -603,7 +691,7 @@ fn layout(ctx: &Ctx, m: &Matches) -> Result<()> {
         }
         other => {
             return Err(CliError::Usage(format!(
-                "layout: unknown action {:?} (expected tree|resize|balance|optimize)",
+                "layout: unknown action {:?} (expected tree|resize|balance|optimize|mode)",
                 sanitize(other)
             )));
         }
@@ -773,5 +861,63 @@ mod tests {
         no_daemon.socket = "/nonexistent/zt.sock".into();
         let m = parse(&CLOSE.spec, "close", &args(&["b1"])).unwrap();
         assert!(matches!(close(&no_daemon, &m), Err(CliError::NoDaemon { .. })));
+    }
+
+    #[test]
+    fn layout_mode_calls_synergy_rpc_uds_only() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let seen2 = Arc::clone(&seen);
+        let r = Router::new();
+        r.register(
+            "synergy.layout_mode",
+            move |_: &str, params: Value, _: &CallCtx| {
+                seen2.lock().expect("lock").push(params.clone());
+                Ok(json!({ "ok": true, "mode_op": params }))
+            },
+        );
+        let d = fake_daemon(r);
+
+        let m = parse(&LAYOUT.spec, "layout", &args(&["mode", "freeform"])).unwrap();
+        layout(&d.ctx, &m).unwrap();
+        assert_eq!(
+            seen.lock().unwrap().pop().unwrap(),
+            json!({ "op": "set_freeform" })
+        );
+
+        let m = parse(
+            &LAYOUT.spec,
+            "layout",
+            &args(&["mode", "preset", "goal", "--tab", "tab-42"]),
+        )
+        .unwrap();
+        layout(&d.ctx, &m).unwrap();
+        assert_eq!(
+            seen.lock().unwrap().pop().unwrap(),
+            json!({ "op": "set_preset", "kind": "goal", "tab": "tab-42" })
+        );
+
+        let m = parse(
+            &LAYOUT.spec,
+            "layout",
+            &args(&["mode", "dashboard", "--filter", "attention", "--keep-vt"]),
+        )
+        .unwrap();
+        layout(&d.ctx, &m).unwrap();
+        assert_eq!(
+            seen.lock().unwrap().pop().unwrap(),
+            json!({
+                "op": "set_dashboard",
+                "filter": "attention",
+                "headless_suspend_vt": false
+            })
+        );
+
+        let bad_preset = parse(&LAYOUT.spec, "layout", &args(&["mode", "preset", "bogus"])).unwrap();
+        assert!(layout(&d.ctx, &bad_preset).is_err());
+
+        let mut no_daemon = d.ctx.clone();
+        no_daemon.socket = "/nonexistent/zt.sock".into();
+        let m = parse(&LAYOUT.spec, "layout", &args(&["mode", "freeform"])).unwrap();
+        assert!(matches!(layout(&no_daemon, &m), Err(CliError::NoDaemon { .. })));
     }
 }

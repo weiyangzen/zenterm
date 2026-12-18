@@ -33,6 +33,9 @@ Each probe opens a window for a few seconds. Leave the mouse and keyboard alone 
 
 | Check | Budget | Developer measurement (macOS, M1 Ultra, 100 Hz) |
 |---|---|---|
+| TabBar single-click vs drag (`v1.8.0`) | 0 accidental drags on Tap-to-Click / jitter ≤ 8 px / diagonal exit | Verified in `v180_click_drag` closure suite |
+| Preset BentoBox switch (`v1.8.0`) | 0 PTY restarts; split tree preserved; overflow dock active | Verified in `v180_preset_bento` closure suite |
+| Headless Agent Dashboard & `zt dag` (`v1.8.0`) | VT suspended (`set_visible(false)`); isolated cards + Sugiyama DAG | Verified in `v180_agent_dashboard` & `gate_trm_v180_agent_dag_cli` |
 | Cold start (launch to first frame) | ≤ 300 ms | 211–255 ms |
 | Idle RSS | ≤ 110 MB | 103.5–104.2 MB |
 | Key-to-render-ready p95 | ≤ 4 ms | 0.5–1.3 ms |
