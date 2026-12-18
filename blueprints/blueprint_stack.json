@@ -79,7 +79,8 @@
     "termius-1to1-learn",
     "encrypted-vault-core",
     "ssh-tunnels-sftp-engine",
-    "extreme-scale-runtime"
+    "extreme-scale-runtime",
+    "zenpi-synergy-bento-dag"
   ],
   "boundaries": {
     "platform_root": "platform",

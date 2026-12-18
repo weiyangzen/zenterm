@@ -25,6 +25,9 @@ mod theme_state;
 mod v141_security_switch;
 mod v170_scale;
 mod v171_rename_resize;
+mod v180_agent_dashboard;
+mod v180_click_drag;
+mod v180_preset_bento;
 
 use zenterm_core::{ConnectionRef, WorkspaceId};
 use zenterm_workspace_model::{ModelError, OpenOutcome, WorkspaceModel};

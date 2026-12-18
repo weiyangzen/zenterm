@@ -21,8 +21,9 @@ use crate::palette::Palette;
 use crate::snapshot::TabBarSnapshot;
 use gpui::{
     AnyElement, App, Bounds, ClipboardItem, Context, DispatchPhase, EntityInputHandler, EventEmitter,
-    FocusHandle, Focusable, IntoElement, KeyDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render,
-    ShapedLine, UTF16Selection, Window, anchored, canvas, deferred, div, point, prelude::*, px, size,
+    FocusHandle, Focusable, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent, MouseUpEvent, Pixels,
+    Point, Render, ShapedLine, UTF16Selection, Window, anchored, canvas, deferred, div, point, prelude::*,
+    px, size,
 };
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
@@ -106,8 +107,28 @@ impl TwoLayerTabBar {
         cx: &mut Context<Self>,
     ) -> Self {
         let focus = cx.focus_handle();
-        cx.on_blur(&focus, window, |this, _window, cx| this.finish_rename(true, cx))
-            .detach();
+        cx.on_blur(&focus, window, |this, _window, cx| {
+            let mut changed = false;
+            if this.l1.press.is_some() {
+                this.l1.cancel();
+                changed = true;
+            }
+            if this.l2.press.is_some() {
+                this.l2.cancel();
+                changed = true;
+            }
+            if let Some(r) = this.rename.as_mut()
+                && r.selecting
+            {
+                r.selecting = false;
+                changed = true;
+            }
+            this.finish_rename(true, cx);
+            if changed {
+                cx.notify();
+            }
+        })
+        .detach();
         let vibrancy = false;
         Self {
             palette: Palette::new(&tokens, vibrancy),
@@ -632,9 +653,18 @@ impl TwoLayerTabBar {
             .any(|s| s.press.as_ref().is_some_and(|p| p.dragging))
     }
 
-    fn on_drag_move(&mut self, layer: Layer, x: f32, cx: &mut Context<Self>) {
+    fn on_drag_move(&mut self, layer: Layer, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
+        // CHR-021: if the left button is no longer held (e.g. a fast click or macOS
+        // Tap-to-Click whose MouseUp fired before Frame N+1 mounted the window listener),
+        // release the stale armed press immediately instead of promoting it to a drag.
+        if ev.pressed_button != Some(MouseButton::Left) {
+            self.on_release(layer, cx);
+            return;
+        }
         let threshold = self.metrics.drag_threshold;
-        if self.strip_mut(layer).drag_to(x, threshold) {
+        let x = f32::from(ev.position.x);
+        let y = f32::from(ev.position.y);
+        if self.strip_mut(layer).drag_to_point(x, y, threshold) {
             cx.notify();
         }
     }
@@ -657,12 +687,11 @@ impl TwoLayerTabBar {
                     let w = weak.clone();
                     window.on_mouse_event(move |ev: &MouseMoveEvent, phase, _window, cx| {
                         if phase == DispatchPhase::Bubble {
-                            let x = f32::from(ev.position.x);
-                            let _ = w.update(cx, |this, cx| this.on_drag_move(layer, x, cx));
+                            let _ = w.update(cx, |this, cx| this.on_drag_move(layer, ev, cx));
                         }
                     });
-                    window.on_mouse_event(move |_: &MouseUpEvent, phase, _window, cx| {
-                        if phase == DispatchPhase::Bubble {
+                    window.on_mouse_event(move |ev: &MouseUpEvent, phase, _window, cx| {
+                        if phase == DispatchPhase::Capture && ev.button == MouseButton::Left {
                             let _ = weak.update(cx, |this, cx| this.on_release(layer, cx));
                         }
                     });
@@ -676,7 +705,11 @@ impl TwoLayerTabBar {
     fn on_release(&mut self, layer: Layer, cx: &mut Context<Self>) {
         match layer {
             Layer::One => {
-                if let Some(order) = self.l1.release(&self.l1_slots, 0) {
+                if self.l1.press.is_none() {
+                    return;
+                }
+                let keys: Vec<&str> = self.snapshot.workspaces.iter().map(|c| c.id.as_str()).collect();
+                if let Some(order) = self.l1.release(&keys, &self.l1_slots, 0) {
                     let ids = order
                         .iter()
                         .filter_map(|&i| self.snapshot.workspaces.get(i).map(|c| c.id.clone()))
@@ -685,7 +718,11 @@ impl TwoLayerTabBar {
                 }
             }
             Layer::Two => {
-                if let Some(order) = self.l2.release(&self.l2_slots, 1) {
+                if self.l2.press.is_none() {
+                    return;
+                }
+                let keys: Vec<&str> = self.snapshot.tabs.iter().map(|t| t.id.as_str()).collect();
+                if let Some(order) = self.l2.release(&keys, &self.l2_slots, 1) {
                     let ids = order
                         .iter()
                         .filter_map(|&i| self.snapshot.tabs.get(i).map(|t| t.id.clone()))
@@ -711,7 +748,14 @@ impl TwoLayerTabBar {
                     window.on_mouse_event(move |ev: &MouseMoveEvent, phase, _window, cx| {
                         if phase == DispatchPhase::Bubble {
                             let pos = ev.position;
+                            let held = ev.pressed_button == Some(MouseButton::Left);
                             let _ = w.update(cx, |this, cx| {
+                                if !held {
+                                    if let Some(r) = this.rename.as_mut() {
+                                        r.selecting = false;
+                                    }
+                                    return;
+                                }
                                 if this.rename.as_ref().is_some_and(|r| r.selecting) {
                                     let idx = this.rename_index_for_point(pos);
                                     if let Some(r) = this.rename.as_mut() {
@@ -722,8 +766,8 @@ impl TwoLayerTabBar {
                             });
                         }
                     });
-                    window.on_mouse_event(move |_: &MouseUpEvent, phase, _window, cx| {
-                        if phase == DispatchPhase::Bubble {
+                    window.on_mouse_event(move |ev: &MouseUpEvent, phase, _window, cx| {
+                        if phase == DispatchPhase::Capture && ev.button == MouseButton::Left {
                             let _ = weak.update(cx, |this, _| {
                                 if let Some(r) = this.rename.as_mut() {
                                     r.selecting = false;
@@ -897,6 +941,40 @@ impl Render for TwoLayerTabBar {
             .id("zenterm-two-layer-tabbar")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key_down))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    if this.l1.press.is_some() {
+                        this.on_release(Layer::One, cx);
+                    }
+                    if this.l2.press.is_some() {
+                        this.on_release(Layer::Two, cx);
+                    }
+                    if let Some(r) = this.rename.as_mut()
+                        && r.selecting
+                    {
+                        r.selecting = false;
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    if this.l1.press.is_some() {
+                        this.on_release(Layer::One, cx);
+                    }
+                    if this.l2.press.is_some() {
+                        this.on_release(Layer::Two, cx);
+                    }
+                    if let Some(r) = this.rename.as_mut()
+                        && r.selecting
+                    {
+                        r.selecting = false;
+                        cx.notify();
+                    }
+                }),
+            )
             .flex()
             .flex_col()
             .w_full()

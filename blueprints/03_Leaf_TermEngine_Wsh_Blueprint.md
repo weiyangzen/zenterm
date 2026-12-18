@@ -188,6 +188,17 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - estimate_basis: pipeline.rs zero-wakeup park & 512 KiB ring (~90) + term-view paint_layer/set_visible/async proc_info (~260) + durable-job ring & nofile raise (~60) + unit tests & gate (~130)
   - capability: [term-pty-durable, extreme-scale-runtime]
   - canon: [C-ZT-V170-SCALE-SPEC]
+- [x] [TRM-016] Headless Agent Job Runner & Standalone Terminal Agent-Relation DAG Tool (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §3–§4): extend `zenterm-durable-job` to launch and supervise headless agent processes (`zenpi --mode headless` JSONL stdio pipes or detached CLI agents) with structured event/heartbeat/approval summaries and zero VT grid allocation when detached; extend `zt` (`zenterm-sh`) with `zt layout mode <freeform|preset <kind>|dashboard>`, `zt agents [--json]`, and `zt dag [--project <dir>] [--watch] [--json] [--ascii]` — a standalone terminal tool usable in any terminal that reads `AgentGraphSnapshot` v1 (from `zenterm` UDS + `<project>/.zenpi/dag.json` + `stack_ir.json`) and renders unlinked agents as crisp Unicode independent Bento cards and linked agents as a clean layered Unicode DAG (`╭─╮│╰─╯──▶`) with `NO_COLOR` / ASCII fallback
+  - layer: L3
+  - depends_on: [TRM-015, plt#PLT-019]
+  - owned_paths: targets/term/crates/zenterm-durable-job/src/headless_agent.rs, targets/term/crates/zenterm-durable-job/src/lib.rs, targets/term/crates/zenterm-sh/src/dag_cli.rs, targets/term/crates/zenterm-sh/src/main.rs, verify/gates/gate_trm_v180_agent_dag_cli.sh
+  - oracle: verify/gates/gate_trm_v180_agent_dag_cli.sh
+  - tier: T1
+  - budget: loc<2000
+  - est_loc: 1180
+  - estimate_basis: headless_agent.rs JSONL pipe supervisor + heartbeat/approval ring (~460) + zenterm-sh dag_cli.rs Unicode card & layered Sugiyama renderer + watch loop (~480) + unit/CLI snapshot tests & gate (~240)
+  - capability: [term-pty-durable, zenpi-synergy-bento-dag]
+  - canon: [C-ZT-V180-ZENPI-SYNERGY-SPEC]
 
 ## Decisions
 
@@ -206,3 +217,4 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
 - DECIDE vt_idle_zero_wakeup_park=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.2) because `sample 65796` proved `326` idle `zenterm-vt-parser` threads waking every `50 ms` at `ThreadPriority::Max` generated `35,860` samples (`301.7%` CPU); switching to `thread::park()` when idle with an atomic `pending_tail` flag eliminates idle wakeups to `0/s` while keeping burst latency sub-millisecond.
 - DECIDE term_paint_layer_isolation=steps_0_to_4 (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §1.2 & §3.2) because GPUI `0.2.2` inserts every unlayered quad/sprite into a global `BoundsTree` with O(N²) `find_max_ordering` across panes; wrapping grid Steps 0–4 inside `window.paint_layer(bounds, ...)` collapses ~4,000 insertions/pane into 1 while painting the solid cursor quad + inverted cursor glyph after the layer preserves exact GPUI quad-before-sprite z-order.
 - DECIDE async_term_proc_poll_and_512k_rings=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §3.2) because calling `DurableBackend::proc_info` synchronously on the GPUI main thread every `750 ms` blocked UI frames on UDS `recvfrom`, and `4 MiB` SPSC + `2 MiB` job rings burned `6 MiB`/pane; offloading `proc_info` to `background_executor` and defaulting both rings to `512 KiB` cuts per-pane memory 6× with zero `100 MiB` flood throughput regression.
+- DECIDE zt_dag_standalone_terminal_tool=true (2026-12-19, `V180_ZENPI_SYNERGY_SPEC.md` §3.2) because operators often inspect project agent relationships inside raw SSH/terminal sessions as well as the GPUI desktop; shipping `zt dag` inside the existing ~2 MB `zenterm-sh` binary reading the shared `AgentGraphSnapshot` v1 gives zero-dependency terminal DAG visualization alongside the GPUI dashboard.

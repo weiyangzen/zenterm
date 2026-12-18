@@ -20,6 +20,7 @@ pub mod hub;
 pub mod jobs;
 pub mod prespawn;
 pub mod probe;
+pub mod zenpi_bridge;
 pub mod zt;
 
 use std::io::Write as _;

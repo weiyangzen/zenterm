@@ -37,6 +37,8 @@ pub struct Press {
     pub index: usize,
     /// Pointer x at press (window coords).
     pub start_x: f32,
+    /// Pointer y at press (window coords).
+    pub start_y: f32,
     /// Latest pointer x.
     pub cur_x: f32,
     /// Threshold crossed: the tab follows the pointer.
@@ -107,7 +109,9 @@ impl StripState {
         {
             let g = slots[p.index];
             let free_x = g.x + p.cur_x - p.start_x;
-            let drag_x = free_x.clamp(slots[pin_lo.min(slots.len() - 1)].x, (content - g.w).max(0.0));
+            let lo = slots[pin_lo.min(slots.len() - 1)].x;
+            let hi = (content - g.w).max(lo);
+            let drag_x = free_x.clamp(lo, hi);
             let to = drop_index(&slots, p.index, free_x, pin_lo);
             let order: Vec<usize> = moved(&(0..slots.len()).collect::<Vec<_>>(), p.index, to);
             let widths: Vec<f32> = order.iter().map(|&i| slots[i].w).collect();
@@ -214,22 +218,41 @@ impl StripState {
         }
     }
 
-    /// Arm a press on tab `key` at committed `index`.
+    /// Arm a press on tab `key` at committed `index` (x-only test helper).
+    #[cfg(test)]
     pub fn arm(&mut self, key: &str, index: usize, x: f32) {
+        self.arm_at(key, index, x, 0.0);
+    }
+
+    /// Arm a press on tab `key` at committed `index` and window coordinates `(x, y)`.
+    pub fn arm_at(&mut self, key: &str, index: usize, x: f32, y: f32) {
         self.press = Some(Press {
             key: key.to_owned(),
             index,
             start_x: x,
+            start_y: y,
             cur_x: x,
             dragging: false,
         });
     }
 
-    /// Pointer moved while pressed. Returns `true` if a redraw is needed.
+    /// Pointer moved while pressed (horizontal-only test helper). Returns `true` if a redraw is needed.
+    #[cfg(test)]
     pub fn drag_to(&mut self, x: f32, threshold: f32) -> bool {
+        let start_y = self.press.as_ref().map_or(0.0, |p| p.start_y);
+        self.drag_to_point(x, start_y, threshold)
+    }
+
+    /// Pointer moved to `(x, y)` while left button is held. Promotes to a drag only when
+    /// horizontal displacement exceeds `threshold` and dominates vertical movement
+    /// (`|dx| > threshold && |dx| >= |dy|`), preventing diagonal exits into the terminal
+    /// canvas from starting accidental tab reorders (`CHR-021`).
+    pub fn drag_to_point(&mut self, x: f32, y: f32, threshold: f32) -> bool {
         let Some(p) = &mut self.press else { return false };
         p.cur_x = x;
-        if !p.dragging && (p.cur_x - p.start_x).abs() > threshold {
+        let dx = (x - p.start_x).abs();
+        let dy = (y - p.start_y).abs();
+        if !p.dragging && dx > threshold && dx >= dy {
             p.dragging = true;
         }
         p.dragging
@@ -245,10 +268,11 @@ impl StripState {
     }
 
     /// Pointer released. Returns `Some(new_order)` (indices into the committed order) when
-    /// a drag moved the tab to a different slot.
-    pub fn release(&mut self, slots: &[TabGeom], pin_lo: usize) -> Option<Vec<usize>> {
+    /// a drag moved the tab to a different slot. Aborts without reordering if the strip's
+    /// keys mutated mid-drag so `p.index` no longer points to `p.key`.
+    pub fn release(&mut self, keys: &[&str], slots: &[TabGeom], pin_lo: usize) -> Option<Vec<usize>> {
         let p = self.press.take()?;
-        if !p.dragging || p.index >= slots.len() {
+        if !p.dragging || p.index >= slots.len() || keys.get(p.index) != Some(&p.key.as_str()) {
             return None;
         }
         let g = slots[p.index];
@@ -398,7 +422,18 @@ mod tests {
         assert_eq!(g.shown_x[1], 0.0, "neighbour slid into the gap");
         // Right edge 310 is past c's centre (304): leading-edge rule, a lands last.
         assert_eq!(g.shown_x[2], 122.0);
-        assert_eq!(s.release(&f.slots, 0), Some(vec![1, 2, 0]));
+        assert_eq!(s.release(&["a", "b", "c"], &f.slots, 0), Some(vec![1, 2, 0]));
+        assert!(s.press.is_none());
+    }
+
+    #[test]
+    fn release_aborts_if_keys_mutated_mid_drag() {
+        let t0 = Instant::now();
+        let mut s = StripState::default();
+        let f = frame(&mut s, &["a", "b", "c"], Some(0), Duration::ZERO, t0);
+        s.arm("a", 0, 10.0);
+        assert!(s.drag_to(200.0, 4.0));
+        assert_eq!(s.release(&["b", "a", "c"], &f.slots, 0), None);
         assert!(s.press.is_none());
     }
 
@@ -406,8 +441,21 @@ mod tests {
     fn click_without_drag_is_not_a_reorder() {
         let mut s = StripState::default();
         let f = frame(&mut s, &["a", "b"], Some(0), Duration::ZERO, Instant::now());
-        s.arm("b", 1, 300.0);
-        assert_eq!(s.release(&f.slots, 0), None);
+        s.arm_at("b", 1, 300.0, 16.0);
+        assert_eq!(s.release(&["a", "b"], &f.slots, 0), None);
+    }
+
+    #[test]
+    fn jitter_and_diagonal_move_do_not_start_drag() {
+        let mut s = StripState::default();
+        s.arm_at("a", 0, 100.0, 16.0);
+        // Micro-jitter <= 8 px threshold
+        assert!(!s.drag_to_point(105.0, 16.0, 8.0));
+        assert!(!s.drag_to_point(108.0, 16.0, 8.0));
+        // Diagonal exit toward terminal (|dy| > |dx|)
+        assert!(!s.drag_to_point(110.0, 40.0, 8.0));
+        // Genuine horizontal drag > 8 px with |dx| >= |dy|
+        assert!(s.drag_to_point(112.0, 18.0, 8.0));
     }
 
     #[test]
@@ -427,7 +475,7 @@ mod tests {
         );
         s.arm("y", 2, 300.0);
         s.drag_to(-500.0, 4.0);
-        assert_eq!(s.release(&f.slots, 1), Some(vec![0, 2, 1]));
+        assert_eq!(s.release(&["m", "x", "y"], &f.slots, 1), Some(vec![0, 2, 1]));
     }
 
     #[test]

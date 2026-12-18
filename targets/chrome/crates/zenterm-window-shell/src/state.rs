@@ -7,27 +7,77 @@
 //! mounts views for the blocks it describes.
 
 use anyhow::Context as _;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
 use zenterm_core::{Block, LayoutRecord, Tab, Workspace, new_id};
 use zenterm_cwd::{ActiveContext, HotCwdBus, RootRef};
 use zenterm_layout::{
-    Direction, DropZone, GridOptions, LayoutAction, LayoutError, LayoutSnapshot, LayoutState, Rect,
-    optimize_grid_dims,
+    Direction, DropZone, GridOptions, LayoutAction, LayoutError, LayoutSnapshot, LayoutState, PresetRatios,
+    Rect, RowWeights, SlotAssignment, map_blocks_to_preset, optimize_grid_dims, preset_slots,
 };
 use zenterm_view_api::{
-    BlockId, BlockSpec, LayoutControl, LayoutZone, Placement, ResizeTarget, TabId, WorkspaceId, view_kind,
+    BlockId, BlockSpec, DashboardFilter, LayoutControl, LayoutZone, PageModeOp, PageViewMode, Placement,
+    PresetKind, ResizeTarget, TabId, WorkspaceId, view_kind,
 };
 use zenterm_workspace_model::WorkspaceModel;
 
+/// Tab metadata key storing persisted [`TabSynergyState`] (`CHR-022` / `CHR-023`).
+pub const TAB_SYNERGY_META_KEY: &str = "synergy_layout";
+
+/// Per-tab synergy view mode & `zenpi`-compatible preset state.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TabSynergyState {
+    #[serde(default)]
+    pub mode: PageViewMode,
+    #[serde(default)]
+    pub preset_kind: PresetKind,
+    #[serde(default)]
+    pub ratios: PresetRatios,
+    #[serde(default)]
+    pub row_weights: RowWeights,
+    #[serde(default)]
+    pub collapsed: BTreeSet<String>,
+    #[serde(default)]
+    pub slot_bindings: BTreeMap<String, BlockId>,
+    #[serde(default)]
+    pub preset_bindings: BTreeMap<PresetKind, BTreeMap<String, BlockId>>,
+    #[serde(default)]
+    pub dashboard_filter: DashboardFilter,
+    #[serde(default = "default_suspend_vt")]
+    pub suspend_vt: bool,
+}
+
+const fn default_suspend_vt() -> bool {
+    true
+}
+
+impl Default for TabSynergyState {
+    fn default() -> Self {
+        Self {
+            mode: PageViewMode::Freeform,
+            preset_kind: PresetKind::Project,
+            ratios: PresetRatios::default(),
+            row_weights: RowWeights::default(),
+            collapsed: BTreeSet::new(),
+            slot_bindings: BTreeMap::new(),
+            preset_bindings: BTreeMap::new(),
+            dashboard_filter: DashboardFilter::All,
+            suspend_vt: true,
+        }
+    }
+}
+
 /// Panes of one Layer-2 tab: the split tree plus the spec of every block in it
-/// (tree blocks and the ephemeral overlay).
+/// (tree blocks and the ephemeral overlay), plus its synergy view mode.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TabPanes {
     /// Tiling tree, focus stack, magnify and ephemeral state.
     pub layout: LayoutState,
     /// Spec of every block the layout references.
     pub specs: BTreeMap<BlockId, BlockSpec>,
+    /// Per-page `Freeform | Preset | Dashboard` synergy layout state (`CHR-022`).
+    pub synergy: TabSynergyState,
 }
 
 impl TabPanes {
@@ -292,7 +342,16 @@ impl ShellCore {
         for orphan in rows.into_keys() {
             store.delete_block(&orphan)?;
         }
-        Ok(Some(TabPanes { layout, specs }))
+        let synergy = tab
+            .meta
+            .get(TAB_SYNERGY_META_KEY)
+            .and_then(|v| serde_json::from_value::<TabSynergyState>(v.clone()).ok())
+            .unwrap_or_default();
+        Ok(Some(TabPanes {
+            layout,
+            specs,
+            synergy,
+        }))
     }
 
     /// One block of the default kind rooted at the tab folder.
@@ -843,6 +902,86 @@ impl ShellCore {
         self.model.store().put_block(&b)?;
         Ok(())
     }
+
+    /// Return the active tab's synergy view state (`Freeform` default).
+    pub fn active_synergy(&self) -> TabSynergyState {
+        self.active_panes()
+            .map(|(_, p)| p.synergy.clone())
+            .unwrap_or_default()
+    }
+
+    /// Compute the deterministic slot-binding & overflow list for `tab` in `Preset` mode.
+    pub fn preset_assignment(&self, tab: &TabId) -> Option<SlotAssignment> {
+        let p = self.tabs.get(tab)?;
+        let blocks = p.layout.blocks();
+        Some(map_blocks_to_preset(
+            p.synergy.preset_kind,
+            &p.synergy.slot_bindings,
+            &blocks,
+        ))
+    }
+
+    /// Apply a [`PageModeOp`] to `tab` with ZERO block removals or PTY restarts, persisting
+    /// the updated [`TabSynergyState`] inside `tab.meta["synergy_layout"]`.
+    pub fn apply_page_mode_op(&mut self, tab: &TabId, op: PageModeOp) -> anyhow::Result<TabSynergyState> {
+        let Some(p) = self.tabs.get_mut(tab) else {
+            anyhow::bail!("tab {tab} not hydrated");
+        };
+        let mut next = p.synergy.clone();
+        match op {
+            PageModeOp::SetFreeform => {
+                next.mode = PageViewMode::Freeform;
+            }
+            PageModeOp::SetPreset { kind } => {
+                if !next.slot_bindings.is_empty() {
+                    next.preset_bindings
+                        .insert(next.preset_kind, next.slot_bindings.clone());
+                }
+                next.mode = PageViewMode::Preset;
+                next.preset_kind = kind;
+                let seed = next.preset_bindings.get(&kind).unwrap_or(&next.slot_bindings);
+                let assigned = map_blocks_to_preset(kind, seed, &p.layout.blocks());
+                next.preset_bindings.insert(kind, assigned.bindings.clone());
+                next.slot_bindings = assigned.bindings;
+            }
+            PageModeOp::SetDashboard {
+                filter,
+                headless_suspend_vt,
+            } => {
+                next.mode = PageViewMode::Dashboard;
+                next.dashboard_filter = filter;
+                next.suspend_vt = headless_suspend_vt;
+            }
+            PageModeOp::SetPresetRatios { left, center, right } => {
+                let ratios = PresetRatios { left, center, right };
+                if !ratios.is_valid() {
+                    anyhow::bail!("invalid preset ratios: {ratios:?} (each 5..=90, sum 100)");
+                }
+                next.ratios = ratios;
+            }
+            PageModeOp::ToggleCollapseSlot { slot } => {
+                if !preset_slots(next.preset_kind).iter().any(|s| s.id == slot) {
+                    anyhow::bail!("unknown slot `{slot}` for preset `{}`", next.preset_kind);
+                }
+                if !next.collapsed.remove(&slot) {
+                    next.collapsed.insert(slot);
+                }
+            }
+        }
+        p.synergy = next.clone();
+        self.persist_synergy(tab, &next)?;
+        Ok(next)
+    }
+
+    fn persist_synergy(&self, tab_id: &TabId, synergy: &TabSynergyState) -> anyhow::Result<()> {
+        let store = self.model.store();
+        if let Some(mut tab) = store.get_tab(tab_id)? {
+            tab.meta
+                .insert(TAB_SYNERGY_META_KEY.to_owned(), serde_json::to_value(synergy)?);
+            store.put_tab(&tab)?;
+        }
+        Ok(())
+    }
 }
 
 /// A persisted block row as a view spec.
@@ -1157,5 +1296,58 @@ mod tests {
         assert!(core.panes(&tab_ids[0]).is_none());
         assert_eq!(core.ensure_block_loaded(&block0), Some(tab_ids[0].clone()));
         assert!(core.spec(&block0).is_some());
+    }
+
+    #[test]
+    fn synergy_preserves_per_preset_bindings_and_rejects_unknown_collapse_slot() {
+        let mut f = fixture(1);
+        let tab = f.core.active_tab_id().expect("tab");
+        let b1 = f.core.focused().expect("b1");
+        let b2 = split(&mut f.core, view_kind::TERM, Placement::SplitRight);
+
+        // Bind under Project preset.
+        let proj = f
+            .core
+            .apply_page_mode_op(
+                &tab,
+                PageModeOp::SetPreset {
+                    kind: PresetKind::Project,
+                },
+            )
+            .expect("set project");
+        assert_eq!(proj.slot_bindings.len(), 2);
+        let proj_map = proj.slot_bindings.clone();
+
+        // Unknown slot for Project is rejected.
+        assert!(
+            f.core
+                .apply_page_mode_op(&tab, PageModeOp::ToggleCollapseSlot { slot: "diff".into() },)
+                .is_err()
+        );
+
+        // Switch to Review, then back to Project -> Project bindings preserved.
+        let rev = f
+            .core
+            .apply_page_mode_op(
+                &tab,
+                PageModeOp::SetPreset {
+                    kind: PresetKind::Review,
+                },
+            )
+            .expect("set review");
+        assert_eq!(rev.preset_bindings.get(&PresetKind::Project), Some(&proj_map));
+
+        let back = f
+            .core
+            .apply_page_mode_op(
+                &tab,
+                PageModeOp::SetPreset {
+                    kind: PresetKind::Project,
+                },
+            )
+            .expect("back to project");
+        assert_eq!(back.slot_bindings, proj_map);
+        assert!(back.slot_bindings.values().any(|id| id == &b1));
+        assert!(back.slot_bindings.values().any(|id| id == &b2));
     }
 }

@@ -25,6 +25,7 @@
 
 mod client;
 mod error;
+pub mod headless_agent;
 mod job;
 mod outbox;
 mod ring;
@@ -34,6 +35,11 @@ mod wire;
 
 pub use client::{DEFAULT_TIMEOUT, JobClient, JobStream, SpawnRequest, StreamCloser, StreamEvent};
 pub use error::{JobError, Result};
+pub use headless_agent::{
+    DEFAULT_EVENT_RING_BYTES, HeadlessAgentConfig, HeadlessAgentHandle, HeadlessAgentSnapshot,
+    HeadlessAgentStatus, HeadlessEventRing, MAX_EVENT_LINE_BYTES, MAX_PENDING_APPROVALS, MAX_SUMMARY_CHARS,
+    PendingApproval,
+};
 pub use ring::{DEFAULT_RING_BYTES, OutputRing};
 pub use server::{
     JobServer, JobServerConfig, LOST_EXIT_CODE, RunningJobServer, ShutdownHandle, default_socket_path,

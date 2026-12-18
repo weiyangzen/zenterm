@@ -47,6 +47,7 @@ flowchart TD
 - Decisions Ledger (`DEC-01..DEC-06` LOCKED): [`blueprints/OPEN_DECISIONS.md`](OPEN_DECISIONS.md)
 - Performance, Security & Visual Craft Architecture Spec: [`blueprints/ARCHITECTURE_SPEC.md`](ARCHITECTURE_SPEC.md)
 - Pinned Canon Manifest & Primary Facts: [`blueprints/canon/manifest.tsv`](canon/manifest.tsv), [`blueprints/canon/waveterm_and_zenpi_facts.md`](canon/waveterm_and_zenpi_facts.md)
+- Cross-Project Synergy Spec & Federated Manifest (`v1.8.0` × `zenpi v0.2.0`): [`blueprints/V180_ZENPI_SYNERGY_SPEC.md`](V180_ZENPI_SYNERGY_SPEC.md), [`blueprints/federated_synergy_stack.json`](federated_synergy_stack.json) -> lower stack `../zenpi/blueprints/blueprint_stack.json`
 
 ## Canon
 
@@ -70,6 +71,8 @@ flowchart TD
 | C-ZT-TERMIUS-SPEC | `blueprints/V15_TERMIUS_REPLACE_SPEC.md` | 2026-12-09 | V | LRN-007, PLT-014..016, TRM-012..013, CHR-014..015, FIL-005..006, MST-014..016 |
 | C-ZT-V161-GRILL-SPEC | `blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` | 2026-12-09 | V | PLT-017, TRM-014, CHR-016, FIL-007, MST-017 |
 | C-ZT-V170-SCALE-SPEC | `blueprints/V170_EXTREME_SCALE_SPEC.md` | 2026-12-12 | V | PLT-018, TRM-015, FIL-008, CHR-017, CHR-018, MST-018 |
+| C-ZT-V171-RENAME-RESIZE-SPEC | `blueprints/V171_RENAME_RESIZE_SPEC.md` | 2026-12-14 | V | CHR-019, CHR-020, MST-019 |
+| C-ZT-V180-ZENPI-SYNERGY-SPEC | `blueprints/V180_ZENPI_SYNERGY_SPEC.md` | 2026-12-19 | V | PLT-019, TRM-016, CHR-021, CHR-022, CHR-023, MST-020 |
 
 ## Hard Engineering, Security & Craft Red Lines
 
@@ -266,6 +269,16 @@ flowchart TD
   - est_loc: 280
   - estimate_basis: version bump + README & COMMUNITY_TESTING updates (~80) + gate_mst_v171_assembly.sh modelled on gate_mst_v170_assembly.sh (~120) + packaging polish (~80)
   - canon: [C-ZT-V171-RENAME-RESIZE-SPEC, C-B3EHIVE-V3]
+- [x] [MST-020] Assemble & Verify Zenterm v1.8.0 × Zenpi v0.2.0 Cross-Project Synergy (`blueprints/V180_ZENPI_SYNERGY_SPEC.md`, `blueprints/federated_synergy_stack.json`, child stack `../zenpi/blueprints/blueprint_stack.json` `zpm#ZPM-001..ZPM-003`): wire `HeadlessAgentBridge` v1 (`app/zenterm-desktop/src/zenpi_bridge.rs`) spawning & supervising local/SSH `zenpi --mode headless` workers with JSONL `from_sequence` disconnect resume and `DagStore` ingestion; wire `zt layout mode` / `zt agents` / `zt dag` into `app/zenterm-desktop/src/zt.rs`; verify cross-repo schema round-trip (`BentoLayoutSpec` v1, `AgentGraphSnapshot` v1, `HeadlessAgentBridge` v1) against the lower `zenpi` blueprint stack; bump `zenterm` workspace to `1.8.0`, update `README.md` & `docs/COMMUNITY_TESTING.md`, pass `gate_synergy_blueprints.sh`, all v1.8.0 leaf/platform gates (`CHR-021..023`, `PLT-019`, `TRM-016`), workspace `fmt`/`clippy -D warnings`/`test`/`unsafe`/`boundary`/`secret`, and cross-platform macOS/Linux/Windows release verification
+  - layer: L4
+  - depends_on: [MST-019, plt#PLT-019, term#TRM-016, chrome#CHR-021, chrome#CHR-022, chrome#CHR-023]
+  - owned_paths: app/zenterm-desktop/src/zt.rs, app/zenterm-desktop/src/zenpi_bridge.rs, Cargo.toml, README.md, docs/COMMUNITY_TESTING.md, blueprints/V180_ZENPI_SYNERGY_SPEC.md, blueprints/federated_synergy_stack.json, verify/gates/gate_mst_v180_synergy.sh
+  - oracle: verify/gates/gate_mst_v180_synergy.sh
+  - tier: T2
+  - budget: loc<1400
+  - est_loc: 720
+  - estimate_basis: zenpi_bridge.rs stdio/SSH JSONL headless lifecycle & resume (~280) + zt.rs layout mode / dag / agents routing (~160) + cross-repo interop test harness & gate_mst_v180_synergy.sh (~220) + version/docs (~60)
+  - canon: [C-ZT-V180-ZENPI-SYNERGY-SPEC, C-B3EHIVE-V3]
 
 ## Decisions
 
@@ -287,3 +300,5 @@ flowchart TD
 - DECIDE v1_7_0_extreme_scale=minor_append_b3ehive_v3_3 (operator, 2026-12-12: hundreds of L1 tabs × hundreds of L2 pages × dozens of panes + 206-block single-page draw freeze fix) because forensic sampling of live `Zenterm.app` `1.6.1` (`PID 65796`: `301.7%` CPU, `1.8 GiB` RAM, `1,002` threads, `2,951` jobd FDs on just 326 blocks) plus `Window::new -> draw -> Div::paint` / `BoundsTree` analysis proved seven compounding bottlenecks across platform, term, files, chrome, and desktop startup; appending `PLT-018`, `TRM-015`, `FIL-008`, `CHR-017`, `CHR-018`, `MST-018` onto the original 6-blueprint stack with empirical LOC estimates and per-item blocking oracles resolves all seven root causes without reopening any accepted `[x]` item.
 - DECIDE extreme_scale_default_startup_zero_flags=true (operator, 2026-12-12: "并且默认启动参数要能支持") because macOS `.app` launches via Finder/LaunchServices pass no CLI flags and inherit soft `RLIMIT_NOFILE = 256`; auto-raising `RLIMIT_NOFILE` via safe `rustix::process` + defaulting `[scale]` to `512×512×256`, `max_mounted_panes = 48`, `max_visible_tiles = 36`, `512 KiB` VT/job rings guarantees extreme-scale stability out of the box while optional `[scale]` TOML keys and CLI flags remain available for power tuning.
 - DECIDE v1_7_1_rename_resize=minor_append_b3ehive_v3_3 (operator, 2026-12-14: consolidate dev onto local Mac; fix Mac/Linux/Windows tab & page rename UX; fix Linux CSD window resize and Windows top-edge resize; release `v1.7.1`) because forensic audit proved all three platforms share the `TwoLayerTabBar` inline-rename defects, Linux CSD lacked `start_window_resize` edge handles, and Windows `l1-drag-region`/`l1-window-controls` blocked top-edge `HTTOP` hit-testing; appending `CHR-019`, `CHR-020`, `MST-019` under `V171_RENAME_RESIZE_SPEC.md` preserves every accepted `[x]` item and non-regression gate intact.
+- DECIDE federated_master_in_zenterm_child_in_zenpi=true (operator, 2026-12-19: "先整理个b3ehive v3.3 blueprint ，主入口在zenterm，然后 他放一个下层blueprint在zenpi项目里") because `zenterm` (GPUI desktop) and `zenpi` (zero-GPU TUI + Rust `pi` headless runtime) live in separate repositories and serve distinct audiences; keeping `zenterm/blueprints/00_Master_Blueprint.md#MST-020` + `federated_synergy_stack.json` as the master coordination entry while placing a self-validating empirical `b3ehive v3.3` lower stack at `../zenpi/blueprints/blueprint_stack.json` preserves repo-relative path validation, independent CI, and strict zero-coupling JSON/JSONL interop.
+- DECIDE synergy_blueprint_review_first=true (operator, 2026-12-19: "先整理个b3ehive v3.3 blueprint") because the dual-project overhaul spans both repositories across four waves; all new items (`CHR-021..023`, `PLT-019`, `TRM-016`, `MST-020`, and child `ZPM/ZPP/ZPT/ZPO`) start `[ ]` open pending operator blueprint review while Wave 0 (`CHR-021` single-click drag hotfix) is ready for immediate execution upon approval.

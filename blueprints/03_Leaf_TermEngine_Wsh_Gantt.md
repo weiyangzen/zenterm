@@ -1,9 +1,9 @@
 # 03_Leaf_TermEngine_Wsh — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md` (`blueprint_id: term`, `sha256: 334ca8fe27b13e57`).
+> **READ-ONLY PROJECTION** generated from `blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md` (`blueprint_id: term`, `sha256: 99a2ab1778a854aa`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **15** | Accepted `[x]`: **15** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **8,420**
+- Items: **16** | Accepted `[x]`: **16** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **9,600**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -22,6 +22,7 @@
 | `L3` | `[x]` | `TRM-013` | Serial / Telnet / Mosh Terminal Backends, Broadcast Input & `zt template/broadcast` (`blueprints/V15_TERMIUS_REPLACE_SPEC.md` §3.2, `DEC-14`, `DEC-15`): integrate `Serial`, `Telnet` (with permanent red `CLEARTEXT · TELNET` header warning badge), and `Mosh` channels into `TermViewFactory`; implement Broadcast Input pane participation with high-contrast amber/coral border + `BROADCAST · N panes` pill forwarding keystrokes/IME safely via `HostRequest::BroadcastBytes`; add `zt template list|save|run` and `zt broadcast on|off` CLI verbs | `950 / loc<2200` | `[TRM-012, plt#PLT-016]` | `verify/gates/gate_trm_v16_channels.sh` |
 | `L3` | `[x]` | `TRM-014` | Non-Blocking Async Remote Connect/Reconnect, Deferred Startup Snippet, Broadcast Paste, Serial Local Echo & CLI Help (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §1–§3): eliminate GPUI main-thread deadlock by returning immediately on remote `TermViewFactory::build` and `TermBlockView::reconnect_now` with `ConnPhase::{Connecting, Connected, Failed(String)}` background connection + in-pane `Connecting…` / `Error + Retry` overlay; defer `META_STARTUP_SNIPPET` until first remote output or 600 ms fallback; route `⌘V` paste through `write_user_input` for broadcast parity and add per-pane broadcast toggle button on pill; honor `serial_local_echo`; offset Broadcast pill when `Cmd+F` search bar is open; document `--system-ssh` in `zt ssh --help` | `520 / loc<1800` | `[TRM-013, plt#PLT-017]` | `verify/gates/gate_trm_v161_grill.sh` |
 | `L3` | `[x]` | `TRM-015` | Zero-Wakeup Idle VT Pipeline, `paint_layer` `BoundsTree` Isolation, Async Off-UI-Thread `POLL` & Compact Rings (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.2): eliminate the 50 ms idle wakeup storm in `zenterm-vt::VtPipeline::parse_loop` (`thread::park()` when idle with atomic `pending_tail` flush) and lower default `PipelineConfig::ring_bytes` from `4 MiB` to `512 KiB` (configurable via `ViewOptions::ring_bytes`); in `zenterm-term-view`, wrap `TermBlockView::paint_grid` Steps 0–4 inside `window.paint_layer(bounds, ...)` (collapsing ~4,000 GPUI `BoundsTree` insertions/pane into 1 while keeping cursor/IME/prompt ticks on top after the layer), implement `BlockView::set_visible` (pausing blink/pulse/poll and clearing `RowCache<RowPaint>` while hidden), and move `DurableBackend::proc_info` / `foreground_name` / `process_cwd` polling onto `cx.background_executor()` (zero blocking UDS RPC on GPUI main thread); in `zenterm-durable-job`, reduce `DEFAULT_RING_BYTES` to `512 KiB` and call `zenterm_config::raise_nofile_limit` in `zenterm-jobd` startup (plus `--nofile-limit`) | `540 / loc<1800` | `[TRM-014, plt#PLT-018]` | `verify/gates/gate_trm_v170_scale.sh` |
+| `L3` | `[x]` | `TRM-016` | Headless Agent Job Runner & Standalone Terminal Agent-Relation DAG Tool (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §3–§4): extend `zenterm-durable-job` to launch and supervise headless agent processes (`zenpi --mode headless` JSONL stdio pipes or detached CLI agents) with structured event/heartbeat/approval summaries and zero VT grid allocation when detached; extend `zt` (`zenterm-sh`) with `zt layout mode <freeform|preset <kind>|dashboard>`, `zt agents [--json]`, and `zt dag [--project <dir>] [--watch] [--json] [--ascii]` — a standalone terminal tool usable in any terminal that reads `AgentGraphSnapshot` v1 (from `zenterm` UDS + `<project>/.zenpi/dag.json` + `stack_ir.json`) and renders unlinked agents as crisp Unicode independent Bento cards and linked agents as a clean layered Unicode DAG (`╭─╮│╰─╯──▶`) with `NO_COLOR` / ASCII fallback | `1,180 / loc<2000` | `[TRM-015, plt#PLT-019]` | `verify/gates/gate_trm_v180_agent_dag_cli.sh` |
 
 ```mermaid
 flowchart LR
@@ -40,6 +41,7 @@ flowchart LR
     TRM_013["TRM-013 [x]"]
     TRM_014["TRM-014 [x]"]
     TRM_015["TRM-015 [x]"]
+    TRM_016["TRM-016 [x]"]
     TRM_001 --> TRM_002
     TRM_001 --> TRM_003
     TRM_002 --> TRM_004
@@ -55,4 +57,5 @@ flowchart LR
     TRM_012 --> TRM_013
     TRM_013 --> TRM_014
     TRM_014 --> TRM_015
+    TRM_015 --> TRM_016
 ```

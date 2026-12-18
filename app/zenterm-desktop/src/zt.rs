@@ -473,6 +473,28 @@ pub fn exec_sync(
             if action == "tree" {
                 return shell_entity.read_with(cx, |s, cx| s.query_layout_tree(tab_id.as_ref(), window, cx));
             }
+            if action == "mode" {
+                let mode_val = req
+                    .get("mode_op")
+                    .cloned()
+                    .ok_or_else(|| HostError::Refused("layout mode requires mode_op".into()))?;
+                let op: zenterm_view_api::PageModeOp = serde_json::from_value(mode_val)
+                    .map_err(|e| HostError::Refused(format!("invalid mode_op: {e}")))?;
+                return shell_entity.update(cx, |s, cx| {
+                    s.apply_mode_op_for_tab(tab_id.as_ref(), op, window, cx)
+                        .map_err(|e| HostError::Refused(format!("{e:#}")))?;
+                    let syn = tab_id
+                        .as_ref()
+                        .and_then(|t| s.core().panes(t))
+                        .map(|p| p.synergy.clone())
+                        .unwrap_or_else(|| s.core().active_synergy());
+                    Ok(json!({
+                        "ok": true,
+                        "mode": syn.mode.as_str(),
+                        "preset": syn.preset_kind.as_str(),
+                    }))
+                });
+            }
             let op = parse_layout_op(req)?;
             shell_entity.update(cx, |s, cx| s.exec_layout_op(tab_id, op, window, cx))
         }

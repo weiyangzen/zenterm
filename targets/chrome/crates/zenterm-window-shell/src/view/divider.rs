@@ -122,6 +122,19 @@ impl WindowShell {
                             this.begin_divider_drag(node, d.axis, ev, w, h, cx);
                         }),
                     )
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.divider_release(cx);
+                            cx.stop_propagation();
+                        }),
+                    )
+                    .on_mouse_up_out(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.divider_release(cx);
+                        }),
+                    )
                     .into_any_element()
             })
             .collect()
@@ -165,6 +178,20 @@ impl WindowShell {
     }
 
     fn divider_move(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if ev.pressed_button != Some(MouseButton::Left) {
+            self.divider_release(cx);
+            return;
+        }
+        let mismatched = {
+            let Some(drag) = self.divider_drag.as_ref() else {
+                return;
+            };
+            self.core.active_tab_id().as_ref() != Some(&drag.tab) || self.core.active_panes().is_none()
+        };
+        if mismatched {
+            self.divider_release(cx);
+            return;
+        }
         let Some(drag) = self.divider_drag.as_mut() else {
             return;
         };
@@ -172,6 +199,7 @@ impl WindowShell {
         let pointer = along(drag.axis, f32::from(ev.position.x), f32::from(ev.position.y));
         let mut pos = drag.start_centre + (pointer - drag.start_pointer);
         let Some((_, p)) = self.core.active_panes() else {
+            self.divider_release(cx);
             return;
         };
         if !ev.modifiers.alt {
@@ -188,7 +216,7 @@ impl WindowShell {
         cx.notify();
     }
 
-    fn divider_release(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn divider_release(&mut self, cx: &mut Context<Self>) {
         let Some(drag) = self.divider_drag.take() else {
             return;
         };
@@ -214,8 +242,8 @@ impl WindowShell {
                             let _ = w.update(cx, |this, cx| this.divider_move(ev, cx));
                         }
                     });
-                    window.on_mouse_event(move |_: &MouseUpEvent, phase, _window, cx| {
-                        if phase == DispatchPhase::Bubble {
+                    window.on_mouse_event(move |ev: &MouseUpEvent, phase, _window, cx| {
+                        if phase == DispatchPhase::Capture && ev.button == MouseButton::Left {
                             let _ = weak.update(cx, |this, cx| this.divider_release(cx));
                         }
                     });

@@ -126,7 +126,7 @@ impl ChromeMetrics {
             inner_gap: s.sm,
             inner_gap_tight: s.xs,
             separator_h: s.lg,
-            drag_threshold: s.xs,
+            drag_threshold: s.sm,
             icon: s.md,
         }
     }

@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 zenterm-rpc = { workspace = true }
 zenterm-config = { workspace = true }
+zenterm-layout = { workspace = true }
 zenterm-view-api = { workspace = true }
 zenterm-shell-integration = { path = "../zenterm-shell-integration" }
 zenterm-durable-job = { path = "../zenterm-durable-job" }

@@ -25,6 +25,7 @@ mod env;
 pub mod logging;
 mod methods;
 mod server;
+pub mod synergy;
 mod vault_rpc;
 mod zt;
 
@@ -33,5 +34,6 @@ pub use env::SECRET_SERVICE as ENV_SECRET_SERVICE;
 pub use logging::{LOG_FILE, SecretRegistry};
 pub use methods::{PROTOCOL_VERSION, register_core_methods};
 pub use server::{Server, TOPIC_CONFIG_CHANGED, TOPIC_CWD_HOT};
+pub use synergy::{SynergyRegistry, TOPIC_AGENT_GRAPH, register_synergy_methods};
 pub use vault_rpc::{TOPIC_VAULT_CHANGED, register_vault_methods};
 pub use zt::{ERR_HOST_NOT_ATTACHED, ERR_POLICY_REFUSED, ZtHandler};

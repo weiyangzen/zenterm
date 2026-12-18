@@ -1,9 +1,9 @@
 # 04_Leaf_TwoLayerChromeUI — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: f3d8ef8ce0fb9e51`).
+> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: 80ae4dbf6a207204`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **20** | Accepted `[x]`: **20** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **14,950**
+- Items: **23** | Accepted `[x]`: **23** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **17,730**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -27,6 +27,9 @@
 | `L3` | `[x]` | `CHR-018` | `WindowShell` Bounded LRU Mount/Hibernation Pool, Virtualized `206+`-Block Canvas Viewport & O(1) Shell State (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.5): wire `ModelLimits` from `config.settings.scale` in `ShellCore::open`, restore ONLY the active tab in `ShellCore::refresh` (never `ensure_workspace` hydrating 500 tabs), add O(1) `block_to_tab` index and LRU `TabPanes` eviction; replace never-evict `sync_mounts()` across `all_specs()` with active-visible-only mounting + bounded LRU hibernation pool (`max_mounted_panes = 48` default, calling `BlockView::set_visible` on visibility transitions, evicting cold hidden views without deleting SQLite/durable jobs, waking on demand for tab switch/scroll/focus/`zt send`); add Virtualized Canvas Grid Viewport in `render_canvas` when `rects.len() > max_visible_tiles` (`36` default) and `!magnified` (wheel-scrollable flat grid rendering only ~12–24 visible panes + `Showing X–Y of N panes` HUD pill, preserving bit-for-bit bento tiling & dividers for normal `<= 36`-pane pages); pause `HostsView` tunnel poll when hidden via `BlockView::set_visible`; cache tabbar `env_tooltip` metadata in `live_state()` | `960 / loc<2800` | `[CHR-017, plt#PLT-018]` | `verify/gates/gate_chr_v170_shell_canvas.sh` |
 | `L3` | `[x]` | `CHR-019` | Cross-Platform Tab/Page Inline Rename Overhaul (macOS, Linux, Windows) (`blueprints/V171_RENAME_RESIZE_SPEC.md` §2.1): upgrade `RenameBuffer` in `zenterm-two-layer-tabbar` with byte cursor, selection anchor, IME marked range, `RENAME_BUFFER_MAX_BYTES = 192`, arrow/word/home/end/shift-selection motions, forward delete, word/line delete, clipboard copy/cut/paste sanitization, undo-to-initial, and UTF-16 range conversions while preserving legacy `RenameBuffer` API compatibility; implement GPUI `EntityInputHandler` on `TwoLayerTabBar` with shaped-line canvas rendering, horizontal cursor-follow scrolling, click/drag/double-click/triple-click selection, `IBeam` cursor, IME preedit underline & candidate popup anchoring, dynamic tab expansion while renaming, `on_mouse_down_out` click-away commit, ghost-rename snapshot guard, and token-styled validation error popover; emit `TabBarEvent::RenameEnded` and update `WindowShell` (`view/mod.rs`) to bypass capture-phase chrome shortcuts while `tabbar.is_renaming()` and restore focus to the active terminal pane on explicit `Enter`/`Escape` exit | `820 / loc<1800` | `[CHR-018]` | `verify/gates/gate_chr_v171_rename.sh` |
 | `L3` | `[x]` | `CHR-020` | Linux CSD 8-Direction Window Resize & Windows Top-Edge Resize Fix (`blueprints/V171_RENAME_RESIZE_SPEC.md` §2.2): add `#![forbid(unsafe_code)]` `targets/chrome/crates/zenterm-window-shell/src/resize.rs` defining tiling/maximized/fullscreen-aware 8-direction `ResizeEdge` geometry (`active_resize_edges`, `resize_edge_at`, `cursor_for_resize_edge`); mount transparent `.occlude()` perimeter resize handles calling `window.start_window_resize(edge)` with matching `CursorStyle::Resize*` and subtle `1 px` `hairline_strong` outer frame in `WindowShell::render` whenever `window.window_decorations()` is `Decorations::Client { tiling }` (fixing Linux GNOME Wayland / Sway floating / X11 CSD resize without touching macOS or SSD goldens); add `win_top_resize_inset` in `zenterm-two-layer-tabbar/src/view/l1.rs` offsetting `WindowControlArea::{Drag, Min, Max, Close}` hit areas by `6 px` from the top edge on unmaximized Windows windows so `WM_NCHITTEST` reaches `HTTOP`/`HTTOPLEFT`/`HTTOPRIGHT` | `380 / loc<1000` | `[CHR-019]` | `verify/gates/gate_chr_v171_resize.sh` |
+| `L3` | `[x]` | `CHR-021` | Fix Two-Layer TabBar Single-Click Accidental Drag Bug (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §2): eliminate the same-frame dropped `MouseUpEvent` race and missing `pressed_button` guard in `TwoLayerTabBar::drag_listener`, `rename_drag_listener`, and `WindowShell::divider_listener` by attaching direct `.on_mouse_up(MouseButton::Left, ...)` + `.on_mouse_up_out(...)` handlers on L1/L2 tabs, the tab bar root, and dividers; require `ev.pressed_button == Some(MouseButton::Left)` on every `MouseMoveEvent` (immediately releasing/cancelling stale armed presses when no button is held); raise `ChromeMetrics::drag_threshold` from `4 px` (`s.xs`) to `8 px` (`s.sm`) with horizontal-dominant drag promotion (`|dx| > threshold && |dx| >= |dy|`) so fast clicks, macOS Tap-to-Click, micro-jitter, and diagonal mouse exits into the canvas never trigger drag visuals while genuine horizontal tab reorders remain smooth | `280 / loc<700` | `[CHR-020]` | `verify/gates/gate_chr_v180_click_drag.sh` |
+| `L3` | `[x]` | `CHR-022` | `zenpi` Auto-Format Preset BentoBox Mode in `WindowShell` (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §3.1): add per-page `PageViewMode` (`Freeform` ↔ `Preset(Project | Goal | Learn | Review | Session)`) in `ShellCore` & `WindowShell` with a compact mode pill in L2/Command Palette (`⇧⌘K`) and `zt layout mode` support; when in `Preset` mode, auto-format live panes into `zenpi`'s responsive 3-column named-slot Bento geometry (`Left / Center / Right` ratios + row weights + collapsible optional slots) with zero PTY/job restarts, parking unmapped extra panes in a clean overflow slot, and restoring the exact `Freeform` split tree when toggling back | `1,020 / loc<1800` | `[CHR-021, plt#PLT-019]` | `verify/gates/gate_chr_v180_preset_bento.sh` |
+| `L3` | `[x]` | `CHR-023` | Headless Agent Dashboard & Interactive Relation DAG Canvas in `WindowShell` (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §3.2): add per-page `Dashboard` mode ("不看 agent 渲染，只看大盘") that suspends terminal VT painting (`BlockView::set_visible(false)`) for headless agents and renders the live `AgentGraphSnapshot` v1 inside GPUI — partitioning isolated (`deg == 0`) agents into a clean token-styled Independent Bento Cards grid and connected (`|V| >= 2`) project agents into an interactive Sugiyama layered DAG canvas (smooth Bezier/orthogonal edges styled by `spawn | depends_on | handoff | worktree_of | shared_goal`, status pulse, heartbeat, pending approval badges, pan/zoom) with click-to-peek ephemeral transcript/approval drawer and 1-click Attach/Steer/Pause | `1,480 / loc<2400` | `[CHR-022, plt#PLT-019]` | `verify/gates/gate_chr_v180_agent_dashboard.sh` |
 
 ```mermaid
 flowchart LR
@@ -50,6 +53,9 @@ flowchart LR
     CHR_018["CHR-018 [x]"]
     CHR_019["CHR-019 [x]"]
     CHR_020["CHR-020 [x]"]
+    CHR_021["CHR-021 [x]"]
+    CHR_022["CHR-022 [x]"]
+    CHR_023["CHR-023 [x]"]
     CHR_001 --> CHR_002
     CHR_002 --> CHR_003
     CHR_003 --> CHR_004
@@ -71,4 +77,7 @@ flowchart LR
     CHR_017 --> CHR_018
     CHR_018 --> CHR_019
     CHR_019 --> CHR_020
+    CHR_020 --> CHR_021
+    CHR_021 --> CHR_022
+    CHR_022 --> CHR_023
 ```

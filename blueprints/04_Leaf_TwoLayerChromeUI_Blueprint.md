@@ -242,6 +242,39 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
   - estimate_basis: window-shell resize.rs geometry & tests (~140) + render.rs 8-edge CSD overlay & frame (~110) + l1.rs Windows top resize inset (~30) + closure tests & gate (~100)
   - capability: [two-layer-chrome]
   - canon: [C-ZT-V171-RENAME-RESIZE-SPEC]
+- [x] [CHR-021] Fix Two-Layer TabBar Single-Click Accidental Drag Bug (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §2): eliminate the same-frame dropped `MouseUpEvent` race and missing `pressed_button` guard in `TwoLayerTabBar::drag_listener`, `rename_drag_listener`, and `WindowShell::divider_listener` by attaching direct `.on_mouse_up(MouseButton::Left, ...)` + `.on_mouse_up_out(...)` handlers on L1/L2 tabs, the tab bar root, and dividers; require `ev.pressed_button == Some(MouseButton::Left)` on every `MouseMoveEvent` (immediately releasing/cancelling stale armed presses when no button is held); raise `ChromeMetrics::drag_threshold` from `4 px` (`s.xs`) to `8 px` (`s.sm`) with horizontal-dominant drag promotion (`|dx| > threshold && |dx| >= |dy|`) so fast clicks, macOS Tap-to-Click, micro-jitter, and diagonal mouse exits into the canvas never trigger drag visuals while genuine horizontal tab reorders remain smooth
+  - layer: L3
+  - depends_on: [CHR-020]
+  - owned_paths: targets/chrome/crates/zenterm-two-layer-tabbar/src/metrics.rs, targets/chrome/crates/zenterm-two-layer-tabbar/src/view/mod.rs, targets/chrome/crates/zenterm-two-layer-tabbar/src/view/l1.rs, targets/chrome/crates/zenterm-two-layer-tabbar/src/view/l2.rs, targets/chrome/crates/zenterm-two-layer-tabbar/src/view/strip.rs, targets/chrome/crates/zenterm-window-shell/src/view/divider.rs, targets/chrome/tests/closure/tests/closure/v180_click_drag.rs, verify/gates/gate_chr_v180_click_drag.sh
+  - oracle: verify/gates/gate_chr_v180_click_drag.sh
+  - tier: T1
+  - budget: loc<700
+  - est_loc: 280
+  - estimate_basis: strip.rs Press (start_x, start_y) & horizontal-dominant guard (~40) + l1/l2/mod.rs/divider.rs MouseUp + pressed_button guards (~90) + metrics.rs 8px threshold (~10) + headless GPUI same-frame click/tap/jitter closure suite & gate (~140)
+  - capability: [two-layer-chrome]
+  - canon: [C-ZT-V180-ZENPI-SYNERGY-SPEC]
+- [x] [CHR-022] `zenpi` Auto-Format Preset BentoBox Mode in `WindowShell` (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §3.1): add per-page `PageViewMode` (`Freeform` ↔ `Preset(Project | Goal | Learn | Review | Session)`) in `ShellCore` & `WindowShell` with a compact mode pill in L2/Command Palette (`⇧⌘K`) and `zt layout mode` support; when in `Preset` mode, auto-format live panes into `zenpi`'s responsive 3-column named-slot Bento geometry (`Left / Center / Right` ratios + row weights + collapsible optional slots) with zero PTY/job restarts, parking unmapped extra panes in a clean overflow slot, and restoring the exact `Freeform` split tree when toggling back
+  - layer: L3
+  - depends_on: [CHR-021, plt#PLT-019]
+  - owned_paths: targets/chrome/crates/zenterm-window-shell/src/view/preset_bento.rs, targets/chrome/crates/zenterm-window-shell/src/state.rs, targets/chrome/crates/zenterm-window-shell/src/view/mod.rs, targets/chrome/crates/zenterm-window-shell/src/view/render.rs, targets/chrome/tests/closure/tests/closure/v180_preset_bento.rs, verify/gates/gate_chr_v180_preset_bento.sh
+  - oracle: verify/gates/gate_chr_v180_preset_bento.sh
+  - tier: T1
+  - budget: loc<1800
+  - est_loc: 1020
+  - estimate_basis: preset_bento.rs responsive slot renderer & column divider wiring (~440) + state.rs/view/mod.rs/render.rs PageViewMode persistence & zero-restart slot binding (~310) + headless GPUI closure tests & gate (~270)
+  - capability: [two-layer-chrome, zenpi-synergy-bento-dag]
+  - canon: [C-ZT-V180-ZENPI-SYNERGY-SPEC]
+- [x] [CHR-023] Headless Agent Dashboard & Interactive Relation DAG Canvas in `WindowShell` (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §3.2): add per-page `Dashboard` mode ("不看 agent 渲染，只看大盘") that suspends terminal VT painting (`BlockView::set_visible(false)`) for headless agents and renders the live `AgentGraphSnapshot` v1 inside GPUI — partitioning isolated (`deg == 0`) agents into a clean token-styled Independent Bento Cards grid and connected (`|V| >= 2`) project agents into an interactive Sugiyama layered DAG canvas (smooth Bezier/orthogonal edges styled by `spawn | depends_on | handoff | worktree_of | shared_goal`, status pulse, heartbeat, pending approval badges, pan/zoom) with click-to-peek ephemeral transcript/approval drawer and 1-click Attach/Steer/Pause
+  - layer: L3
+  - depends_on: [CHR-022, plt#PLT-019]
+  - owned_paths: targets/chrome/crates/zenterm-window-shell/src/view/agent_dashboard.rs, targets/chrome/crates/zenterm-window-shell/src/view/dag_canvas.rs, targets/chrome/crates/zenterm-window-shell/src/view/mod.rs, targets/chrome/crates/zenterm-window-shell/src/view/render.rs, targets/chrome/tests/closure/tests/closure/v180_agent_dashboard.rs, verify/gates/gate_chr_v180_agent_dashboard.sh
+  - oracle: verify/gates/gate_chr_v180_agent_dashboard.sh
+  - tier: T1
+  - budget: loc<2400
+  - est_loc: 1480
+  - estimate_basis: agent_dashboard.rs independent cards grid + peek/approval drawer (~560) + dag_canvas.rs GPUI layered node & Bezier edge painter + pan/zoom hit-testing (~580) + view wiring & headless GPUI closure tests + gate (~340)
+  - capability: [two-layer-chrome, zenpi-synergy-bento-dag]
+  - canon: [C-ZT-V180-ZENPI-SYNERGY-SPEC]
 
 ## Decisions
 
@@ -274,3 +307,6 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
 - DECIDE dense_canvas_virtualized_viewport_over_36=true (2026-12-12, `V170_EXTREME_SCALE_SPEC.md` §1.2 & §3.5) because drawing `206+` full pane + divider `Div` trees simultaneously in one frame triggers deep `Div::paint` / `BoundsTree` stalls and unreadable sub-pixel panes; switching automatically to a flat scrollable virtualized grid viewport above `max_visible_tiles` (`36` default) bounds per-frame rendered panes to `<= 24` and `Div` depth to `<= 10` while keeping normal `<= 36`-pane bento layouts bit-for-bit unchanged.
 - DECIDE tabbar_rename_entity_input_handler=true (2026-12-14, `V171_RENAME_RESIZE_SPEC.md` §2.1) because `on_key_down`-only append-only editing broke CJK IME, cursor navigation, partial editing, clipboard paste, and focus return across macOS/Linux/Windows; implementing GPUI `EntityInputHandler` + full caret/selection `RenameBuffer` + shaped-line horizontal scroll + validation popover + `WindowShell` capture guard/focus return delivers native inline rename across all three OSes without leaving the tab bar.
 - DECIDE linux_csd_perimeter_resize_overlay=true (2026-12-14, `V171_RENAME_RESIZE_SPEC.md` §2.2) because Linux GNOME Wayland (Mutter) and composited CSD windows strip native WM resize borders while `WindowBackgroundAppearance::Opaque` cannot rely on transparent shadow margins; mounting 8 `.occlude()` perimeter hit-zones calling `window.start_window_resize(edge)` with OS resize cursors (only when `Decorations::Client { tiling }` and unmaximized/non-fullscreen) plus a `6 px` top `WindowControlArea` inset on unmaximized Windows restores full 8-direction resizing on Linux and Windows with zero macOS/SSD visual regression.
+- DECIDE tabbar_click_drag_requires_held_button_and_8px_horizontal=true (2026-12-19, `V180_ZENPI_SYNERGY_SPEC.md` §2) because conditional `drag_listener` mounting dropped same-frame `MouseUp` events on fast clicks and macOS Tap-to-Click, and omitting `ev.pressed_button == Some(MouseButton::Left)` on `MouseMove` with a `4 px` threshold caused single clicks to detach and drag tabs; unconditional element `MouseUp`, held-button checks on `MouseMove`, and an `8 px` horizontal-dominant threshold fix L1, L2, rename selection, and divider drags simultaneously.
+- DECIDE zenterm_dual_bento_mode_freeform_plus_zenpi_preset=true (2026-12-19, `V180_ZENPI_SYNERGY_SPEC.md` §3.1) because `zenterm`'s freeform bento tree excels at ad-hoc splits while `zenpi`'s 5 named 3-column presets (`Project`/`Goal`/`Learn`/`Review`/`Session`) excel at structured agent workflows; exposing `PageViewMode` (`Freeform | Preset | Dashboard`) per page lets users switch modes with zero PTY restarts while preserving full freeform power.
+- DECIDE headless_dashboard_suspends_vt_rendering=true (2026-12-19, `V180_ZENPI_SYNERGY_SPEC.md` §3.2) because operators running dozens of background agents want a calm overview ("不看 agent 渲染，只看大盘") without paying per-pane terminal paint cost; toggling `Dashboard` calls `set_visible(false)` on VT panes and renders either independent Bento Cards or a Sugiyama relation DAG with click-to-peek attach on demand.

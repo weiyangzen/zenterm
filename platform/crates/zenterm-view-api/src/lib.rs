@@ -13,6 +13,7 @@ pub mod conn;
 pub mod cwd;
 pub mod ids;
 pub mod platform;
+pub mod synergy;
 pub mod tokens;
 
 #[cfg(feature = "gpui")]
@@ -27,6 +28,11 @@ pub use chrome::{TabKind, TwoLayerChromeEvent};
 pub use conn::{ConnectionParseError, ConnectionRef};
 pub use cwd::{CwdSource, HotCwdSnapshot, ResolutionLevel, ShellState, TermStateUpdate};
 pub use ids::{BlockId, TabId, WorkspaceId};
+pub use synergy::{
+    AGENT_GRAPH_SCHEMA_VERSION, AgentActionKind, AgentEdgeDto, AgentEdgeKind, AgentGraphQuery,
+    AgentGraphSnapshot, AgentKind, AgentNodeDto, AgentRuntimeMode, AgentStatus, BENTO_LAYOUT_SCHEMA_VERSION,
+    DashboardFilter, PageModeOp, PageViewMode, PresetKind,
+};
 pub use tokens::{AccentToken, DesignTokens, Oklch, Rgba, ThemeMode};
 
 #[cfg(feature = "gpui")]

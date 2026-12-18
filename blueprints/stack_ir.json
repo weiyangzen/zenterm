@@ -4,7 +4,7 @@
       "blueprint_id": "chrome",
       "path": "blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md",
       "role": "leaf",
-      "sha256": "f3d8ef8ce0fb9e511ac0bda3a60b4dd1aae137a3fdb960dc8778579bf0a807e5"
+      "sha256": "80ae4dbf6a207204fec4a7945d92c967b7dbebad87ebc9b29fe34b4989805c1f"
     },
     {
       "blueprint_id": "files",
@@ -22,19 +22,19 @@
       "blueprint_id": "plt",
       "path": "blueprints/02_Platform_RustCore_Blueprint.md",
       "role": "platform",
-      "sha256": "6f2dae09d34d7b81ce1b4f0d1acb317510fa6faf4a6b80317a77328b8e9a5c73"
+      "sha256": "467204efa20aaa1331b07ede35339a2cec73fed4c3b46236658f3a4ccfd66718"
     },
     {
       "blueprint_id": "term",
       "path": "blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md",
       "role": "leaf",
-      "sha256": "334ca8fe27b13e576ab150eba4f75996037b48fbe2afadb077c5370bd2104779"
+      "sha256": "99a2ab1778a854aad306529c4d0944450696dc985e450bea7fe9d09a315f6551"
     },
     {
       "blueprint_id": "top",
       "path": "blueprints/00_Master_Blueprint.md",
       "role": "master",
-      "sha256": "100491e1d20e2eb2676f73a4173d4106640f3983e52831e26c60035264960ee6"
+      "sha256": "939ebaf5bee1db0c1505f3166d0658369412c342c0f7fb40f6be97b2dfe3e769"
     }
   ],
   "budget_enforcement": "cap_only",
@@ -222,8 +222,38 @@
     },
     {
       "from": "chrome#CHR-020",
+      "kind": "local",
+      "to": "chrome#CHR-021"
+    },
+    {
+      "from": "chrome#CHR-020",
       "kind": "cross",
       "to": "top#MST-019"
+    },
+    {
+      "from": "chrome#CHR-021",
+      "kind": "local",
+      "to": "chrome#CHR-022"
+    },
+    {
+      "from": "chrome#CHR-021",
+      "kind": "cross",
+      "to": "top#MST-020"
+    },
+    {
+      "from": "chrome#CHR-022",
+      "kind": "local",
+      "to": "chrome#CHR-023"
+    },
+    {
+      "from": "chrome#CHR-022",
+      "kind": "cross",
+      "to": "top#MST-020"
+    },
+    {
+      "from": "chrome#CHR-023",
+      "kind": "cross",
+      "to": "top#MST-020"
     },
     {
       "from": "files#FIL-001",
@@ -637,6 +667,11 @@
     },
     {
       "from": "plt#PLT-018",
+      "kind": "local",
+      "to": "plt#PLT-019"
+    },
+    {
+      "from": "plt#PLT-018",
       "kind": "cross",
       "to": "term#TRM-015"
     },
@@ -644,6 +679,26 @@
       "from": "plt#PLT-018",
       "kind": "cross",
       "to": "top#MST-018"
+    },
+    {
+      "from": "plt#PLT-019",
+      "kind": "cross",
+      "to": "chrome#CHR-022"
+    },
+    {
+      "from": "plt#PLT-019",
+      "kind": "cross",
+      "to": "chrome#CHR-023"
+    },
+    {
+      "from": "plt#PLT-019",
+      "kind": "cross",
+      "to": "term#TRM-016"
+    },
+    {
+      "from": "plt#PLT-019",
+      "kind": "cross",
+      "to": "top#MST-020"
     },
     {
       "from": "term#TRM-001",
@@ -772,8 +827,18 @@
     },
     {
       "from": "term#TRM-015",
+      "kind": "local",
+      "to": "term#TRM-016"
+    },
+    {
+      "from": "term#TRM-015",
       "kind": "cross",
       "to": "top#MST-018"
+    },
+    {
+      "from": "term#TRM-016",
+      "kind": "cross",
+      "to": "top#MST-020"
     },
     {
       "from": "top#MST-001",
@@ -914,6 +979,11 @@
       "from": "top#MST-018",
       "kind": "local",
       "to": "top#MST-019"
+    },
+    {
+      "from": "top#MST-019",
+      "kind": "local",
+      "to": "top#MST-020"
     }
   ],
   "layers": [
@@ -1943,6 +2013,228 @@
           "verify",
           "gates",
           "gate_chr_v171_resize.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 700,
+      "capabilities": [
+        "two-layer-chrome"
+      ],
+      "est_loc": 280,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "CHR-021",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar",
+          "src",
+          "metrics.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar",
+          "src",
+          "view",
+          "mod.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar",
+          "src",
+          "view",
+          "l1.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar",
+          "src",
+          "view",
+          "l2.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-two-layer-tabbar",
+          "src",
+          "view",
+          "strip.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "divider.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "v180_click_drag.rs"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_v180_click_drag.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 1800,
+      "capabilities": [
+        "two-layer-chrome",
+        "zenpi-synergy-bento-dag"
+      ],
+      "est_loc": 1020,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "CHR-022",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "preset_bento.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "state.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "mod.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "render.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "v180_preset_bento.rs"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_v180_preset_bento.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
+      "blueprint_id": "chrome",
+      "budget_loc": 2400,
+      "capabilities": [
+        "two-layer-chrome",
+        "zenpi-synergy-bento-dag"
+      ],
+      "est_loc": 1480,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "CHR-023",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "agent_dashboard.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "dag_canvas.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "mod.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "crates",
+          "zenterm-window-shell",
+          "src",
+          "view",
+          "render.rs"
+        ],
+        [
+          "targets",
+          "chrome",
+          "tests",
+          "closure",
+          "tests",
+          "closure",
+          "v180_agent_dashboard.rs"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_chr_v180_agent_dashboard.sh"
         ]
       ],
       "role": "leaf",
@@ -3246,6 +3538,74 @@
       "state": "accepted"
     },
     {
+      "blueprint_id": "plt",
+      "budget_loc": 2400,
+      "capabilities": [
+        "tiling-layout-engine",
+        "view-api-design-tokens",
+        "headless-daemon-runtime",
+        "zenpi-synergy-bento-dag"
+      ],
+      "est_loc": 1450,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "PLT-019",
+      "layer": "L2",
+      "owned_paths": [
+        [
+          "platform",
+          "crates",
+          "zenterm-layout",
+          "src",
+          "preset.rs"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-layout",
+          "src",
+          "agent_graph.rs"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-layout",
+          "src",
+          "lib.rs"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-view-api",
+          "src",
+          "synergy.rs"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-view-api",
+          "src",
+          "lib.rs"
+        ],
+        [
+          "platform",
+          "crates",
+          "zenterm-srv",
+          "src",
+          "synergy.rs"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_plt_v180_synergy.sh"
+        ]
+      ],
+      "role": "platform",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
       "blueprint_id": "term",
       "budget_loc": 4500,
       "capabilities": [
@@ -3911,6 +4271,62 @@
       "state": "accepted"
     },
     {
+      "blueprint_id": "term",
+      "budget_loc": 2000,
+      "capabilities": [
+        "term-pty-durable",
+        "zenpi-synergy-bento-dag"
+      ],
+      "est_loc": 1180,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "TRM-016",
+      "layer": "L3",
+      "owned_paths": [
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-durable-job",
+          "src",
+          "headless_agent.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-durable-job",
+          "src",
+          "lib.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-sh",
+          "src",
+          "dag_cli.rs"
+        ],
+        [
+          "targets",
+          "term",
+          "crates",
+          "zenterm-sh",
+          "src",
+          "main.rs"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_trm_v180_agent_dag_cli.sh"
+        ]
+      ],
+      "role": "leaf",
+      "source_files": null,
+      "state": "accepted"
+    },
+    {
       "blueprint_id": "top",
       "budget_loc": 1200,
       "capabilities": [],
@@ -4559,6 +4975,57 @@
       "role": "master",
       "source_files": null,
       "state": "accepted"
+    },
+    {
+      "blueprint_id": "top",
+      "budget_loc": 1400,
+      "capabilities": [],
+      "est_loc": 720,
+      "harvest": false,
+      "has_estimate_basis": true,
+      "has_oracle": true,
+      "item_id": "MST-020",
+      "layer": "L4",
+      "owned_paths": [
+        [
+          "app",
+          "zenterm-desktop",
+          "src",
+          "zt.rs"
+        ],
+        [
+          "app",
+          "zenterm-desktop",
+          "src",
+          "zenpi_bridge.rs"
+        ],
+        [
+          "Cargo.toml"
+        ],
+        [
+          "README.md"
+        ],
+        [
+          "docs",
+          "COMMUNITY_TESTING.md"
+        ],
+        [
+          "blueprints",
+          "V180_ZENPI_SYNERGY_SPEC.md"
+        ],
+        [
+          "blueprints",
+          "federated_synergy_stack.json"
+        ],
+        [
+          "verify",
+          "gates",
+          "gate_mst_v180_synergy.sh"
+        ]
+      ],
+      "role": "master",
+      "source_files": null,
+      "state": "accepted"
     }
   ],
   "owned_paths_policy": "dag_ordered",
@@ -4581,6 +5048,7 @@
     "waveterm-backend-learn",
     "waveterm-frontend-learn",
     "waveterm-security-fixtures",
+    "zenpi-synergy-bento-dag",
     "zenpi-ux-security-canon"
   ],
   "require_empirical_budget": false,
@@ -4666,13 +5134,19 @@
     "top#MST-015",
     "chrome#CHR-017",
     "files#FIL-008",
+    "plt#PLT-019",
     "term#TRM-015",
     "top#MST-016",
     "chrome#CHR-018",
+    "term#TRM-016",
     "top#MST-017",
     "chrome#CHR-019",
     "top#MST-018",
     "chrome#CHR-020",
-    "top#MST-019"
+    "chrome#CHR-021",
+    "top#MST-019",
+    "chrome#CHR-022",
+    "chrome#CHR-023",
+    "top#MST-020"
   ]
 }

@@ -569,9 +569,24 @@ impl TwoLayerTabBar {
                         cx.emit(TabBarEvent::SelectTab(id_sel.clone()));
                     }
                     if draggable {
-                        this.l2.arm(&key, i, f32::from(ev.position.x));
+                        this.l2
+                            .arm_at(&key, i, f32::from(ev.position.x), f32::from(ev.position.y));
                     }
+                    cx.stop_propagation();
                     cx.notify();
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.on_release(Layer::Two, cx);
+                    cx.stop_propagation();
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.on_release(Layer::Two, cx);
                 }),
             )
             .on_mouse_down(

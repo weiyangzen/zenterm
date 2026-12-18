@@ -675,8 +675,23 @@ impl TwoLayerTabBar {
                     if !is_active {
                         cx.emit(TabBarEvent::SelectWorkspace(id_sel.clone()));
                     }
-                    this.l1.arm(&key, i, f32::from(ev.position.x));
+                    this.l1
+                        .arm_at(&key, i, f32::from(ev.position.x), f32::from(ev.position.y));
+                    cx.stop_propagation();
                     cx.notify();
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.on_release(Layer::One, cx);
+                    cx.stop_propagation();
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.on_release(Layer::One, cx);
                 }),
             )
             .on_mouse_down(
