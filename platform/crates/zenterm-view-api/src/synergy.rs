@@ -144,7 +144,6 @@ pub enum AgentKind {
     ZenpiHeadless,
     #[default]
     ZentermJob,
-    Claude,
     Codex,
     Shell,
 }

@@ -916,16 +916,16 @@ mod tests {
         let mut spec = BlockSpec::new("blk-p".into(), "term");
         spec.meta.insert(
             META_AGENT.into(),
-            json!({"kind": "claude", "session": "deadbeef-0001", "flags": []}),
+            json!({"kind": "codex", "session": "deadbeef-0001", "flags": []}),
         );
         let mut r = PaneRestore::from_spec(&spec);
         let agent = agent_of(&spec).expect("agent");
         let command = resume_command(&agent).expect("cmd");
         r.set_restore(Some(ResumePlan { agent, command }), 2);
         let fx = r.on_ready();
-        assert_eq!(fx[0], Effect::Write(b"claude --resume deadbeef-0001\r".to_vec()));
+        assert_eq!(fx[0], Effect::Write(b"codex resume deadbeef-0001\r".to_vec()));
         assert!(
-            matches!(&fx[1], Effect::Toast(t) if t.message == "Resumed claude session deadbeef · 2 secret-like variables not restored")
+            matches!(&fx[1], Effect::Toast(t) if t.message == "Resumed codex session deadbeef · 2 secret-like variables not restored")
         );
         assert_eq!(r.on_ready(), vec![PaneRestore::meta(META_AGENT, Value::Null)]);
         assert!(r.on_ready().is_empty(), "nothing more to clear or type");

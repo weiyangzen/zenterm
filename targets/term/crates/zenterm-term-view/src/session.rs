@@ -665,7 +665,7 @@ mod tests {
                 path: "/home/u/src/zenterm".into(),
             },
             TermSignal::Shell(ShellState::Running {
-                command: Some("claude --resume".into()),
+                command: Some("codex resume".into()),
             }),
         ]);
         let updates: Vec<_> = fx
@@ -679,11 +679,11 @@ mod tests {
         assert_eq!(updates[0].cwd.as_deref(), Some("/home/u/src/zenterm"));
         assert_eq!(updates[0].source, CwdSource::Osc7);
         assert!(updates[0].has_cur_cwd);
-        assert_eq!(updates[1].agent_badge.as_deref(), Some("claude"));
+        assert_eq!(updates[1].agent_badge.as_deref(), Some("codex"));
         assert!(matches!(updates[1].shell_state, Some(ShellState::Running { .. })));
         let h = s.header();
         assert_eq!(h.location.as_deref(), Some("local · ~/src/zenterm"));
-        assert_eq!(h.badge.as_deref(), Some("claude"));
+        assert_eq!(h.badge.as_deref(), Some("codex"));
         assert_eq!(h.status, BlockStatus::Running);
         // Proc fallback is ignored once OSC 7 is confirmed.
         assert!(s.on_process_cwd("/elsewhere").is_empty());

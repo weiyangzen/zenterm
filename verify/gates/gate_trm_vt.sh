@@ -148,7 +148,7 @@ fn key_encoding_and_agents() {
     assert_eq!(encode_key("up", false, false, false, true), Some(b"\x1bOA".to_vec()));
     assert_eq!(encode_key("enter", false, false, false, false), Some(b"\r".to_vec()));
     assert_eq!(encode_key("x", false, true, false, false), Some(b"\x1bx".to_vec()));
-    assert_eq!(detect_agent("claude"), Some("claude"));
+    assert_eq!(detect_agent("claude"), None);
     assert_eq!(detect_agent("/usr/local/bin/codex --full-auto"), Some("codex"));
     assert_eq!(detect_agent("node /x/opencode"), Some("opencode"));
     assert_eq!(detect_agent("vim"), None);

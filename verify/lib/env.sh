@@ -7,7 +7,7 @@ export CARGO_TERM_COLOR=never
 # ~/.local/bin/git lacks git-remote-https (frozen_decisions.md): shim /usr/bin/git first.
 mkdir -p "$ZT_ROOT/target/zt-tools/shim" && ln -sf /usr/bin/git "$ZT_ROOT/target/zt-tools/shim/git"
 export PATH="$ZT_ROOT/target/zt-tools/shim:$PATH"
-B3_SCRIPTS="$HOME/.claude/skills/execution-cron-builder/scripts"
+B3_SCRIPTS="$HOME/.codex/skills/execution-cron-builder/scripts"
 cd "$ZT_ROOT"
 zt_fail() { echo "FAIL: $*" >&2; exit 1; }
 zt_ok() { echo "ok: $*"; }

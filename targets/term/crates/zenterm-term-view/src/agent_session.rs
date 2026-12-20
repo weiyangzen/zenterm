@@ -33,7 +33,6 @@ const MAX_FIRST_LINE: u64 = 1 << 20;
 /// The agents whose sessions are restored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AgentKind {
-    Claude,
     Codex,
     Opencode,
     Zenpi,
@@ -43,7 +42,6 @@ impl AgentKind {
     /// The kind for a `detect_agent` badge / meta `kind`.
     pub fn from_name(name: &str) -> Option<Self> {
         Some(match name {
-            "claude" => Self::Claude,
             "codex" => Self::Codex,
             "opencode" => Self::Opencode,
             "zenpi" => Self::Zenpi,
@@ -54,7 +52,6 @@ impl AgentKind {
     /// Lower-case name (`claude`, …), as stored in meta and shown in the toast.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Claude => "claude",
             Self::Codex => "codex",
             Self::Opencode => "opencode",
             Self::Zenpi => "zenpi",
@@ -63,17 +60,12 @@ impl AgentKind {
 
     /// Whether this agent needs a session id to be resumed.
     pub fn needs_session(self) -> bool {
-        matches!(self, Self::Claude | Self::Codex)
+        matches!(self, Self::Codex)
     }
 
     /// Allowlisted flags: `(spelling, takes_value)`.
     fn allowed_flags(self) -> &'static [(&'static str, bool)] {
         match self {
-            Self::Claude => &[
-                ("--model", true),
-                ("--permission-mode", true),
-                ("--dangerously-skip-permissions", false),
-            ],
             Self::Codex => &[
                 ("-m", true),
                 ("--model", true),
@@ -254,17 +246,6 @@ pub fn allowlisted_flags(kind: AgentKind, words: &[String]) -> Vec<String> {
 /// The session id named on the agent's command line, if any.
 fn session_from_args(kind: AgentKind, args: &[String]) -> Option<String> {
     let found = match kind {
-        AgentKind::Claude => args.iter().enumerate().find_map(|(i, a)| {
-            if let Some(v) = a
-                .strip_prefix("--resume=")
-                .or_else(|| a.strip_prefix("--session-id="))
-            {
-                return Some(v.to_owned());
-            }
-            matches!(a.as_str(), "--resume" | "-r" | "--session-id")
-                .then(|| args.get(i + 1).cloned())
-                .flatten()
-        }),
         AgentKind::Codex => {
             // `codex resume <id>` (the first positional after the subcommand).
             let pos = args.iter().position(|a| a == "resume")?;
@@ -293,7 +274,6 @@ pub fn resume_command(meta: &AgentMeta) -> Option<String> {
     let session = meta.session.as_deref().filter(|s| valid_session_id(s));
     let flags = allowlisted_flags(meta.kind, &meta.flags);
     let mut words: Vec<String> = match meta.kind {
-        AgentKind::Claude => vec!["claude".into(), "--resume".into(), session?.into()],
         AgentKind::Codex => vec!["codex".into(), "resume".into(), session?.into()],
         AgentKind::Opencode => vec!["opencode".into(), "--continue".into()],
         AgentKind::Zenpi => vec!["zenpi".into(), "-c".into()],
@@ -307,14 +287,6 @@ pub fn claude_slug(cwd: &str) -> String {
     cwd.chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect()
-}
-
-/// Claude's config dir: `$CLAUDE_CONFIG_DIR`, else `~/.claude`.
-pub fn claude_config_dir(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    env("CLAUDE_CONFIG_DIR")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| home(env).map(|h| h.join(".claude")))
 }
 
 /// Codex's home: `$CODEX_HOME`, else `~/.codex`.
@@ -334,32 +306,6 @@ fn home(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 
 fn mtime(p: &Path) -> Option<SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
-}
-
-/// The newest `<uuid>.jsonl` in claude's project dir for `cwd`, modified at or after
-/// `since` (minus a small clock slack) and not claimed by another pane.
-pub fn resolve_claude(
-    config_dir: &Path,
-    cwd: &str,
-    since: SystemTime,
-    claimed_elsewhere: &dyn Fn(&str) -> bool,
-) -> Option<String> {
-    let dir = config_dir.join("projects").join(claude_slug(cwd));
-    let floor = since.checked_sub(MTIME_SLACK).unwrap_or(UNIX_EPOCH);
-    std::fs::read_dir(dir)
-        .ok()?
-        .flatten()
-        .filter_map(|e| {
-            let path = e.path();
-            let id = path.file_name()?.to_str()?.strip_suffix(".jsonl")?.to_owned();
-            if !valid_session_id(&id) || claimed_elsewhere(&id) {
-                return None;
-            }
-            let t = mtime(&path).filter(|t| *t >= floor)?;
-            Some((t, id))
-        })
-        .max()
-        .map(|(_, id)| id)
 }
 
 /// Civil date (UTC) of `t` as `(year, month, day)`.
@@ -552,9 +498,6 @@ impl AgentTracker {
         let owner = self.owner.clone();
         let elsewhere = |id: &str| Claims::claimed_elsewhere(id, &owner);
         let found = match self.meta.kind {
-            AgentKind::Claude => {
-                claude_config_dir(env).and_then(|d| resolve_claude(&d, cwd, self.started, &elsewhere))
-            }
             AgentKind::Codex => {
                 codex_home(env).and_then(|d| resolve_codex(&d, cwd, self.started, &elsewhere))
             }
@@ -594,24 +537,6 @@ mod tests {
         assert!(!valid_flag_value(""));
     }
 
-    #[test]
-    fn claude_command_lines() {
-        let m = parse_command(
-            "claude --resume 0b7c2a3e-1111-4222-8333-944455556666 --model opus --verbose --dangerously-skip-permissions",
-        )
-        .expect("agent");
-        assert_eq!(m.kind, AgentKind::Claude);
-        assert_eq!(m.session.as_deref(), Some("0b7c2a3e-1111-4222-8333-944455556666"));
-        assert_eq!(m.flags, ["--model", "opus", "--dangerously-skip-permissions"]);
-        let m = parse_command("npx @anthropic-ai/claude-code -r deadbeef00 --model='$(id)'").expect("agent");
-        assert_eq!(m.session.as_deref(), Some("deadbeef00"));
-        assert!(m.flags.is_empty(), "unsafe value dropped: {:?}", m.flags);
-        let m = parse_command("claude --permission-mode=plan --session-id=abcdef12").expect("agent");
-        assert_eq!(m.flags, ["--permission-mode", "plan"]);
-        assert_eq!(m.session.as_deref(), Some("abcdef12"));
-        assert!(parse_command("vim claude.md").is_none());
-        assert!(parse_command("ls -la").is_none());
-    }
 
     #[test]
     fn codex_and_others() {
@@ -632,33 +557,27 @@ mod tests {
         assert_eq!(resume_command(&o).as_deref(), Some("opencode --continue"));
         let z = parse_command("zenpi").expect("zenpi");
         assert_eq!(resume_command(&z).as_deref(), Some("zenpi -c"));
-        let c = parse_command("claude").expect("claude");
-        assert_eq!(resume_command(&c), None, "claude needs a session id");
+        assert!(parse_command("claude").is_none(), "claude is not supported");
+        let c = parse_command("codex").expect("codex");
+        assert_eq!(resume_command(&c), None, "codex needs a session id");
     }
 
     #[test]
     fn meta_round_trip_revalidates() {
-        let v = json!({"kind": "claude", "session": "x; rm", "flags": ["--model", "a b", "--evil", "--dangerously-skip-permissions"]});
+        let v = json!({"kind": "codex", "session": "x; rm", "flags": ["--model", "a b", "--evil", "--full-auto"]});
         let m = AgentMeta::from_json(&v).expect("meta");
         assert_eq!(m.session, None);
-        assert_eq!(m.flags, ["--dangerously-skip-permissions"]);
+        assert_eq!(m.flags, ["--full-auto"]);
+        assert!(AgentMeta::from_json(&json!({"kind": "claude"})).is_none());
         assert!(AgentMeta::from_json(&json!({"kind": "bash"})).is_none());
         let m = AgentMeta {
-            kind: AgentKind::Claude,
+            kind: AgentKind::Codex,
             session: Some("deadbeef00".into()),
-            flags: vec!["--model".into(), "opus".into()],
+            flags: vec!["--model".into(), "o3".into()],
         };
         assert_eq!(AgentMeta::from_json(&m.to_json()), Some(m));
     }
 
-    #[test]
-    fn slug_matches_claude() {
-        assert_eq!(
-            claude_slug("/Users/mac/Github/zenterm"),
-            "-Users-mac-Github-zenterm"
-        );
-        assert_eq!(claude_slug("/a/b c/d.e_f"), "-a-b-c-d-e-f");
-    }
 
     #[test]
     fn civil_dates() {

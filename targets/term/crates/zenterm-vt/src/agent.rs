@@ -9,7 +9,6 @@ const LAUNCHERS: &[&str] = &[
 /// Map a program basename (without script extension) to its badge.
 fn badge_for(name: &str) -> Option<&'static str> {
     match name {
-        "claude" | "claude-code" => Some("claude"),
         "codex" => Some("codex"),
         "omp" => Some("omp"),
         "zenpi" => Some("zenpi"),
@@ -47,7 +46,7 @@ fn package_badge(token: &str, name: &str) -> Option<&'static str> {
 }
 
 /// Detect a CLI coding agent from a process name or command line:
-/// `claude`, `codex`, `zenpi` or `opencode`.
+/// `codex`, `zenpi`, `omp` or `opencode`.
 ///
 /// The first word is checked; when it is a launcher (`node`, `npx`, `bun`, `env`, …) the
 /// following non-flag, non-assignment words are checked too, so `vim claude.md` is not an agent.
@@ -86,24 +85,24 @@ mod tests {
 
     #[test]
     fn detects_agents() {
-        assert_eq!(detect_agent("claude"), Some("claude"));
+        assert_eq!(detect_agent("claude"), None);
         assert_eq!(detect_agent("/usr/local/bin/codex --full-auto"), Some("codex"));
         assert_eq!(detect_agent("node /x/opencode"), Some("opencode"));
         assert_eq!(detect_agent("zenpi"), Some("zenpi"));
         assert_eq!(
             detect_agent("node /opt/lib/node_modules/@anthropic-ai/claude-code/cli.js"),
-            Some("claude")
+            None
         );
         assert_eq!(
             detect_agent("npx @anthropic-ai/claude-code@latest"),
-            Some("claude")
+            None
         );
         assert_eq!(
             detect_agent("env FOO=1 node --no-warnings /x/codex.js"),
             Some("codex")
         );
         assert_eq!(detect_agent("pnpm dlx opencode"), Some("opencode"));
-        assert_eq!(detect_agent("Claude"), Some("claude"));
+        assert_eq!(detect_agent("Claude"), None);
         assert_eq!(detect_agent("omp"), Some("omp"));
         assert_eq!(detect_agent("bun /usr/local/lib/omp/cli.js"), Some("omp"));
     }

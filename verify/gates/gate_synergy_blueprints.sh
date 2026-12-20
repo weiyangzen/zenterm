@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ZT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 ZENPI_ROOT="${ZENPI_ROOT:-$(cd "${ZT_ROOT}/../zenpi" && pwd)}"
 
-B3_VALIDATOR="${B3_VALIDATOR:-$HOME/.claude/skills/execution-cron-builder/scripts/validate_blueprint_stack.py}"
+B3_VALIDATOR="${B3_VALIDATOR:-$HOME/.codex/skills/execution-cron-builder/scripts/validate_blueprint_stack.py}"
 if [[ ! -f "$B3_VALIDATOR" ]]; then
   echo "ERROR: validate_blueprint_stack.py not found at $B3_VALIDATOR" >&2
   exit 1

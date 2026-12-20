@@ -216,7 +216,6 @@ fn kind_name(kind: AgentKind) -> &'static str {
     match kind {
         AgentKind::ZenpiHeadless => "zenpi_headless",
         AgentKind::ZentermJob => "zenterm_job",
-        AgentKind::Claude => "claude",
         AgentKind::Codex => "codex",
         AgentKind::Shell => "shell",
     }

@@ -175,7 +175,7 @@ impl ScaleSettings {
 pub struct TermSettings {
     /// Run local terminals under the durable job holder, so they survive a GUI crash.
     pub durable: bool,
-    /// Resume the agent (`claude`, `codex`, `opencode`, `zenpi`) a pane was running when the
+    /// Resume the agent (`codex`, `opencode`, `zenpi`) a pane was running when the
     /// app stopped.
     pub resume_agents: bool,
     /// Opt-in security switch allowing local same-UID `zt send` to inject text / Enter into

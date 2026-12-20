@@ -7,7 +7,7 @@ usage: master.py accept ID      re-run ID's oracle; on PASS mark [x], log eviden
 """
 import sys, re, json, subprocess, hashlib, pathlib, datetime, os
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SK = pathlib.Path.home() / ".claude/skills/execution-cron-builder/scripts"
+SK = pathlib.Path.home() / ".codex/skills/execution-cron-builder/scripts"
 MAN = ROOT / "blueprints/blueprint_stack.json"
 EVID = ROOT / "verify/receipts/acceptance.tsv"
 SPEC_VERSION = "zenterm-exec-spec/v1"

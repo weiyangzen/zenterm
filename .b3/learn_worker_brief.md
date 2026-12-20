@@ -48,5 +48,5 @@ Folder note format (`current_folder_learn.md`): header with `- folder: \`<folder
 - `level: V` only when a comment/doc/commit states the reason; cite it in backticks. Otherwise `level: I (likely because …)`.
 - Keep notes compact: what ≈ 8-12 lines, how ≈ 15-30 lines, why ≈ 30-60 lines.
 - Self-check before handoff: run `bash verify/gates/gate_lrn_backend.sh` (LRN-002 chunks) or `OWNER=LRN-003 bash verify/gates/gate_lrn_backend.sh` (LRN-003 chunks). It fails until ALL chunks of the item are merged, so for your own check filter its output to your paths, and run the depth checker directly on your notes:
-  `python3 ~/.claude/skills/learn-cron-builder/scripts/check_depth.py --depth how --map blueprints/learn/depth_map.tsv blueprints/learn` (errors outside your chunk are other workers' pending work — ignore those; yours must be zero).
+  `python3 ~/.codex/skills/learn-cron-builder/scripts/check_depth.py --depth how --map blueprints/learn/depth_map.tsv blueprints/learn` (errors outside your chunk are other workers' pending work — ignore those; yours must be zero).
 - Commit your notes in your worktree branch (`git add blueprints/learn && git commit -m "<item> chunk <X>: learn notes"`), then report: chunk id, files written count, folder notes written, check_depth result for your paths, and the branch name/commit sha.

@@ -3,7 +3,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$ROOT"
 L=blueprints/learn
-CHECK_DEPTH="$HOME/.claude/skills/learn-cron-builder/scripts/check_depth.py"
+CHECK_DEPTH="$HOME/.codex/skills/learn-cron-builder/scripts/check_depth.py"
 for f in target_contract.md mapping_policy.tsv validation_policy.md traceability_index.tsv file_learn_index.tsv folder_learn_index.tsv; do
   [ -s "$L/$f" ] || { echo "FAIL: missing $L/$f"; exit 1; }
 done

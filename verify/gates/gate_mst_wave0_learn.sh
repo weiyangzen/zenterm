@@ -4,7 +4,7 @@
 for g in gate_lrn_manifest gate_lrn_backend gate_lrn_frontend gate_lrn_zenpi_canon gate_lrn_transform_contract gate_lrn_diff_fixtures; do
   zt_step "re-run $g" bash "verify/gates/$g.sh"
 done
-zt_step "check_depth over all learn notes" python3 "$HOME/.claude/skills/learn-cron-builder/scripts/check_depth.py" --depth how --map blueprints/learn/depth_map.tsv blueprints/learn
+zt_step "check_depth over all learn notes" python3 "$HOME/.codex/skills/learn-cron-builder/scripts/check_depth.py" --depth how --map blueprints/learn/depth_map.tsv blueprints/learn
 python3 - <<'PY'
 import re,sys
 s=open("blueprints/01_Learn_WaveTerm_1to1_Blueprint.md").read()

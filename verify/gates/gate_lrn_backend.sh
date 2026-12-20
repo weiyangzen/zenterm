@@ -3,7 +3,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$ROOT"
 OWNER="${OWNER:-LRN-002}"
-CHECK_DEPTH="$HOME/.claude/skills/learn-cron-builder/scripts/check_depth.py"
+CHECK_DEPTH="$HOME/.codex/skills/learn-cron-builder/scripts/check_depth.py"
 OWNER="$OWNER" python3 - <<'PY'
 import os, sys, re, fnmatch, pathlib
 OWNER=os.environ["OWNER"]; L="blueprints/learn"
