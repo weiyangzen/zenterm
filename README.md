@@ -77,7 +77,7 @@ sudo apt-get install -y build-essential pkg-config libxkbcommon-dev libxkbcommon
 
 ## License
 
-[Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
+**[Apache License 2.0 + No Claude Exclusion](LICENSE)** (`LicenseRef-Apache-2.0-No-Claude`; excludes Anthropic, Claude, and Claude Code). See [NOTICE](NOTICE).
 
 ---
 
