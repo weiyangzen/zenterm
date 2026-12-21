@@ -119,6 +119,17 @@ pub trait ShellHostApi: 'static {
     fn publish_term_state(&self, update: TermStateUpdate, cx: &mut App);
     /// Perform a host request.
     fn request(&self, req: HostRequest, window: &mut Window, cx: &mut App) -> Result<(), HostError>;
+    /// Merge `updates` into `block_id`'s persisted spec meta (`null` removes a key).
+    /// Returns `true` when the host handled persistence directly.
+    fn merge_block_meta(
+        &self,
+        _block_id: &BlockId,
+        _updates: &serde_json::Map<String, serde_json::Value>,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) -> bool {
+        false
+    }
 }
 
 /// One mounted block.

@@ -170,6 +170,7 @@ fn main() -> ExitCode {
         };
     }
     raise_nofile(args.nofile_limit);
+    init_file_logger(&args.config.socket_path.with_file_name("jobd.log"));
     let socket = args.config.socket_path.clone();
     let server = match JobServer::bind(args.config) {
         Ok(s) => s,
@@ -186,6 +187,81 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Lightweight zero-dependency owner-only (`0600`) file logger for `zenterm-jobd`.
+/// Keeps `zenterm-sh` binary size untouched while persisting lifecycle diagnostics
+/// (`job started`, `killing superseded live durable job`, `dropping lagging job client`,
+/// `job server idle; exiting`) next to `jobs.sock`.
+fn init_file_logger(path: &std::path::Path) {
+    const MAX_LOG_BYTES: u64 = 10 * 1024 * 1024;
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if std::fs::metadata(path).is_ok_and(|m| m.len() > MAX_LOG_BYTES) {
+        let _ = std::fs::OpenOptions::new().write(true).truncate(true).open(path);
+    }
+    let mut opts = std::fs::OpenOptions::new();
+    opts.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let Ok(file) = opts.open(path) else {
+        return;
+    };
+    let _ = tracing::subscriber::set_global_default(JobdFileLogger {
+        file: parking_lot::Mutex::new(file),
+    });
+}
+
+struct JobdFileLogger {
+    file: parking_lot::Mutex<std::fs::File>,
+}
+
+struct FieldFmt(String);
+
+impl tracing::field::Visit for FieldFmt {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        use std::fmt::Write as _;
+        if !self.0.is_empty() {
+            self.0.push(' ');
+        }
+        if field.name() == "message" {
+            let _ = write!(self.0, "{value:?}");
+        } else {
+            let _ = write!(self.0, "{}={value:?}", field.name());
+        }
+    }
+}
+
+impl tracing::Subscriber for JobdFileLogger {
+    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+        *metadata.level() <= tracing::Level::INFO
+    }
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        use std::io::Write as _;
+        let meta = event.metadata();
+        if *meta.level() > tracing::Level::INFO {
+            return;
+        }
+        let mut fields = FieldFmt(String::new());
+        event.record(&mut fields);
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let mut f = self.file.lock();
+        let _ = writeln!(f, "{ts} {} {}: {}", meta.level(), meta.target(), fields.0);
+    }
+    fn enter(&self, _span: &tracing::span::Id) {}
+    fn exit(&self, _span: &tracing::span::Id) {}
 }
 
 #[cfg(test)]

@@ -124,6 +124,89 @@ impl Store {
         })
     }
 
+    /// Atomically merge `updates` into `id`'s `meta` JSON map (`null` removes a key),
+    /// leaving `tab_id`, `view`, `connection` and `cwd` untouched. Returns `Ok(true)` when the
+    /// block exists (bumping `version` only when `meta` actually changed), `Ok(false)` when no
+    /// such block exists.
+    pub fn merge_block_meta(
+        &self,
+        id: &BlockId,
+        updates: &serde_json::Map<String, serde_json::Value>,
+    ) -> Result<bool> {
+        if updates.is_empty() {
+            return self.read(|c| {
+                let exists: Option<i64> = c
+                    .prepare_cached("SELECT 1 FROM blocks WHERE id = ?1")?
+                    .query_row([id.as_str()], |r| r.get(0))
+                    .optional()?;
+                Ok(exists.is_some())
+            });
+        }
+        self.write(|tx| {
+            let existing: Option<zenterm_core::MetaMap> = tx
+                .prepare_cached("SELECT meta FROM blocks WHERE id = ?1")?
+                .query_row([id.as_str()], |r| json_col(r, 0))
+                .optional()?;
+            let Some(mut meta) = existing else {
+                return Ok(false);
+            };
+            let mut changed = false;
+            for (k, v) in updates {
+                if v.is_null() {
+                    if meta.remove(k).is_some() {
+                        changed = true;
+                    }
+                } else if meta.get(k) != Some(v) {
+                    meta.insert(k.clone(), v.clone());
+                    changed = true;
+                }
+            }
+            if changed {
+                let encoded = to_json("block.meta", &meta)?;
+                tx.prepare_cached("UPDATE blocks SET meta = ?1, version = version + 1 WHERE id = ?2")?
+                    .execute(params![encoded, id.as_str()])?;
+            }
+            Ok(true)
+        })
+    }
+
+    /// Return the subset of `ids` that currently exist in `blocks`, mapped to their authoritative
+    /// `meta["term:job"]` value (if present), in chunked queries under one read lock.
+    pub fn existing_block_term_jobs(
+        &self,
+        ids: &[BlockId],
+    ) -> Result<std::collections::HashMap<BlockId, Option<String>>> {
+        let mut present = std::collections::HashMap::with_capacity(ids.len());
+        if ids.is_empty() {
+            return Ok(present);
+        }
+        self.read(|c| {
+            for chunk in ids.chunks(500) {
+                let mut sql = String::from("SELECT id, meta FROM blocks WHERE id IN (");
+                for i in 0..chunk.len() {
+                    if i > 0 {
+                        sql.push(',');
+                    }
+                    sql.push('?');
+                }
+                sql.push(')');
+                let mut st = c.prepare(&sql)?;
+                let refs: Vec<&str> = chunk.iter().map(BlockId::as_str).collect();
+                let mut rows = st.query(rusqlite::params_from_iter(refs))?;
+                while let Some(r) = rows.next()? {
+                    let bid = BlockId::new(r.get::<_, String>(0)?);
+                    let meta: zenterm_core::MetaMap = json_col(r, 1)?;
+                    let job = meta
+                        .get("term:job")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned);
+                    present.insert(bid, job);
+                }
+            }
+            Ok(present)
+        })
+    }
+
     /// Delete a block; jobs attached to it are detached (`block_id` becomes `None`).
     pub fn delete_block(&self, id: &BlockId) -> Result<()> {
         self.write(|tx| {
@@ -286,5 +369,36 @@ mod tests {
         let s = Store::open_in_memory().unwrap();
         let j = job(Some(BlockId::new("blk-missing")), 1);
         assert!(matches!(s.put_job(&j), Err(StoreError::MissingParent)));
+    }
+
+    #[test]
+    fn merge_block_meta_and_existing_term_jobs() {
+        let (s, t) = setup();
+        let mut b = Block::new(t.id.clone(), "term");
+        b.cwd = Some("/work".into());
+        b.meta.insert("argv".into(), serde_json::json!(["/bin/sh"]));
+        s.put_block(&b).unwrap();
+        let mut up = serde_json::Map::new();
+        up.insert("term:job".into(), serde_json::json!("job-1"));
+        assert!(s.merge_block_meta(&b.id, &up).unwrap());
+        let got = s.get_block(&b.id).unwrap().unwrap();
+        assert_eq!(got.cwd.as_deref(), Some("/work"));
+        assert_eq!(got.meta.get("argv"), Some(&serde_json::json!(["/bin/sh"])));
+        assert_eq!(got.meta.get("term:job"), Some(&serde_json::json!("job-1")));
+        let ver_after_set = got.version;
+        // Idempotent merge does not bump version.
+        assert!(s.merge_block_meta(&b.id, &up).unwrap());
+        assert_eq!(s.get_block(&b.id).unwrap().unwrap().version, ver_after_set);
+        let jobs = s
+            .existing_block_term_jobs(&[b.id.clone(), BlockId::new("blk-missing")])
+            .unwrap();
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs.get(&b.id).and_then(|v| v.as_deref()), Some("job-1"));
+        // Null removes key.
+        let mut rm = serde_json::Map::new();
+        rm.insert("term:job".into(), serde_json::Value::Null);
+        assert!(s.merge_block_meta(&b.id, &rm).unwrap());
+        assert!(!s.get_block(&b.id).unwrap().unwrap().meta.contains_key("term:job"));
+        assert!(!s.merge_block_meta(&BlockId::new("blk-missing"), &up).unwrap());
     }
 }

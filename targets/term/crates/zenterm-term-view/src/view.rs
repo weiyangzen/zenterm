@@ -269,6 +269,8 @@ pub struct TermBlockView {
     /// Host Startup Snippet deferred until first remote output or fallback timer (`Y4`).
     pending_startup_snippet: Option<String>,
     startup_snippet_task: Option<Task<()>>,
+    /// Watcher that re-injects `term:pending_input` once a respawned pane's prompt/TUI is ready.
+    pending_input_restore_task: Option<Task<()>>,
     /// Broadcast Input state (`V15` §3.2, `DEC-15`): amber/coral border + keystroke fan-out.
     pub(crate) broadcast_active: bool,
     pub(crate) broadcast_peers: usize,
@@ -294,13 +296,14 @@ impl TermBlockView {
         let tokens_seen = host.tokens(cx);
         let theme = Theme::new(tokens_seen.clone(), opts.reduce_motion)
             .with_font_size(font_size_from_meta(&spec.meta));
-        let session = TermSession::new(
+        let mut session = TermSession::new(
             spec.block_id.clone(),
             spec.connection.clone(),
             shell,
             spec.cwd.clone(),
             opts.home.clone(),
         );
+        session.set_restore(crate::restore::PaneRestore::from_spec(&spec));
         let focus = cx.focus_handle();
         let mut tasks = vec![cx.spawn_in(window, async move |this, cx| {
             let mut bell = bell;
@@ -362,6 +365,7 @@ impl TermBlockView {
             connect_task: None,
             pending_startup_snippet: None,
             startup_snippet_task: None,
+            pending_input_restore_task: None,
             broadcast_active: false,
             broadcast_peers: 0,
             visible: true,
@@ -641,12 +645,159 @@ impl TermBlockView {
             fx.push(Effect::Meta(r.meta));
         }
         fx.extend(self.session.on_signals(r.replay_signals));
+        let needs_pending = self.session.restore().needs_pending_input_restore();
         // The host learns about the block once mounting finishes.
-        cx.defer_in(window, move |v, w, cx| v.apply(fx, w, cx));
+        cx.defer_in(window, move |v, w, cx| {
+            v.apply(fx, w, cx);
+            if needs_pending {
+                v.arm_pending_input_restore(w, cx);
+            }
+        });
     }
 
-    /// Merge into the spec meta and hand the change to the host (meta sink, else the zt
-    /// handler's `meta.set` route).
+    /// Watch a respawned pane until its shell prompt or TUI composer (bracketed paste) settles,
+    /// then re-inject `term:pending_input` so unsubmitted injected prompts survive restarts.
+    fn arm_pending_input_restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.session.restore().needs_pending_input_restore() {
+            return;
+        }
+        if self.opts.settle_bytes.is_some() {
+            self.deliver_pending_input_restore(window, cx);
+            return;
+        }
+        let is_argv = self.session.restore().is_argv();
+        self.pending_input_restore_task = Some(cx.spawn_in(window, async move |this, cx| {
+            const POLL_STEP: Duration = Duration::from_millis(100);
+            const MAX_POLLS: usize = 250; // 25 s bounded wait
+            for _ in 0..MAX_POLLS {
+                let decision = this.update_in(cx, |v, w, cx| {
+                    if v.exited || !v.session.restore().needs_pending_input_restore() {
+                        v.pending_input_restore_task = None;
+                        return true;
+                    }
+                    let bracketed = v.io.terminal().lock().mode_bracketed_paste();
+                    let parsed = v.io.bytes_parsed();
+                    let quiet =
+                        v.io.last_parsed_at()
+                            .map(|t| t.elapsed())
+                            .unwrap_or(Duration::ZERO);
+                    let elapsed = v.started.elapsed();
+                    let waiting_agent = v.session.restore().is_awaiting_agent_resume();
+                    let tui_or_agent = waiting_agent || is_argv;
+                    let ready = (!waiting_agent && v.session.is_ready())
+                        || (bracketed
+                            && parsed > 0
+                            && quiet >= Duration::from_millis(600)
+                            && elapsed >= Duration::from_millis(600))
+                        || (!tui_or_agent
+                            && parsed > 0
+                            && elapsed >= Duration::from_millis(1500)
+                            && quiet >= Duration::from_millis(1000))
+                        || (tui_or_agent
+                            && parsed > 0
+                            && elapsed >= Duration::from_secs(12)
+                            && quiet >= Duration::from_millis(1200))
+                        || (parsed > 0 && elapsed >= Duration::from_secs(20));
+                    if ready {
+                        v.deliver_pending_input_restore(w, cx);
+                        return true;
+                    }
+                    false
+                });
+                match decision {
+                    Ok(true) | Err(_) => return,
+                    Ok(false) => cx.background_executor().timer(POLL_STEP).await,
+                }
+            }
+            let _ = this.update_in(cx, |v, w, cx| {
+                if !v.exited && v.session.restore().needs_pending_input_restore() {
+                    v.deliver_pending_input_restore(w, cx);
+                } else {
+                    v.pending_input_restore_task = None;
+                }
+            });
+        }));
+    }
+
+    fn deliver_pending_input_restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.pending_input_restore_task = None;
+        let Some(draft) = self.session.restore().pending_input().cloned() else {
+            return;
+        };
+        if !self.session.restore().needs_pending_input_restore() {
+            return;
+        }
+        let bracketed = self.io.terminal().lock().mode_bracketed_paste();
+        let Ok((bytes, deferred_enter)) =
+            crate::session::prepare_inject_input(&draft.text, draft.submit, bracketed)
+        else {
+            if let Some(fx) = self.session.restore_mut().clear_pending_input() {
+                self.apply(vec![fx], window, cx);
+            }
+            return;
+        };
+        if !bytes.is_empty() {
+            self.write_input(bytes, cx);
+        }
+        let job_id = self.durable_job().map(str::to_owned);
+        if deferred_enter {
+            if bracketed && self.opts.settle_bytes.is_none() {
+                if let Some(fx) = self
+                    .session
+                    .restore_mut()
+                    .mark_pending_input_delivered(job_id.as_deref(), false)
+                {
+                    self.apply(vec![fx], window, cx);
+                }
+                cx.spawn_in(window, async move |this, cx| {
+                    cx.background_executor().timer(INJECT_ENTER_DELAY).await;
+                    let _ = this.update_in(cx, |v, w, cx| {
+                        v.write_input(b"\r".to_vec(), cx);
+                        if let Some(fx) = v.session.restore_mut().clear_pending_input() {
+                            v.apply(vec![fx], w, cx);
+                        }
+                    });
+                })
+                .detach();
+            } else {
+                self.write_input(b"\r".to_vec(), cx);
+                if let Some(fx) = self
+                    .session
+                    .restore_mut()
+                    .mark_pending_input_delivered(job_id.as_deref(), true)
+                {
+                    self.apply(vec![fx], window, cx);
+                }
+            }
+        } else if let Some(fx) = self
+            .session
+            .restore_mut()
+            .mark_pending_input_delivered(job_id.as_deref(), false)
+        {
+            self.apply(vec![fx], window, cx);
+        }
+        self.show_toast(
+            Toast {
+                kind: ToastKind::Info,
+                message: "Restored injected input draft".into(),
+            },
+            cx,
+        );
+    }
+
+    fn note_outgoing_user_bytes(&mut self, bytes: &[u8], window: &mut Window, cx: &mut Context<Self>) {
+        let job_id = self.durable_job().map(str::to_owned);
+        if let Some(fx) = self
+            .session
+            .restore_mut()
+            .on_user_input_bytes(bytes, job_id.as_deref())
+        {
+            self.apply(vec![fx], window, cx);
+        }
+    }
+
+    /// Merge into the spec meta and hand the change to the host (explicit meta sink, else
+    /// direct `ShellHostApi::merge_block_meta`, else the zt handler's `meta.set` route).
     fn persist_meta(
         &mut self,
         updates: serde_json::Map<String, serde_json::Value>,
@@ -657,6 +808,9 @@ impl TermBlockView {
         let id = self.spec.block_id.clone();
         if let Some(crate::restore::MetaSink(sink)) = self.restore.meta_sink.clone() {
             sink(&id, &updates, window, cx);
+        } else if self.host.merge_block_meta(&id, &updates, window, cx) {
+            // Persisted directly through the bound shell host (works even during startup
+            // before `Hub::bind` runs, and commits synchronously to SQLite).
         } else if let Some(ZtHandler(h)) = self.opts.zt_handler.clone() {
             let req = serde_json::json!({"verb": "meta.set", "block": id.as_str(), "meta": updates});
             h(&id, req, window, cx);
@@ -681,6 +835,11 @@ impl TermBlockView {
     /// The restore notice shown at the first prompt (`Resumed claude session 0b7c2a3e`).
     pub fn restore_notice(&self) -> Option<&str> {
         self.session.restore().notice()
+    }
+
+    /// The currently displayed transient toast, if any.
+    pub fn active_toast(&self) -> Option<&Toast> {
+        self.toast.as_ref()
     }
 
     /// Show a transient toast (auto-hides; stays put in deterministic mode).
@@ -923,8 +1082,21 @@ impl TermBlockView {
 
     /// Send user-typed bytes to this pane AND fan out via Broadcast Input when active (`V15` §3.2).
     pub fn write_user_input(&mut self, bytes: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
+        self.write_user_input_inner(bytes, true, window, cx);
+    }
+
+    fn write_user_input_inner(
+        &mut self,
+        bytes: Vec<u8>,
+        track_pending: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if bytes.is_empty() {
             return;
+        }
+        if track_pending {
+            self.note_outgoing_user_bytes(&bytes, window, cx);
         }
         let fanout = self.broadcast_active.then(|| bytes.clone());
         self.write_input(bytes, cx);
@@ -1000,15 +1172,48 @@ impl TermBlockView {
             }
             BlockCommand::InjectInput { text, enter } => {
                 let bracketed = self.io.terminal().lock().mode_bracketed_paste();
+                let clean_text = crate::session::sanitize_inject_text(&text)?;
                 let (bytes, deferred_enter) = crate::session::prepare_inject_input(&text, enter, bracketed)?;
+                self.pending_input_restore_task = None;
+                let job_id = self.durable_job().map(str::to_owned);
+                // Persist unsubmitted injected text immediately to SQLite so crash/restart never
+                // loses it; also guard the 30 ms deferred-Enter window before `\r` is written.
+                if !clean_text.is_empty() && !enter {
+                    if let Some(fx) =
+                        self.session
+                            .restore_mut()
+                            .record_injected(&clean_text, false, job_id.as_deref())
+                    {
+                        self.apply(vec![fx], window, cx);
+                    }
+                } else if !clean_text.is_empty()
+                    && deferred_enter
+                    && bracketed
+                    && self.opts.settle_bytes.is_none()
+                {
+                    if let Some(fx) =
+                        self.session
+                            .restore_mut()
+                            .record_injected(&clean_text, true, job_id.as_deref())
+                    {
+                        self.apply(vec![fx], window, cx);
+                    }
+                } else if enter && let Some(fx) = self.session.restore_mut().clear_pending_input() {
+                    self.apply(vec![fx], window, cx);
+                }
                 if !bytes.is_empty() {
                     self.write_input(bytes, cx);
                 }
                 if deferred_enter {
                     if bracketed && self.opts.settle_bytes.is_none() {
-                        cx.spawn(async move |this, cx| {
+                        cx.spawn_in(window, async move |this, cx| {
                             cx.background_executor().timer(INJECT_ENTER_DELAY).await;
-                            let _ = this.update(cx, |v, cx| v.write_input(b"\r".to_vec(), cx));
+                            let _ = this.update_in(cx, |v, w, cx| {
+                                v.write_input(b"\r".to_vec(), cx);
+                                if let Some(fx) = v.session.restore_mut().clear_pending_input() {
+                                    v.apply(vec![fx], w, cx);
+                                }
+                            });
                         })
                         .detach();
                     } else {
@@ -1021,13 +1226,27 @@ impl TermBlockView {
                 // Explicit user-triggered snippet/credential fill (`V15` §2.3, `DEC-13`),
                 // passing through T-05 bracketed-paste & NUL hygiene.
                 let bracketed = self.io.terminal().lock().mode_bracketed_paste();
+                let clean_text = crate::session::sanitize_inject_text(&text)?;
                 let (bytes, deferred_enter) =
                     crate::session::prepare_inject_input(&text, execute, bracketed)?;
+                self.pending_input_restore_task = None;
+                let job_id = self.durable_job().map(str::to_owned);
+                if !clean_text.is_empty() && !execute && !crate::restore::looks_like_secret(&clean_text) {
+                    if let Some(fx) =
+                        self.session
+                            .restore_mut()
+                            .record_injected(&clean_text, false, job_id.as_deref())
+                    {
+                        self.apply(vec![fx], window, cx);
+                    }
+                } else if execute && let Some(fx) = self.session.restore_mut().clear_pending_input() {
+                    self.apply(vec![fx], window, cx);
+                }
                 if !bytes.is_empty() {
-                    self.write_user_input(bytes, window, cx);
+                    self.write_user_input_inner(bytes, false, window, cx);
                 }
                 if deferred_enter {
-                    self.write_user_input(b"\r".to_vec(), window, cx);
+                    self.write_user_input_inner(b"\r".to_vec(), false, window, cx);
                 }
                 Ok(())
             }
@@ -1038,6 +1257,7 @@ impl TermBlockView {
                 Ok(())
             }
             BlockCommand::ReceiveBroadcastBytes { bytes } => {
+                self.note_outgoing_user_bytes(&bytes, window, cx);
                 self.write_input(bytes, cx);
                 Ok(())
             }
@@ -1061,8 +1281,26 @@ impl TermBlockView {
         };
         match self.session.paste_for(text, bracketed, alt_screen) {
             PasteOutcome::Write(bytes) => {
+                let was_active = self.session.restore().has_pending_input();
                 if let Some(w) = window {
-                    self.write_user_input(bytes, w, cx);
+                    if !was_active
+                        && bracketed
+                        && self.session.paste_target(bracketed, alt_screen)
+                            == zenterm_vt::PasteTarget::Composer
+                        && !crate::restore::looks_like_secret(text)
+                    {
+                        let job_id = self.durable_job().map(str::to_owned);
+                        if let Some(fx) =
+                            self.session
+                                .restore_mut()
+                                .record_injected(text, false, job_id.as_deref())
+                        {
+                            self.apply(vec![fx], w, cx);
+                        }
+                        self.write_user_input_inner(bytes, false, w, cx);
+                    } else {
+                        self.write_user_input(bytes, w, cx);
+                    }
                 } else {
                     self.write_input(bytes, cx);
                 }
@@ -1078,7 +1316,36 @@ impl TermBlockView {
 
     pub(crate) fn confirm_paste_in(&mut self, window: Option<&mut Window>, cx: &mut Context<Self>) {
         if let Some(bytes) = self.session.confirm_paste() {
+            let (bracketed, alt_screen) = {
+                let t = self.io.terminal().lock();
+                (t.mode_bracketed_paste(), t.mode_alt_screen())
+            };
+            let was_active = self.session.restore().has_pending_input();
             if let Some(w) = window {
+                if !was_active
+                    && bracketed
+                    && self.session.paste_target(bracketed, alt_screen) == zenterm_vt::PasteTarget::Composer
+                {
+                    let inner = bytes
+                        .strip_prefix(b"[200~")
+                        .and_then(|b| b.strip_suffix(b"[201~"))
+                        .unwrap_or(&bytes);
+                    if let Ok(text) = std::str::from_utf8(inner)
+                        && !crate::restore::looks_like_secret(text)
+                    {
+                        let job_id = self.durable_job().map(str::to_owned);
+                        if let Some(fx) =
+                            self.session
+                                .restore_mut()
+                                .record_injected(text, false, job_id.as_deref())
+                        {
+                            self.apply(vec![fx], w, cx);
+                        }
+                        self.write_user_input_inner(bytes, false, w, cx);
+                        cx.notify();
+                        return;
+                    }
+                }
                 self.write_user_input(bytes, w, cx);
             } else {
                 self.write_input(bytes, cx);

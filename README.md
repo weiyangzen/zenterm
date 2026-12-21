@@ -4,7 +4,7 @@ Zenterm is a fast, local-first, security-hardened terminal workspace and Termius
 
 ![Zenterm main window (dark)](app/zenterm-desktop/tests/golden/main-dark.png)
 
-> **Status: v1.8.0 (Cross-project `zenpi` synergy: Two-Layer TabBar single-click drag fix, `zenpi` Auto-Format Preset BentoBox mode, Headless Agent Dashboard + Sugiyama DAG canvas, and standalone `zt dag` / `zt agents` CLI).** Runs daily on macOS (Apple Silicon) and Linux (Ubuntu 24.04 Wayland/X11). Windows `x86_64-pc-windows-msvc` builds and verifies in cross-compile/CI; real hardware Serial/Mosh and custom `ProxyCommand` bastions are tracked in [docs/COMMUNITY_TESTING.md](docs/COMMUNITY_TESTING.md).
+> **Status: v1.8.1 (Durability & UX reliability patch on top of v1.8.0: fixes startup-tab durable job duplication & orphan lock contention, removes passive OSC 8 hyperlink toast spam while preserving T-03 stripping, and preserves unsubmitted injected input drafts across crashes and restarts).** Runs daily on macOS (Apple Silicon) and Linux (Ubuntu 24.04 Wayland/X11). Windows `x86_64-pc-windows-msvc` builds and verifies in cross-compile/CI; real hardware Serial/Mosh and custom `ProxyCommand` bastions are tracked in [docs/COMMUNITY_TESTING.md](docs/COMMUNITY_TESTING.md).
 
 ## What it is
 
@@ -22,6 +22,18 @@ Zenterm is a fast, local-first, security-hardened terminal workspace and Termius
   - Bracketed-paste spoof stripping, shell-paste confirmation, and OSC 52 / terminal-report sanitization.
   - Contained VFS (no `../` or symlink escapes), secrets stored only in macOS Keychain (`unsafe` forbidden workspace-wide outside explicit FFI/PTY/Keychain allowlist).
 
+## What's fixed in v1.8.1
+
+- **Durable job duplication & orphan lock contention across LRU tab eviction:**
+  - Fixed a startup ordering bug where the initially active tab mounted during `open_main_window` before `Hub::bind`, silently dropping `term:job` persistence and causing duplicate spawns / lingering orphan jobs (e.g. holding Codex `thread-writer-locks/*.lock`) once evicted by the 48-pane LRU cache and reopened.
+  - Added atomic `Store::merge_block_meta` + direct `ShellHost::merge_block_meta` and synchronous post-mount `term:job` sync, `live_job_for_block` fallback recovery, transient `attach` backoff retries, synchronous kill-before-respawn, single-live-job-per-`block_id` enforcement in `zenterm-jobd`, superseded-detached orphan reaping, and persistent owner-only (`0600`) diagnostic logs (`desktop.log`, `jobd.log`).
+- **Eliminated `"Blocked unsafe hyperlink scheme (OSC 8)"` toast spam:**
+  - Coding agents (such as Codex) and CLI tools routinely emit passive `file://` and editor-scheme (`vscode://`, `cursor://`) OSC 8 hyperlinks, which re-triggered warning toasts across panes on every LRU tab wake and redraw.
+  - Threat Model T-03 stripping in `zenterm-vt` remains strictly enforced (disallowed OSC 8 links are still neutralized to inert plain text and logged at `debug`), while passive OSC 8 warning toasts are suppressed.
+- **Preserved unsubmitted injected input across crashes and restarts:**
+  - Unsubmitted text injected via `zt send` (without `--enter`), `FillSnippet` (without execute), interrupted deferred-Enter windows, or bracketed-paste composer pastes is now persisted atomically to SQLite (`blocks.meta["term:pending_input"]`) with `injected_job` idempotency and secret-paste filtering.
+  - Crash recovery reattaching to the same live durable job never double-pastes; full restarts (`⌘Q` / reboot / respawn) automatically re-inject the saved draft once the shell prompt or bracketed-paste TUI composer settles; pressing `Enter`, `Ctrl+C`, `Ctrl+D`, or `Ctrl+U` immediately clears the saved draft.
+
 ## Docs
 
 - Keyboard shortcuts: [docs/SHORTCUTS.md](docs/SHORTCUTS.md)
@@ -30,11 +42,11 @@ Zenterm is a fast, local-first, security-hardened terminal workspace and Termius
 
 ## Install
 
-Download pre-built releases from [Releases](https://github.com/weiyangzen/zenterm/releases), or build from source below (`v1.7.1` can be built directly on macOS into an isolated bundle):
+Download pre-built releases from [Releases](https://github.com/weiyangzen/zenterm/releases), or build from source below (`v1.8.1` can be built directly on macOS into an isolated bundle):
 
 | Platform | Asset |
 |---|---|
-| macOS 13+ on Apple Silicon | `Zenterm-<version>-arm64.dmg` (e.g. `Zenterm-1.7.1-arm64.dmg`) |
+| macOS 13+ on Apple Silicon | `Zenterm-<version>-arm64.dmg` (e.g. `Zenterm-1.8.1-arm64.dmg`) |
 | Linux (Ubuntu 24.04 x86_64) | `zenterm-<version>-x86_64-linux.tar.gz` |
 | `zt` helper | `zenterm-sh-<target>` (`aarch64-apple-darwin`, static musl `x86_64` / `aarch64-unknown-linux-musl`) |
 
@@ -53,7 +65,7 @@ You need Rust 1.97 or newer (pinned in `rust-toolchain.toml`).
 ```sh
 cargo run --release -p zenterm-desktop                                # run desktop app
 cargo build --release -p zenterm-sh                                   # build zt CLI helper
-ZT_RELEASE_OUT=target/release-bundle-1.7.1 packaging/build_release.sh # isolated macOS .app/.dmg, musl zt, SBOM, SHA256SUMS
+ZT_RELEASE_OUT=target/release-bundle-1.8.1 packaging/build_release.sh # isolated macOS .app/.dmg, musl zt, SBOM, SHA256SUMS
 ```
 
 Ubuntu 24.04 build dependencies:
@@ -85,5 +97,8 @@ sudo apt-get install -y build-essential pkg-config libxkbcommon-dev libxkbcommon
 
 Zenterm 是一个使用纯 Rust 与 GPUI 构建的高性能、本地优先（Local-First）、默认安全的终端工作区与 Termius 桌面替代方案。
 
-- **当前版本 `v1.6.1`**：涵盖 `v1.5.0`–`v1.6.1` 完整桌面 Termius 对齐能力（加密 Vault 与分组继承、纯 Rust Ed25519 密钥生成、`~/.ssh/config` 多跳 `ProxyJump`、非阻塞异步 SSH / TOFU / 2FA / 红警 MITM 拦截、`-L/-R/-D` 端口转发、不抢焦点的 Hot-CWD 与可拖拽双栏 SFTP 队列、`Serial / Mosh / Telnet`、参数化 `{{var}}` Snippets 与 Multi-Host 并发执行、Broadcast Input、无远端代理的 SSH 实时系统与进程监控、`.ztvault` Argon2id/AES-GCM 离线加密同步及 `zt` CLI 全套编排）。
+- **当前版本 `v1.8.1`**：在 `v1.8.0`（跨项目 `zenpi` 协同、双层标签栏单击防误拖、Preset BentoBox 与 Headless Agent Dashboard / DAG）及 `v1.5.0`–`v1.7.1` 完整 Termius 对齐与超大规模虚拟化能力之上，重点修复三项核心稳定性与体验问题：
+  1. **修复多标签 LRU 淘汰切回时重复拉起与孤儿进程抢锁问题**：根治启动首标签在 `Hub::bind` 之前挂载导致 `term:job` 落库丢失的竞态，改为同步原子 `merge_block_meta` 立即落盘 SQLite；补充按 `block_id` 兜底找回存活 job、`attach` 退避重试、重拉前同步清理旧 job、`zenterm-jobd` 单 `block_id` 唯一存活约束、被取代 `Detached` 孤儿自动回收，以及 `0600` 权限持久化诊断日志（`desktop.log` / `jobd.log`）。
+  2. **根除 `"Blocked unsafe hyperlink scheme (OSC 8)"` 弹窗刷屏**：定位根因为 Codex 等编码 Agent 与 CLI 工具频繁输出 `file://`、`vscode://` 等被动 OSC 8 超链接，并在标签 LRU 唤醒重绘时反复触发告警；在完整保留 `zenterm-vt` T-03 安全剥离（所有非白名单协议仍静默降级为纯文本并记录 debug 日志）的前提下，取消被动 OSC 8 警告弹窗刷屏。
+  3. **崩溃或重启时保留输入框未提交的注入内容**：对通过 `zt send`（无 `--enter`）、Snippet 填充（不执行）、延迟回车窗口或 Composer 括号粘贴写入的未提交内容，原子持久化至 SQLite（`blocks.meta["term:pending_input"]`，附带敏感凭证过滤与 `injected_job` 幂等标识）。崩溃重连同一存活 job 时不重复粘贴；正常退出/重启/进程重建后待 Shell 提示符或 TUI 输入框就绪自动恢复注入；用户按下 `Enter`、`Ctrl+C`、`Ctrl+D` 或 `Ctrl+U` 后立即清理。
 - **社区测试**：macOS Apple Silicon 可日常使用；因时间与硬件条件限制，真机交互手势、自定义 `ProxyCommand`、物理串口 / `mosh-client` 及 Linux 真机桌面运行请参考 [docs/COMMUNITY_TESTING.md](docs/COMMUNITY_TESTING.md) 帮忙实测并反馈，感谢大家的测试、issue 反馈与分享！

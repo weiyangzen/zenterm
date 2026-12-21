@@ -111,6 +111,9 @@ struct Inner {
     store: Arc<Store>,
     ring_bytes: usize,
     jobs: Mutex<HashMap<String, Arc<LiveJob>>>,
+    /// Per-block serialization lock so concurrent spawns for the same `block_id`
+    /// cannot race and create two live durable jobs for one pane.
+    block_spawn_locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     conns: Mutex<HashMap<u64, Arc<Outbox>>>,
     next_conn: AtomicU64,
     rejected: AtomicU64,
@@ -197,6 +200,7 @@ impl JobServer {
                 store,
                 ring_bytes: config.ring_bytes,
                 jobs: Mutex::new(HashMap::new()),
+                block_spawn_locks: Mutex::new(HashMap::new()),
                 conns: Mutex::new(HashMap::new()),
                 next_conn: AtomicU64::new(1),
                 rejected: AtomicU64::new(0),
@@ -504,10 +508,86 @@ fn handle_input(inner: &Inner, frame: &Frame) -> Response {
     io_reply(job.write(data))
 }
 
+fn job_block_id(record: &Job) -> Option<String> {
+    record
+        .block_id
+        .as_ref()
+        .map(|b| b.as_str().to_owned())
+        .or_else(|| {
+            record
+                .meta
+                .get("block_id")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .filter(|b| !b.is_empty())
+}
+
+/// Enforce the single-live-job-per-`block_id` invariant before spawning a replacement job:
+/// any live (or stale exited) job held for `block_id` is terminated and removed first so two
+/// jobs for the same pane can never coexist and fight over child locks.
+fn retire_existing_block_jobs(inner: &Inner, block_id: &str) {
+    let existing: Vec<(String, Arc<LiveJob>)> = inner
+        .jobs
+        .lock()
+        .iter()
+        .filter(|(_, job)| job_block_id(&job.record()).as_deref() == Some(block_id))
+        .map(|(id, job)| (id.clone(), Arc::clone(job)))
+        .collect();
+    if existing.is_empty() {
+        return;
+    }
+    for (old_id, old_job) in &existing {
+        if old_job.exit_code().is_none() {
+            tracing::warn!(
+                old_job = %old_id,
+                block = %block_id,
+                "killing superseded live durable job for same block before spawning replacement"
+            );
+            if let Err(e) = old_job.kill() {
+                tracing::warn!(old_job = %old_id, block = %block_id, error = %e, "could not kill superseded job");
+            }
+            old_job.wait_exit(SHUTDOWN_EXIT_WAIT);
+        }
+    }
+    let mut jobs = inner.jobs.lock();
+    for (old_id, old_job) in existing {
+        if old_job.exit_code().is_some() {
+            jobs.remove(&old_id);
+            if let Err(e) = inner.store.delete_job(&old_id) {
+                tracing::debug!(old_job = %old_id, error = %e, "could not delete superseded job row");
+            }
+        }
+    }
+}
+
 fn spawn_job(inner: &Inner, w: SpawnWire) -> Response {
     let Some((program, args)) = w.cmd.split_first() else {
         return Response::error(ErrorCode::InvalidRequest, "empty command");
     };
+    let target_block = w
+        .block_id
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            w.meta
+                .get("block_id")
+                .and_then(serde_json::Value::as_str)
+                .filter(|s| !s.is_empty())
+        })
+        .map(str::to_owned);
+    let block_lock = target_block.as_ref().map(|blk| {
+        let mut locks = inner.block_spawn_locks.lock();
+        Arc::clone(
+            locks
+                .entry(blk.clone())
+                .or_insert_with(|| Arc::new(Mutex::new(()))),
+        )
+    });
+    let _block_guard = block_lock.as_ref().map(|m| m.lock());
+    if let Some(ref blk) = target_block {
+        retire_existing_block_jobs(inner, blk);
+    }
     let spec = SpawnSpec {
         program: program.clone(),
         args: args.to_vec(),
@@ -532,7 +612,7 @@ fn spawn_job(inner: &Inner, w: SpawnWire) -> Response {
     match LiveJob::start(&spec, record, inner.ring_bytes, Arc::clone(&inner.store)) {
         Ok(job) => {
             let record = job.record();
-            tracing::info!(job = %record.id, cmd = ?record.cmd, "job started");
+            tracing::info!(job = %record.id, block = ?target_block, cmd = ?record.cmd, "job started");
             inner.jobs.lock().insert(record.id.clone(), job);
             Response::Job {
                 job: Box::new(record),
@@ -543,14 +623,29 @@ fn spawn_job(inner: &Inner, w: SpawnWire) -> Response {
 }
 
 fn remove_job(inner: &Inner, job_id: &str) -> Response {
+    let mut removed_block: Option<String> = None;
     let mut jobs = inner.jobs.lock();
     if let Some(job) = jobs.get(job_id) {
         if job.exit_code().is_none() {
             return Response::error(ErrorCode::StillRunning, job_id);
         }
-        jobs.remove(job_id);
+        if let Some(removed) = jobs.remove(job_id) {
+            let rec = removed.record();
+            removed_block = rec.block_id.as_ref().map(|b| b.as_str().to_owned()).or_else(|| {
+                rec.meta
+                    .get("block_id")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned)
+            });
+        }
     }
     drop(jobs);
+    if let Some(blk) = removed_block {
+        let mut locks = inner.block_spawn_locks.lock();
+        if locks.get(&blk).is_some_and(|m| Arc::strong_count(m) == 1) {
+            locks.remove(&blk);
+        }
+    }
     match inner.store.get_job(job_id) {
         Ok(Some(job)) if !matches!(job.status, JobStatus::Exited { .. }) => {
             Response::error(ErrorCode::StillRunning, job_id)

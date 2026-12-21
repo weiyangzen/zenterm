@@ -156,13 +156,16 @@ pub fn emit(line: &str) {
 
 /// Entry point of the `zenterm-desktop` binary.
 pub fn run() {
-    if std::env::var_os("RUST_LOG").is_some() {
-        let filter = tracing_subscriber::EnvFilter::from_default_env();
-        tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
-    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     match parse_cli(&args) {
         Ok((mode, overrides)) => {
+            if std::env::var_os("RUST_LOG").is_some() {
+                let filter = tracing_subscriber::EnvFilter::from_default_env();
+                let _ =
+                    tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
+            } else if matches!(mode, Mode::Normal) {
+                init_desktop_file_logging();
+            }
             // Raise soft RLIMIT_NOFILE automatically on normal/probe/golden startup before
             // spawning zenterm-srv, zenterm-jobd, or GPUI (`MST-018`).
             if matches!(mode, Mode::Normal | Mode::Probe(_) | Mode::Golden { .. }) {
@@ -221,4 +224,36 @@ pub fn run() {
             std::process::exit(2);
         }
     }
+}
+
+/// Persist owner-only (`0600`), secret-scrubbed diagnostics to `<data_dir>/desktop.log`
+/// during normal GUI runs so reattach/respawn/holder warnings are always inspectable after
+/// the fact (truncated on startup once > 10 MiB to keep disk usage bounded).
+fn init_desktop_file_logging() {
+    const MAX_LOG_BYTES: u64 = 10 * 1024 * 1024;
+    let dir = zenterm_config::paths::data_dir();
+    if zenterm_config::paths::ensure_private_dir(&dir).is_err() {
+        return;
+    }
+    let path = dir.join("desktop.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_LOG_BYTES) {
+        let _ = std::fs::OpenOptions::new().write(true).truncate(true).open(&path);
+    }
+    let Ok(file) = zenterm_srv::logging::open_log_file(&path) else {
+        return;
+    };
+    let filter = tracing_subscriber::EnvFilter::try_from_env(zenterm_srv::logging::ENV_LOG)
+        .unwrap_or_else(|_| {
+            tracing_subscriber::EnvFilter::new(
+                "zenterm_term_view=info,zenterm_durable_job=info,zenterm_window_shell=info,zenterm_desktop=info,warn",
+            )
+        });
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_ansi(false)
+        .with_writer(zenterm_srv::logging::RedactingMakeWriter::new(
+            file,
+            zenterm_srv::logging::SecretRegistry::new(),
+        ))
+        .try_init();
 }

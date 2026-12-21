@@ -466,3 +466,52 @@ fn proc_info_and_stream_closer() {
         Err(JobError::NotFound(_))
     ));
 }
+
+#[test]
+fn spawning_same_block_id_replaces_superseded_live_job() {
+    let _w = Watchdog::new("single_live_job_per_block", 30);
+    let f = Fixture::new(DEFAULT_RING_BYTES);
+    let mut req1 = SpawnRequest::new(
+        vec!["/bin/sh".into(), "-c".into(), "echo FIRST; exec sleep 60".into()],
+        f.dir.path(),
+    );
+    req1.block_id = Some("blk-singleton".into());
+    let job1 = f.client.spawn(&req1).unwrap();
+    let (r1, mut s1) = f.client.attach(&job1.id).unwrap();
+    let seen1 = replay_then_until(r1, &mut s1, "FIRST");
+    assert!(has(&seen1, "FIRST"));
+    drop(s1);
+    assert!(matches!(
+        f.status(&job1.id),
+        JobStatus::Detached | JobStatus::Running
+    ));
+
+    // Spawning a second job for the exact same block_id must kill and remove the first job
+    // so two live jobs can never coexist for one pane.
+    let mut req2 = SpawnRequest::new(
+        vec!["/bin/sh".into(), "-c".into(), "echo SECOND; exec sleep 60".into()],
+        f.dir.path(),
+    );
+    req2.block_id = Some("blk-singleton".into());
+    let job2 = f.client.spawn(&req2).unwrap();
+    assert_ne!(job1.id, job2.id);
+    assert!(
+        matches!(f.client.job(&job1.id), Err(JobError::NotFound(_))),
+        "superseded job for same block_id must be killed and removed"
+    );
+    let (r2, mut s2) = f.client.attach(&job2.id).unwrap();
+    let seen2 = replay_then_until(r2, &mut s2, "SECOND");
+    assert!(has(&seen2, "SECOND"));
+    let live_for_block: Vec<_> = f
+        .client
+        .list_jobs()
+        .unwrap()
+        .into_iter()
+        .filter(|j| {
+            j.block_id.as_ref().map(|b| b.as_str()) == Some("blk-singleton")
+                || j.meta.get("block_id").and_then(|v| v.as_str()) == Some("blk-singleton")
+        })
+        .collect();
+    assert_eq!(live_for_block.len(), 1);
+    assert_eq!(live_for_block[0].id, job2.id);
+}

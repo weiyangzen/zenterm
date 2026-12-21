@@ -107,8 +107,8 @@ pub fn start_reaper(jobs: Arc<DurableJobs>, store: Arc<Store>, scale: ScaleSetti
         .spawn(move || {
             loop {
                 if holder_alive(&jobs) || ensure_holder_with_scale(&jobs, &scale) {
-                    let n = jobs.reap_orphans_batch(&|ids| {
-                        store.existing_block_ids(ids).map_err(anyhow::Error::from)
+                    let n = jobs.reap_orphans_with_active(&|ids| {
+                        store.existing_block_term_jobs(ids).map_err(anyhow::Error::from)
                     });
                     if n > 0 {
                         tracing::debug!(reaped = n, "removed jobs of closed panes");

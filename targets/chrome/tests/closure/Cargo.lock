@@ -8681,7 +8681,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-config"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "crossbeam-channel",
  "dirs 6.0.0",
@@ -8699,7 +8699,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-conn"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "base64",
  "dirs 6.0.0",
@@ -8722,7 +8722,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-core"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -8732,7 +8732,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-cwd"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "crossbeam-channel",
  "parking_lot",
@@ -8743,7 +8743,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-layout"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -8753,7 +8753,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-rpc"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "crossbeam-channel",
  "nix 0.31.4",
@@ -8770,7 +8770,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-secrets"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "async-io",
  "oo7",
@@ -8785,7 +8785,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-settings-view"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "anyhow",
  "dirs 6.0.0",
@@ -8801,7 +8801,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-srv"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -8830,7 +8830,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-store"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "parking_lot",
  "rusqlite",
@@ -8844,7 +8844,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-two-layer-tabbar"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "anyhow",
  "gpui",
@@ -8856,7 +8856,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-vault"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -8875,7 +8875,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-view-api"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "anyhow",
  "gpui",
@@ -8886,7 +8886,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-window-shell"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "anyhow",
  "dirs 6.0.0",
@@ -8910,7 +8910,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-workspace-model"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "anyhow",
  "sha2 0.10.9",
@@ -8923,7 +8923,7 @@ dependencies = [
 
 [[package]]
 name = "zenterm-wps"
-version = "1.8.0"
+version = "1.8.1"
 dependencies = [
  "parking_lot",
  "serde",

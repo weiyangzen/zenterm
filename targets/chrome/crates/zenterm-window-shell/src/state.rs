@@ -793,7 +793,8 @@ impl ShellCore {
         Ok(true)
     }
 
-    /// Merge `updates` into `block`'s spec meta (`null` removes a key) and persist it.
+    /// Merge `updates` into `block`'s spec meta (`null` removes a key) and persist atomically
+    /// to SQLite without overwriting unrelated columns (`cwd`, `connection`, other meta keys).
     /// Returns `false` for unknown blocks.
     pub fn merge_meta(
         &mut self,
@@ -812,9 +813,32 @@ impl ShellCore {
                 v => spec.meta.insert(k.clone(), v.clone()),
             };
         }
-        let spec = spec.clone();
-        self.persist_block(&tab, &spec)?;
+        if !self.model.store().merge_block_meta(block, updates)? {
+            let spec = spec.clone();
+            self.persist_block(&tab, &spec)?;
+        }
         Ok(true)
+    }
+
+    /// Update only the in-memory cached `spec.meta` for `block` when SQLite has already been
+    /// updated synchronously via [`Store::merge_block_meta`].
+    pub fn merge_meta_cached(
+        &mut self,
+        block: &BlockId,
+        updates: &serde_json::Map<String, serde_json::Value>,
+    ) {
+        let Some(tab) = self.tab_of(block) else {
+            return;
+        };
+        let Some(spec) = self.tabs.get_mut(&tab).and_then(|p| p.specs.get_mut(block)) else {
+            return;
+        };
+        for (k, v) in updates {
+            match v {
+                serde_json::Value::Null => spec.meta.remove(k),
+                v => spec.meta.insert(k.clone(), v.clone()),
+            };
+        }
     }
 
     /// The bus context for the active workspace / tab.

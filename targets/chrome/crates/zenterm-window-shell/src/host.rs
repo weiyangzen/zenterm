@@ -182,4 +182,28 @@ impl ShellHostApi for ShellHost {
         });
         Ok(())
     }
+
+    fn merge_block_meta(
+        &self,
+        block_id: &BlockId,
+        updates: &serde_json::Map<String, serde_json::Value>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> bool {
+        if !self.shared.exists(block_id) {
+            return false;
+        }
+        // Commit atomically to SQLite synchronously so an immediate crash or startup mount
+        // before `Hub::bind` never drops `term:job` or `term:pending_input`.
+        if let Err(e) = self.shared.store.merge_block_meta(block_id, updates) {
+            tracing::warn!(block = %block_id, error = %e, "direct store merge_block_meta failed");
+        }
+        let block = block_id.clone();
+        let updates = updates.clone();
+        let shell = self.shell.clone();
+        window.defer(cx, move |_, cx| {
+            let _ = shell.update(cx, |s, _| s.sync_cached_block_meta(&block, &updates));
+        });
+        true
+    }
 }

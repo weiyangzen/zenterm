@@ -419,6 +419,41 @@ impl WindowShell {
         self.core.merge_meta(block, updates)
     }
 
+    /// Sync already-persisted block meta updates into the in-memory `ShellCore` cache.
+    pub(crate) fn sync_cached_block_meta(
+        &mut self,
+        block: &BlockId,
+        updates: &serde_json::Map<String, serde_json::Value>,
+    ) {
+        self.core.merge_meta_cached(block, updates);
+    }
+
+    /// Synchronously persist any restore metadata (`term:job`) populated by `mount` directly
+    /// into `ShellCore` + SQLite, eliminating the startup window before `Hub::bind` and any
+    /// race with immediate tab switches or LRU hibernation.
+    fn sync_mounted_restore_meta(&mut self, block: &BlockId, view: &Rc<dyn BlockView>, cx: &gpui::App) {
+        let mounted = view.spec(cx);
+        let Some(stored) = self.core.spec(block) else {
+            return;
+        };
+        let mut diff = serde_json::Map::new();
+        let key = "term:job";
+        match (mounted.meta.get(key), stored.meta.get(key)) {
+            (Some(v), prev) if prev != Some(v) => {
+                diff.insert(key.to_owned(), v.clone());
+            }
+            (None, Some(_)) => {
+                diff.insert(key.to_owned(), serde_json::Value::Null);
+            }
+            _ => {}
+        }
+        if !diff.is_empty()
+            && let Err(e) = self.core.merge_meta(block, &diff)
+        {
+            tracing::warn!(block = %block, error = %e, "could not persist mounted restore meta");
+        }
+    }
+
     /// Pin the theme (`Some`) or follow the OS appearance again (`None`, only when the
     /// shell was opened with [`ShellDeps::follow_appearance`]).
     pub fn set_theme_override(
@@ -779,6 +814,7 @@ impl WindowShell {
             window,
             cx,
         ));
+        self.sync_mounted_restore_meta(block, &view, cx);
         let vis = self.visible_blocks.contains(block);
         view.set_visible(vis, cx);
         self.shared.views.borrow_mut().insert(block.clone(), view.clone());
@@ -855,6 +891,7 @@ impl WindowShell {
                 window,
                 cx,
             ));
+            self.sync_mounted_restore_meta(id, &view, cx);
             self.shared.views.borrow_mut().insert(id.clone(), view);
             newly_mounted.insert(id.clone());
         }

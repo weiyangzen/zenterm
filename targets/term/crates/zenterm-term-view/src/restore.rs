@@ -19,7 +19,7 @@ use std::io;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine as _;
 use gpui::{App, Window};
@@ -39,6 +39,114 @@ pub const META_JOB: &str = "term:job";
 pub const META_ENV: &str = "term:env";
 /// Spec meta key: the running agent `{"kind","session","flags"}`.
 pub const META_AGENT: &str = "term:agent";
+/// Spec meta key: unsubmitted injected input draft `{"text","submit","injected_job"}`,
+/// preserved across crash or restart and re-injected once the respawned pane is ready.
+pub const META_PENDING_INPUT: &str = "term:pending_input";
+/// Largest pending injected input draft persisted (matches [`crate::session::MAX_INJECT_BYTES`]).
+pub const MAX_PENDING_INPUT_BYTES: usize = crate::session::MAX_INJECT_BYTES;
+
+/// Unsubmitted injected input sitting in a pane's input box, persisted so it survives crashes
+/// and restarts without being lost or double-pasted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PendingInput {
+    /// Sanitized UTF-8 draft text (no NUL bytes, no bracketed-paste spoof markers).
+    pub text: String,
+    /// Whether an explicit Enter submission was interrupted before `\r` was written.
+    pub submit: bool,
+    /// Durable job id that already received `text` in its live input box, if any.
+    /// Reattaching to the same job skips re-injection; respawning (or reattaching to a new job
+    /// whose injection never finished) re-injects `text`.
+    pub injected_job: Option<String>,
+}
+
+impl PendingInput {
+    /// Decode from untrusted JSON (`{"text", "submit", "injected_job"}` or a plain string).
+    pub fn from_json(v: &Value) -> Option<Self> {
+        let (raw_text, submit, injected_job) = match v {
+            Value::String(s) => (s.as_str(), false, None),
+            Value::Object(map) => (
+                map.get("text").and_then(Value::as_str)?,
+                map.get("submit").and_then(Value::as_bool).unwrap_or(false),
+                map.get("injected_job")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned),
+            ),
+            _ => return None,
+        };
+        let text = sanitize_pending_text(raw_text)?;
+        Some(Self {
+            text,
+            submit,
+            injected_job,
+        })
+    }
+
+    /// Encode to spec meta JSON.
+    pub fn to_json(&self) -> Value {
+        let mut m = Map::new();
+        m.insert("text".into(), Value::String(self.text.clone()));
+        if self.submit {
+            m.insert("submit".into(), Value::Bool(true));
+        }
+        if let Some(job) = &self.injected_job {
+            m.insert("injected_job".into(), Value::String(job.clone()));
+        }
+        Value::Object(m)
+    }
+}
+
+/// Sanitize draft text for persistence/re-injection: reject NUL bytes, strip bracketed-paste
+/// markers, cap at [`MAX_PENDING_INPUT_BYTES`].
+pub fn sanitize_pending_text(raw: &str) -> Option<String> {
+    if raw.is_empty() || raw.as_bytes().contains(&0) {
+        return None;
+    }
+    let mut cleaned = raw.to_owned();
+    const MARKERS: [&str; 4] = ["\x1b[200~", "\x1b[201~", "\u{9b}200~", "\u{9b}201~"];
+    while let Some(m) = MARKERS.iter().find(|m| cleaned.contains(**m)) {
+        cleaned = cleaned.replace(m, "");
+    }
+    if cleaned.is_empty() {
+        return None;
+    }
+    if cleaned.len() > MAX_PENDING_INPUT_BYTES {
+        let mut end = MAX_PENDING_INPUT_BYTES;
+        while end > 0 && !cleaned.is_char_boundary(end) {
+            end -= 1;
+        }
+        cleaned.truncate(end);
+    }
+    (!cleaned.is_empty()).then_some(cleaned)
+}
+
+/// Heuristic guard against persisting obvious credentials from manual clipboard pastes.
+pub fn looks_like_secret(text: &str) -> bool {
+    let upper = text.to_ascii_uppercase();
+    if upper.contains("BEGIN ") && upper.contains("PRIVATE KEY") {
+        return true;
+    }
+    for prefix in ["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "sk-", "AKIA"] {
+        if let Some(pos) = text.find(prefix) {
+            let tail = &text[pos + prefix.len()..];
+            let token_len = tail
+                .bytes()
+                .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                .count();
+            if token_len >= 16 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Pending injected input stored in `spec`, if any.
+pub fn pending_input_of(spec: &BlockSpec) -> Option<PendingInput> {
+    spec.meta
+        .get(META_PENDING_INPUT)
+        .and_then(PendingInput::from_json)
+}
 /// Per-spawn token authenticating env reports (a protected `ZENTERM_` name).
 pub const ENV_REPORT_TOKEN: &str = "ZENTERM_REPORT_TOKEN";
 /// Largest env delta persisted (serialized JSON bytes).
@@ -308,6 +416,12 @@ pub struct Opened {
     pub env: Option<EnvDelta>,
     /// The delta the running shell was spawned with (its reports are relative to it).
     pub base: Option<EnvDelta>,
+    /// Persisted unsubmitted injected input draft, if any.
+    pub pending_input: Option<PendingInput>,
+    /// Whether `pending_input` must be re-injected once the newly started process is ready.
+    pub restore_pending_input: bool,
+    /// `true` when this pane was spawned with an explicit `argv` command rather than a login shell.
+    pub is_argv: bool,
 }
 
 impl std::fmt::Debug for Opened {
@@ -340,6 +454,8 @@ impl Opened {
         pane.set_token(self.token.clone());
         pane.set_env_base(self.base.clone());
         pane.set_restore(self.resume.clone(), self.env.as_ref().map_or(0, |e| e.skipped));
+        pane.set_pending_input_state(self.pending_input.clone(), self.restore_pending_input);
+        pane.set_is_argv(self.is_argv);
         pane
     }
 
@@ -422,7 +538,9 @@ pub fn open(
         ));
     }
     let argv = cfg.argv_of.as_ref().and_then(|f| f(spec));
-    let had_state = [META_JOB, META_ENV, META_AGENT]
+    let is_argv = argv.is_some();
+    let pending_input = pending_input_of(spec);
+    let had_state = [META_JOB, META_ENV, META_AGENT, META_PENDING_INPUT]
         .iter()
         .any(|k| spec.meta.contains_key(*k));
     let durable = cfg.durable.as_ref().and_then(|d| match d.client() {
@@ -432,33 +550,113 @@ pub fn open(
             None
         }
     });
-    if let Some(jobs) = durable
-        && let Some(job_id) = spec.meta.get(META_JOB).and_then(Value::as_str)
-        && let Some(job) = jobs.live_job(job_id, &spec.block_id)
-    {
+    let existing_job = durable.and_then(|jobs| {
+        let by_meta = spec
+            .meta
+            .get(META_JOB)
+            .and_then(Value::as_str)
+            .and_then(|job_id| jobs.live_job(job_id, &spec.block_id));
+        if by_meta.is_some() {
+            return by_meta;
+        }
+        // Fallback: if `term:job` was stale or missing (e.g. crash between spawn and SQLite
+        // persistence), recover any live owned job already running for this block instead of
+        // spawning a duplicate.
+        let by_block = jobs.live_job_for_block(&spec.block_id);
+        if let Some(ref recovered) = by_block {
+            tracing::info!(
+                block = %spec.block_id,
+                job = %recovered.id,
+                stored_job = ?spec.meta.get(META_JOB).and_then(serde_json::Value::as_str),
+                "recovered live durable job by block_id"
+            );
+        }
+        by_block
+    });
+    if let (Some(jobs), Some(job)) = (durable, existing_job) {
         let program = job.cmd.first().cloned().unwrap_or_default();
         let shell = zenterm_shell_integration::detect_shell(&program);
-        match jobs.attach(&job, shell, size) {
-            Ok((backend, replay)) => {
-                return Ok(Opened {
-                    token: job
-                        .meta
-                        .get(crate::durable::TOKEN_KEY)
-                        .and_then(Value::as_str)
-                        .map(str::to_owned),
-                    backend: Box::new(backend),
-                    replay,
-                    job: Some(job.id),
-                    outcome: Outcome::Reattached,
-                    resume: None,
-                    env: None,
-                    base: job
-                        .meta
-                        .get(crate::durable::ENV_BASE_KEY)
-                        .and_then(EnvDelta::from_json),
-                });
+        const REATTACH_BACKOFFS: [Duration; 4] = [
+            Duration::from_millis(0),
+            Duration::from_millis(50),
+            Duration::from_millis(150),
+            Duration::from_millis(350),
+        ];
+        let mut last_err: Option<io::Error> = None;
+        let mut still_alive = true;
+        for (attempt, delay) in REATTACH_BACKOFFS.iter().enumerate() {
+            if !delay.is_zero() {
+                std::thread::sleep(*delay);
+                if jobs.live_job(&job.id, &spec.block_id).is_none() {
+                    still_alive = false;
+                    break;
+                }
             }
-            Err(e) => tracing::warn!(job = %job.id, error = %e, "reattach failed; respawning"),
+            match jobs.attach(&job, shell, size) {
+                Ok((backend, replay)) => {
+                    let restore_pending_input = pending_input
+                        .as_ref()
+                        .is_some_and(|p| p.injected_job.as_deref() != Some(job.id.as_str()));
+                    return Ok(Opened {
+                        token: job
+                            .meta
+                            .get(crate::durable::TOKEN_KEY)
+                            .and_then(Value::as_str)
+                            .map(str::to_owned),
+                        backend: Box::new(backend),
+                        replay,
+                        job: Some(job.id),
+                        outcome: Outcome::Reattached,
+                        resume: None,
+                        env: None,
+                        base: job
+                            .meta
+                            .get(crate::durable::ENV_BASE_KEY)
+                            .and_then(EnvDelta::from_json),
+                        pending_input,
+                        restore_pending_input,
+                        is_argv,
+                    });
+                }
+                Err(e) => {
+                    let retryable = matches!(
+                        e.kind(),
+                        io::ErrorKind::TimedOut
+                            | io::ErrorKind::Interrupted
+                            | io::ErrorKind::WouldBlock
+                            | io::ErrorKind::BrokenPipe
+                            | io::ErrorKind::ConnectionReset
+                            | io::ErrorKind::ConnectionAborted
+                            | io::ErrorKind::UnexpectedEof
+                    );
+                    tracing::warn!(
+                        block = %spec.block_id,
+                        job = %job.id,
+                        attempt = attempt + 1,
+                        retryable,
+                        error = %e,
+                        "reattach attempt failed"
+                    );
+                    last_err = Some(e);
+                    if !retryable {
+                        still_alive = jobs.live_job(&job.id, &spec.block_id).is_some();
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some(e) = last_err {
+            tracing::warn!(
+                block = %spec.block_id,
+                job = %job.id,
+                still_alive,
+                error = %e,
+                "reattach failed; respawning"
+            );
+        }
+        if still_alive {
+            // Never spawn a replacement while the old job is still alive and holding locks.
+            jobs.kill_and_remove_sync(&job.id);
         }
     }
 
@@ -510,8 +708,12 @@ pub fn open(
             .and_then(|job| jobs.attach(&job, shell, size))
         {
             Ok((backend, replay)) => {
+                let new_job_id = backend.job_id().to_owned();
+                let restore_pending_input = pending_input
+                    .as_ref()
+                    .is_some_and(|p| p.injected_job.as_deref() != Some(new_job_id.as_str()));
                 return Ok(Opened {
-                    job: Some(backend.job_id().to_owned()),
+                    job: Some(new_job_id),
                     backend: Box::new(backend),
                     replay,
                     token,
@@ -519,11 +721,15 @@ pub fn open(
                     resume,
                     base: env.clone(),
                     env,
+                    pending_input,
+                    restore_pending_input,
+                    is_argv,
                 });
             }
             Err(e) => tracing::warn!(error = %e, "durable spawn failed; using an in-process PTY"),
         }
     }
+    let restore_pending_input = pending_input.is_some();
     Ok(Opened {
         backend: Box::new(LocalPty::spawn(&spawn, shell)?),
         replay: Vec::new(),
@@ -533,6 +739,9 @@ pub fn open(
         resume,
         base: env.clone(),
         env,
+        pending_input,
+        restore_pending_input,
+        is_argv,
     })
 }
 
@@ -624,6 +833,14 @@ pub struct PaneRestore {
     notice: Option<String>,
     /// Restore toasts and resume typing happened (first ready prompt).
     settled: bool,
+    /// Unsubmitted injected input draft currently in the pane's input box (or awaiting restore).
+    pending_input: Option<PendingInput>,
+    /// Whether `pending_input` still needs to be re-injected into the current process.
+    restore_pending_input: bool,
+    /// True while a respawned shell is launching a resumed agent (`codex`/`opencode`/`zenpi`).
+    awaiting_agent_resume: bool,
+    /// True when this pane was spawned with an explicit `argv` command (e.g. agent launcher).
+    is_argv: bool,
 }
 
 const HINT_VARS: [&str; 4] = ["HOME", "USERPROFILE", "CLAUDE_CONFIG_DIR", "CODEX_HOME"];
@@ -648,6 +865,7 @@ impl PaneRestore {
             block: spec.block_id.to_string(),
             agent_persisted: spec.meta.get(META_AGENT).cloned(),
             prior_agent: agent_of(spec),
+            pending_input: pending_input_of(spec),
             env_hint,
             ..Self::default()
         };
@@ -679,7 +897,159 @@ impl PaneRestore {
     /// Queue the resume command / restore notice for the first ready prompt.
     pub fn set_restore(&mut self, resume: Option<ResumePlan>, skipped: u32) {
         self.pending_notice = compose_notice(resume.as_ref(), skipped);
+        self.awaiting_agent_resume = resume.is_some();
         self.pending_resume = resume;
+    }
+
+    /// Install the persisted pending injected input draft and whether this pane still needs to
+    /// re-inject it into the newly started process.
+    pub fn set_pending_input_state(&mut self, pending: Option<PendingInput>, needs_restore: bool) {
+        self.pending_input = pending;
+        self.restore_pending_input = needs_restore && self.pending_input.is_some();
+    }
+
+    /// Currently tracked unsubmitted injected input draft, if any.
+    pub fn pending_input(&self) -> Option<&PendingInput> {
+        self.pending_input.as_ref()
+    }
+
+    /// `true` when an unsubmitted injected draft is currently tracked for this pane.
+    pub fn has_pending_input(&self) -> bool {
+        self.pending_input.is_some()
+    }
+
+    /// `true` when the saved draft has not yet been re-injected into the current pane process.
+    pub fn needs_pending_input_restore(&self) -> bool {
+        self.restore_pending_input && self.pending_input.is_some()
+    }
+
+    /// `true` while a respawned shell pane is waiting for its resumed agent TUI to start.
+    pub fn is_awaiting_agent_resume(&self) -> bool {
+        self.awaiting_agent_resume
+    }
+
+    /// Record whether this pane runs an explicit `argv` command rather than a login shell.
+    pub fn set_is_argv(&mut self, is_argv: bool) {
+        self.is_argv = is_argv;
+    }
+
+    /// `true` when this pane runs an explicit `argv` command (e.g. a supervisor/agent wrapper).
+    pub fn is_argv(&self) -> bool {
+        self.is_argv
+    }
+
+    /// Record (or append to) an unsubmitted injected input draft and return the meta update to
+    /// persist into the workspace store.
+    pub fn record_injected(&mut self, text: &str, submit: bool, job: Option<&str>) -> Option<Effect> {
+        let piece = sanitize_pending_text(text)?;
+        let merged = match self.pending_input.take() {
+            Some(mut prev) => {
+                prev.text.push_str(&piece);
+                let text = sanitize_pending_text(&prev.text)?;
+                PendingInput {
+                    text,
+                    submit: submit || prev.submit,
+                    injected_job: job.map(str::to_owned).or(prev.injected_job),
+                }
+            }
+            None => PendingInput {
+                text: piece,
+                submit,
+                injected_job: job.map(str::to_owned),
+            },
+        };
+        let encoded = merged.to_json();
+        self.pending_input = Some(merged);
+        self.restore_pending_input = false;
+        Some(Self::meta(META_PENDING_INPUT, encoded))
+    }
+
+    /// Mark a pending draft as delivered to `job`: clears it if it was submitted (`Enter` sent),
+    /// otherwise records `injected_job` so subsequent crash reattaches will not double-paste it
+    /// while a later restart/respawn still restores it.
+    pub fn mark_pending_input_delivered(&mut self, job: Option<&str>, submitted: bool) -> Option<Effect> {
+        self.restore_pending_input = false;
+        if submitted {
+            return self.clear_pending_input();
+        }
+        let draft = self.pending_input.as_mut()?;
+        let new_job = job.map(str::to_owned);
+        if draft.injected_job == new_job && !draft.submit {
+            return None;
+        }
+        draft.injected_job = new_job;
+        draft.submit = false;
+        Some(Self::meta(META_PENDING_INPUT, draft.to_json()))
+    }
+
+    /// Clear any tracked pending injected draft and return the `null` meta removal effect.
+    pub fn clear_pending_input(&mut self) -> Option<Effect> {
+        self.restore_pending_input = false;
+        self.pending_input
+            .take()
+            .map(|_| Self::meta(META_PENDING_INPUT, Value::Null))
+    }
+
+    /// Observe outgoing user-typed/pasted bytes while a pending injected draft is active:
+    /// - plain Enter (`\r`, kitty unmodified Enter) or line cancel (`Ctrl+C`, `Ctrl+D`, `Ctrl+U`)
+    ///   clears the persisted draft so an already-submitted/cancelled prompt is never re-injected;
+    /// - Shift+Enter (`\n` / `\x1b[13;2u`) appends a newline;
+    /// - Backspace (`0x7f`/`0x08`) pops the last character (clearing if now empty);
+    /// - plain printable UTF-8 or bracketed paste (without `\r`) appends to the persisted draft.
+    ///
+    /// Does nothing when no pending injected draft is active (never records normal interactive
+    /// keystrokes or password prompts).
+    pub fn on_user_input_bytes(&mut self, bytes: &[u8], job: Option<&str>) -> Option<Effect> {
+        if self.pending_input.is_none() || bytes.is_empty() {
+            return None;
+        }
+        // Strip bracketed-paste framing if present so edits/pastes merge cleanly.
+        let inner = bytes
+            .strip_prefix(b"\x1b[200~")
+            .and_then(|b| b.strip_suffix(b"\x1b[201~"))
+            .unwrap_or(bytes);
+        let is_bracketed = inner.len() != bytes.len();
+
+        // Modified Shift+Enter inserts a newline inside agent composers instead of submitting.
+        if !is_bracketed && (inner == b"\n" || inner == b"\x1b[13;2u") {
+            return self.record_injected("\n", false, job);
+        }
+        // Plain Enter or cancel/kill-line clears the pending draft.
+        if !is_bracketed
+            && (inner == b"\x1b[13;1u" || inner.iter().any(|&b| matches!(b, b'\r' | 0x03 | 0x04 | 0x15)))
+        {
+            return self.clear_pending_input();
+        }
+        // Single Backspace / DEL removes the last character from the draft.
+        if !is_bracketed && inner.iter().all(|&b| b == 0x7f || b == 0x08) {
+            let draft = self.pending_input.as_mut()?;
+            for _ in 0..inner.len() {
+                draft.text.pop();
+            }
+            if draft.text.is_empty() {
+                return self.clear_pending_input();
+            }
+            draft.injected_job = job.map(str::to_owned).or(draft.injected_job.take());
+            return Some(Self::meta(META_PENDING_INPUT, draft.to_json()));
+        }
+        // Ignore arbitrary escape / control sequences (arrows, home/end, function keys).
+        if inner.contains(&0x1b) {
+            return None;
+        }
+        if let Ok(text) = std::str::from_utf8(inner) {
+            let safe_text = text
+                .chars()
+                .all(|c| !c.is_control() || c == '\t' || (is_bracketed && (c == '\n' || c == '\r')));
+            if safe_text && !text.is_empty() {
+                let normalized = if is_bracketed {
+                    text.replace("\r\n", "\n").replace('\r', "\n")
+                } else {
+                    text.to_owned()
+                };
+                return self.record_injected(&normalized, false, job);
+            }
+        }
+        None
     }
 
     /// The last restore notice shown (`Resumed claude session 0b7c2a3e …`).
@@ -784,6 +1154,7 @@ impl PaneRestore {
                 return out;
             }
         }
+        self.awaiting_agent_resume = false;
         self.tracker = None;
         self.prior_agent = None;
         if self.agent_persisted.take().is_some() {
@@ -929,5 +1300,156 @@ mod tests {
         );
         assert_eq!(r.on_ready(), vec![PaneRestore::meta(META_AGENT, Value::Null)]);
         assert!(r.on_ready().is_empty(), "nothing more to clear or type");
+    }
+
+    #[test]
+    fn pending_input_roundtrip_edits_and_job_idempotency() {
+        let mut spec = BlockSpec::new("blk-draft".into(), "term");
+        let mut r = PaneRestore::from_spec(&spec);
+        // Normal typing when no draft is active is never recorded (protects password prompts).
+        assert!(r.on_user_input_bytes(b"hunter2", Some("job-1")).is_none());
+        assert!(!r.has_pending_input());
+
+        // Inject without Enter -> persisted with injected_job.
+        let fx = r
+            .record_injected("round 1\x1b[201~ fix", false, Some("job-1"))
+            .expect("meta");
+        let Effect::Meta(map) = fx else {
+            panic!("expected Meta")
+        };
+        merge_meta(&mut spec, &map);
+        let decoded = pending_input_of(&spec).expect("persisted draft");
+        assert_eq!(decoded.text, "round 1 fix");
+        assert!(!decoded.submit);
+        assert_eq!(decoded.injected_job.as_deref(), Some("job-1"));
+
+        // User edits: Shift+Enter adds newline, typing appends, Backspace removes last char.
+        assert!(r.on_user_input_bytes(b"\n", Some("job-1")).is_some());
+        assert!(r.on_user_input_bytes(b"ok!", Some("job-1")).is_some());
+        let fx_bs = r.on_user_input_bytes(b"\x7f", Some("job-1")).expect("bs");
+        let Effect::Meta(map2) = fx_bs else {
+            panic!("expected Meta")
+        };
+        merge_meta(&mut spec, &map2);
+        assert_eq!(pending_input_of(&spec).unwrap().text, "round 1 fix\nok");
+
+        // Enter clears draft so an already-submitted prompt is never re-injected.
+        let fx_cr = r.on_user_input_bytes(b"\r", Some("job-1")).expect("clear");
+        let Effect::Meta(map3) = fx_cr else {
+            panic!("expected Meta")
+        };
+        assert_eq!(map3.get(META_PENDING_INPUT), Some(&Value::Null));
+        assert!(!r.has_pending_input());
+
+        // Ctrl+C / Ctrl+U also clear.
+        r.record_injected("draft2", false, Some("job-1"));
+        assert!(r.on_user_input_bytes(b"\x03", Some("job-1")).is_some());
+        assert!(!r.has_pending_input());
+        r.record_injected("draft3", false, Some("job-1"));
+        assert!(r.on_user_input_bytes(b"\x15", Some("job-1")).is_some());
+        assert!(!r.has_pending_input());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_recovers_live_job_by_block_id_when_meta_job_stale_or_missing() {
+        use zenterm_durable_job::{JobServer, JobServerConfig};
+
+        let dir = tempfile::tempdir().expect("tmp");
+        let sock = dir.path().join("jobs.sock");
+        let _srv = JobServer::bind(JobServerConfig::new(&sock))
+            .expect("bind")
+            .start()
+            .expect("start");
+        let jobs = crate::durable::DurableJobs::new(&sock);
+        let cfg = RestoreConfig {
+            durable: Some(Arc::clone(&jobs)),
+            shell: Some("/bin/sh".into()),
+            argv_of: Some(Arc::new(|_| {
+                Some(vec!["/bin/sh".into(), "-c".into(), "exec sleep 30".into()])
+            })),
+            resume_agents: false,
+        };
+        let mut spec = BlockSpec::new("blk-stale".into(), "term").with_cwd(dir.path().to_string_lossy());
+        let first = open(&cfg, &spec, GridSize::default(), None).expect("first open");
+        let first_job = first.job.clone().expect("job id");
+        assert_eq!(first.outcome, Outcome::Spawned);
+        // Simulate view hibernation while `spec.meta["term:job"]` was NEVER updated (stale/missing).
+        drop(first);
+        spec.meta
+            .insert(META_JOB.into(), Value::String("job-old-dead".into()));
+        let second = open(&cfg, &spec, GridSize::default(), None).expect("second open");
+        assert_eq!(
+            second.outcome,
+            Outcome::Reattached,
+            "must recover live job by block_id"
+        );
+        assert_eq!(second.job.as_deref(), Some(first_job.as_str()));
+        // Initial meta must heal the stale `term:job` back to `first_job`.
+        assert_eq!(
+            second.initial_meta(&spec).get(META_JOB),
+            Some(&Value::String(first_job.clone()))
+        );
+        drop(second);
+        jobs.close_all();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_sets_restore_pending_input_only_when_job_changed() {
+        use zenterm_durable_job::{JobServer, JobServerConfig};
+
+        let dir = tempfile::tempdir().expect("tmp");
+        let sock = dir.path().join("jobs.sock");
+        let _srv = JobServer::bind(JobServerConfig::new(&sock))
+            .expect("bind")
+            .start()
+            .expect("start");
+        let jobs = crate::durable::DurableJobs::new(&sock);
+        let cfg = RestoreConfig {
+            durable: Some(Arc::clone(&jobs)),
+            shell: Some("/bin/sh".into()),
+            argv_of: Some(Arc::new(|_| {
+                Some(vec!["/bin/sh".into(), "-c".into(), "exec sleep 30".into()])
+            })),
+            resume_agents: false,
+        };
+        let mut spec = BlockSpec::new("blk-pend".into(), "term").with_cwd(dir.path().to_string_lossy());
+        let first = open(&cfg, &spec, GridSize::default(), None).expect("spawn");
+        let job1 = first.job.clone().expect("job1");
+        spec.meta.insert(META_JOB.into(), Value::String(job1.clone()));
+        spec.meta.insert(
+            META_PENDING_INPUT.into(),
+            PendingInput {
+                text: "keep this prompt".into(),
+                submit: false,
+                injected_job: Some(job1.clone()),
+            }
+            .to_json(),
+        );
+        drop(first);
+
+        // Crash & reattach to same live job -> draft already live in input box, do NOT re-inject.
+        let reattached = open(&cfg, &spec, GridSize::default(), None).expect("reattach");
+        assert_eq!(reattached.outcome, Outcome::Reattached);
+        assert!(!reattached.restore_pending_input);
+        assert_eq!(
+            reattached.pending_input.as_ref().map(|p| p.text.as_str()),
+            Some("keep this prompt")
+        );
+        drop(reattached);
+
+        // Normal quit (all jobs closed) + restart -> new job spawned -> MUST re-inject draft.
+        jobs.close_all();
+        let respawned = open(&cfg, &spec, GridSize::default(), None).expect("respawn");
+        assert_eq!(respawned.outcome, Outcome::Respawned);
+        assert_ne!(respawned.job.as_deref(), Some(job1.as_str()));
+        assert!(respawned.restore_pending_input);
+        assert_eq!(
+            respawned.pending_input.as_ref().map(|p| p.text.as_str()),
+            Some("keep this prompt")
+        );
+        drop(respawned);
+        jobs.close_all();
     }
 }

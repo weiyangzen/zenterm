@@ -78,6 +78,10 @@ pub fn is_owned(job: &Job) -> bool {
 }
 
 /// Shared handle on the durable job holder (see the module docs).
+/// Lookup callback returning each existing block's authoritative `term:job` id, if any.
+pub type ActiveBlockJobsLookup<'a> =
+    &'a dyn Fn(&[BlockId]) -> anyhow::Result<HashMap<BlockId, Option<String>>>;
+
 pub struct DurableJobs {
     socket: PathBuf,
     client: Mutex<Option<Arc<JobClient>>>,
@@ -128,6 +132,29 @@ impl DurableJobs {
         let job = self.client().ok()?.job(job_id).ok()?;
         let alive = matches!(job.status, JobStatus::Running | JobStatus::Detached);
         (alive && is_owned(&job) && job_block(&job).as_deref() == Some(block.as_str())).then_some(job)
+    }
+
+    /// Fallback lookup: find the newest live owned job currently held for `block` in the job
+    /// holder, even if `spec.meta["term:job"]` was stale or missing (e.g. after a crash right
+    /// between `spawn` and persisting `term:job`).
+    pub fn live_job_for_block(&self, block: &BlockId) -> Option<Job> {
+        let jobs = self.client().ok()?.list_jobs().ok()?;
+        jobs.into_iter()
+            .filter(|job| {
+                matches!(job.status, JobStatus::Running | JobStatus::Detached)
+                    && is_owned(job)
+                    && job_block(job).as_deref() == Some(block.as_str())
+            })
+            .max_by(|a, b| a.created_ms.cmp(&b.created_ms).then_with(|| a.id.cmp(&b.id)))
+    }
+
+    /// Synchronously kill `job_id` and wait (bounded) to remove its record from the holder.
+    /// Used before a fallback respawn so an unattachable job can never linger as an orphan
+    /// holding child process locks.
+    pub fn kill_and_remove_sync(&self, job_id: &str) {
+        if let Ok(c) = self.client() {
+            kill_and_remove(&c, job_id, CLOSE_WAIT);
+        }
     }
 
     /// Start `spawn` as a job for `block` (detached until attached); `meta` is stored with
@@ -245,6 +272,73 @@ impl DurableJobs {
     /// store". Returns how many jobs were removed.
     pub fn reap_orphans(&self, keep: &dyn Fn(&BlockId) -> bool) -> usize {
         self.reap(&|job: &Job| job_block(job).is_some_and(|b| keep(&BlockId::new(b))))
+    }
+
+    /// Batched orphan reaper that also cleans up superseded detached jobs:
+    /// - any owned job whose block no longer exists in `active`;
+    /// - any owned exited job;
+    /// - any owned `Detached` job whose block DOES exist AND whose authoritative `term:job` in
+    ///   `active` points to a *different* job that is currently live in the holder and at least
+    ///   as new (`job.created_ms <= active_job.created_ms`).
+    ///
+    /// If `active` returns `Err`, no live job is reaped.
+    pub fn reap_orphans_with_active(&self, active: ActiveBlockJobsLookup<'_>) -> usize {
+        let Ok(c) = self.client() else { return 0 };
+        let Ok(jobs) = c.list_jobs() else { return 0 };
+        let owned: Vec<&Job> = jobs.iter().filter(|j| is_owned(j)).collect();
+        if owned.is_empty() {
+            return 0;
+        }
+        let mut live_created: HashMap<&str, i64> = HashMap::new();
+        let mut live_blocks: Vec<BlockId> = Vec::new();
+        for job in &owned {
+            if !matches!(job.status, JobStatus::Exited { .. }) {
+                live_created.insert(job.id.as_str(), job.created_ms);
+                if let Some(b) = job_block(job) {
+                    live_blocks.push(BlockId::new(b));
+                }
+            }
+        }
+        let present = if live_blocks.is_empty() {
+            Some(HashMap::new())
+        } else {
+            active(&live_blocks).ok()
+        };
+        let mut n = 0;
+        for job in owned {
+            let exited = matches!(job.status, JobStatus::Exited { .. });
+            let (orphan, superseded) = match &present {
+                Some(map) => match job_block(job).map(BlockId::new) {
+                    None => (true, false),
+                    Some(bid) => match map.get(&bid) {
+                        None => (true, false),
+                        Some(Some(auth_id))
+                            if auth_id != &job.id
+                                && matches!(job.status, JobStatus::Detached)
+                                && live_created
+                                    .get(auth_id.as_str())
+                                    .is_some_and(|&auth_ms| job.created_ms <= auth_ms) =>
+                        {
+                            tracing::warn!(
+                                job = %job.id,
+                                active_job = %auth_id,
+                                block = %bid,
+                                "reaping superseded detached orphan job"
+                            );
+                            (false, true)
+                        }
+                        Some(_) => (false, false),
+                    },
+                },
+                // When unsure (SQLite busy), keep live jobs: reaping is destructive.
+                None => (false, false),
+            };
+            if exited || orphan || superseded {
+                kill_and_remove(&c, &job.id, CLOSE_WAIT);
+                n += 1;
+            }
+        }
+        n
     }
 
     /// Batched variant of [`Self::reap_orphans`] (`MST-018`): passes all owned live job
@@ -647,5 +741,69 @@ mod tests {
         assert!(c.job(&b.id).is_err() && c.job(&a.id).is_ok());
         assert_eq!(jobs.close_all(), 1);
         assert!(c.job(&a.id).is_err());
+    }
+
+    #[test]
+    fn live_job_for_block_and_kill_and_remove_sync() {
+        let (d, _srv, jobs) = server();
+        let blk = BlockId::new("blk-recover");
+        let a = jobs
+            .spawn(&sh(d.path(), "sleep 30"), &blk, Default::default())
+            .expect("spawn");
+        let found = jobs.live_job_for_block(&blk).expect("found by block");
+        assert_eq!(found.id, a.id);
+        assert!(jobs.live_job_for_block(&BlockId::new("blk-other")).is_none());
+        jobs.kill_and_remove_sync(&a.id);
+        assert!(jobs.live_job_for_block(&blk).is_none());
+    }
+
+    #[test]
+    fn reap_orphans_with_active_reaps_deleted_and_superseded_detached_jobs() {
+        let (d, _srv, jobs) = server();
+        let blk_keep = BlockId::new("blk-keep");
+        let blk_drop = BlockId::new("blk-drop");
+        let blk_sup = BlockId::new("blk-superseded");
+
+        let keep = jobs
+            .spawn(&sh(d.path(), "sleep 30"), &blk_keep, Default::default())
+            .expect("spawn keep");
+        let drop_job = jobs
+            .spawn(&sh(d.path(), "sleep 30"), &blk_drop, Default::default())
+            .expect("spawn drop");
+        let old_sup = jobs
+            .spawn(&sh(d.path(), "sleep 30"), &blk_sup, Default::default())
+            .expect("spawn old_sup");
+        std::thread::sleep(Duration::from_millis(5));
+        let newer = jobs
+            .spawn(
+                &sh(d.path(), "sleep 30"),
+                &BlockId::new("blk-newer"),
+                Default::default(),
+            )
+            .expect("spawn newer");
+
+        let reaped = jobs.reap_orphans_with_active(&|_| {
+            let mut m = HashMap::new();
+            m.insert(blk_keep.clone(), Some(keep.id.clone()));
+            m.insert(blk_sup.clone(), Some(newer.id.clone()));
+            m.insert(BlockId::new("blk-newer"), Some(newer.id.clone()));
+            Ok(m)
+        });
+        assert_eq!(
+            reaped, 2,
+            "must reap both deleted-block and superseded-detached jobs"
+        );
+        let c = jobs.client().expect("client");
+        assert!(c.job(&keep.id).is_ok(), "active block job must stay alive");
+        assert!(
+            c.job(&newer.id).is_ok(),
+            "newer authoritative job must stay alive"
+        );
+        assert!(c.job(&drop_job.id).is_err(), "deleted block job must be reaped");
+        assert!(
+            c.job(&old_sup.id).is_err(),
+            "superseded detached job must be reaped"
+        );
+        assert_eq!(jobs.close_all(), 2);
     }
 }

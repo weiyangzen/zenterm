@@ -31,6 +31,7 @@ alacritty_terminal = { version = "0.26", default-features = false }
 parking_lot = "0.12"
 thread-priority = "3.1"
 tempfile = "3.27.0"
+serde_json = "1.0.154"
 
 [profile.dev.package."*"]
 opt-level = 1

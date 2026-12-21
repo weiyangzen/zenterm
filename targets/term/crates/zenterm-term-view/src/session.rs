@@ -190,6 +190,9 @@ impl TermSession {
     pub fn shell_state(&self) -> &ShellState {
         &self.state
     }
+    pub fn is_ready(&self) -> bool {
+        matches!(self.state, ShellState::Ready)
+    }
     pub fn cwd(&self) -> Option<&str> {
         self.cwd.as_deref()
     }
@@ -480,18 +483,10 @@ impl TermSession {
 /// Maximum UTF-8 payload size accepted by [`prepare_inject_input`] (`V141` §1.4).
 pub const MAX_INJECT_BYTES: usize = 256 * 1024;
 
-/// Sanitizes and frames an explicit `BlockCommand::InjectInput` payload.
-///
-/// Enforces Threat Model T-05/T-07 hygiene:
-/// - Rejects NUL bytes and payloads exceeding [`MAX_INJECT_BYTES`].
-/// - Strips embedded `\x1b[200~` and `\x1b[201~` bracketed-paste escape sequences.
-/// - Wraps non-empty text in `\x1b[200~...\x1b[201~]` when `bracketed` is active, returning
-///   `(bytes, send_trailing_enter)` so the caller can send `\r` as a separate write after the
-///   paste closes.
-pub fn prepare_inject_input(text: &str, enter: bool, bracketed: bool) -> Result<(Vec<u8>, bool), HostError> {
-    if text.is_empty() && !enter {
-        return Err(HostError::Refused("inject payload cannot be empty".into()));
-    }
+/// Sanitize an injected text payload under Threat Model T-05/T-07 hygiene:
+/// rejects NUL bytes and payloads exceeding [`MAX_INJECT_BYTES`], and strips embedded
+/// bracketed-paste start/end escape markers.
+pub fn sanitize_inject_text(text: &str) -> Result<String, HostError> {
     if text.len() > MAX_INJECT_BYTES {
         return Err(HostError::Refused(format!(
             "inject payload exceeds {MAX_INJECT_BYTES} bytes"
@@ -505,6 +500,22 @@ pub fn prepare_inject_input(text: &str, enter: bool, bracketed: bool) -> Result<
     while let Some(m) = MARKERS.iter().find(|m| cleaned.contains(**m)) {
         cleaned = cleaned.replace(m, "");
     }
+    Ok(cleaned)
+}
+
+/// Sanitizes and frames an explicit `BlockCommand::InjectInput` payload.
+///
+/// Enforces Threat Model T-05/T-07 hygiene:
+/// - Rejects NUL bytes and payloads exceeding [`MAX_INJECT_BYTES`].
+/// - Strips embedded `\x1b[200~` and `\x1b[201~` bracketed-paste escape sequences.
+/// - Wraps non-empty text in `\x1b[200~...\x1b[201~]` when `bracketed` is active, returning
+///   `(bytes, send_trailing_enter)` so the caller can send `\r` as a separate write after the
+///   paste closes.
+pub fn prepare_inject_input(text: &str, enter: bool, bracketed: bool) -> Result<(Vec<u8>, bool), HostError> {
+    if text.is_empty() && !enter {
+        return Err(HostError::Refused("inject payload cannot be empty".into()));
+    }
+    let cleaned = sanitize_inject_text(text)?;
     if cleaned.is_empty() {
         return if enter {
             Ok((b"\r".to_vec(), false))
@@ -524,16 +535,20 @@ pub fn prepare_inject_input(text: &str, enter: bool, bracketed: bool) -> Result<
 /// - `Some(msg)`: genuine security event surfaced once per kind per pane as a specific warning.
 pub fn blocked_toast_message(kind: BlockedKind) -> Option<&'static str> {
     match kind {
-        // Routine TUI startup/theme/capability probes (e.g. codex, claude, neovim, omp).
+        // Routine TUI startup/theme/capability probes (e.g. codex, neovim, omp) and passive
+        // disallowed OSC 8 hyperlink schemes (`file://`, `vscode://`, `cursor://`, etc. emitted
+        // routinely by coding agents, `ls --hyperlink`, `rg`, `rustc`). `zenterm-vt` still strips
+        // every disallowed OSC 8 link to inert plain text under Threat Model T-03; surfacing a
+        // warning toast on every pane redraw/tab wake only creates toast spam.
         BlockedKind::ColorQuery
         | BlockedKind::Decrqss
         | BlockedKind::StringSequence
         | BlockedKind::CsiWindowReport
-        | BlockedKind::Osc7Invalid => None,
-        // Genuine security events that deserve an explicit warning toast.
+        | BlockedKind::Osc7Invalid
+        | BlockedKind::Osc8Scheme => None,
+        // Genuine active security events that deserve an explicit warning toast.
         BlockedKind::Osc52Read => Some("Blocked clipboard read (OSC 52)"),
         BlockedKind::Osc52Oversize => Some("Blocked oversized clipboard write (OSC 52)"),
-        BlockedKind::Osc8Scheme => Some("Blocked unsafe hyperlink scheme (OSC 8)"),
         BlockedKind::TitleReport => Some("Blocked title readback request (CSI 20/21t)"),
         BlockedKind::ZtVerbDenied => Some("Blocked unauthorized zt command"),
         BlockedKind::ControlCharsInOsc => Some("Blocked malformed OSC control sequence"),
@@ -798,6 +813,38 @@ mod tests {
             .collect();
         assert_eq!(toasts_title.len(), 1, "CSI 21t must emit exactly one toast");
         assert!(toasts_title[0].message.contains("CSI 20/21t"));
+    }
+
+    #[test]
+    fn codex_file_and_editor_osc8_hyperlinks_stripped_without_toast_spam() {
+        use zenterm_vt::{SanitizerPolicy, Terminal};
+
+        let mut term = Terminal::new(24, 80, 1000, SanitizerPolicy::default());
+        let mut sess = session(ShellKind::Zsh);
+        let burst = concat!(
+            "\x1b]8;;file:///Users/mac/renders/main.png\x07main.png\x1b]8;;\x07 ",
+            "\x1b]8;;vscode://file/tmp/a.rs\x07a.rs\x1b]8;;\x07 ",
+            "\x1b]8;;javascript:alert(1)\x07click\x1b]8;;\x07"
+        );
+        let signals = term.advance(burst.as_bytes());
+        assert_eq!(
+            signals
+                .iter()
+                .filter(|s| matches!(s, TermSignal::Blocked(BlockedKind::Osc8Scheme)))
+                .count(),
+            3,
+            "zenterm-vt must still strip and signal all 3 disallowed OSC 8 links under T-03"
+        );
+        assert_eq!(term.hyperlink_at(0, 0), None);
+        assert_eq!(term.hyperlink_at(0, 10), None);
+        assert_eq!(term.hyperlink_at(0, 16), None);
+        assert_eq!(term.line_text(0), "main.png a.rs click");
+        let fx = sess.on_signals(signals);
+        let toasts: Vec<_> = fx.iter().filter(|e| matches!(e, Effect::Toast(_))).collect();
+        assert!(
+            toasts.is_empty(),
+            "passive stripped OSC 8 links must not spam pane toasts: {toasts:?}"
+        );
     }
 
     #[test]
