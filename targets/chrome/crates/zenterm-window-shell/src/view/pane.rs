@@ -6,12 +6,12 @@ use super::colors::Colors;
 use super::icons::{Icon, icon};
 use super::{DraggedPane, WindowShell};
 use gpui::{
-    AnyElement, App, BorderStyle, BoxShadow, Context, Entity, FontWeight, Hsla, IntoElement, ParentElement,
-    Pixels, Point, Render, SharedString, Styled, Window, canvas, div, point, prelude::*, px, quad,
-    transparent_black,
+    AnyElement, App, BorderStyle, BoxShadow, Context, Entity, FontWeight, Hsla, IntoElement, MouseButton,
+    ParentElement, Pixels, Point, Render, SharedString, Styled, Window, canvas, div, point, prelude::*, px,
+    quad, transparent_black,
 };
 use zenterm_layout::Rect;
-use zenterm_view_api::{BlockHeader, BlockId, DesignTokens};
+use zenterm_view_api::{BlockHeader, BlockId, DesignTokens, view_kind};
 
 /// Per-pane render inputs.
 pub(crate) struct PaneProps {
@@ -77,7 +77,7 @@ impl WindowShell {
         let id = p.block.to_string();
         let group: SharedString = format!("pane-{id}").into();
 
-        let header_el = self.render_header(&p, &header, kind_icon, radius, &group, cx);
+        let header_el = self.render_header(&p, &kind, &header, kind_icon, radius, &group, cx);
         let body = div()
             .flex_1()
             .min_h_0()
@@ -117,9 +117,11 @@ impl WindowShell {
             .into_any_element()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_header(
         &self,
         p: &PaneProps,
+        kind: &str,
         header: &BlockHeader,
         kind_icon: Icon,
         radius: f32,
@@ -221,6 +223,7 @@ impl WindowShell {
             let pin = self.header_button(
                 &format!("pin-{id}"),
                 Icon::Pin,
+                "Pin pane to layout",
                 true,
                 group,
                 cx,
@@ -228,11 +231,16 @@ impl WindowShell {
             );
             buttons = buttons.child(pin);
         }
+        // Keep `×` always visible on focused panes, overlays, and interactive right-rail
+        // tool/widget panes (`files`, `hosts`, `tunnels`, `snippets`, `sysinfo`, `processes`,
+        // `preview`, `settings`) while keeping `ignore_hover` golden renders unchanged.
+        let close_pinned = active || p.overlay || (!self.style.ignore_hover && kind != view_kind::TERM);
         let block = p.block.clone();
         let close = self.header_button(
             &format!("close-{id}"),
             Icon::Close,
-            active || p.overlay,
+            "Close pane",
+            close_pinned,
             group,
             cx,
             move |this, window, cx| this.close_block(&block, window, cx),
@@ -283,10 +291,12 @@ impl WindowShell {
 
     /// A 16 px header icon button (hover surface, always visible when `pinned`, otherwise
     /// revealed on pane hover so labels never shift).
+    #[allow(clippy::too_many_arguments)]
     fn header_button(
         &self,
         id: &str,
         glyph: Icon,
+        tip: &'static str,
         pinned: bool,
         group: &SharedString,
         cx: &mut Context<Self>,
@@ -295,13 +305,17 @@ impl WindowShell {
         let c = &self.colors;
         let hover = !self.style.ignore_hover;
         let s = &self.tokens.spacing;
+        let debug_id = id.to_owned();
+        let (tip_colors, tip_tokens) = (self.colors.clone(), self.tokens.clone());
         div()
             .id(SharedString::from(id.to_owned()))
+            .debug_selector(move || debug_id.clone())
             .size(px(s.lg))
             .flex()
             .items_center()
             .justify_center()
             .rounded(px(s.xs))
+            .cursor_pointer()
             .when(hover, |d| d.hover(|d| d.bg(c.hover)))
             .when(!pinned, |d| {
                 // Without pointer hover (golden renders) unpinned buttons stay hidden, as
@@ -309,7 +323,18 @@ impl WindowShell {
                 d.invisible()
                     .when(hover, |d| d.group_hover(group.clone(), |d| d.visible()))
             })
-            .child(icon(glyph, s.sm + s.xxs, c.text_muted))
+            .child(icon(
+                glyph,
+                s.sm + s.xxs,
+                if pinned { c.text_secondary } else { c.text_muted },
+            ))
+            .when(hover, |d| {
+                d.tooltip(move |_window, cx| {
+                    TooltipView::build(tip.into(), tip_colors.clone(), tip_tokens.clone(), cx).into()
+                })
+            })
+            // Prevent the parent header's `.on_drag(...)` from hijacking clicks on `×` / `Pin`.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 on_click(this, window, cx);

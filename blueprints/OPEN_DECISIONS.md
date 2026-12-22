@@ -131,3 +131,11 @@
 
 - **Operator Ruling (`2026-12-09`)**: Both **iOS/Android mobile apps** and **Team Vaults (RBAC / E2EE sharing)** are explicitly included in the long-term roadmap (`v3.0.0`).
 - **Day-1 Architectural Constraint (`v1.5.0`)**: `zenterm-vault` and `zenterm-conn` MUST be pure-Rust, UI-free, UniFFI-ready crates from `PLT-014`/`PLT-015`, using `vault_id`, UUIDv7 IDs, CRDT `(updated_ms, rev, deleted_ms)` tombstones, and per-vault envelope encryption (DEK wrapped by KEK) so mobile apps and self-hostable E2EE Team Vault sync plug in later with zero schema rewrite.
+
+---
+
+## DEC-17 — `Freeform / Preset / Dashboard` Page Mode Redesign (`b3ehive v3.3`) — **[OPEN FOR DISCUSSION]**
+
+- **Status (`2026-12-22`, `v1.8.2`)**: The top-right floating `Freeform | Preset | Dashboard` switcher pill has been hidden in `v1.8.2` because (1) it directly overlapped the top-right pane's `×` close button (blocking closing panes opened from the right widget rail), and (2) the three-mode interaction model has unresolved scope, slot-binding, overlay, and state-authority conflicts.
+- **Discussion Blueprint**: See [`blueprints/V182_B3EHIVE_V33_MODES_DISCUSSION.md`](V182_B3EHIVE_V33_MODES_DISCUSSION.md) for the full 5-flaw forensic audit and structured **Q1–Q4** options (`Dashboard` scope, `Preset` as one-shot `LayoutState` templates vs persistent slots, non-overlapping chrome placement, and `zenpi` synergy continuity).
+- **Guardrail Active Until Locked**: Persisted tabs loaded from `zenterm.db` default cleanly to `PageViewMode::Freeform` so no user is trapped in a hidden mode; underlying `zenterm-layout` preset math and `zt agents` / `zt dag` CLI contracts remain intact.

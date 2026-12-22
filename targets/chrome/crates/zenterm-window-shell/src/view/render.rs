@@ -602,7 +602,6 @@ impl WindowShell {
                 )
             })
             .when(empty, |d| d.child(self.render_empty(cx)))
-            .child(self.render_mode_switcher(cx))
             .child(toasts)
             .into_any_element()
     }
@@ -624,7 +623,7 @@ impl WindowShell {
         div()
             .id("virtual-canvas-hud")
             .absolute()
-            .top(px(s.sm))
+            .bottom(px(s.sm))
             .right(px(s.md))
             .h(px(26.0))
             .px(px(s.sm))

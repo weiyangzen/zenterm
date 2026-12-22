@@ -51,7 +51,7 @@ impl WindowShell {
         let mut settings = None;
         for (ix, item) in self.rail_items.iter().enumerate() {
             let active = focused_kind.as_deref() == Some(item.view.as_str());
-            let el = self.rail_button(ix, item.icon, item.label.clone(), active, cx);
+            let el = self.rail_button(ix, &item.view, item.icon, item.label.clone(), active, cx);
             if item.view == SETTINGS_KIND {
                 settings = Some(el);
             } else {
@@ -80,6 +80,7 @@ impl WindowShell {
     fn rail_button(
         &self,
         ix: usize,
+        view_kind: &str,
         glyph: Icon,
         label: SharedString,
         active: bool,
@@ -91,8 +92,10 @@ impl WindowShell {
         let s = &t.spacing;
         let inset = (t.geometry.widget_rail_width - BUTTON) / 2.0;
         let (tip_colors, tip_tokens) = (self.colors.clone(), self.tokens.clone());
+        let debug_id = format!("rail-item-{view_kind}");
         div()
             .id(("rail-item", ix))
+            .debug_selector(move || debug_id.clone())
             .relative()
             .size(px(BUTTON))
             .flex()

@@ -58,7 +58,9 @@ impl WindowShell {
         self.apply_mode_op_for_tab(None, op, window, cx)
     }
 
-    /// Compact mode pill strip anchored at top-right of the canvas (`Freeform | Preset | Dashboard`).
+    /// Compact mode pill strip (`Freeform | Preset | Dashboard`), hidden from the UI pending
+    /// `b3ehive v3.3` architecture review (`blueprints/V182_B3EHIVE_V33_MODES_DISCUSSION.md`).
+    #[allow(dead_code)]
     pub(super) fn render_mode_switcher(&self, cx: &mut Context<Self>) -> AnyElement {
         let syn = self.core.active_synergy();
         let t = &self.tokens;
@@ -324,7 +326,6 @@ impl WindowShell {
             .overflow_hidden()
             .bg(c.window_bg)
             .children(children)
-            .child(self.render_mode_switcher(cx))
             .child(toasts)
             .into_any_element()
     }

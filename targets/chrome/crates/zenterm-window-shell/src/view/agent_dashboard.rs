@@ -562,7 +562,6 @@ impl WindowShell {
                     .children(empty_dash),
             )
             .children(drawer)
-            .child(self.render_mode_switcher(cx))
             .child(toasts)
             .into_any_element()
     }

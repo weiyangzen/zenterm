@@ -342,11 +342,15 @@ impl ShellCore {
         for orphan in rows.into_keys() {
             store.delete_block(&orphan)?;
         }
-        let synergy = tab
+        let mut synergy = tab
             .meta
             .get(TAB_SYNERGY_META_KEY)
             .and_then(|v| serde_json::from_value::<TabSynergyState>(v.clone()).ok())
             .unwrap_or_default();
+        // Preset / Dashboard switcher UI is hidden pending b3ehive v3.3 redesign
+        // (`blueprints/V182_B3EHIVE_V33_MODES_DISCUSSION.md`); always open persisted tabs
+        // in Freeform so no tab saved in v1.8.0/v1.8.1 gets trapped without a switcher.
+        synergy.mode = PageViewMode::Freeform;
         Ok(Some(TabPanes {
             layout,
             specs,
