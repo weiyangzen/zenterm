@@ -76,10 +76,11 @@ pub fn init(cx: &mut App) {
         cx.bind_keys([
             KeyBinding::new("ctrl-shift-c", Copy, ctx),
             KeyBinding::new("cmd-c", Copy, ctx),
-            KeyBinding::new("ctrl-v", Paste, ctx),
+            KeyBinding::new("copy", Copy, ctx),
             KeyBinding::new("ctrl-shift-v", Paste, ctx),
             KeyBinding::new("shift-insert", Paste, ctx),
             KeyBinding::new("cmd-v", Paste, ctx),
+            KeyBinding::new("paste", Paste, ctx),
             KeyBinding::new("ctrl-shift-f", Find, ctx),
             KeyBinding::new("cmd-f", Find, ctx),
             KeyBinding::new("f3", FindNext, ctx),
@@ -201,17 +202,9 @@ const FLOOD_FRAME: Duration = Duration::from_millis(25);
 /// so TUIs (`codex`, `claude`, `omp`) reliably finish reading the pasted prompt before submit.
 const INJECT_ENTER_DELAY: Duration = Duration::from_millis(30);
 
-/// Read the platform clipboard, falling back to the X11/Wayland primary selection on Linux
-/// when the regular clipboard selection is empty (or fails to yield content).
+/// Read the platform clipboard (including Linux Wayland/X11 CLI & primary selection fallbacks).
 fn read_platform_clipboard(cx: &App) -> Option<ClipboardItem> {
-    if let Some(item) = cx.read_from_clipboard() {
-        return Some(item);
-    }
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    if let Some(item) = cx.read_from_primary() {
-        return Some(item);
-    }
-    None
+    zenterm_view_api::clipboard::read_clipboard_item(cx)
 }
 
 /// How long to hold back the repaint for new output: zero normally; while a flood streams
@@ -1857,12 +1850,7 @@ impl TermBlockView {
         }
         if ev.button == MouseButton::Middle {
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-            if let Some(text) = cx
-                .read_from_primary()
-                .or_else(|| cx.read_from_clipboard())
-                .and_then(|item| item.text())
-                .filter(|s| !s.is_empty())
-            {
+            if let Some(text) = zenterm_view_api::clipboard::read_primary_text(cx) {
                 self.preedit.clear();
                 self.paste_text_in(&text, Some(window), cx);
             }
@@ -1929,7 +1917,16 @@ impl TermBlockView {
             if t.term().selection.as_ref().is_some_and(Selection::is_empty) {
                 t.term_mut().selection = None;
             }
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            let primary_text = t
+                .term()
+                .selection_to_string()
+                .filter(|s| !s.is_empty());
             drop(t);
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            if let Some(text) = primary_text {
+                cx.write_to_primary(ClipboardItem::new_string(text));
+            }
             cx.notify();
             return;
         }

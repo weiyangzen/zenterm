@@ -234,7 +234,7 @@ impl SettingsView {
         let ks = &ev.keystroke;
         let m = &ks.modifiers;
         if zenterm_view_api::platform::is_input_paste(&ks.key, m.control, m.alt, m.shift, m.platform) {
-            if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
+            if let Some(text) = zenterm_view_api::clipboard::read_clipboard_text(cx) {
                 self.paste.insert(&text);
                 self.paste_status = None;
                 cx.notify();

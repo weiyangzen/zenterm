@@ -23,16 +23,20 @@ pub const fn is_primary_edit_modifier(control: bool, alt: bool, platform: bool) 
 }
 
 /// Returns `true` when the clipboard-paste shortcut is pressed inside a standard UI text field
-/// (`Cmd+V` on macOS; `Ctrl+V`, `Ctrl+Shift+V`, or `Super+V` on Linux and Windows).
+/// (`Cmd+V` on macOS; `Ctrl+V`, `Ctrl+Shift+V`, `Shift+Insert`, `Super+V`, or `XF86_Paste` on
+/// Linux and Windows).
 #[inline]
 pub fn is_input_paste(key: &str, control: bool, alt: bool, shift: bool, platform: bool) -> bool {
-    if !key.eq_ignore_ascii_case("v") || alt {
+    if alt {
         return false;
     }
     if cfg!(target_os = "macos") {
-        platform && !control && !shift
+        key.eq_ignore_ascii_case("v") && platform && !control && !shift
     } else {
-        (control && !platform) || (platform && !control && !shift)
+        (key.eq_ignore_ascii_case("v")
+            && ((control && !platform) || (platform && !control && !shift)))
+            || (key.eq_ignore_ascii_case("insert") && shift && !control && !platform)
+            || (key.eq_ignore_ascii_case("paste") && !control && !platform)
     }
 }
 
@@ -144,6 +148,19 @@ pub fn is_windows_serial_port(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn input_paste_accepts_linux_shortcuts() {
+        if !cfg!(target_os = "macos") {
+            assert!(is_input_paste("v", true, false, false, false));
+            assert!(is_input_paste("V", true, false, true, false));
+            assert!(is_input_paste("insert", false, false, true, false));
+            assert!(is_input_paste("paste", false, false, false, false));
+            assert!(is_input_paste("v", false, false, false, true));
+            assert!(!is_input_paste("insert", false, false, false, false));
+            assert!(!is_input_paste("v", true, true, false, false));
+        }
+    }
 
     #[test]
     fn altgr_allows_text_input() {

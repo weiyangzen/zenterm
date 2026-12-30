@@ -609,7 +609,7 @@ impl SettingsView {
             return;
         }
         if zenterm_view_api::platform::is_input_paste(&ks.key, m.control, m.alt, m.shift, m.platform) {
-            if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text())
+            if let Some(text) = zenterm_view_api::clipboard::read_clipboard_text(cx)
                 && let Some(e) = self.edit.as_mut()
             {
                 e.buf.insert(&text);

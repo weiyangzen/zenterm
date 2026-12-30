@@ -401,7 +401,7 @@ impl TwoLayerTabBar {
 
         // Clipboard paste (`Cmd+V` on macOS; `Ctrl+V` / `Ctrl+Shift+V` / `Super+V` elsewhere).
         if zenterm_view_api::platform::is_input_paste(key, m.control, m.alt, m.shift, m.platform) {
-            if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text())
+            if let Some(text) = zenterm_view_api::clipboard::read_clipboard_text(cx)
                 && r.buffer.insert_sanitized(&text)
             {
                 r.error = None;

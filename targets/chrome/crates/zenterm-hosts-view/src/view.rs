@@ -577,8 +577,7 @@ impl HostsView {
                 mods.platform,
             ) =>
             {
-                if let Some(item) = cx.read_from_clipboard()
-                    && let Some(text) = item.text()
+                if let Some(text) = zenterm_view_api::clipboard::read_clipboard_text(cx)
                     && let Some(buf) = self.active_field_mut()
                 {
                     let clean: String = text

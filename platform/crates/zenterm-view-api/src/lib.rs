@@ -17,6 +17,8 @@ pub mod synergy;
 pub mod tokens;
 
 #[cfg(feature = "gpui")]
+pub mod clipboard;
+#[cfg(feature = "gpui")]
 pub mod host;
 
 pub use block::{

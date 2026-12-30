@@ -237,8 +237,7 @@ impl PreviewPane {
             return;
         }
         if is_input_paste(&ks.key, m.control, m.alt, m.shift, m.platform) {
-            if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text())
-                && !text.is_empty()
+            if let Some(text) = zenterm_view_api::clipboard::read_clipboard_text(cx)
             {
                 self.edit(cx, |q| q.insert(&text));
             }

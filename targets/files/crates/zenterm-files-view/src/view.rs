@@ -693,9 +693,7 @@ impl FilesView {
         let m = ks.modifiers;
         let fx = if self.ctl.filter_open() {
             if is_input_paste(&ks.key, m.control, m.alt, m.shift, m.platform) {
-                let clean: String = cx
-                    .read_from_clipboard()
-                    .and_then(|c| c.text())
+                let clean: String = zenterm_view_api::clipboard::read_clipboard_text(cx)
                     .map(|t| t.chars().filter(|c| !c.is_control()).collect())
                     .unwrap_or_default();
                 if clean.is_empty() {

@@ -494,6 +494,7 @@ pub fn run_normal() {
 pub fn run_normal_with_overrides(overrides: crate::StartupOverrides) {
     let t0 = Instant::now();
     let ms = move || t0.elapsed().as_secs_f64() * 1e3;
+    zenterm_view_api::clipboard::enable_linux_cli_fallback();
     zenterm_window_shell::motion::prefetch_os_reduce_motion();
     let (backend, spawn_early) = crate::prespawn::adopting(local::command_backend(spec_argv));
     let jobs = DurableJobs::new(zenterm_durable_job_socket());

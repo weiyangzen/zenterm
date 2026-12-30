@@ -1444,8 +1444,7 @@ impl WindowShell {
                     mods.platform,
                 ) =>
                 {
-                    if let Some(item) = cx.read_from_clipboard()
-                        && let Some(text) = item.text()
+                    if let Some(text) = zenterm_view_api::clipboard::read_clipboard_text(cx)
                         && let Some(m) = &mut self.auth_modal
                     {
                         let clean: String = text
@@ -1521,8 +1520,7 @@ impl WindowShell {
                     mods.platform,
                 ) =>
                 {
-                    if let Some(item) = cx.read_from_clipboard()
-                        && let Some(text) = item.text()
+                    if let Some(text) = zenterm_view_api::clipboard::read_clipboard_text(cx)
                         && let Some(p) = &mut self.palette
                     {
                         let clean: String = text
@@ -1611,8 +1609,7 @@ impl WindowShell {
                     mods.platform,
                 ) =>
                 {
-                    if let Some(item) = cx.read_from_clipboard()
-                        && let Some(text) = item.text()
+                    if let Some(text) = zenterm_view_api::clipboard::read_clipboard_text(cx)
                         && let Some(cg) = &mut self.call_grid
                     {
                         let clean: String = text
