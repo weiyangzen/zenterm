@@ -26,6 +26,10 @@ pub enum PaletteAction {
     SaveTemplate(String),
     /// Toggle Broadcast Input across all terminal panes in the active tab.
     ToggleBroadcast,
+    /// One-click pinned-first Bento grid optimization for visible panes (`CHR-026`).
+    OptimizeLayout,
+    /// Open right-sidebar Call for Grid drawer (`CHR-026`).
+    CallGridDrawer,
 }
 
 /// Category tag shown on the left of a palette row.
@@ -248,6 +252,16 @@ impl PaletteState {
                 broadcast_title,
                 "Mirror typed keystrokes to all terminal panes in this tab",
                 PaletteAction::ToggleBroadcast,
+            ),
+            (
+                "Optimize Grid Layout (Pinned First)",
+                "Arrange pinned and normal visible panes in optimal Bento grid (minimized stay docked)",
+                PaletteAction::OptimizeLayout,
+            ),
+            (
+                "Call for Grid (#N)…",
+                "Move a grid by #N from another PAGE/TAB into the current PAGE without restarting",
+                PaletteAction::CallGridDrawer,
             ),
             (
                 "Open Local Folder Workspace…",

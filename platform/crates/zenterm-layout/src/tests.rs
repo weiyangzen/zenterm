@@ -387,3 +387,76 @@ fn deep_300_node_split_chain_json_roundtrips_iteratively() {
     assert_eq!(back, s);
     assert_eq!(back.blocks().len(), 300);
 }
+
+#[test]
+fn minimize_restore_remove_from_tab_and_json_roundtrip() {
+    let mut s = LayoutState::new();
+    s.apply(&ins("a", None, Direction::Right)).unwrap();
+    s.apply(&ins("b", Some("a"), Direction::Right)).unwrap();
+    s.apply(&ins("c", Some("b"), Direction::Right)).unwrap();
+
+    // Minimize middle block: removed from visible tree, kept in minimized dock.
+    s.apply(&LayoutAction::Minimize { block: b("b") }).unwrap();
+    assert_eq!(s.blocks(), vec![b("a"), b("c")]);
+    assert_eq!(s.minimized(), &[b("b")]);
+    assert_eq!(s.all_blocks(), vec![b("a"), b("c"), b("b")]);
+    assert!(s.is_minimized(&b("b")));
+    // Duplicate insert of minimized block is rejected atomically.
+    assert!(matches!(
+        s.apply(&LayoutAction::Place { block: b("b") }),
+        Err(LayoutError::DuplicateBlock(_))
+    ));
+    // JSON round-trip preserves minimized blocks cleanly.
+    let v = s.to_json();
+    let back = LayoutState::from_json(&v).unwrap();
+    assert_eq!(back, s);
+    // Legacy JSON without `minimized` field still loads cleanly.
+    let mut legacy = v.clone();
+    legacy.as_object_mut().unwrap().remove("minimized");
+    assert!(LayoutState::from_json(&legacy).unwrap().minimized().is_empty());
+
+    // Minimize remaining visible panes all the way to an empty visible canvas.
+    s.apply(&LayoutAction::Minimize { block: b("a") }).unwrap();
+    s.apply(&LayoutAction::Minimize { block: b("c") }).unwrap();
+    assert!(s.blocks().is_empty());
+    assert_eq!(s.minimized(), &[b("b"), b("a"), b("c")]);
+    assert!(s.focused().is_none());
+
+    // Closing a minimized pane removes it from dock; last remaining block returns LastBlock.
+    s.apply(&LayoutAction::Close { block: b("c") }).unwrap();
+    assert_eq!(s.minimized(), &[b("b"), b("a")]);
+    s.apply(&LayoutAction::Close { block: b("a") }).unwrap();
+    assert_eq!(s.minimized(), &[b("b")]);
+    assert!(matches!(
+        s.apply(&LayoutAction::Close { block: b("b") }),
+        Err(LayoutError::LastBlock(_))
+    ));
+
+    // Restore puts pane back into root and focuses it.
+    s.apply(&LayoutAction::Restore { block: b("b") }).unwrap();
+    assert_eq!(s.blocks(), vec![b("b")]);
+    assert!(s.minimized().is_empty());
+    assert_eq!(s.focused(), Some(&b("b")));
+
+    // TileGrid preserves minimized panes while optimizing visible ones.
+    s.apply(&LayoutAction::Place { block: b("x") }).unwrap();
+    s.apply(&LayoutAction::Place { block: b("y") }).unwrap();
+    s.apply(&LayoutAction::Minimize { block: b("y") }).unwrap();
+    s.apply(&LayoutAction::TileGrid {
+        blocks: vec![b("x"), b("b")],
+        rows: 1,
+        cols: 2,
+    })
+    .unwrap();
+    assert_eq!(s.blocks(), vec![b("x"), b("b")]);
+    assert_eq!(s.minimized(), &[b("y")]);
+
+    // RemoveFromTab detaches minimized, visible, or sole remaining block without LastBlock error.
+    s.apply(&LayoutAction::RemoveFromTab { block: b("y") }).unwrap();
+    assert!(s.minimized().is_empty());
+    s.apply(&LayoutAction::RemoveFromTab { block: b("x") }).unwrap();
+    assert_eq!(s.blocks(), vec![b("b")]);
+    s.apply(&LayoutAction::RemoveFromTab { block: b("b") }).unwrap();
+    assert!(s.blocks().is_empty());
+    assert!(s.root.is_none());
+}

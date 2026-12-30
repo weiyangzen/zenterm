@@ -4,7 +4,7 @@ Zenterm is a fast, local-first, security-hardened terminal workspace and Termius
 
 ![Zenterm main window (dark)](app/zenterm-desktop/tests/golden/main-dark.png)
 
-> **Status: v1.8.3 (Flush-left Layer-2 PAGE bar + built-in `zenpi` `50.168` DeepSeek & GPT series verification probe on top of v1.8.2).** Runs daily on macOS (Apple Silicon) and Linux (Ubuntu 24.04 Wayland/X11). Windows `x86_64-pc-windows-msvc` builds and verifies in cross-compile/CI; real hardware Serial/Mosh and custom `ProxyCommand` bastions are tracked in [docs/COMMUNITY_TESTING.md](docs/COMMUNITY_TESTING.md).
+> **Status: v1.8.4 (AGY-style Pane Pin + Per-PAGE Minimize/Restore Dock + Tiered TAB/PAGE Pin & Push-to-Back + Pinned-First One-Click Optimize + `#N` Grid IDs & Right-Rail Call-for-Grid + Multi-OS macOS/Linux/Windows Releases).** Runs daily on macOS (Apple Silicon) and Linux (Ubuntu 24.04 Wayland/X11), with automated Windows `x86_64-pc-windows-msvc` CI releases; real hardware Serial/Mosh and custom `ProxyCommand` bastions are tracked in [docs/COMMUNITY_TESTING.md](docs/COMMUNITY_TESTING.md).
 
 ## What it is
 
@@ -21,6 +21,22 @@ Zenterm is a fast, local-first, security-hardened terminal workspace and Termius
   - Fail-closed SSH `known_hosts`, zero silent output-triggered password injection, and SSH agent forwarding OFF by default.
   - Bracketed-paste spoof stripping, shell-paste confirmation, and OSC 52 / terminal-report sanitization.
   - Contained VFS (no `../` or symlink escapes), secrets stored only in macOS Keychain (`unsafe` forbidden workspace-wide outside explicit FFI/PTY/Keychain allowlist).
+
+## What's new in v1.8.4
+
+- **Pane Pin (`AGY GUI`-style), Same-Tier Drag & Per-PAGE Minimize/Restore Dock (`PLT-020` + `CHR-026`, `DEC-20`, `DEC-21`):**
+  - Pin any pane via its header thumbtack button (`pane-pin-<id>`) or `zt pane pin`; pinned panes get an accented border and `#N` badge, persist in SQLite `blocks.meta`, and reorder/drag strictly within their own tier (`pinned <-> pinned`, `normal <-> normal`).
+  - Minimize any pane inside its current PAGE via its header minimize button (`pane-min-<id>`) or `zt pane minimize` into a compact `30 px` bottom **Minimized Panes Dock** (`#N · title` + 1-click Restore + `×` close) with **zero PTY restart**; PAGEs stay open even when all panes are minimized.
+- **Tiered TAB (L1) & PAGE (L2) Pin + Non-Destructive Push-to-Back (`CHR-025`, `DEC-20`):**
+  - Right-click any TAB or non-Main PAGE (or use `zt workspace pin|unpin|back` / `zt tab pin|unpin|back`) to **Pin** it to the locked front tier (`Main` stays permanently at L2 index `0`) or **Push to Back** (`推到最后`) non-destructively without archiving or closing any sessions.
+  - Mouse drag-and-drop and keyboard reorder preserve smooth **same-tier reordering** (`pinned` among `pinned`, `normal` among `normal`).
+- **One-Click Pinned-First Optimize Layout (`CHR-026`, `DEC-21`):**
+  - Click the right-rail **Optimize Grid Layout** button (`rail-optimize-layout`), Command Palette, View menu, or run `zt layout optimize` to reflow all visible (non-minimized) panes into an optimal symmetric Bento grid ordered stably as **`[pinned visible panes] ++ [normal visible panes]`**, leaving minimized panes untouched in the dock with zero PTY restarts.
+- **Self-Maintained `#N` Grid Numbers & Right-Rail `Call for Grid` (`PLT-020` + `CHR-026` + `TRM-018`, `DEC-22`):**
+  - Every pane maintains a globally unique monotonic `#N` grid number persisted in SQLite and displayed on its header and minimized pill.
+  - Click the right-rail **`#` Call for Grid** button (`rail-call-grid`) or run `zt call <N>` to move grid `#N` from any other PAGE/TAB (including hibernated or minimized panes) straight into the active PAGE with **zero PTY restart**.
+- **All-OS Release CI (`MST-022`):**
+  - Ships macOS Apple Silicon (`Zenterm-1.8.4-arm64.dmg`), Linux `x86_64` (`zenterm-1.8.4-x86_64-linux.tar.gz`), and Windows `x86_64` (`zenterm-1.8.4-x86_64-windows.zip` via `.github/workflows/release-windows.yml`).
 
 ## What's fixed in v1.8.3
 
@@ -61,12 +77,13 @@ Zenterm is a fast, local-first, security-hardened terminal workspace and Termius
 
 ## Install
 
-Download pre-built releases from [Releases](https://github.com/weiyangzen/zenterm/releases), or build from source below (`v1.8.3` can be built directly on macOS into an isolated bundle):
+Download pre-built releases from [Releases](https://github.com/weiyangzen/zenterm/releases), or build from source below (`v1.8.4` ships pre-built assets for macOS, Linux, and Windows):
 
 | Platform | Asset |
 |---|---|
-| macOS 13+ on Apple Silicon | `Zenterm-<version>-arm64.dmg` (e.g. `Zenterm-1.8.3-arm64.dmg`) |
+| macOS 13+ on Apple Silicon | `Zenterm-<version>-arm64.dmg` (e.g. `Zenterm-1.8.4-arm64.dmg`) |
 | Linux (Ubuntu 24.04 x86_64) | `zenterm-<version>-x86_64-linux.tar.gz` |
+| Windows (x86_64 MSVC) | `zenterm-<version>-x86_64-windows.zip` |
 | `zt` helper | `zenterm-sh-<target>` (`aarch64-apple-darwin`, static musl `x86_64` / `aarch64-unknown-linux-musl`) |
 
 **macOS:** builds are ad-hoc signed and not notarized. On first launch, right-click `Zenterm.app` and choose **Open**, or run:
@@ -84,7 +101,7 @@ You need Rust 1.97 or newer (pinned in `rust-toolchain.toml`).
 ```sh
 cargo run --release -p zenterm-desktop                                # run desktop app
 cargo build --release -p zenterm-sh                                   # build zt CLI helper
-ZT_RELEASE_OUT=target/release-bundle-1.8.3 packaging/build_release.sh # isolated macOS .app/.dmg, musl zt, SBOM, SHA256SUMS
+ZT_RELEASE_OUT=target/release-bundle-1.8.4 packaging/build_release.sh # isolated macOS .app/.dmg, musl zt, SBOM, SHA256SUMS
 ```
 
 Ubuntu 24.04 build dependencies:
@@ -116,7 +133,11 @@ sudo apt-get install -y build-essential pkg-config libxkbcommon-dev libxkbcommon
 
 Zenterm 是一个使用纯 Rust 与 GPUI 构建的高性能、本地优先（Local-First）、默认安全的终端工作区与 Termius 桌面替代方案。
 
-- **当前版本 `v1.8.3`**：在 `v1.8.2` 基础上完成两项核心体验与工程验收升级，并按 `b3ehive v3.3` 规范完整同步蓝图与甘特图：
+- **当前版本 `v1.8.4`**：完整支持格子/PAGE/TAB 三层 Pin、非破坏性一键推到最后、当前 PAGE 内格子最小化与底栏恢复、Pin 优先非最小化格子一键最优重排、全局自维护 `#N` 格子编号与右侧边栏 `Call for Grid` 跨 PAGE 零重启调入，并同步发布 **macOS / Linux / Windows** 三端版本：
+  1. **格子 Pin、同级拖拽与当前 PAGE 最小化/恢复（`PLT-020` + `CHR-026`）**：每个格子自动维护全局唯一 `#N` 编号，标题栏提供 Pin 与最小化按钮；最小化进底部 Dock（零 PTY 重启），点击一键恢复；同级之间保持鼠标拖拽换位。
+  2. **TAB / PAGE 层 Pin 与一键推到最后（`CHR-025`）**：右键菜单或 `zt` 命令可锁定最前（`Main` 永久首位）或非破坏性推到最后，且 Pin 组内 / 普通组内均支持鼠标与键盘自由调序。
+  3. **一键最优重排 & 右侧边栏 `Call for Grid`（`CHR-026` + `TRM-018`）**：右侧工具栏一键按 `[Pinned 可见格子] ++ [普通可见格子]` 稳定重排（最小化格子不动）；点击 `#` 按钮或运行 `zt call <N>` 可从其他 PAGE/TAB 零重启将指定编号格子直接调入当前 PAGE。
+- **上一版本 `v1.8.3`**：在 `v1.8.2` 基础上完成两项核心体验与工程验收升级，并按 `b3ehive v3.3` 规范完整同步蓝图与甘特图：
   1. **修复第二层 PAGE 标签栏左侧贴边对齐（`CHR-024`, `DEC-18`）**：移除 PAGE 层跟随上方激活 TAB 圆点右移的缩进及 `└` 连接线偏移，使 `Main` 及所有 PAGE 标签永久贴左侧 `8 px` 对齐（保留左凹弧无裁切），无论切换哪一个一级 TAB 或缩放窗口，PAGE 栏左边缘均稳固不动，并释放更多横向标签宽度。
   2. **内置 Zenterm 内测 `zenpi` 跑 `50.168` DeepSeek 与 GPT 系列模型能力（`TRM-017` + `MST-021`, `DEC-19`）**：升级 `HeadlessAgentHandle` 与 `ZenpiBridge` 完整解析 `zenpi --mode headless` v2 嵌套事件与终态响应，支持按 worker 注入隔离环境变量并在事件环落盘前自动脱敏密钥；新增 `zenterm-desktop --probe zenpi-models`，同时通过 `ZenpiBridge` 与 Zenterm 真实 PTY/VT 终端格子端到端验证 DeepSeek（`deepseek-flash`、`deepseek-v4-pro`）与 GPT（`gpt-6.3-astra`、`gpt-6.2-sol`）的工具调用与多轮记忆，默认支持离线回环确定性自测，设置 `ZT_ZENPI_50168_LIVE=1` 可直连 `192.168.50.168:18080` 实机验收。
 - **`v1.8.2` 修复摘要**：在 `v1.8.1` 基础上修复右边栏打开格子的关闭体验，并暂时隐藏存在逻辑争议的模式切换条：

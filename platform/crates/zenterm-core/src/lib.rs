@@ -26,3 +26,10 @@ pub use zenterm_view_api::{AccentToken, BlockId, ConnectionRef, TabId, TabKind, 
 
 /// Free-form, ordered metadata attached to records (persisted as a JSON object).
 pub type MetaMap = std::collections::BTreeMap<String, serde_json::Value>;
+
+/// Metadata key storing pinned state on Layer-1 [`Workspace`] and Layer-2 [`Tab`] (`PLT-020`).
+pub const PINNED_META_KEY: &str = "pinned";
+/// Metadata key storing the globally unique monotonic `#N` grid number on [`Block`] (`PLT-020`).
+pub const GRID_NUM_META_KEY: &str = zenterm_view_api::META_GRID_NUM;
+/// Metadata key storing the per-pane pinned state on [`Block`] (`PLT-020`).
+pub const GRID_PINNED_META_KEY: &str = zenterm_view_api::META_GRID_PINNED;

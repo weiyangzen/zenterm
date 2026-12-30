@@ -1,7 +1,7 @@
 //! Events the bar emits, the pure keyboard-route → event mapping, and a host helper that
 //! applies events to a [`WorkspaceModel`].
 
-use crate::geometry::{moved, wrap_step};
+use crate::geometry::{moved, wrap_step, wrap_step_in_range};
 use crate::keys::{ChromeRoute, L1Action, L2Action, PaneAction};
 use crate::labels::default_worktree_name;
 use crate::snapshot::TabBarSnapshot;
@@ -36,6 +36,10 @@ pub enum TabBarEvent {
     },
     /// New Layer-1 order after a drag or `Cmd+Opt+Shift+←/→`.
     ReorderWorkspaces(Vec<WorkspaceId>),
+    /// Pin or unpin a Layer-1 TAB (`CHR-025`).
+    TogglePinWorkspace(WorkspaceId),
+    /// Non-destructively push a Layer-1 TAB to the end of the strip (`CHR-025`).
+    SendWorkspaceToBack(WorkspaceId),
     /// Activate a tab.
     SelectTab(TabId),
     /// Close a tab (never `Main`).
@@ -53,6 +57,10 @@ pub enum TabBarEvent {
     },
     /// New Layer-2 order after a drag (`Main` stays first).
     ReorderTabs(Vec<TabId>),
+    /// Pin or unpin a non-Main Layer-2 PAGE (`CHR-025`).
+    TogglePinTab(TabId),
+    /// Non-destructively push a non-Main Layer-2 PAGE to the end of the strip (`CHR-025`).
+    SendTabToBack(TabId),
     /// Right-click: the host shows its context menu (Rename…, Environment…, Close).
     ContextMenu {
         /// Target.
@@ -93,7 +101,8 @@ pub fn route_to_events(snap: &TabBarSnapshot, route: &ChromeRoute) -> Vec<TabBar
                 .and_then(|cur| select_ws(wrap_step(cur, n_ws, matches!(a, L1Action::Next), 0))),
             L1Action::OpenFolder => Some(TabBarEvent::OpenFolder),
             L1Action::MoveLeft | L1Action::MoveRight => snap.active_workspace.and_then(|cur| {
-                let to = wrap_step(cur, n_ws, matches!(a, L1Action::MoveRight), 0);
+                let (lo, hi) = snap.l1_drag_range(cur);
+                let to = wrap_step_in_range(cur, lo, hi + 1, matches!(a, L1Action::MoveRight));
                 (to != cur).then(|| TabBarEvent::ReorderWorkspaces(moved(&ws_ids(), cur, to)))
             }),
             L1Action::Close => snap
@@ -109,8 +118,9 @@ pub fn route_to_events(snap: &TabBarSnapshot, route: &ChromeRoute) -> Vec<TabBar
             L2Action::NewWorktreeTab => Some(TabBarEvent::NewWorktreeTab),
             L2Action::MoveLeft | L2Action::MoveRight => {
                 snap.active_tab.filter(|&cur| cur > 0).and_then(|cur| {
-                    // Wraps among the PAGEs after `Main`.
-                    let to = wrap_step(cur, n_tabs, matches!(a, L2Action::MoveRight), 1);
+                    // Wraps strictly within the PAGE's tier (pinned among pinned, normal among normal).
+                    let (lo, hi) = snap.l2_drag_range(cur);
+                    let to = wrap_step_in_range(cur, lo, hi + 1, matches!(a, L2Action::MoveRight));
                     let ids: Vec<_> = snap.tabs.iter().map(|t| t.id.clone()).collect();
                     (to != cur).then(|| TabBarEvent::ReorderTabs(moved(&ids, cur, to)))
                 })
@@ -160,6 +170,19 @@ pub fn apply_event(model: &mut WorkspaceModel, ev: &TabBarEvent) -> anyhow::Resu
             model.reorder(order)?;
             Applied::Done
         }
+        TabBarEvent::TogglePinWorkspace(id) => {
+            let pinned = model
+                .workspaces()
+                .iter()
+                .find(|w| &w.id == id)
+                .is_some_and(|w| w.is_pinned());
+            model.pin_workspace(id, !pinned)?;
+            Applied::Done
+        }
+        TabBarEvent::SendWorkspaceToBack(id) => {
+            model.send_workspace_to_back(id)?;
+            Applied::Done
+        }
         TabBarEvent::SelectTab(id) => {
             model.activate_tab(id)?;
             Applied::Done
@@ -195,6 +218,20 @@ pub fn apply_event(model: &mut WorkspaceModel, ev: &TabBarEvent) -> anyhow::Resu
             model.reorder_tabs(&ws, order)?;
             Applied::Done
         }
+        TabBarEvent::TogglePinTab(id) => {
+            let ws = active()?;
+            let pinned = model
+                .tabs(&ws)
+                .iter()
+                .find(|t| &t.id == id)
+                .is_some_and(|t| t.is_pinned());
+            model.pin_tab(id, !pinned)?;
+            Applied::Done
+        }
+        TabBarEvent::SendTabToBack(id) => {
+            model.send_tab_to_back(id)?;
+            Applied::Done
+        }
         TabBarEvent::OpenFolder
         | TabBarEvent::ContextMenu { .. }
         | TabBarEvent::RenameEnded
@@ -218,6 +255,7 @@ mod tests {
             connection: ConnectionRef::Local,
             missing: false,
             env: None,
+            pinned: false,
         };
         let tab = |i: usize, kind: L2Kind| L2Item {
             id: TabId::new(format!("tab-{i}")),
@@ -226,6 +264,7 @@ mod tests {
             status: TabStatus::Idle,
             cwd: None,
             env: None,
+            pinned: false,
         };
         TabBarSnapshot {
             workspaces: (0..3).map(card).collect(),

@@ -542,10 +542,9 @@ impl LayoutState {
         Ok(())
     }
 
-    /// [`crate::LayoutAction::Close`].
-    pub(crate) fn close(&mut self, block: &BlockId) -> Result<(), LayoutError> {
-        // The chain that loses a cell, and the remaining cells' shares.
-        let plan = self.parent_split(block).and_then(|p| {
+    /// Compute the proportional share rebalance plan for removing `block` from `root`.
+    fn close_rebalance_plan(&self, block: &BlockId) -> Option<(NodeId, Axis, HashMap<NodeId, f32>)> {
+        self.parent_split(block).and_then(|p| {
             let root = self.root.as_ref()?;
             let LayoutNode::Split { axis, .. } = find(root, p)? else {
                 return None;
@@ -558,8 +557,10 @@ impl LayoutState {
                 return Some((top, *axis, m));
             }
             self.hoist_plan(p, leaf)
-        });
-        self.remove(block)?;
+        })
+    }
+
+    fn apply_rebalance_plan(&mut self, plan: Option<(NodeId, Axis, HashMap<NodeId, f32>)>) {
         if let Some((top, axis, m)) = plan
             && let Some(node) = self.root.as_mut().and_then(|r| r.find_node_mut(top))
         {
@@ -570,6 +571,63 @@ impl LayoutState {
         {
             self.focus_front(&first);
         }
+    }
+
+    /// [`crate::LayoutAction::Close`].
+    pub(crate) fn close(&mut self, block: &BlockId) -> Result<(), LayoutError> {
+        let plan = self.close_rebalance_plan(block);
+        self.remove(block)?;
+        self.apply_rebalance_plan(plan);
+        Ok(())
+    }
+
+    /// [`crate::LayoutAction::Minimize`]: hide a visible tree pane into this PAGE's minimized dock
+    /// while proportionally reflowing any remaining visible panes (`PLT-020`).
+    pub(crate) fn minimize(&mut self, block: &BlockId) -> Result<(), LayoutError> {
+        self.require(block)?;
+        let plan = self.close_rebalance_plan(block);
+        self.remove_from_tree_allow_empty(block, true)?;
+        self.focus_stack.retain(|b| b != block);
+        if self.magnified.as_ref() == Some(block) {
+            self.magnified = None;
+        }
+        self.apply_rebalance_plan(plan);
+        self.minimized.push(block.clone());
+        Ok(())
+    }
+
+    /// [`crate::LayoutAction::Restore`]: return a minimized pane to the active split tree and
+    /// focus it (`PLT-020`).
+    pub(crate) fn restore_minimized(&mut self, block: &BlockId) -> Result<(), LayoutError> {
+        let pos = self
+            .minimized
+            .iter()
+            .position(|b| b == block)
+            .ok_or_else(|| LayoutError::UnknownBlock(block.clone()))?;
+        self.minimized.remove(pos);
+        self.place(block.clone())?;
+        self.focus_front(block);
+        Ok(())
+    }
+
+    /// [`crate::LayoutAction::RemoveFromTab`]: detach `block` from visible tree, minimized dock,
+    /// or ephemeral overlay (even if it is the sole block) for cross-PAGE transfer (`PLT-020`).
+    pub(crate) fn remove_from_tab(&mut self, block: &BlockId) -> Result<(), LayoutError> {
+        if self.ephemeral.as_ref() == Some(block) {
+            self.ephemeral = None;
+            return Ok(());
+        }
+        if let Some(pos) = self.minimized.iter().position(|b| b == block) {
+            self.minimized.remove(pos);
+            return Ok(());
+        }
+        let plan = self.close_rebalance_plan(block);
+        self.remove_from_tree_allow_empty(block, true)?;
+        self.focus_stack.retain(|b| b != block);
+        if self.magnified.as_ref() == Some(block) {
+            self.magnified = None;
+        }
+        self.apply_rebalance_plan(plan);
         Ok(())
     }
 
@@ -614,7 +672,7 @@ impl LayoutState {
 
     /// [`crate::LayoutAction::AddRoot`].
     pub(crate) fn add_root(&mut self, block: BlockId, dir: Direction) -> Result<(), LayoutError> {
-        if self.contains(&block) || self.ephemeral.as_ref() == Some(&block) {
+        if self.contains(&block) || self.ephemeral.as_ref() == Some(&block) || self.is_minimized(&block) {
             return Err(LayoutError::DuplicateBlock(block));
         }
         let Some(root_id) = self.root.as_ref().map(LayoutNode::id) else {

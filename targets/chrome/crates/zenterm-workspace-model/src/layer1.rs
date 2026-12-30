@@ -34,10 +34,12 @@ impl WorkspaceModel {
 
         let mut ws = Workspace::new(root.clone(), conn, self.next_accent());
         ws.id = workspace_id(&ws.connection, &root);
+        let pinned_prefix = self.pinned_workspace_count();
         let at = self
             .active_id()
             .and_then(|a| self.ws_index.get(a).copied())
-            .map_or(self.entries.len(), |i| i + 1);
+            .map_or(self.entries.len(), |i| i + 1)
+            .max(pinned_prefix);
         ws.order = i64::try_from(at).unwrap_or(i64::MAX);
         let mut main = Tab::new(ws.id.clone(), TabKind::Main, MAIN_TAB_TITLE, root.clone());
         ws.tab_order = vec![main.id.clone()];
@@ -169,27 +171,102 @@ impl WorkspaceModel {
         Ok(())
     }
 
-    /// Replace the strip order. `order` must be a permutation of the open workspaces.
+    /// Count of pinned Layer-1 workspaces currently locked at the front of the strip (`CHR-025`).
+    pub fn pinned_workspace_count(&self) -> usize {
+        self.entries
+            .iter()
+            .filter(|e| e.ws.lock().expect("entry ws lock").is_pinned())
+            .count()
+    }
+
+    /// Pin or unpin Layer-1 workspace `id`, preserving the tiered order
+    /// `[pinned workspaces] ++ [normal workspaces]` (`CHR-025`).
+    pub fn pin_workspace(&mut self, id: &WorkspaceId, pinned: bool) -> anyhow::Result<()> {
+        let idx = self.index_of(id)?;
+        let mut ws = self.entries[idx].ws_clone();
+        if ws.is_pinned() == pinned {
+            return Ok(());
+        }
+        ws.set_pinned(pinned);
+        self.persist_ws(&mut ws)?;
+        *self.entries[idx].ws.lock().expect("entry ws lock") = ws;
+
+        let mut order: Vec<WorkspaceId> = self.entries.iter().map(Entry::ws_id).collect();
+        order.remove(idx);
+        let pinned_others = self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(i, e)| *i != idx && e.ws.lock().expect("entry ws lock").is_pinned())
+            .count();
+        // Pinning appends to the pinned prefix; unpinning places at the head of normal tier.
+        let dest = pinned_others.min(order.len());
+        order.insert(dest, id.clone());
+        self.apply_workspace_order(order)
+    }
+
+    /// Non-destructively unpin (if pinned) and move Layer-1 workspace `id` to the very end
+    /// of the strip without archiving or closing any tabs/panes (`CHR-025`).
+    pub fn send_workspace_to_back(&mut self, id: &WorkspaceId) -> anyhow::Result<()> {
+        let idx = self.index_of(id)?;
+        let mut ws = self.entries[idx].ws_clone();
+        if ws.is_pinned() {
+            ws.set_pinned(false);
+            self.persist_ws(&mut ws)?;
+            *self.entries[idx].ws.lock().expect("entry ws lock") = ws;
+        }
+        let mut order: Vec<WorkspaceId> = self.entries.iter().map(Entry::ws_id).collect();
+        order.remove(idx);
+        order.push(id.clone());
+        self.apply_workspace_order(order)
+    }
+
+    /// Replace the strip order. `order` must be a permutation of the open workspaces and
+    /// preserve the pinned-before-normal tier boundary (`CHR-025`).
     pub fn reorder(&mut self, order: &[WorkspaceId]) -> anyhow::Result<()> {
         let current: Vec<WorkspaceId> = self.entries.iter().map(Entry::ws_id).collect();
         let current_refs: Vec<&WorkspaceId> = current.iter().collect();
         if !is_permutation(&current_refs, order) {
             return Err(ModelError::InvalidOrder("not a permutation of the open workspaces").into());
         }
-        if current.iter().eq(order.iter()) {
+        let pinned_set: HashSet<WorkspaceId> = self
+            .entries
+            .iter()
+            .filter_map(|e| {
+                let ws = e.ws.lock().expect("entry ws lock");
+                ws.is_pinned().then(|| ws.id.clone())
+            })
+            .collect();
+        let mut seen_unpinned = false;
+        for id in order {
+            if pinned_set.contains(id) {
+                if seen_unpinned {
+                    return Err(
+                        ModelError::InvalidOrder("pinned workspaces must stay before unpinned workspaces")
+                            .into(),
+                    );
+                }
+            } else {
+                seen_unpinned = true;
+            }
+        }
+        self.apply_workspace_order(order.to_vec())
+    }
+
+    fn apply_workspace_order(&mut self, order: Vec<WorkspaceId>) -> anyhow::Result<()> {
+        let current: Vec<WorkspaceId> = self.entries.iter().map(Entry::ws_id).collect();
+        if current == order {
             return Ok(());
         }
         let mut window = self.window.clone();
-        window.workspace_order = order.to_vec();
+        window.workspace_order = order.clone();
         self.persist_window(&mut window)?;
         self.window = window;
         let rank: HashMap<&WorkspaceId, usize> = order.iter().enumerate().map(|(i, id)| (id, i)).collect();
         self.entries
             .sort_by_key(|e| rank.get(&e.ws_id()).copied().unwrap_or(usize::MAX));
         self.rebuild_ws_index();
-        self.events.push(Ev::WorkspacesReordered {
-            order: order.to_vec(),
-        });
+        self.events.push(Ev::WorkspacesReordered { order });
         self.sync_orders()?;
         Ok(())
     }
@@ -490,6 +567,71 @@ mod tests {
         assert_eq!(again, OpenOutcome::Selected(a));
         let local = m.open_folder(Path::new("/srv/app-does-not-exist"), ConnectionRef::Local);
         assert!(local.is_err());
+    }
+
+    #[test]
+    fn pin_and_send_workspace_to_back_preserve_tier_and_allow_same_tier_reorder() {
+        let (store, mut m, d, ids) = setup(4);
+        // Pin ids[2], then ids[3] -> pinned prefix [ids[2], ids[3]], normal [ids[0], ids[1]].
+        m.pin_workspace(&ids[2], true).unwrap();
+        m.pin_workspace(&ids[3], true).unwrap();
+        assert_eq!(
+            strip(&m),
+            vec![ids[2].clone(), ids[3].clone(), ids[0].clone(), ids[1].clone()]
+        );
+        assert_eq!(m.pinned_workspace_count(), 2);
+
+        // Same-tier reorders succeed in both pinned and normal tiers.
+        m.reorder(&[ids[3].clone(), ids[2].clone(), ids[1].clone(), ids[0].clone()])
+            .unwrap();
+        assert_eq!(
+            strip(&m),
+            vec![ids[3].clone(), ids[2].clone(), ids[1].clone(), ids[0].clone()]
+        );
+
+        // Cross-tier reorder is rejected.
+        assert!(
+            m.reorder(&[ids[3].clone(), ids[1].clone(), ids[2].clone(), ids[0].clone()])
+                .is_err()
+        );
+
+        // Opening a new workspace while a pinned workspace is active inserts after pinned prefix.
+        m.activate(&ids[3]).unwrap();
+        let p_new = d.path().join("p_new");
+        std::fs::create_dir(&p_new).unwrap();
+        let OpenOutcome::Opened(new_ws) = m.open_folder(&p_new, ConnectionRef::Local).unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            strip(&m),
+            vec![
+                ids[3].clone(),
+                ids[2].clone(),
+                new_ws.clone(),
+                ids[1].clone(),
+                ids[0].clone(),
+            ]
+        );
+
+        // Send pinned workspace to back unpins it and moves it to the end non-destructively.
+        m.send_workspace_to_back(&ids[3]).unwrap();
+        assert_eq!(
+            strip(&m),
+            vec![
+                ids[2].clone(),
+                new_ws.clone(),
+                ids[1].clone(),
+                ids[0].clone(),
+                ids[3].clone(),
+            ]
+        );
+        assert!(!m.workspaces().last().unwrap().is_pinned());
+        assert!(m.workspaces()[0].is_pinned());
+
+        // Persisted cleanly across reload.
+        let m2 = WorkspaceModel::load(store).unwrap();
+        assert_eq!(strip(&m2), strip(&m));
+        assert_eq!(m2.pinned_workspace_count(), 1);
     }
 
     #[test]

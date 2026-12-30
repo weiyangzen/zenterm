@@ -20,6 +20,8 @@ pub(crate) struct PaneProps {
     pub focused: bool,
     pub magnified: bool,
     pub overlay: bool,
+    pub grid_num: Option<u32>,
+    pub pinned: bool,
 }
 
 /// A focus ring painted `outset` px outside the element bounds (so it covers the 1 px
@@ -100,7 +102,11 @@ impl WindowShell {
             .rounded(px(radius))
             .bg(c.canvas)
             .border_1()
-            .border_color(c.hairline)
+            .border_color(if p.pinned && !p.overlay {
+                c.ring
+            } else {
+                c.hairline
+            })
             // The overlay sits on the scrim, whose mouse-down dismisses it. GPUI delivers a
             // press to every hitbox under the pointer unless one occludes, so the overlay
             // must: otherwise any click inside it (Settings "+ Variable", a field, a scope
@@ -150,6 +156,7 @@ impl WindowShell {
             .as_deref()
             .map(|l| tildify(l, self.home.as_deref()));
 
+        let grid_num_sel = format!("pane-grid-num-{id}");
         // Text and icons of inactive headers sit at the tokens' inactive opacity (60 %).
         let content = div()
             .flex()
@@ -158,7 +165,35 @@ impl WindowShell {
             .overflow_hidden()
             .items_center()
             .gap(px(s.xs + s.xxs))
-            .when(!active, |d| d.opacity(c.inactive_header_opacity))
+            .when(!active && !p.pinned, |d| d.opacity(c.inactive_header_opacity))
+            .when(!p.overlay, |d| {
+                d.when_some(p.grid_num, |d, num| {
+                    let sel = grid_num_sel.clone();
+                    d.child(
+                        div()
+                            .id(SharedString::from(format!("grid-num-{id}")))
+                            .debug_selector(move || sel.clone())
+                            .flex_shrink_0()
+                            .h(px(16.0))
+                            .px(px(4.0))
+                            .flex()
+                            .items_center()
+                            .rounded(px(3.0))
+                            .bg(if p.pinned { c.selected } else { c.hover })
+                            .border_1()
+                            .border_color(if p.pinned { c.ring } else { c.hairline })
+                            .font_family(ty.mono_family.clone())
+                            .text_size(px((ty.ui_size_small - 1.0).max(9.0)))
+                            .font_weight(if p.pinned {
+                                FontWeight::SEMIBOLD
+                            } else {
+                                FontWeight::MEDIUM
+                            })
+                            .text_color(if p.pinned { c.ring } else { c.text_secondary })
+                            .child(SharedString::from(format!("#{num}"))),
+                    )
+                })
+            })
             .child(div().flex_none().child(icon(kind_icon, ty.ui_size_small, fg)))
             .child(
                 div()
@@ -225,11 +260,37 @@ impl WindowShell {
                 Icon::Pin,
                 "Pin pane to layout",
                 true,
+                None,
                 group,
                 cx,
                 |this, window, cx| this.pin_overlay(window, cx),
             );
             buttons = buttons.child(pin);
+        } else {
+            let block_pin = p.block.clone();
+            let show_ctrl = p.pinned || active || !self.style.ignore_hover;
+            let pin_btn = self.header_button(
+                &format!("pane-pin-{id}"),
+                Icon::Thumbtack,
+                if p.pinned { "Unpin pane" } else { "Pin pane" },
+                show_ctrl,
+                p.pinned.then_some(c.ring),
+                group,
+                cx,
+                move |this, window, cx| this.toggle_pane_pin(&block_pin, window, cx),
+            );
+            let block_min = p.block.clone();
+            let min_btn = self.header_button(
+                &format!("pane-min-{id}"),
+                Icon::Minimize,
+                "Minimize pane to PAGE dock",
+                show_ctrl,
+                None,
+                group,
+                cx,
+                move |this, window, cx| this.minimize_pane(&block_min, window, cx),
+            );
+            buttons = buttons.child(pin_btn).child(min_btn);
         }
         // Keep `×` always visible on focused panes, overlays, and interactive right-rail
         // tool/widget panes (`files`, `hosts`, `tunnels`, `snippets`, `sysinfo`, `processes`,
@@ -241,6 +302,7 @@ impl WindowShell {
             Icon::Close,
             "Close pane",
             close_pinned,
+            None,
             group,
             cx,
             move |this, window, cx| this.close_block(&block, window, cx),
@@ -298,6 +360,7 @@ impl WindowShell {
         glyph: Icon,
         tip: &'static str,
         pinned: bool,
+        tint: Option<Hsla>,
         group: &SharedString,
         cx: &mut Context<Self>,
         on_click: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
@@ -307,6 +370,7 @@ impl WindowShell {
         let s = &self.tokens.spacing;
         let debug_id = id.to_owned();
         let (tip_colors, tip_tokens) = (self.colors.clone(), self.tokens.clone());
+        let glyph_color = tint.unwrap_or(if pinned { c.text_secondary } else { c.text_muted });
         div()
             .id(SharedString::from(id.to_owned()))
             .debug_selector(move || debug_id.clone())
@@ -316,6 +380,7 @@ impl WindowShell {
             .justify_center()
             .rounded(px(s.xs))
             .cursor_pointer()
+            .when(tint.is_some(), |d| d.bg(c.selected))
             .when(hover, |d| d.hover(|d| d.bg(c.hover)))
             .when(!pinned, |d| {
                 // Without pointer hover (golden renders) unpinned buttons stay hidden, as
@@ -323,11 +388,7 @@ impl WindowShell {
                 d.invisible()
                     .when(hover, |d| d.group_hover(group.clone(), |d| d.visible()))
             })
-            .child(icon(
-                glyph,
-                s.sm + s.xxs,
-                if pinned { c.text_secondary } else { c.text_muted },
-            ))
+            .child(icon(glyph, s.sm + s.xxs, glyph_color))
             .when(hover, |d| {
                 d.tooltip(move |_window, cx| {
                     TooltipView::build(tip.into(), tip_colors.clone(), tip_tokens.clone(), cx).into()

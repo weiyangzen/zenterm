@@ -18,6 +18,14 @@ pub(crate) enum Icon {
     ChevronRight,
     Close,
     Pin,
+    /// AGY-style pane thumbtack pin (`CHR-026`).
+    Thumbtack,
+    /// Pane minimize dash (`CHR-026`).
+    Minimize,
+    /// Right-rail Call-for-Grid `#` icon (`CHR-026`).
+    GridCall,
+    /// Right-rail One-Click Optimize Bento Grid icon (`CHR-026`).
+    LayoutGrid,
     /// Light theme (shown in dark mode: "switch to light").
     Sun,
     /// Dark theme (shown in light mode: "switch to dark").
@@ -246,6 +254,47 @@ pub(crate) fn paint_icon(window: &mut Window, icon: Icon, b: Bounds<Pixels>, col
             pb.move_to(p(0.86, 0.18));
             pb.line_to(p(0.86, 0.82));
             paint(window, pb.build(), color);
+        }
+        Icon::Thumbtack => {
+            // Slanted thumbtack head, collar, and needle (`CHR-026`).
+            let mut pb = stroke();
+            pb.move_to(p(0.60, 0.14));
+            pb.line_to(p(0.86, 0.40));
+            pb.move_to(p(0.66, 0.20));
+            pb.line_to(p(0.44, 0.42));
+            pb.move_to(p(0.80, 0.34));
+            pb.line_to(p(0.58, 0.56));
+            pb.move_to(p(0.32, 0.38));
+            pb.line_to(p(0.62, 0.68));
+            pb.move_to(p(0.46, 0.54));
+            pb.line_to(p(0.16, 0.84));
+            paint(window, pb.build(), color);
+        }
+        Icon::Minimize => {
+            let mut pb = stroke();
+            pb.move_to(p(0.20, 0.56));
+            pb.line_to(p(0.80, 0.56));
+            paint(window, pb.build(), color);
+        }
+        Icon::GridCall => {
+            // Crisp `#` grid-summon icon (`CHR-026`).
+            let mut pb = stroke();
+            pb.move_to(p(0.36, 0.16));
+            pb.line_to(p(0.28, 0.84));
+            pb.move_to(p(0.72, 0.16));
+            pb.line_to(p(0.64, 0.84));
+            pb.move_to(p(0.16, 0.36));
+            pb.line_to(p(0.84, 0.36));
+            pb.move_to(p(0.14, 0.64));
+            pb.line_to(p(0.82, 0.64));
+            paint(window, pb.build(), color);
+        }
+        Icon::LayoutGrid => {
+            // 2x2 Bento grid optimize glyph (`CHR-026`).
+            rounded_rect(window, p(0.10, 0.10), p(0.44, 0.44), 0.06 * s, w, color);
+            rounded_rect(window, p(0.56, 0.10), p(0.90, 0.44), 0.06 * s, w, color);
+            rounded_rect(window, p(0.10, 0.56), p(0.44, 0.90), 0.06 * s, w, color);
+            rounded_rect(window, p(0.56, 0.56), p(0.90, 0.90), 0.06 * s, w, color);
         }
         Icon::Server => {
             rounded_rect(window, p(0.12, 0.14), p(0.88, 0.44), 0.08 * s, w, color);

@@ -66,6 +66,10 @@ actions!(
         OpenSettings,
         /// View ▸ Balance Panes: equal panes in every row / column (`Shift+Cmd+E`).
         BalancePanes,
+        /// View ▸ Optimize Grid Layout (Pinned First) (`CHR-026`).
+        OptimizeLayout,
+        /// View ▸ Call for Grid (#N)… (`CHR-026`).
+        CallForGrid,
         /// View ▸ Theme ▸ System: follow the OS appearance.
         ThemeSystem,
         /// View ▸ Theme ▸ Light.
@@ -181,6 +185,8 @@ fn install_menus(cx: &mut App) {
             items: vec![
                 MenuItem::action("Zoom Pane", ToggleZoom),
                 MenuItem::action("Balance Panes", BalancePanes),
+                MenuItem::action("Optimize Grid Layout (Pinned First)", OptimizeLayout),
+                MenuItem::action("Call for Grid (#N)…", CallForGrid),
                 MenuItem::action("Toggle Widget Rail", ToggleRail),
                 MenuItem::submenu(Menu {
                     name: "Theme".into(),

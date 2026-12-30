@@ -47,8 +47,8 @@ use zenterm_vault::{
 use zenterm_view_api::host::{BlockView, BlockViewRegistry, HostRequest, ShellHostApi};
 use zenterm_view_api::{
     BlockCommand, BlockId, BlockSpec, BlockStatus, ConnectionRef, DesignTokens, DualSftpTarget, HostError,
-    InteractiveChallenge, InteractiveResponse, LayoutControl, PageViewMode, Placement, TabControl, TabId,
-    ThemeMode, Toast, ToastKind, view_kind,
+    InteractiveChallenge, InteractiveResponse, LayoutControl, PageViewMode, PaneOp, Placement, TabControl,
+    TabId, ThemeMode, Toast, ToastKind, WorkspaceControl, view_kind,
 };
 use zenterm_workspace_model::{CloseOutcome, ModelLimits, TabCloseOutcome};
 
@@ -115,6 +115,69 @@ pub(crate) struct DropState {
     pub tween: RectTween,
 }
 
+/// Interactive state for the right-rail `Call for Grid` (`#N`) summon drawer (`CHR-026`, `DEC-22`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct CallGridDrawerState {
+    pub query: String,
+    pub selected: usize,
+    pub entries: Vec<crate::state::GridDirectoryEntry>,
+}
+
+impl CallGridDrawerState {
+    pub fn filtered(&self) -> Vec<crate::state::GridDirectoryEntry> {
+        let raw = self.query.trim();
+        let stripped = raw.strip_prefix('#').unwrap_or(raw).trim();
+        let q_low = stripped.to_ascii_lowercase();
+        let exact_num = stripped.parse::<u32>().ok();
+        let mut out: Vec<_> = self
+            .entries
+            .iter()
+            .filter(|e| {
+                if q_low.is_empty() {
+                    return true;
+                }
+                let num_s = e.grid_num.to_string();
+                num_s.contains(&q_low)
+                    || e.workspace_name.to_ascii_lowercase().contains(&q_low)
+                    || e.tab_title.to_ascii_lowercase().contains(&q_low)
+                    || e.view.to_ascii_lowercase().contains(&q_low)
+                    || e.cwd
+                        .as_deref()
+                        .is_some_and(|c| c.to_ascii_lowercase().contains(&q_low))
+            })
+            .cloned()
+            .collect();
+        if let Some(num) = exact_num {
+            out.sort_by_key(|e| (e.grid_num != num, e.in_active_tab, e.grid_num));
+        }
+        out
+    }
+
+    pub fn move_selection(&mut self, delta: isize) {
+        let len = self.filtered().len();
+        if len == 0 {
+            self.selected = 0;
+            return;
+        }
+        self.selected = (self.selected as isize + delta).rem_euclid(len as isize) as usize;
+    }
+
+    pub fn resolve_grid_num(&self) -> Option<u32> {
+        let raw = self.query.trim();
+        let stripped = raw.strip_prefix('#').unwrap_or(raw).trim();
+        if let Ok(num) = stripped.parse::<u32>()
+            && num > 0
+        {
+            return Some(num);
+        }
+        let items = self.filtered();
+        items
+            .get(self.selected)
+            .or_else(|| items.first())
+            .map(|e| e.grid_num)
+    }
+}
+
 /// The zenterm main window view.
 pub struct WindowShell {
     core: ShellCore,
@@ -163,6 +226,8 @@ pub struct WindowShell {
     vault: Option<Arc<VaultStore>>,
     /// Open Quick Connect / Command Palette overlay (`⇧⌘K`).
     pub(crate) palette: Option<crate::palette::PaletteState>,
+    /// Open right-rail `Call for Grid` (`#N`) drawer (`CHR-026`, `DEC-22`).
+    pub(crate) call_grid: Option<CallGridDrawerState>,
     /// Strict Interactive Auth / TOFU / Red-Alert MITM modal (`DEC-12`).
     pub(crate) auth_modal: Option<crate::palette::AuthModalState>,
     /// Layer-1 `[+]` dual picker (Local Folder + Quick Connect SSH + Hosts Vault).
@@ -367,6 +432,7 @@ impl WindowShell {
             app_menu_open: false,
             vault: deps.vault,
             palette: None,
+            call_grid: None,
             auth_modal: None,
             open_picker: false,
             broadcast_groups: HashMap::new(),
@@ -928,10 +994,15 @@ impl WindowShell {
     /// `scale.max_mounted_panes`, preserving visible, overlay, and active-broadcast blocks.
     fn evict_lru_views(&mut self, cx: &mut Context<Self>) {
         let mut pinned = self.visible_blocks.clone();
-        if let Some((_, p)) = self.core.active_panes()
-            && let Some(ep) = &p.layout.ephemeral
-        {
-            pinned.insert(ep.clone());
+        if let Some((_, p)) = self.core.active_panes() {
+            if let Some(ep) = &p.layout.ephemeral {
+                pinned.insert(ep.clone());
+            }
+            // Keep active-PAGE minimized panes mounted (paused via `set_visible(false)`) so
+            // restoring them is instant with zero PTY restart (`CHR-026`).
+            for m in p.layout.minimized() {
+                pinned.insert(m.clone());
+            }
         }
         for group in self.broadcast_groups.values() {
             for b in group {
@@ -1095,7 +1166,12 @@ impl WindowShell {
                 continue;
             };
             let mut status = TabStatus::Idle;
-            for b in p.mounted_blocks() {
+            for b in p
+                .layout
+                .all_blocks()
+                .into_iter()
+                .chain(p.layout.ephemeral.iter().cloned())
+            {
                 match self.shared.view(&b).map(|v| v.header(cx).status) {
                     Some(BlockStatus::Error) => status = TabStatus::Error,
                     Some(BlockStatus::Running) if status == TabStatus::Idle => status = TabStatus::Running,
@@ -1491,6 +1567,83 @@ impl WindowShell {
             cx.notify();
             return;
         }
+        if self.call_grid.is_some() {
+            cx.stop_propagation();
+            let mods = &ev.keystroke.modifiers;
+            let primary =
+                zenterm_view_api::platform::is_primary_edit_modifier(mods.control, mods.alt, mods.platform);
+            match ev.keystroke.key.as_str() {
+                "escape" => {
+                    self.call_grid = None;
+                }
+                "up" | "arrowup" => {
+                    if let Some(cg) = &mut self.call_grid {
+                        cg.move_selection(-1);
+                    }
+                }
+                "down" | "arrowdown" => {
+                    if let Some(cg) = &mut self.call_grid {
+                        cg.move_selection(1);
+                    }
+                }
+                "enter" | "return" => {
+                    if let Some(num) = self.call_grid.as_ref().and_then(CallGridDrawerState::resolve_grid_num)
+                    {
+                        self.call_grid = None;
+                        self.call_grid_by_num(num, window, cx);
+                    }
+                }
+                "backspace" => {
+                    if let Some(cg) = &mut self.call_grid {
+                        if primary {
+                            cg.query.clear();
+                        } else {
+                            cg.query.pop();
+                        }
+                        cg.selected = 0;
+                    }
+                }
+                key if zenterm_view_api::platform::is_input_paste(
+                    key,
+                    mods.control,
+                    mods.alt,
+                    mods.shift,
+                    mods.platform,
+                ) =>
+                {
+                    if let Some(item) = cx.read_from_clipboard()
+                        && let Some(text) = item.text()
+                        && let Some(cg) = &mut self.call_grid
+                    {
+                        let clean: String = text
+                            .lines()
+                            .next()
+                            .unwrap_or("")
+                            .chars()
+                            .filter(|c| !c.is_control())
+                            .collect();
+                        if !clean.is_empty() {
+                            cg.query.push_str(&clean);
+                            cg.selected = 0;
+                        }
+                    }
+                }
+                _ => {
+                    if zenterm_view_api::platform::is_text_input_char_modifier(
+                        mods.control,
+                        mods.alt,
+                        mods.platform,
+                    ) && let Some(ch) = &ev.keystroke.key_char
+                        && let Some(cg) = &mut self.call_grid
+                    {
+                        cg.query.push_str(ch);
+                        cg.selected = 0;
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
         if self.open_picker {
             if ev.keystroke.key == "escape" {
                 self.open_picker = false;
@@ -1842,6 +1995,280 @@ impl WindowShell {
         self.after_change(window, cx);
     }
 
+    // ----- v1.8.4 pane pin, minimize/restore, pinned-first optimize & Call for Grid ------
+
+    /// Toggle AGY-style pin on a tiled pane (`CHR-026`, `DEC-20`).
+    pub fn toggle_pane_pin(&mut self, block: &BlockId, window: &mut Window, cx: &mut Context<Self>) {
+        if let Err(e) = self.core.toggle_block_pin(block) {
+            self.toast(ToastKind::Error, format!("{e:#}"), cx);
+            return;
+        }
+        self.after_change(window, cx);
+    }
+
+    /// Minimize a visible pane into the active PAGE's bottom dock with zero PTY restart (`CHR-026`).
+    pub fn minimize_pane(&mut self, block: &BlockId, window: &mut Window, cx: &mut Context<Self>) {
+        if let Err(e) = self.core.minimize_block(block) {
+            self.toast(ToastKind::Error, format!("{e:#}"), cx);
+            return;
+        }
+        self.after_change(window, cx);
+    }
+
+    /// Restore a minimized pane from the PAGE dock back into the split tree (`CHR-026`).
+    pub fn restore_pane(&mut self, block: &BlockId, window: &mut Window, cx: &mut Context<Self>) {
+        if let Err(e) = self.core.restore_block(block) {
+            self.toast(ToastKind::Error, format!("{e:#}"), cx);
+            return;
+        }
+        self.after_change(window, cx);
+    }
+
+    /// Restore every minimized pane in the active PAGE (`CHR-026`).
+    pub fn restore_all_minimized(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.core.active_tab_id() else {
+            return;
+        };
+        let mins = self.core.minimized_blocks(&tab);
+        for b in mins {
+            if let Err(e) = self.core.restore_block(&b) {
+                self.toast(ToastKind::Error, format!("{e:#}"), cx);
+                break;
+            }
+        }
+        self.after_change(window, cx);
+    }
+
+    /// One-click pinned-first Bento grid optimization of all visible (non-minimized) panes
+    /// on the active PAGE (`CHR-026`, `DEC-21`).
+    pub fn optimize_active_page_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let op = LayoutControl::Optimize {
+            min_cols: 40,
+            min_rows: 12,
+            target_aspect: 1.6,
+            rows: None,
+            cols: None,
+        };
+        match self.exec_layout_op(None, op, window, cx) {
+            Ok(resp) => {
+                if let (Some(r), Some(c)) = (
+                    resp.get("rows").and_then(serde_json::Value::as_u64),
+                    resp.get("cols").and_then(serde_json::Value::as_u64),
+                ) {
+                    self.toast(
+                        ToastKind::Info,
+                        format!("Optimized layout to {r}×{c} (pinned first)"),
+                        cx,
+                    );
+                }
+            }
+            Err(e) => self.toast(ToastKind::Info, e.to_string(), cx),
+        }
+    }
+
+    /// Open or close the right-sidebar `Call for Grid` (`#N`) drawer (`CHR-026`, `DEC-22`).
+    pub fn toggle_call_grid_drawer(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.call_grid.is_some() {
+            self.call_grid = None;
+        } else {
+            let entries = self.core.list_all_grids();
+            self.palette = None;
+            self.open_picker = false;
+            self.context_menu = None;
+            self.call_grid = Some(CallGridDrawerState {
+                query: String::new(),
+                selected: 0,
+                entries,
+            });
+        }
+        cx.notify();
+    }
+
+    /// Open the right-sidebar `Call for Grid` drawer (`CHR-026`).
+    pub fn open_call_grid_drawer(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let entries = self.core.list_all_grids();
+        self.palette = None;
+        self.open_picker = false;
+        self.context_menu = None;
+        self.call_grid = Some(CallGridDrawerState {
+            query: String::new(),
+            selected: 0,
+            entries,
+        });
+        cx.notify();
+    }
+
+    /// Current query text of the `Call for Grid` drawer, if open.
+    pub fn call_grid_query(&self) -> Option<&str> {
+        self.call_grid.as_ref().map(|c| c.query.as_str())
+    }
+
+    /// Summon grid `#grid_num` into the active PAGE without restarting its PTY (`CHR-026`).
+    pub fn call_grid_by_num(&mut self, grid_num: u32, window: &mut Window, cx: &mut Context<Self>) {
+        match self.exec_call_grid(grid_num, window, cx) {
+            Ok(resp) => {
+                let moved = resp
+                    .get("moved")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                let restored = resp
+                    .get("restored_from_minimized")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                let msg = if moved {
+                    format!("Moved grid #{grid_num} to current PAGE")
+                } else if restored {
+                    format!("Restored grid #{grid_num} in current PAGE")
+                } else {
+                    format!("Focused grid #{grid_num}")
+                };
+                self.toast(ToastKind::Success, msg, cx);
+            }
+            Err(e) => self.toast(ToastKind::Error, e.to_string(), cx),
+        }
+    }
+
+    /// Synchronously apply a [`PaneOp`] (pin / unpin / minimize / restore) (`CHR-026`).
+    pub fn exec_pane_op(
+        &mut self,
+        op: PaneOp,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<serde_json::Value, HostError> {
+        match op {
+            PaneOp::TogglePin { block_id } => {
+                let pinned = self
+                    .core
+                    .toggle_block_pin(&block_id)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                let grid_num = self.core.block_grid_num(&block_id);
+                self.after_change(window, cx);
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "block_id": block_id.as_str(),
+                    "grid_num": grid_num,
+                    "pinned": pinned,
+                }))
+            }
+            PaneOp::SetPinned { block_id, pinned } => {
+                let pinned = self
+                    .core
+                    .set_block_pinned(&block_id, pinned)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                let grid_num = self.core.block_grid_num(&block_id);
+                self.after_change(window, cx);
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "block_id": block_id.as_str(),
+                    "grid_num": grid_num,
+                    "pinned": pinned,
+                }))
+            }
+            PaneOp::Minimize { block_id } => {
+                let tab = self
+                    .core
+                    .minimize_block(&block_id)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                let grid_num = self.core.block_grid_num(&block_id);
+                self.after_change(window, cx);
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "block_id": block_id.as_str(),
+                    "tab_id": tab.as_str(),
+                    "grid_num": grid_num,
+                    "minimized": true,
+                }))
+            }
+            PaneOp::Restore { block_id } => {
+                let tab = self
+                    .core
+                    .restore_block(&block_id)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                let grid_num = self.core.block_grid_num(&block_id);
+                self.after_change(window, cx);
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "block_id": block_id.as_str(),
+                    "tab_id": tab.as_str(),
+                    "grid_num": grid_num,
+                    "minimized": false,
+                }))
+            }
+        }
+    }
+
+    /// Synchronously apply a [`WorkspaceControl`] operation (pin / unpin / push to back) (`CHR-026`).
+    pub fn exec_workspace_op(
+        &mut self,
+        op: WorkspaceControl,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<serde_json::Value, HostError> {
+        let resolve_ws = |this: &Self, needle: &str| -> Result<zenterm_view_api::WorkspaceId, HostError> {
+            this.core
+                .model()
+                .workspaces()
+                .into_iter()
+                .find(|w| w.id.as_str() == needle || w.display_name().eq_ignore_ascii_case(needle))
+                .map(|w| w.id)
+                .ok_or_else(|| HostError::Other(format!("no such workspace: {needle}")))
+        };
+        match op {
+            WorkspaceControl::Pin {
+                workspace_id,
+                pinned,
+            } => {
+                let ws_id = resolve_ws(self, workspace_id.as_str())?;
+                self.core
+                    .model_mut()
+                    .pin_workspace(&ws_id, pinned)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                self.after_change(window, cx);
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "workspace_id": ws_id.as_str(),
+                    "pinned": pinned,
+                }))
+            }
+            WorkspaceControl::SendToBack { workspace_id } => {
+                let ws_id = resolve_ws(self, workspace_id.as_str())?;
+                self.core
+                    .model_mut()
+                    .send_workspace_to_back(&ws_id)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                self.after_change(window, cx);
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "workspace_id": ws_id.as_str(),
+                    "pinned": false,
+                }))
+            }
+        }
+    }
+
+    /// Synchronously summon grid `#grid_num` into the active PAGE with zero PTY restart (`CHR-026`).
+    pub fn exec_call_grid(
+        &mut self,
+        grid_num: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<serde_json::Value, HostError> {
+        let outcome = self
+            .core
+            .call_grid_to_active_page(grid_num)
+            .map_err(|e| HostError::Other(format!("{e:#}")))?;
+        self.after_change(window, cx);
+        Ok(serde_json::json!({
+            "ok": true,
+            "grid_num": outcome.grid_num,
+            "block_id": outcome.block_id.as_str(),
+            "from_tab": outcome.from_tab.as_str(),
+            "to_tab": outcome.to_tab.as_str(),
+            "moved": outcome.moved,
+            "restored_from_minimized": outcome.restored_from_minimized,
+        }))
+    }
+
     // ----- agentic layout CRUD & live geometry queries (`V14` §2.3) ----------------------
 
     /// Effective pane canvas rect and estimated cell size for layout optimization/queries.
@@ -2148,6 +2575,60 @@ impl WindowShell {
                     ))),
                 }
             }
+            TabControl::Pin { tab_id, pinned } => {
+                let needle = tab_id.as_str();
+                let found = self
+                    .core
+                    .model()
+                    .workspaces()
+                    .into_iter()
+                    .find_map(|w| {
+                        self.core
+                            .model()
+                            .tabs(&w.id)
+                            .into_iter()
+                            .find(|t| t.id.as_str() == needle || t.title.eq_ignore_ascii_case(needle))
+                            .map(|t| t.id)
+                    })
+                    .ok_or_else(|| HostError::Other(format!("no such tab: {needle}")))?;
+                self.core
+                    .model_mut()
+                    .pin_tab(&found, pinned)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                self.after_change(window, cx);
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "tab_id": found.as_str(),
+                    "pinned": pinned,
+                }))
+            }
+            TabControl::SendToBack { tab_id } => {
+                let needle = tab_id.as_str();
+                let found = self
+                    .core
+                    .model()
+                    .workspaces()
+                    .into_iter()
+                    .find_map(|w| {
+                        self.core
+                            .model()
+                            .tabs(&w.id)
+                            .into_iter()
+                            .find(|t| t.id.as_str() == needle || t.title.eq_ignore_ascii_case(needle))
+                            .map(|t| t.id)
+                    })
+                    .ok_or_else(|| HostError::Other(format!("no such tab: {needle}")))?;
+                self.core
+                    .model_mut()
+                    .send_tab_to_back(&found)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                self.after_change(window, cx);
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "tab_id": found.as_str(),
+                    "pinned": false,
+                }))
+            }
         }
     }
 
@@ -2240,13 +2721,19 @@ impl WindowShell {
                 let rects: std::collections::HashMap<BlockId, Rect> =
                     panes.layout.compute_rects(area, gap).into_iter().collect();
                 let focused_id = panes.layout.focused().cloned();
-                for block_id in panes.mounted_blocks() {
+                let all_ids = panes
+                    .layout
+                    .all_blocks()
+                    .into_iter()
+                    .chain(panes.layout.ephemeral.iter().cloned());
+                for block_id in all_ids {
                     let Some(spec) = panes.specs.get(&block_id) else {
                         continue;
                     };
                     if view_filter.is_some_and(|v| spec.view != v) {
                         continue;
                     }
+                    let minimized = panes.layout.is_minimized(&block_id);
                     let view = self.shared.view(&block_id);
                     let header = self.shared.header(&block_id, cx);
                     let grid = view
@@ -2258,8 +2745,9 @@ impl WindowShell {
                         .map(|r| serde_json::json!({ "x": r.x, "y": r.y, "w": r.w, "h": r.h }));
                     let job_id = view.as_ref().and_then(|v| v.job_id(cx));
                     let alive = view.as_ref().is_none_or(|v| v.is_alive(cx));
-                    let focused =
-                        active_tab.as_ref() == Some(&tab.id) && focused_id.as_ref() == Some(&block_id);
+                    let focused = !minimized
+                        && active_tab.as_ref() == Some(&tab.id)
+                        && focused_id.as_ref() == Some(&block_id);
                     let cwd = self
                         .core
                         .bus()
@@ -2268,6 +2756,9 @@ impl WindowShell {
                         .or_else(|| spec.cwd.clone());
                     out.push(serde_json::json!({
                         "id": block_id.as_str(),
+                        "grid_num": spec.grid_num(),
+                        "pinned": spec.is_pinned(),
+                        "minimized": minimized,
                         "workspace": ws.id.as_str(),
                         "tab": tab.id.as_str(),
                         "view": spec.view,
@@ -2328,13 +2819,16 @@ impl WindowShell {
         for ws in self.core.model().workspaces() {
             for tab in self.core.model().tabs(&ws.id) {
                 let blocks = self.core.panes(&tab.id).map_or(0, |p| p.layout.blocks().len());
+                let minimized = self.core.panes(&tab.id).map_or(0, |p| p.layout.minimized().len());
                 out.push(serde_json::json!({
                     "id": tab.id.as_str(),
                     "workspace": ws.id.as_str(),
                     "title": tab.title,
                     "is_main": tab.is_main(),
+                    "pinned": tab.is_pinned(),
                     "active": active_ws.as_ref() == Some(&ws.id) && active_tab.as_ref() == Some(&tab.id),
                     "blocks": blocks,
+                    "minimized": minimized,
                 }));
             }
         }
@@ -2438,6 +2932,17 @@ impl WindowShell {
             HostRequest::OpenWorkspaceTemplate { template_id } => {
                 self.open_workspace_template(&template_id, window, cx)
             }
+            HostRequest::PaneOp { op } => {
+                if let Err(e) = self.exec_pane_op(op, window, cx) {
+                    self.toast(ToastKind::Error, e.to_string(), cx);
+                }
+            }
+            HostRequest::WorkspaceOp { op } => {
+                if let Err(e) = self.exec_workspace_op(op, window, cx) {
+                    self.toast(ToastKind::Error, e.to_string(), cx);
+                }
+            }
+            HostRequest::CallGrid { grid_num } => self.call_grid_by_num(grid_num, window, cx),
         }
     }
 
@@ -2520,6 +3025,12 @@ impl WindowShell {
             }
             crate::palette::PaletteAction::ToggleBroadcast => {
                 self.toggle_broadcast_active_tab(window, cx);
+            }
+            crate::palette::PaletteAction::OptimizeLayout => {
+                self.optimize_active_page_layout(window, cx);
+            }
+            crate::palette::PaletteAction::CallGridDrawer => {
+                self.open_call_grid_drawer(window, cx);
             }
         }
         cx.notify();
@@ -3104,12 +3615,13 @@ impl WindowShell {
         let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
         let area = pane_area(w, h, &self.tokens);
         let gap = self.tokens.geometry.pane_gap;
+        let dragged_pinned = self.core.is_block_pinned(&dragged);
         let hit = if b.contains(&pos) {
             let (lx, ly) = (f32::from(pos.x - b.origin.x), f32::from(pos.y - b.origin.y));
             self.core
                 .active_panes()
                 .and_then(|(_, p)| p.layout.drop_target(area, gap, lx, ly))
-                .filter(|(t, _)| t != &dragged)
+                .filter(|(t, _)| t != &dragged && self.core.is_block_pinned(t) == dragged_pinned)
         } else {
             None
         };

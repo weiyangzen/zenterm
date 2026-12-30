@@ -262,3 +262,43 @@ fn v141_send_refused_by_inband_plan_and_font_settings_wired() {
     assert_eq!(tokens.typography.mono_size, 14.5);
     assert_eq!(tokens.typography.mono_fallbacks, vec!["Symbols Nerd Font Mono"]);
 }
+
+#[test]
+fn v184_grid_pin_back_and_call_plan_contract() {
+    // UDS-only commands `call`, `pane`, and `workspace` must be refused by in-band `plan`.
+    for req in [
+        json!({"verb": "call", "grid_num": 3}),
+        json!({"verb": "pane", "action": "pin", "target": "blk-1"}),
+        json!({"verb": "workspace", "action": "pin", "workspace": "ws-1"}),
+    ] {
+        let err = plan(&req).expect_err("must be refused outside authenticated UDS");
+        assert!(matches!(err, HostError::Refused(_)), "{req} -> {err:?}");
+    }
+    // `tab pin|unpin|back` map cleanly to `TabControl::{Pin, SendToBack}`.
+    assert_eq!(
+        plan(&json!({"verb": "tab", "action": "pin", "target": "page-2"})).unwrap(),
+        HostRequest::TabOp {
+            op: TabControl::Pin {
+                tab_id: TabId::new("page-2"),
+                pinned: true,
+            }
+        }
+    );
+    assert_eq!(
+        plan(&json!({"verb": "tab", "action": "unpin", "target": "page-2"})).unwrap(),
+        HostRequest::TabOp {
+            op: TabControl::Pin {
+                tab_id: TabId::new("page-2"),
+                pinned: false,
+            }
+        }
+    );
+    assert_eq!(
+        plan(&json!({"verb": "tab", "action": "back", "target": "page-2"})).unwrap(),
+        HostRequest::TabOp {
+            op: TabControl::SendToBack {
+                tab_id: TabId::new("page-2"),
+            }
+        }
+    );
+}

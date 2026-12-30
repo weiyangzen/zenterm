@@ -1,9 +1,9 @@
 # 02_Platform_RustCore — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: 467204efa20aaa13`).
+> **READ-ONLY PROJECTION** generated from `blueprints/02_Platform_RustCore_Blueprint.md` (`blueprint_id: plt`, `sha256: 25ba7d406487cbab`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **19** | Accepted `[x]`: **19** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **12,760**
+- Items: **20** | Accepted `[x]`: **20** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **13,220**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -26,6 +26,7 @@
 | `L2` | `[x]` | `PLT-017` | Pure-Rust Ed25519 Keygen, Interactive Password/Passphrase Auth Hooks & Broadcast Control Contracts (`blueprints/V161_TERMIUS_GRILL_HARDENING_SPEC.md` §3): add zero-new-dependency `#![forbid(unsafe_code)]` Ed25519 SSH keypair generator (`keygen.rs`: OpenSSH private PEM in `SecretString` + `ssh-ed25519` public key + SHA-256 fingerprint) and interactive `PasswordPrompt`/`PassphrasePrompt` auth hooks in `zenterm-conn`; extend `zenterm-view-api::HostRequest` with `SetBroadcastActiveTab { enabled: bool }` and `ToggleBroadcastPane { block_id: BlockId }` | `420 / loc<1200` | `[PLT-016]` | `verify/gates/gate_plt_v161_grill.sh` |
 | `L2` | `[x]` | `PLT-018` | Extreme-Scale Platform Core (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.1): add `[scale]` `ScaleSettings` (`max_workspaces = 512`, `max_tabs_per_workspace = 512`, `max_blocks_per_tab = 256`, `max_mounted_panes = 48`, `max_visible_tiles = 36`, `vt_ring_bytes = 524_288`, `job_ring_bytes = 524_288`, `nofile_limit = 65_536`, `min_tile_width = 240.0`, `min_tile_height = 160.0`) and safe `#![forbid(unsafe_code)]` `raise_nofile_limit` via `rustix::process` in `zenterm-config`; add default no-op `BlockView::set_visible(&self, _visible: bool, _cx: &mut App)` in `zenterm-view-api`; add SQLite performance PRAGMAs (`cache_size = -16384`, `temp_store = MEMORY`, `mmap_size = 67108864` on file DBs) and single-transaction batch helpers (`batch_update_workspace_orders`, `batch_update_tab_orders`, `existing_block_ids`, `count_tabs_by_workspace`) in `zenterm-store`; replace all recursive tree traversals and O(N²) `cells()` recomputations in `zenterm-layout` (`node.rs`, `geometry.rs`, `bento.rs`, `state.rs`) with iterative O(N) stack traversals + bottom-up cell counts (stack-safe on 1,000-deep split chains in `< 5 ms`) and raise `MAX_GRID_BLOCKS` from `32` to `256` | `860 / loc<2200` | `[PLT-017]` | `verify/gates/gate_plt_v170_scale.sh` |
 | `L2` | `[x]` | `PLT-019` | Dual-Mode Preset BentoBox Solver & Agent-Relation DAG Core (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §3): add `#![forbid(unsafe_code)]` `zenterm-layout/src/preset.rs` implementing `zenpi`-compatible 3-column responsive `PresetKind` (`Project`, `Goal`, `Learn`, `Review`, `Session`), `PageViewMode` (`Freeform | Preset | Dashboard`), `BentoLayoutSpec` v1 JSON codec, and deterministic slot-binding (`map_blocks_to_preset`) with zero restarts on mode switch; add `zenterm-layout/src/agent_graph.rs` implementing `AgentGraphSnapshot` v1 (`agents`, typed edges `spawn | depends_on | handoff | worktree_of | shared_goal`), connected-component partitioning (isolated `deg == 0` agents → Independent Cards vs `|V| >= 2` components → deterministic Sugiyama layered rank + barycenter crossing reduction + orthogonal/Bezier waypoints), and bounded read-only ingest of `<project>/.zenpi/dag.json` + `blueprints/stack_ir.json` + `zenterm-jobd`/`HotCwdBus` metadata; expose `PageModeOp` / `AgentGraphQuery` in `zenterm-view-api` and `zenterm-srv` | `1,450 / loc<2400` | `[PLT-018]` | `verify/gates/gate_plt_v180_synergy.sh` |
+| `L2` | `[x]` | `PLT-020` | Persistent Pin, Minimize/Restore, Self-Maintained `#N` Grid IDs & Cross-Page Block Move Primitives (`blueprints/V184_GRID_PIN_MINIMIZE_CALL_SPEC.md` §2.1, `DEC-20..DEC-22`): add zero-migration `meta` helpers in `zenterm-core` (`PINNED_META_KEY`, `GRID_NUM_META_KEY`, `GRID_PINNED_META_KEY`; `Workspace::is_pinned`/`set_pinned`, `Tab::is_pinned`/`set_pinned`, `Block::grid_num`/`set_grid_num`/`is_pinned`/`set_pinned`); add `PaneOp` (`TogglePin | SetPinned | Minimize | Restore`), `HostRequest::PaneOp`, `HostRequest::CallGrid { grid_num }`, and `TabControl` pin/send-to-back variants in `zenterm-view-api`; add `Store::list_all_blocks`, `Store::max_grid_num`, and atomic `Store::move_block_to_tab` in `zenterm-store`; extend `zenterm-layout::LayoutState` with persisted `minimized: Vec<BlockId>` (validated disjoint from `root` and `ephemeral`), `all_blocks()`, and atomic `LayoutAction::{Minimize, Restore, RemoveFromTab}` | `460 / loc<1200` | `[PLT-019]` | `verify/gates/gate_plt_v184_grid_primitives.sh` |
 
 ```mermaid
 flowchart LR
@@ -48,6 +49,7 @@ flowchart LR
     PLT_017["PLT-017 [x]"]
     PLT_018["PLT-018 [x]"]
     PLT_019["PLT-019 [x]"]
+    PLT_020["PLT-020 [x]"]
     PLT_001 --> PLT_002
     PLT_002 --> PLT_003
     PLT_002 --> PLT_004
@@ -72,4 +74,5 @@ flowchart LR
     PLT_016 --> PLT_017
     PLT_017 --> PLT_018
     PLT_018 --> PLT_019
+    PLT_019 --> PLT_020
 ```

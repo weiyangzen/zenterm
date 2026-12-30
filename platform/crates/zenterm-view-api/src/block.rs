@@ -3,6 +3,11 @@ use crate::{BlockId, ConnectionRef};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Metadata key for the self-maintained positive `#N` grid number on a block (`PLT-020`).
+pub const META_GRID_NUM: &str = "grid:num";
+/// Metadata key for the per-pane pinned state (`AGY GUI`-style) on a block (`PLT-020`).
+pub const META_GRID_PINNED: &str = "grid:pinned";
+
 /// Well-known `view` kinds registered by leaves.
 pub mod view_kind {
     /// the term leaf terminal pane.
@@ -83,6 +88,39 @@ impl BlockSpec {
     pub fn with_connection(mut self, c: ConnectionRef) -> Self {
         self.connection = c;
         self
+    }
+    /// Globally unique positive `#N` grid number on this block, if assigned (`PLT-020`).
+    pub fn grid_num(&self) -> Option<u32> {
+        self.meta
+            .get(META_GRID_NUM)
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|v| u32::try_from(v).ok())
+            .filter(|&n| n > 0)
+    }
+    /// Assign (or clear when `0`) the `#N` grid number on this block (`PLT-020`).
+    pub fn set_grid_num(&mut self, num: u32) {
+        if num > 0 {
+            self.meta
+                .insert(META_GRID_NUM.into(), serde_json::Value::from(num));
+        } else {
+            self.meta.remove(META_GRID_NUM);
+        }
+    }
+    /// Whether this pane is pinned (`AGY GUI`-style) within its PAGE (`PLT-020`).
+    pub fn is_pinned(&self) -> bool {
+        self.meta
+            .get(META_GRID_PINNED)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    }
+    /// Set or clear the pinned state of this pane (`PLT-020`).
+    pub fn set_pinned(&mut self, pinned: bool) {
+        if pinned {
+            self.meta
+                .insert(META_GRID_PINNED.into(), serde_json::Value::Bool(true));
+        } else {
+            self.meta.remove(META_GRID_PINNED);
+        }
     }
 }
 
@@ -171,6 +209,16 @@ pub enum LayoutControl {
     },
 }
 
+/// Structured pane lifecycle operations routed through [`crate::host::HostRequest::PaneOp`] (`PLT-020`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum PaneOp {
+    TogglePin { block_id: BlockId },
+    SetPinned { block_id: BlockId, pinned: bool },
+    Minimize { block_id: BlockId },
+    Restore { block_id: BlockId },
+}
+
 /// Structured tab operations routed through [`crate::host::HostRequest::TabOp`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -184,6 +232,28 @@ pub enum TabControl {
     },
     Close {
         tab_id: crate::TabId,
+    },
+    /// Pin or unpin a non-Main Layer-2 PAGE (`PLT-020`).
+    Pin {
+        tab_id: crate::TabId,
+        pinned: bool,
+    },
+    /// Non-destructively unpin (if needed) and push a non-Main Layer-2 PAGE to the end (`PLT-020`).
+    SendToBack {
+        tab_id: crate::TabId,
+    },
+}
+
+/// Structured Layer-1 workspace operations routed through [`crate::host::HostRequest::WorkspaceOp`] (`PLT-020`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum WorkspaceControl {
+    Pin {
+        workspace_id: crate::WorkspaceId,
+        pinned: bool,
+    },
+    SendToBack {
+        workspace_id: crate::WorkspaceId,
     },
 }
 

@@ -31,6 +31,9 @@ fn natural_width(
     let gap = m.inner_gap_tight + 2.0;
     let mut w =
         m.l2.pad_x + m.status_dot + gap + m.icon + gap + text.width(window, t, TextRole::Label, &it.title);
+    if it.pinned {
+        w += m.icon + m.inner_gap_tight;
+    }
     if it.env.is_some() {
         w += m.inner_gap_tight + env_tag_width(text, window, t, m);
     }
@@ -160,6 +163,10 @@ impl TwoLayerTabBar {
         let keys: Vec<&str> = self.snapshot.tabs.iter().map(|t| t.id.as_str()).collect();
         let avail = (width - tabs_x - m.inset_trailing - chip_reserve - buttons_w - add_gap).max(0.0);
         let active = self.snapshot.active_tab;
+        let drag_bounds = self.l2.press.as_ref().map_or_else(
+            || (1, keys.len().saturating_sub(1)),
+            |p| self.snapshot.l2_drag_range(p.index),
+        );
         let frame = self.l2.frame(
             &keys,
             &natural,
@@ -167,7 +174,7 @@ impl TwoLayerTabBar {
             avail,
             (sm.min_w, effective_max_w, m.gap),
             m.fade,
-            1,
+            drag_bounds,
             dur,
             now,
         );
@@ -479,6 +486,24 @@ impl TwoLayerTabBar {
             }))
             .child(status)
             .child(icon_el)
+            .when(it.pinned && !is_renaming_this, |d| {
+                let pin_color = p.accent;
+                d.child(
+                    div()
+                        .id(("l2-pin", i))
+                        .debug_selector(move || format!("l2-pin-{i}"))
+                        .flex_shrink_0()
+                        .size(px(m.icon))
+                        .mr(px(m.inner_gap_tight))
+                        .child(
+                            canvas(
+                                |_, _, _| (),
+                                move |b, _, window, _| paint::icon(window, b, Icon::Pin, 1.25, pin_color),
+                            )
+                            .size_full(),
+                        ),
+                )
+            })
             .child(label)
             .when(!is_renaming_this, |d| {
                 d.when_some(it.env.as_deref(), |d, names| {

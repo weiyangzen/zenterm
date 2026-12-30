@@ -379,6 +379,261 @@ impl WindowShell {
         )
     }
 
+    /// Right-sidebar `Call for Grid` (`#N`) drawer (`CHR-026`, `DEC-22`).
+    pub(super) fn render_call_grid_drawer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let cg = self.call_grid.as_ref()?;
+        let t = &self.tokens;
+        let c = &self.colors;
+        let s = &t.spacing;
+        let hover = !self.style.ignore_hover;
+        let items = cg.filtered();
+        let selected = cg.selected.min(items.len().saturating_sub(1));
+        let query_empty = cg.query.is_empty();
+        let query_display: SharedString = if query_empty {
+            "Type grid # (e.g. 12) or filter TAB/PAGE…".into()
+        } else {
+            cg.query.clone().into()
+        };
+        let submit_num = cg.resolve_grid_num();
+
+        let rows: Vec<AnyElement> = items
+            .into_iter()
+            .take(16)
+            .enumerate()
+            .map(|(ix, entry)| {
+                let is_sel = ix == selected;
+                let gnum = entry.grid_num;
+                let row_sel = format!("call-grid-row-{gnum}");
+                let mut tags = Vec::new();
+                if entry.pinned {
+                    tags.push("PIN");
+                }
+                if entry.minimized {
+                    tags.push("MIN");
+                }
+                if entry.in_active_tab {
+                    tags.push("HERE");
+                }
+                let subtitle = match entry.cwd.as_deref() {
+                    Some(cwd) if !cwd.is_empty() => format!(
+                        "{} / {} · {}",
+                        entry.workspace_name,
+                        entry.tab_title,
+                        super::pane::tildify(cwd, self.home.as_deref())
+                    ),
+                    _ => format!("{} / {}", entry.workspace_name, entry.tab_title),
+                };
+                div()
+                    .id(SharedString::from(row_sel.clone()))
+                    .debug_selector(move || row_sel.clone())
+                    .w_full()
+                    .px(px(s.sm))
+                    .py(px(s.xs + 1.0))
+                    .rounded(px(t.geometry.tab_radius))
+                    .cursor_pointer()
+                    .when(is_sel, |d| d.bg(c.selected))
+                    .when(!is_sel && hover, |d| d.hover(|d| d.bg(c.hover)))
+                    .flex()
+                    .items_center()
+                    .gap(px(s.sm))
+                    .min_w_0()
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .flex_none()
+                            .px(px(6.0))
+                            .py(px(2.0))
+                            .rounded(px(4.0))
+                            .bg(c.header)
+                            .border_1()
+                            .border_color(if entry.pinned { c.ring } else { c.hairline })
+                            .font_family(t.typography.mono_family.clone())
+                            .text_size(px(t.typography.ui_size_small))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(if entry.pinned { c.ring } else { c.text })
+                            .child(SharedString::from(format!("#{gnum}"))),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(1.0))
+                            .overflow_hidden()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(s.xs))
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(t.typography.ui_size))
+                                            .text_color(c.text)
+                                            .child(SharedString::from(entry.tab_title)),
+                                    )
+                                    .when(!tags.is_empty(), |d| {
+                                        d.child(
+                                            div()
+                                                .flex_none()
+                                                .px(px(4.0))
+                                                .rounded(px(3.0))
+                                                .bg(c.header)
+                                                .text_size(px(9.0))
+                                                .text_color(c.text_muted)
+                                                .child(SharedString::from(tags.join(" · "))),
+                                        )
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(t.typography.ui_size_small))
+                                    .text_color(c.text_muted)
+                                    .child(SharedString::from(subtitle)),
+                            ),
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.call_grid = None;
+                        this.call_grid_by_num(gnum, window, cx);
+                    }))
+                    .into_any_element()
+            })
+            .collect();
+
+        Some(
+            div()
+                .id("call-grid-scrim")
+                .absolute()
+                .inset_0()
+                .bg(c.scrim)
+                .flex()
+                .items_start()
+                .justify_end()
+                .pt(px(72.0))
+                .pr(px(48.0))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.call_grid = None;
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div()
+                        .id("call-grid-overlay")
+                        .debug_selector(|| "call-grid-overlay".into())
+                        .w(px(380.0))
+                        .max_h(px(480.0))
+                        .overflow_hidden()
+                        .p(px(s.sm))
+                        .rounded(px(s.sm + s.xxs))
+                        .bg(c.elevated)
+                        .border_1()
+                        .border_color(c.hairline_strong)
+                        .shadow(elevation(c, s.sm, s.xl + s.sm))
+                        .occlude()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .flex()
+                        .flex_col()
+                        .gap(px(s.xs))
+                        .child(
+                            div()
+                                .px(px(s.xs))
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(s.xs))
+                                        .child(icon(Icon::GridCall, 14.0, c.ring))
+                                        .child(
+                                            div()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(c.text)
+                                                .child("Call for Grid"),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .text_color(c.text_muted)
+                                        .child("↵ move here · esc"),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(s.xs))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .px(px(s.sm))
+                                        .py(px(s.xs + 2.0))
+                                        .rounded(px(t.geometry.tab_radius))
+                                        .bg(c.canvas)
+                                        .border_1()
+                                        .border_color(c.ring)
+                                        .font_family(t.typography.mono_family.clone())
+                                        .text_size(px(t.typography.ui_size))
+                                        .text_color(if query_empty { c.text_muted } else { c.text })
+                                        .truncate()
+                                        .child(query_display),
+                                )
+                                .child(
+                                    div()
+                                        .id("call-grid-submit")
+                                        .debug_selector(|| "call-grid-submit".into())
+                                        .px(px(s.sm))
+                                        .py(px(s.xs + 2.0))
+                                        .rounded(px(t.geometry.tab_radius))
+                                        .bg(if submit_num.is_some() { c.ring } else { c.selected })
+                                        .text_color(if submit_num.is_some() {
+                                            gpui::white()
+                                        } else {
+                                            c.text_muted
+                                        })
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .cursor_pointer()
+                                        .child("Call")
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            if let Some(num) = submit_num {
+                                                this.call_grid = None;
+                                                this.call_grid_by_num(num, window, cx);
+                                            }
+                                        })),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .w_full()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.0))
+                                .overflow_hidden()
+                                .when(rows.is_empty(), |d| {
+                                    d.child(
+                                        div()
+                                            .px(px(s.sm))
+                                            .py(px(s.md))
+                                            .text_size(px(t.typography.ui_size_small))
+                                            .text_color(c.text_muted)
+                                            .child("No matching grid # found"),
+                                    )
+                                })
+                                .children(rows),
+                        ),
+                )
+                .into_any_element(),
+        )
+    }
+
     /// Strict Interactive Auth / TOFU / Red-Alert MITM Modal (`V15` §2.4, `DEC-12`).
     pub(super) fn render_auth_modal(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let modal = self.auth_modal.as_ref()?;

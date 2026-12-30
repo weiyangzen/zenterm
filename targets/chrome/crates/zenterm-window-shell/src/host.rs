@@ -174,7 +174,10 @@ impl ShellHostApi for ShellHost {
             | HostRequest::SetBroadcastActiveTab { .. }
             | HostRequest::BroadcastBytes { .. }
             | HostRequest::SaveWorkspaceTemplate { .. }
-            | HostRequest::OpenWorkspaceTemplate { .. } => {}
+            | HostRequest::OpenWorkspaceTemplate { .. }
+            | HostRequest::PaneOp { .. }
+            | HostRequest::WorkspaceOp { .. }
+            | HostRequest::CallGrid { .. } => {}
         }
         let shell = self.shell.clone();
         window.defer(cx, move |window, cx| {

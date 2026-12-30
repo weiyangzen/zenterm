@@ -32,6 +32,9 @@ fn natural_width(
     c: &L1Card,
 ) -> f32 {
     let mut w = m.l1.pad_x + m.dot + m.inner_gap + text.width(window, t, TextRole::Label, &c.label);
+    if c.pinned {
+        w += m.icon + m.inner_gap_tight;
+    }
     if !c.connection.is_local() {
         w += m.inner_gap_tight + ssh_tag_width(text, window, t, m);
     }
@@ -150,6 +153,10 @@ impl TwoLayerTabBar {
         } else {
             sm.max_w
         };
+        let drag_bounds = self.l1.press.as_ref().map_or_else(
+            || (0, keys.len().saturating_sub(1)),
+            |p| self.snapshot.l1_drag_range(p.index),
+        );
         let frame = self.l1.frame(
             &keys,
             &natural,
@@ -157,7 +164,7 @@ impl TwoLayerTabBar {
             avail,
             (sm.min_w, effective_max_w, m.gap),
             m.fade,
-            0,
+            drag_bounds,
             dur,
             now,
         );
@@ -576,6 +583,26 @@ impl TwoLayerTabBar {
                 sm.pad_x - m.inner_gap_tight
             }))
             .child(dot.flex_shrink_0().mr(px(m.inner_gap)))
+            .when(card.pinned && !is_renaming_this, |d| {
+                let pin_color = accent;
+                d.child(
+                    div()
+                        .id(("l1-pin", i))
+                        .debug_selector(move || format!("l1-pin-{i}"))
+                        .flex_shrink_0()
+                        .size(px(m.icon))
+                        .mr(px(m.inner_gap_tight))
+                        .child(
+                            canvas(
+                                |_, _, _| (),
+                                move |b, _, window, _| {
+                                    paint::icon(window, b, paint::Icon::Pin, 1.25, pin_color)
+                                },
+                            )
+                            .size_full(),
+                        ),
+                )
+            })
             .child(label)
             .when(!is_renaming_this && !card.connection.is_local(), |d| {
                 d.child(

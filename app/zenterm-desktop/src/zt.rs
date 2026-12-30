@@ -14,8 +14,8 @@ use std::path::Path;
 use zenterm_core::new_id;
 use zenterm_view_api::host::HostRequest;
 use zenterm_view_api::{
-    BlockCommand, BlockId, BlockSpec, EnvOverride, HostError, LayoutControl, LayoutZone, Placement,
-    ResizeTarget, TabControl, TabId, Toast, ToastKind, view_kind,
+    BlockCommand, BlockId, BlockSpec, EnvOverride, HostError, LayoutControl, LayoutZone, PaneOp, Placement,
+    ResizeTarget, TabControl, TabId, Toast, ToastKind, WorkspaceControl, WorkspaceId, view_kind,
 };
 
 /// Spec meta key holding an explicit argv for a new terminal (see `app::backend`).
@@ -268,6 +268,24 @@ fn parse_tab_op(req: &Value) -> Result<TabControl, HostError> {
                 .ok_or_else(|| HostError::Refused("tab switch requires target".into()))?;
             Ok(TabControl::Focus { tab_id: TabId::new(target) })
         }
+        "pin" => {
+            let target = text(req, "target", 128)
+                .or_else(|| text(req, "tab", 128))
+                .ok_or_else(|| HostError::Refused("tab pin requires target".into()))?;
+            Ok(TabControl::Pin { tab_id: TabId::new(target), pinned: true })
+        }
+        "unpin" => {
+            let target = text(req, "target", 128)
+                .or_else(|| text(req, "tab", 128))
+                .ok_or_else(|| HostError::Refused("tab unpin requires target".into()))?;
+            Ok(TabControl::Pin { tab_id: TabId::new(target), pinned: false })
+        }
+        "back" => {
+            let target = text(req, "target", 128)
+                .or_else(|| text(req, "tab", 128))
+                .ok_or_else(|| HostError::Refused("tab back requires target".into()))?;
+            Ok(TabControl::SendToBack { tab_id: TabId::new(target) })
+        }
         "close" => {
             let tab =
                 text(req, "tab", 128).ok_or_else(|| HostError::Refused("tab close requires tab".into()))?;
@@ -301,6 +319,9 @@ pub fn plan(req: &Value) -> Result<HostRequest, HostError> {
         || explicit.clone().or(source.clone()).ok_or_else(|| HostError::Other("no target block".into()));
     match req.get("verb").and_then(Value::as_str).unwrap_or_default() {
         "send" => Err(HostError::Refused("zt send is only permitted over authenticated local UDS".into())),
+        "call" | "pane" | "workspace" => Err(HostError::Refused(
+            "zt call/pane/workspace are only permitted over authenticated local UDS".into(),
+        )),
         verb @ ("view" | "edit") => {
             let path = text(req, "path", 4096).ok_or(HostError::Unsupported)?;
             let kind = if verb == "view" && Path::new(&path).is_dir() {
@@ -530,6 +551,92 @@ pub fn exec_sync(
             }
             let op = parse_tab_op(req)?;
             shell_entity.update(cx, |s, cx| s.exec_tab_op(op, window, cx))
+        }
+        "call" => {
+            let grid_num = req
+                .get("grid_num")
+                .and_then(Value::as_u64)
+                .and_then(|v| u32::try_from(v).ok())
+                .filter(|&n| n > 0)
+                .ok_or_else(|| HostError::Refused("call requires positive grid_num".into()))?;
+            shell_entity.update(cx, |s, cx| s.exec_call_grid(grid_num, window, cx))
+        }
+        "pane" => {
+            let action = req.get("action").and_then(Value::as_str).unwrap_or_default();
+            let explicit_target = text(req, "target", 128).map(BlockId::new);
+            let grid_num = req
+                .get("grid_num")
+                .and_then(Value::as_u64)
+                .and_then(|v| u32::try_from(v).ok())
+                .filter(|&n| n > 0);
+            shell_entity.update(cx, |s, cx| {
+                let block_id = if let Some(b) = explicit_target {
+                    b
+                } else if let Some(n) = grid_num {
+                    s.core()
+                        .model()
+                        .store()
+                        .list_all_blocks()
+                        .map_err(|e| HostError::Other(e.to_string()))?
+                        .into_iter()
+                        .find(|b| b.grid_num() == Some(n))
+                        .map(|b| b.id)
+                        .ok_or_else(|| HostError::Other(format!("grid #{n} not found")))?
+                } else {
+                    s.core()
+                        .focused()
+                        .ok_or_else(|| HostError::Other("no focused pane".into()))?
+                };
+                let op = match action {
+                    "pin" => PaneOp::SetPinned { block_id, pinned: true },
+                    "unpin" => PaneOp::SetPinned { block_id, pinned: false },
+                    "minimize" => PaneOp::Minimize { block_id },
+                    "restore" => PaneOp::Restore { block_id },
+                    other => return Err(HostError::Refused(format!("unsupported pane action: {other}"))),
+                };
+                s.exec_pane_op(op, window, cx)
+            })
+        }
+        "workspace" => {
+            let action = req.get("action").and_then(Value::as_str).unwrap_or_default();
+            if action == "list" {
+                let workspaces = shell_entity.read_with(cx, |s, _| {
+                    let active = s.core().model().active_id().cloned();
+                    s.core()
+                        .model()
+                        .workspaces()
+                        .into_iter()
+                        .map(|w| {
+                            let tabs = s.core().model().tabs(&w.id).len();
+                            json!({
+                                "id": w.id.as_str(),
+                                "name": w.display_name(),
+                                "pinned": w.is_pinned(),
+                                "active": active.as_ref() == Some(&w.id),
+                                "tabs": tabs,
+                            })
+                        })
+                        .collect::<Vec<_>>()
+                });
+                return Ok(json!({ "ok": true, "workspaces": workspaces }));
+            }
+            let target = text(req, "workspace", 128)
+                .ok_or_else(|| HostError::Refused("workspace action requires target".into()))?;
+            let op = match action {
+                "pin" => WorkspaceControl::Pin {
+                    workspace_id: WorkspaceId::new(target),
+                    pinned: true,
+                },
+                "unpin" => WorkspaceControl::Pin {
+                    workspace_id: WorkspaceId::new(target),
+                    pinned: false,
+                },
+                "back" => WorkspaceControl::SendToBack {
+                    workspace_id: WorkspaceId::new(target),
+                },
+                other => return Err(HostError::Refused(format!("unsupported workspace action: {other}"))),
+            };
+            shell_entity.update(cx, |s, cx| s.exec_workspace_op(op, window, cx))
         }
         "close" => {
             let ids: Vec<BlockId> = if let Some(arr) = req.get("blocks").and_then(Value::as_array) {

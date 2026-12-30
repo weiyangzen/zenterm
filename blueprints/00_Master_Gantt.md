@@ -1,9 +1,9 @@
 # 00_Master — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/00_Master_Blueprint.md` (`blueprint_id: top`, `sha256: 7109410099159e8e`).
+> **READ-ONLY PROJECTION** generated from `blueprints/00_Master_Blueprint.md` (`blueprint_id: top`, `sha256: a2966003d7694d93`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **21** | Accepted `[x]`: **20** | Submitted `[_]`: **0** | Open `[ ]`: **1** | Total Est LOC: **8,270**
+- Items: **22** | Accepted `[x]`: **21** | Submitted `[_]`: **0** | Open `[ ]`: **1** | Total Est LOC: **8,690**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -28,6 +28,7 @@
 | `L4` | `[x]` | `MST-019` | Assemble & Release Zenterm v1.7.1 Cross-Platform Tab/Page Rename UX & Linux/Windows Window Resize (`blueprints/V171_RENAME_RESIZE_SPEC.md` §1–§3, `b3ehive v3.3`): bump workspace to `1.7.1`; update `README.md` & `docs/COMMUNITY_TESTING.md` with `v1.7.1` rename UX (IME, caret/selection, clipboard, error popover, focus return) and Linux CSD / Windows top-edge resize verification checks; pass `gate_chr_v171_rename`, `gate_chr_v171_resize`, full workspace `fmt`/`clippy -D warnings`/`cargo test`, `unsafe_audit`/`boundary_check`/`secret_scan`, `zt_validate_stack`, isolated macOS `1.7.1` release bundle (`ZT_RELEASE_OUT=target/release-bundle-1.7.1`, `codesign --verify --deep --strict`, `hdiutil verify`, `SHA256SUMS`) + live macOS probes, Linux `x86_64` build & headless Wayland/X11 verification, Windows `x86_64-pc-windows-msvc` `cargo-xwin` check, and publish GitHub Release `v1.7.1` | `280 / loc<900` | `[MST-018, chrome#CHR-019, chrome#CHR-020]` | `verify/gates/gate_mst_v171_assembly.sh` |
 | `L4` | `[x]` | `MST-020` | Assemble & Verify Zenterm v1.8.0 × Zenpi v0.2.0 Cross-Project Synergy (`blueprints/V180_ZENPI_SYNERGY_SPEC.md`, `blueprints/federated_synergy_stack.json`, child stack `../zenpi/blueprints/blueprint_stack.json` `zpm#ZPM-001..ZPM-003`): wire `HeadlessAgentBridge` v1 (`app/zenterm-desktop/src/zenpi_bridge.rs`) spawning & supervising local/SSH `zenpi --mode headless` workers with JSONL `from_sequence` disconnect resume and `DagStore` ingestion; wire `zt layout mode` / `zt agents` / `zt dag` into `app/zenterm-desktop/src/zt.rs`; verify cross-repo schema round-trip (`BentoLayoutSpec` v1, `AgentGraphSnapshot` v1, `HeadlessAgentBridge` v1) against the lower `zenpi` blueprint stack; bump `zenterm` workspace to `1.8.0`, update `README.md` & `docs/COMMUNITY_TESTING.md`, pass `gate_synergy_blueprints.sh`, all v1.8.0 leaf/platform gates (`CHR-021..023`, `PLT-019`, `TRM-016`), workspace `fmt`/`clippy -D warnings`/`test`/`unsafe`/`boundary`/`secret`, and cross-platform macOS/Linux/Windows release verification | `720 / loc<1400` | `[MST-019, plt#PLT-019, term#TRM-016, chrome#CHR-021, chrome#CHR-022, chrome#CHR-023]` | `verify/gates/gate_mst_v180_synergy.sh` |
 | `L4` | `[x]` | `MST-021` | Assemble & Release Zenterm v1.8.3 Flush-Left PAGE Bar & `zenpi` `50.168` DeepSeek/GPT Model Verification (`blueprints/V183_PAGE_LEFT_AND_ZENPI_50168_SPEC.md`, `b3ehive v3.3`): extend `ZenpiBridge` (`app/zenterm-desktop/src/zenpi_bridge.rs`) with `spawn_local_with_env` & `send_prompt_and_wait` (zero secrets logged/persisted); add `zenterm-desktop --probe zenpi-models` (`app/zenterm-desktop/src/probe/zenpi_models.rs`, wired in `probe/mod.rs` & `lib.rs`) verifying real `zenpi` inside BOTH `ZenpiBridge` (headless JSONL v2) AND a real Zenterm PTY/VT `TermBlockView` across both **DeepSeek series** (`deepseek-flash`, `deepseek-v4-pro` via `chat_completions`) and **GPT/Codex series** (`gpt-6.3-astra`, `gpt-6.2-sol` via `responses`) — deterministic hermetic loopback by default in CI and live `192.168.50.168:18080` verification under `ZT_ZENPI_50168_LIVE=1` (single-turn + `read` tool-call + multi-turn recall + clean PTY/VT + zero secret leakage); add integration test `app/zenterm-desktop/tests/zenpi_50168_models.rs`; bump workspace to `1.8.3` (`Cargo.toml`, `Cargo.lock`, `README.md`, `docs/COMMUNITY_TESTING.md`); refresh all 6 same-name Gantts & `stack_ir.json`; pass `gate_mst_v183_release.sh` (covering `TRM-017`, `CHR-024`, `v1.8.2` rail close, full workspace `fmt`/`clippy -D warnings`/`cargo test`, `unsafe_audit`/`boundary_check`/`secret_scan`, `gate_synergy_blueprints.sh`, isolated signed macOS `1.8.3` `.app`/`.dmg`/`SHA256SUMS`, and live `192.168.50.168:18080` DeepSeek + GPT `--probe zenpi-models`) and publish GitHub Release `v1.8.3` | `840 / loc<1800` | `[MST-020, term#TRM-017, chrome#CHR-024]` | `verify/gates/gate_mst_v183_release.sh` |
+| `L4` | `[x]` | `MST-022` | Assemble & Release Zenterm v1.8.4 Grid/PAGE/TAB Pin, Minimize/Restore, Pinned-First Optimize & Right-Rail Call-for-Grid Across macOS, Linux & Windows (`blueprints/V184_GRID_PIN_MINIMIZE_CALL_SPEC.md`, `b3ehive v3.3`): wire `zt` UDS execution for `pane` (pin/unpin/minimize/restore), `call` (summon grid `#N`), `tab` (pin/unpin/back), `workspace` (pin/unpin/back), and enriched `blocks` (`grid_num`, `pinned`, `minimized`) in `app/zenterm-desktop/src/zt.rs`; add `.github/workflows/release-windows.yml` so GitHub Releases ship `macOS arm64` + `Linux x86_64` + `Windows x86_64` artifacts on every tag; bump workspace to `1.8.4` (`Cargo.toml`, `Cargo.lock`, `README.md`, `docs/COMMUNITY_TESTING.md`), refresh all 6 Gantts & `stack_ir.json`, pass `verify/gates/gate_mst_v184_release.sh`, build & sign isolated `target/release-bundle-1.8.4`, and publish GitHub Release `v1.8.4` for all three OSes | `420 / loc<1200` | `[MST-021, plt#PLT-020, chrome#CHR-025, chrome#CHR-026, term#TRM-018]` | `verify/gates/gate_mst_v184_release.sh` |
 
 ```mermaid
 flowchart LR
@@ -52,6 +53,7 @@ flowchart LR
     MST_019["MST-019 [x]"]
     MST_020["MST-020 [x]"]
     MST_021["MST-021 [x]"]
+    MST_022["MST-022 [x]"]
     MST_001 --> MST_002
     MST_002 --> MST_003
     MST_003 --> MST_004
@@ -72,4 +74,5 @@ flowchart LR
     MST_018 --> MST_019
     MST_019 --> MST_020
     MST_020 --> MST_021
+    MST_021 --> MST_022
 ```

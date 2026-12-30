@@ -1,9 +1,9 @@
 # 03_Leaf_TermEngine_Wsh — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md` (`blueprint_id: term`, `sha256: 09628fe243562da0`).
+> **READ-ONLY PROJECTION** generated from `blueprints/03_Leaf_TermEngine_Wsh_Blueprint.md` (`blueprint_id: term`, `sha256: 56cdc8bbad97c4ff`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **17** | Accepted `[x]`: **17** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **9,880**
+- Items: **18** | Accepted `[x]`: **18** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **10,120**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -24,6 +24,7 @@
 | `L3` | `[x]` | `TRM-015` | Zero-Wakeup Idle VT Pipeline, `paint_layer` `BoundsTree` Isolation, Async Off-UI-Thread `POLL` & Compact Rings (`blueprints/V170_EXTREME_SCALE_SPEC.md` §3.2): eliminate the 50 ms idle wakeup storm in `zenterm-vt::VtPipeline::parse_loop` (`thread::park()` when idle with atomic `pending_tail` flush) and lower default `PipelineConfig::ring_bytes` from `4 MiB` to `512 KiB` (configurable via `ViewOptions::ring_bytes`); in `zenterm-term-view`, wrap `TermBlockView::paint_grid` Steps 0–4 inside `window.paint_layer(bounds, ...)` (collapsing ~4,000 GPUI `BoundsTree` insertions/pane into 1 while keeping cursor/IME/prompt ticks on top after the layer), implement `BlockView::set_visible` (pausing blink/pulse/poll and clearing `RowCache<RowPaint>` while hidden), and move `DurableBackend::proc_info` / `foreground_name` / `process_cwd` polling onto `cx.background_executor()` (zero blocking UDS RPC on GPUI main thread); in `zenterm-durable-job`, reduce `DEFAULT_RING_BYTES` to `512 KiB` and call `zenterm_config::raise_nofile_limit` in `zenterm-jobd` startup (plus `--nofile-limit`) | `540 / loc<1800` | `[TRM-014, plt#PLT-018]` | `verify/gates/gate_trm_v170_scale.sh` |
 | `L3` | `[x]` | `TRM-016` | Headless Agent Job Runner & Standalone Terminal Agent-Relation DAG Tool (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §3–§4): extend `zenterm-durable-job` to launch and supervise headless agent processes (`zenpi --mode headless` JSONL stdio pipes or detached CLI agents) with structured event/heartbeat/approval summaries and zero VT grid allocation when detached; extend `zt` (`zenterm-sh`) with `zt layout mode <freeform|preset <kind>|dashboard>`, `zt agents [--json]`, and `zt dag [--project <dir>] [--watch] [--json] [--ascii]` — a standalone terminal tool usable in any terminal that reads `AgentGraphSnapshot` v1 (from `zenterm` UDS + `<project>/.zenpi/dag.json` + `stack_ir.json`) and renders unlinked agents as crisp Unicode independent Bento cards and linked agents as a clean layered Unicode DAG (`╭─╮│╰─╯──▶`) with `NO_COLOR` / ASCII fallback | `1,180 / loc<2000` | `[TRM-015, plt#PLT-019]` | `verify/gates/gate_trm_v180_agent_dag_cli.sh` |
 | `L3` | `[x]` | `TRM-017` | Real `zenpi` v2 Nested JSONL Event & Terminal Response Supervision + Secret Redaction (`blueprints/V183_PAGE_LEFT_AND_ZENPI_50168_SPEC.md` §2.1): upgrade `targets/term/crates/zenterm-durable-job/src/headless_agent.rs` to natively parse real `zenpi --mode headless` v2 nested `{"type":"event","sequence":N,"request_id":...,"event":{"type":...}}` frames (`approval_request`, `approval_resolved`, `tool_started`, `tool_finished`, `assistant_text_delta`, `turn_completed`, `turn_failed`, `error`) and v1/v2 terminal `{"type":"response","id":...,"command":...,"success":true|false,"data":{"assistant":{"content":...,"metadata":{"model":...}}},"error":...,"code":...}` replies while preserving 100% `TRM-016` flat JSONL backward compatibility; emit monotonic `"id"` fields on outbound `prompt`/`steer`/`approve`/`resume`/`cancel`/`shutdown` frames; expose `send_prompt_with_id` and `wait_for_response(id, timeout)` returning typed `HeadlessResponseOutcome` (`success`, `content`, `model`, `error`, `code`) plus `tool_calls_observed` on `HeadlessAgentSnapshot`; scrub secret-like env values (`*KEY*`, `*TOKEN*`, `*SECRET*`, `*PASSWORD*`) and `sk-*` bearer tokens before retaining lines in `HeadlessEventRing` or `summary` | `280 / loc<700` | `[TRM-016]` | `verify/gates/gate_trm_v183_zenpi_protocol.sh` |
+| `L3` | `[x]` | `TRM-018` | `zt` CLI Verbs for Grid Pin, Minimize/Restore, TAB/PAGE Pin & Push-to-Back, and Call-for-Grid (`blueprints/V184_GRID_PIN_MINIMIZE_CALL_SPEC.md` §2.4): extend `targets/term/crates/zenterm-sh` (`zt`) over authenticated local UDS only (`zero OSC 16162`) with `zt call <grid_num>` (summon grid `#N` to active PAGE), `zt pane pin|unpin|minimize|restore <target>`, `zt tab pin|unpin|back <tab>`, and `zt workspace pin|unpin|back <workspace>`, plus keep `zt blocks --json` / `zt layout optimize` surfacing `grid_num`, `pinned`, and `minimized` cleanly while maintaining `<= 6 MB` static binary budget | `240 / loc<700` | `[TRM-017, plt#PLT-020]` | `verify/gates/gate_trm_v184_grid_cli.sh` |
 
 ```mermaid
 flowchart LR
@@ -44,6 +45,7 @@ flowchart LR
     TRM_015["TRM-015 [x]"]
     TRM_016["TRM-016 [x]"]
     TRM_017["TRM-017 [x]"]
+    TRM_018["TRM-018 [x]"]
     TRM_001 --> TRM_002
     TRM_001 --> TRM_003
     TRM_002 --> TRM_004
@@ -61,4 +63,5 @@ flowchart LR
     TRM_014 --> TRM_015
     TRM_015 --> TRM_016
     TRM_016 --> TRM_017
+    TRM_017 --> TRM_018
 ```

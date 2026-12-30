@@ -96,6 +96,66 @@ impl Store {
         })
     }
 
+    /// All blocks across every tab and workspace, in insertion order (`PLT-020`, supports
+    /// cross-PAGE/hibernated-tab `Call for Grid` discovery).
+    pub fn list_all_blocks(&self) -> Result<Vec<Block>> {
+        self.read(|c| {
+            let mut st = c.prepare_cached(select_block!("ORDER BY rowid"))?;
+            let rows = st.query_map([], row_to_block)?;
+            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+    }
+
+    /// Highest persisted positive `grid:num` across all blocks (`0` if none assigned yet, `PLT-020`).
+    pub fn max_grid_num(&self) -> Result<u32> {
+        self.read(|c| {
+            let mut st = c.prepare_cached("SELECT meta FROM blocks")?;
+            let mut rows = st.query([])?;
+            let mut max_num: u32 = 0;
+            while let Some(r) = rows.next()? {
+                let meta: zenterm_core::MetaMap = json_col(r, 0)?;
+                if let Some(n) = meta
+                    .get(zenterm_core::GRID_NUM_META_KEY)
+                    .and_then(serde_json::Value::as_u64)
+                    .and_then(|v| u32::try_from(v).ok())
+                {
+                    max_num = max_num.max(n);
+                }
+            }
+            Ok(max_num)
+        })
+    }
+
+    /// Atomically reassign `id` to `target_tab` in one SQLite write transaction, preserving
+    /// its `BlockId`, `meta` (`grid:num`, `grid:pinned`, `term:job`), `cwd`, `connection`,
+    /// and any attached jobs (`PLT-020`). Returns `Ok(true)` if the block exists (no-op if
+    /// already in `target_tab`), `Ok(false)` if no such block exists, or
+    /// `Err(StoreError::MissingParent)` if `target_tab` does not exist.
+    pub fn move_block_to_tab(&self, id: &BlockId, target_tab: &TabId) -> Result<bool> {
+        self.write(|tx| {
+            let target_exists: Option<i64> = tx
+                .prepare_cached("SELECT 1 FROM tabs WHERE id = ?1")?
+                .query_row([target_tab.as_str()], |r| r.get(0))
+                .optional()?;
+            if target_exists.is_none() {
+                return Err(crate::StoreError::MissingParent);
+            }
+            let current_tab: Option<String> = tx
+                .prepare_cached("SELECT tab_id FROM blocks WHERE id = ?1")?
+                .query_row([id.as_str()], |r| r.get(0))
+                .optional()?;
+            let Some(cur) = current_tab else {
+                return Ok(false);
+            };
+            if cur == target_tab.as_str() {
+                return Ok(true);
+            }
+            tx.prepare_cached("UPDATE blocks SET tab_id = ?1, version = version + 1 WHERE id = ?2")?
+                .execute(params![target_tab.as_str(), id.as_str()])?;
+            Ok(true)
+        })
+    }
+
     /// Return the subset of `ids` that currently exist in `blocks`, in chunked queries under one
     /// read lock (`PLT-018`, eliminates N-query orphan-reaper loops).
     pub fn existing_block_ids(&self, ids: &[BlockId]) -> Result<std::collections::HashSet<BlockId>> {
@@ -400,5 +460,52 @@ mod tests {
         assert!(s.merge_block_meta(&b.id, &rm).unwrap());
         assert!(!s.get_block(&b.id).unwrap().unwrap().meta.contains_key("term:job"));
         assert!(!s.merge_block_meta(&BlockId::new("blk-missing"), &up).unwrap());
+    }
+
+    #[test]
+    fn list_all_blocks_max_grid_num_and_move_block_to_tab() {
+        let (s, t1) = setup();
+        let t2 = Tab::new(t1.workspace_id.clone(), TabKind::TermTab, "page-2", "/r");
+        s.put_tab(&t2).unwrap();
+
+        assert_eq!(s.max_grid_num().unwrap(), 0);
+        let mut b1 = Block::new(t1.id.clone(), "term");
+        b1.set_grid_num(3);
+        b1.set_pinned(true);
+        b1.cwd = Some("/work/one".into());
+        s.put_block(&b1).unwrap();
+        let j = job(Some(b1.id.clone()), 10);
+        s.put_job(&j).unwrap();
+
+        let mut b2 = Block::new(t2.id.clone(), "term");
+        b2.set_grid_num(11);
+        s.put_block(&b2).unwrap();
+
+        assert_eq!(s.list_all_blocks().unwrap().len(), 2);
+        assert_eq!(s.max_grid_num().unwrap(), 11);
+
+        // Moving to missing tab fails cleanly.
+        assert!(matches!(
+            s.move_block_to_tab(&b1.id, &TabId::new("tab-nope")),
+            Err(StoreError::MissingParent)
+        ));
+        // Moving missing block returns Ok(false).
+        assert!(!s.move_block_to_tab(&BlockId::new("blk-nope"), &t2.id).unwrap());
+        // Same-tab move is a no-op (version unchanged).
+        let v_before = s.get_block(&b1.id).unwrap().unwrap().version;
+        assert!(s.move_block_to_tab(&b1.id, &t1.id).unwrap());
+        assert_eq!(s.get_block(&b1.id).unwrap().unwrap().version, v_before);
+
+        // Cross-tab move updates tab_id, bumps version, preserves meta/cwd/job.
+        assert!(s.move_block_to_tab(&b1.id, &t2.id).unwrap());
+        let moved = s.get_block(&b1.id).unwrap().unwrap();
+        assert_eq!(moved.tab_id, t2.id);
+        assert_eq!(moved.version, v_before + 1);
+        assert_eq!(moved.grid_num(), Some(3));
+        assert!(moved.is_pinned());
+        assert_eq!(moved.cwd.as_deref(), Some("/work/one"));
+        assert_eq!(s.get_job(&j.id).unwrap().unwrap().block_id, Some(b1.id.clone()));
+        assert!(s.list_blocks(&t1.id).unwrap().is_empty());
+        assert_eq!(s.list_blocks(&t2.id).unwrap().len(), 2);
     }
 }

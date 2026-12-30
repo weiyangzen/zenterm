@@ -228,6 +228,8 @@ pub struct LayoutSnapshot {
     pub magnified: Option<BlockId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ephemeral: Option<BlockId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub minimized: Vec<BlockId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub root: Option<SnapshotNode>,
 }
@@ -324,7 +326,7 @@ impl LayoutState {
         }
         let mut seen = HashSet::with_capacity(blocks.len());
         for b in blocks {
-            if !seen.insert(b) || self.ephemeral.as_ref() == Some(b) {
+            if !seen.insert(b) || self.ephemeral.as_ref() == Some(b) || self.is_minimized(b) {
                 return Err(LayoutError::DuplicateBlock(b.clone()));
             }
         }
@@ -364,6 +366,7 @@ impl LayoutState {
             focused: self.focused().cloned(),
             magnified: self.magnified.clone(),
             ephemeral: self.ephemeral.clone(),
+            minimized: self.minimized.clone(),
             root: self.root.as_ref().map(|r| build_snapshot(r, bounds, gap)),
         }
     }

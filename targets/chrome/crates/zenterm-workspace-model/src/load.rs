@@ -38,6 +38,11 @@ impl WorkspaceModel {
         let mut rest: Vec<Workspace> = by_id.into_values().collect();
         rest.sort_by(|a, b| (a.order, a.created_ms, &a.id).cmp(&(b.order, b.created_ms, &b.id)));
         ordered.extend(rest);
+        // Enforce tiered ordering on load: pinned workspaces strictly before normal ones (`CHR-025`).
+        let (mut pinned_ws, normal_ws): (Vec<Workspace>, Vec<Workspace>) =
+            ordered.into_iter().partition(Workspace::is_pinned);
+        pinned_ws.extend(normal_ws);
+        let ordered = pinned_ws;
 
         let mut ws_index = HashMap::with_capacity(ordered.len());
         let mut tab_to_ws = HashMap::new();
@@ -135,6 +140,14 @@ impl WorkspaceModel {
         for t in tabs.iter_mut().skip(1).filter(|t| t.is_main()) {
             t.kind = TabKind::TermTab;
             repaired_kind.insert(t.id.clone());
+        }
+        // Enforce tiered ordering on load: [Main] ++ [pinned PAGEs] ++ [normal PAGEs] (`CHR-025`).
+        if tabs.len() > 2 {
+            let tail = tabs.split_off(1);
+            let (mut pinned_tabs, normal_tabs): (Vec<Tab>, Vec<Tab>) =
+                tail.into_iter().partition(Tab::is_pinned);
+            tabs.append(&mut pinned_tabs);
+            tabs.extend(normal_tabs);
         }
         let mut order_updates = Vec::new();
         for (i, t) in tabs.iter_mut().enumerate() {

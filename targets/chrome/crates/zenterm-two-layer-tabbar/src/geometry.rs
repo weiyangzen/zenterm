@@ -98,6 +98,17 @@ pub fn overflow_edges(scroll: f32, content: f32, viewport: f32) -> (bool, bool) 
 /// clamped to the strip: at either end the centres were equal, so the last slot was
 /// unreachable and two equal tabs could never swap (`V13_BENTO_REORDER_SPEC.md` §3).
 pub fn drop_index(geoms: &[TabGeom], dragged: usize, drag_x: f32, lo: usize) -> usize {
+    drop_index_in_range(geoms, dragged, drag_x, lo, geoms.len().saturating_sub(1))
+}
+
+/// Target slot for a dragged tab clamped to the inclusive tier range `[lo, hi]` (`CHR-025`).
+pub fn drop_index_in_range(
+    geoms: &[TabGeom],
+    dragged: usize,
+    drag_x: f32,
+    lo: usize,
+    hi: usize,
+) -> usize {
     let Some(d) = geoms.get(dragged) else {
         return dragged;
     };
@@ -116,10 +127,10 @@ pub fn drop_index(geoms: &[TabGeom], dragged: usize, drag_x: f32, lo: usize) -> 
                 .take_while(|g| drag_x < g.center())
                 .count()
     };
-    target.clamp(
-        lo.min(geoms.len().saturating_sub(1)),
-        geoms.len().saturating_sub(1),
-    )
+    let max_idx = geoms.len().saturating_sub(1);
+    let lo = lo.min(max_idx);
+    let hi = hi.min(max_idx).max(lo);
+    target.clamp(lo, hi)
 }
 
 /// `order` with the element at `from` moved to `to` (both clamped).
@@ -137,10 +148,15 @@ pub fn moved<T: Clone>(order: &[T], from: usize, to: usize) -> Vec<T> {
 
 /// Index after moving `cur` one step left/right with wrap-around inside `[lo, len)`.
 pub fn wrap_step(cur: usize, len: usize, forward: bool, lo: usize) -> usize {
-    if len <= lo + 1 || cur < lo {
+    wrap_step_in_range(cur, lo, len, forward)
+}
+
+/// Index after moving `cur` one step left/right with wrap-around inside `[lo, hi_excl)` (`CHR-025`).
+pub fn wrap_step_in_range(cur: usize, lo: usize, hi_excl: usize, forward: bool) -> usize {
+    if hi_excl <= lo + 1 || cur < lo || cur >= hi_excl {
         return cur;
     }
-    let span = len - lo;
+    let span = hi_excl - lo;
     let rel = cur - lo;
     lo + if forward {
         (rel + 1) % span

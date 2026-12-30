@@ -213,19 +213,89 @@ impl WorkspaceModel {
         Ok(())
     }
 
-    /// Replace the tab order of `ws`. `order` must be a permutation of its tabs with `Main` first.
+    /// Pin or unpin a non-Main Layer-2 PAGE, preserving the tier order
+    /// `[Main] ++ [pinned PAGEs] ++ [normal PAGEs]` (`CHR-025`).
+    /// Calling this on `Main` is a safe no-op (`Main` is always locked at index 0).
+    pub fn pin_tab(&mut self, tab: &TabId, pinned: bool) -> anyhow::Result<()> {
+        let (wi, ti) = self.locate_tab(tab)?;
+        let mut cand = {
+            let guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
+            guard.as_ref().expect("loaded")[ti].clone()
+        };
+        if cand.is_main() || cand.is_pinned() == pinned {
+            return Ok(());
+        }
+        cand.set_pinned(pinned);
+        self.store.put_tab(&cand)?;
+        cand.version += 1;
+        {
+            let mut guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
+            guard.as_mut().expect("loaded")[ti] = cand;
+        }
+        let (ws_id, order) = {
+            let ws_id = self.entries[wi].ws_id();
+            let guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
+            let tabs = guard.as_ref().expect("loaded");
+            let pinned_others = tabs
+                .iter()
+                .enumerate()
+                .filter(|(i, t)| *i > 0 && *i != ti && t.is_pinned())
+                .count();
+            let mut ids: Vec<TabId> = tabs.iter().map(|t| t.id.clone()).collect();
+            ids.remove(ti);
+            let dest = (1 + pinned_others).min(ids.len());
+            ids.insert(dest, tab.clone());
+            (ws_id, ids)
+        };
+        self.apply_tab_order(wi, &ws_id, order)
+    }
+
+    /// Non-destructively unpin (if pinned) and push a non-Main Layer-2 PAGE to the end of
+    /// its workspace's tab strip (`CHR-025`). Calling this on `Main` is a safe no-op.
+    pub fn send_tab_to_back(&mut self, tab: &TabId) -> anyhow::Result<()> {
+        let (wi, ti) = self.locate_tab(tab)?;
+        let mut cand = {
+            let guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
+            guard.as_ref().expect("loaded")[ti].clone()
+        };
+        if cand.is_main() {
+            return Ok(());
+        }
+        if cand.is_pinned() {
+            cand.set_pinned(false);
+            self.store.put_tab(&cand)?;
+            cand.version += 1;
+            let mut guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
+            guard.as_mut().expect("loaded")[ti] = cand;
+        }
+        let (ws_id, order) = {
+            let ws_id = self.entries[wi].ws_id();
+            let guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
+            let tabs = guard.as_ref().expect("loaded");
+            let mut ids: Vec<TabId> = tabs.iter().map(|t| t.id.clone()).collect();
+            ids.remove(ti);
+            ids.push(tab.clone());
+            (ws_id, ids)
+        };
+        self.apply_tab_order(wi, &ws_id, order)
+    }
+
+    /// Replace the tab order of `ws`. `order` must be a permutation of its tabs with `Main`
+    /// first and pinned PAGEs strictly before normal PAGEs (`CHR-025`).
     pub fn reorder_tabs(&mut self, ws: &WorkspaceId, order: &[TabId]) -> anyhow::Result<()> {
         let wi = self.index_of(ws)?;
         self.ensure_loaded_idx(wi)?;
-        let current: Vec<TabId> = self.entries[wi]
-            .tabs
-            .lock()
-            .expect("entry tabs lock")
-            .as_ref()
-            .expect("loaded")
-            .iter()
-            .map(|t| t.id.clone())
-            .collect();
+        let (current, pinned_set): (Vec<TabId>, HashSet<TabId>) = {
+            let guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
+            let tabs = guard.as_ref().expect("loaded");
+            let cur = tabs.iter().map(|t| t.id.clone()).collect();
+            let pinned = tabs
+                .iter()
+                .filter(|t| t.is_pinned())
+                .map(|t| t.id.clone())
+                .collect();
+            (cur, pinned)
+        };
         let current_refs: Vec<&TabId> = current.iter().collect();
         if !is_permutation(&current_refs, order) {
             return Err(ModelError::InvalidOrder("not a permutation of the workspace's tabs").into());
@@ -233,11 +303,36 @@ impl WorkspaceModel {
         if order.first() != current.first() {
             return Err(ModelError::InvalidOrder("the main tab must stay first").into());
         }
-        if current.iter().eq(order.iter()) {
+        let mut seen_unpinned = false;
+        for id in order.iter().skip(1) {
+            if pinned_set.contains(id) {
+                if seen_unpinned {
+                    return Err(
+                        ModelError::InvalidOrder("pinned tabs must stay before unpinned tabs").into(),
+                    );
+                }
+            } else {
+                seen_unpinned = true;
+            }
+        }
+        self.apply_tab_order(wi, ws, order.to_vec())
+    }
+
+    fn apply_tab_order(&mut self, wi: usize, ws: &WorkspaceId, order: Vec<TabId>) -> anyhow::Result<()> {
+        let unchanged = {
+            let guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
+            guard
+                .as_ref()
+                .expect("loaded")
+                .iter()
+                .map(|t| &t.id)
+                .eq(order.iter())
+        };
+        if unchanged {
             return Ok(());
         }
         let mut cand = self.entries[wi].ws_clone();
-        cand.tab_order = order.to_vec();
+        cand.tab_order = order.clone();
         self.persist_ws(&mut cand)?;
         *self.entries[wi].ws.lock().expect("entry ws lock") = cand;
         let rank: HashMap<&TabId, usize> = order.iter().enumerate().map(|(i, id)| (id, i)).collect();
@@ -251,7 +346,7 @@ impl WorkspaceModel {
         self.renumber_tabs(wi)?;
         self.events.push(Ev::TabsReordered {
             workspace: ws.clone(),
-            order: order.to_vec(),
+            order,
         });
         Ok(())
     }
@@ -729,6 +824,51 @@ mod tests {
         assert!(m.new_worktree_tab(&ws, "wt").is_err());
         assert_eq!(m.tabs(&ws).len(), 1);
         assert!(!d.path().join(WORKTREES_DIR).exists());
+    }
+
+    #[test]
+    fn pin_and_send_tab_to_back_preserve_tier_and_allow_same_tier_reorder() {
+        let d = tempfile::tempdir().unwrap();
+        let (store, mut m, ws) = open(d.path());
+        let main = m.tabs(&ws)[0].id.clone();
+        let a = m.new_term_tab(&ws).unwrap();
+        let b = m.new_term_tab(&ws).unwrap();
+        let c = m.new_term_tab(&ws).unwrap();
+        let e = m.new_term_tab(&ws).unwrap();
+
+        // Main ignores pin and send-to-back.
+        m.pin_tab(&main, true).unwrap();
+        m.send_tab_to_back(&main).unwrap();
+        assert_eq!(m.tabs(&ws)[0].id, main);
+        assert!(!m.tabs(&ws)[0].is_pinned());
+
+        // Pin c then e -> [main, c(P), e(P), a, b].
+        m.pin_tab(&c, true).unwrap();
+        m.pin_tab(&e, true).unwrap();
+        let ids = |m: &WorkspaceModel| m.tabs(&ws).into_iter().map(|t| t.id).collect::<Vec<_>>();
+        assert_eq!(ids(&m), vec![main.clone(), c.clone(), e.clone(), a.clone(), b.clone()]);
+
+        // Same-tier reorders work in both pinned and normal tiers.
+        m.reorder_tabs(&ws, &[main.clone(), e.clone(), c.clone(), b.clone(), a.clone()])
+            .unwrap();
+        assert_eq!(ids(&m), vec![main.clone(), e.clone(), c.clone(), b.clone(), a.clone()]);
+
+        // Cross-tier reorder is rejected.
+        assert!(
+            m.reorder_tabs(&ws, &[main.clone(), e.clone(), b.clone(), c.clone(), a.clone()])
+                .is_err()
+        );
+
+        // Push pinned tab e to back unpins it and moves it to the end without closing.
+        m.send_tab_to_back(&e).unwrap();
+        assert_eq!(ids(&m), vec![main.clone(), c.clone(), b.clone(), a.clone(), e.clone()]);
+        assert!(!m.tabs(&ws).last().unwrap().is_pinned());
+        assert!(m.tabs(&ws)[1].is_pinned());
+
+        // Persisted cleanly across reload.
+        let m2 = WorkspaceModel::load(store).unwrap();
+        assert_eq!(ids(&m2), ids(&m));
+        assert!(m2.tabs(&ws)[1].is_pinned());
     }
 
     #[test]

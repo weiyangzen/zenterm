@@ -59,6 +59,15 @@ impl WindowShell {
             }
         }
         base.children(launchers)
+            .child(
+                div()
+                    .w(px(s.md + s.sm))
+                    .h(px(t.geometry.hairline))
+                    .my(px(s.xxs))
+                    .bg(c.hairline),
+            )
+            .child(self.call_grid_button(cx))
+            .child(self.optimize_layout_button(cx))
             .child(div().flex_1())
             .child(self.theme_button(cx))
             .children(settings)
@@ -127,6 +136,88 @@ impl WindowShell {
             .on_click(cx.listener(move |this, _, window: &mut Window, cx| {
                 this.activate_rail_item(ix, window, cx);
             }))
+            .into_any_element()
+    }
+
+    /// Right-sidebar `Call for Grid` (`#N`) summon button (`CHR-026`, `DEC-22`).
+    fn call_grid_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        let c = &self.colors;
+        let hover = !self.style.ignore_hover;
+        let t = &self.tokens;
+        let s = &t.spacing;
+        let active = self.call_grid.is_some();
+        let inset = (t.geometry.widget_rail_width - BUTTON) / 2.0;
+        let (tip_colors, tip_tokens) = (self.colors.clone(), self.tokens.clone());
+        div()
+            .id("rail-call-grid")
+            .debug_selector(|| "rail-call-grid".into())
+            .relative()
+            .size(px(BUTTON))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(t.geometry.tab_radius))
+            .cursor_pointer()
+            .when(hover, |d| d.hover(|d| d.bg(c.hover)))
+            .when(active, |d| d.bg(c.selected))
+            .child(icon(Icon::GridCall, s.lg, if active { c.ring } else { c.text_secondary }))
+            .when(active, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left(px(-inset))
+                        .top(px((BUTTON - s.lg) / 2.0))
+                        .w(px(t.geometry.gutter_tick_width))
+                        .h(px(s.lg))
+                        .rounded_full()
+                        .bg(c.ring),
+                )
+            })
+            .when(hover, |d| {
+                d.tooltip(move |_window, cx| {
+                    TooltipView::build(
+                        "Call for Grid (#N) — move grid to this PAGE".into(),
+                        tip_colors.clone(),
+                        tip_tokens.clone(),
+                        cx,
+                    )
+                    .into()
+                })
+            })
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_call_grid_drawer(window, cx)))
+            .into_any_element()
+    }
+
+    /// Right-sidebar One-Click Pinned-First Optimize Grid Layout button (`CHR-026`, `DEC-21`).
+    fn optimize_layout_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        let c = &self.colors;
+        let hover = !self.style.ignore_hover;
+        let t = &self.tokens;
+        let s = &t.spacing;
+        let (tip_colors, tip_tokens) = (self.colors.clone(), self.tokens.clone());
+        div()
+            .id("rail-optimize-layout")
+            .debug_selector(|| "rail-optimize-layout".into())
+            .size(px(BUTTON))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(t.geometry.tab_radius))
+            .cursor_pointer()
+            .when(hover, |d| d.hover(|d| d.bg(c.hover)))
+            .child(icon(Icon::LayoutGrid, s.lg, c.text_secondary))
+            .when(hover, |d| {
+                d.tooltip(move |_window, cx| {
+                    TooltipView::build(
+                        "Optimize Grid Layout (Pinned First)".into(),
+                        tip_colors.clone(),
+                        tip_tokens.clone(),
+                        cx,
+                    )
+                    .into()
+                })
+            })
+            .on_click(cx.listener(|this, _, window, cx| this.optimize_active_page_layout(window, cx)))
             .into_any_element()
     }
 

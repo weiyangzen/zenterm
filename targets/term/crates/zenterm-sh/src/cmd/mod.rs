@@ -4,6 +4,7 @@ mod blocks;
 mod connserver;
 mod env;
 mod file;
+mod grid_ops;
 mod jobmanager;
 mod layout;
 mod meta;
@@ -47,6 +48,9 @@ pub const COMMANDS: &[Command] = &[
     vault_cli::TEMPLATE,
     vault_cli::BROADCAST,
     layout::GRID,
+    grid_ops::CALL,
+    grid_ops::PANE,
+    grid_ops::WORKSPACE,
     layout::CLOSE,
     layout::MOVE,
     layout::LAYOUT,
@@ -109,6 +113,9 @@ mod tests {
             "term",
             "ssh",
             "grid",
+            "call",
+            "pane",
+            "workspace",
             "close",
             "move",
             "layout",

@@ -38,6 +38,8 @@ pub struct L1Card {
     pub missing: bool,
     /// Non-empty TAB env layer: the `ENV` indicator with this names-only tooltip.
     pub env: Option<String>,
+    /// Whether this Layer-1 TAB is pinned to the front tier (`CHR-025`).
+    pub pinned: bool,
 }
 
 /// Layer-2 tab flavour as drawn.
@@ -71,6 +73,8 @@ pub struct L2Item {
     pub cwd: Option<String>,
     /// Non-empty PAGE env layer: the `ENV` indicator with this names-only tooltip.
     pub env: Option<String>,
+    /// Whether this non-Main Layer-2 PAGE is pinned immediately after `Main` (`CHR-025`).
+    pub pinned: bool,
 }
 
 impl L2Item {
@@ -127,6 +131,7 @@ impl TabBarSnapshot {
                 attention: w.attention,
                 missing: live.missing.get(&w.id).copied().unwrap_or(false),
                 env: live.env_ws.get(&w.id).cloned(),
+                pinned: w.is_pinned(),
                 connection: w.connection,
                 id: w.id,
             })
@@ -153,6 +158,7 @@ impl TabBarSnapshot {
                         status: live.status.get(&t.id).copied().unwrap_or_default(),
                         cwd: live.cwd.get(&t.id).cloned(),
                         env: live.env_tab.get(&t.id).cloned(),
+                        pinned: t.is_pinned(),
                         id: t.id,
                     })
                     .collect();
@@ -203,6 +209,36 @@ impl TabBarSnapshot {
         self.active_workspace = self.active_workspace.filter(|&i| i < self.workspaces.len());
         self.active_tab = self.active_tab.filter(|&i| i < self.tabs.len());
         self
+    }
+
+    /// Inclusive drag/reorder slot range `(lo, hi)` for Layer-1 card `index` (`CHR-025`):
+    /// pinned TABs drag freely within `[0, p - 1]`; normal TABs drag within `[p, n - 1]`.
+    pub fn l1_drag_range(&self, index: usize) -> (usize, usize) {
+        let n = self.workspaces.len();
+        if n == 0 {
+            return (0, 0);
+        }
+        let p = self.workspaces.iter().take_while(|c| c.pinned).count();
+        if index < p {
+            (0, p.saturating_sub(1))
+        } else {
+            (p.min(n - 1), n - 1)
+        }
+    }
+
+    /// Inclusive drag/reorder slot range `(lo, hi)` for Layer-2 tab `index` (`CHR-025`):
+    /// `Main` stays at `(0, 0)`; pinned PAGEs drag within `[1, p]`; normal PAGEs drag within `[1 + p, n - 1]`.
+    pub fn l2_drag_range(&self, index: usize) -> (usize, usize) {
+        let n = self.tabs.len();
+        if n <= 1 || index == 0 {
+            return (0, 0);
+        }
+        let p = self.tabs.iter().skip(1).take_while(|t| t.pinned).count();
+        if index <= p {
+            (1, p.max(1).min(n - 1))
+        } else {
+            ((1 + p).min(n - 1), n - 1)
+        }
     }
 }
 

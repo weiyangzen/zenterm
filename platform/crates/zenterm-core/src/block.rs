@@ -34,6 +34,43 @@ impl Block {
             version: 0,
         }
     }
+
+    /// Globally unique positive `#N` grid number assigned to this block, if any (`PLT-020`).
+    pub fn grid_num(&self) -> Option<u32> {
+        self.meta
+            .get(crate::GRID_NUM_META_KEY)
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|v| u32::try_from(v).ok())
+            .filter(|&n| n > 0)
+    }
+
+    /// Assign (or clear when `0`) the persistent `#N` grid number (`PLT-020`).
+    pub fn set_grid_num(&mut self, num: u32) {
+        if num > 0 {
+            self.meta
+                .insert(crate::GRID_NUM_META_KEY.into(), serde_json::Value::from(num));
+        } else {
+            self.meta.remove(crate::GRID_NUM_META_KEY);
+        }
+    }
+
+    /// Whether this pane is pinned (`AGY GUI`-style) within its PAGE (`PLT-020`).
+    pub fn is_pinned(&self) -> bool {
+        self.meta
+            .get(crate::GRID_PINNED_META_KEY)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    }
+
+    /// Set or clear the pinned state of this pane (`PLT-020`).
+    pub fn set_pinned(&mut self, pinned: bool) {
+        if pinned {
+            self.meta
+                .insert(crate::GRID_PINNED_META_KEY.into(), serde_json::Value::Bool(true));
+        } else {
+            self.meta.remove(crate::GRID_PINNED_META_KEY);
+        }
+    }
 }
 
 /// Lifecycle state of a [`Job`]. Serialized with an internal `"kind"` tag.
@@ -84,6 +121,22 @@ mod tests {
         assert!(b.id.as_str().starts_with("blk-"));
         assert_eq!(b.view, "term");
         assert!(b.connection.is_local() && b.cwd.is_none());
+    }
+
+    #[test]
+    fn block_grid_num_and_pin_accessors() {
+        let mut b = Block::new(TabId::new("tab-1"), "term");
+        assert_eq!(b.grid_num(), None);
+        assert!(!b.is_pinned());
+        b.set_grid_num(42);
+        b.set_pinned(true);
+        assert_eq!(b.grid_num(), Some(42));
+        assert!(b.is_pinned());
+        b.set_grid_num(0);
+        b.set_pinned(false);
+        assert_eq!(b.grid_num(), None);
+        assert!(!b.is_pinned());
+        assert!(b.meta.is_empty());
     }
 
     #[test]

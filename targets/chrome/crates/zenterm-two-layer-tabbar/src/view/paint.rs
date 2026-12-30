@@ -170,6 +170,8 @@ pub enum Icon {
     Branch,
     /// `GitWorktree`: a folder (the worktree checkout; the `⎇` pill names its branch).
     Folder,
+    /// Pinned TAB or PAGE indicator (`CHR-025`).
+    Pin,
 }
 
 /// Paint `icon` scaled into `b` (designed on a 12 × 12 grid).
@@ -211,6 +213,19 @@ pub fn icon(window: &mut Window, b: Bounds<Pixels>, icon: Icon, width: f32, colo
             pb.move_to(p(3.5, 8.5));
             pb.curve_to(p(8.5, 5.0), p(8.5, 8.0));
             pb.line_to(p(8.5, 3.5));
+        }
+        Icon::Pin => {
+            // Slanted thumbtack head, collar, and needle (12x12 grid).
+            pb.move_to(p(7.25, 1.75));
+            pb.line_to(p(10.25, 4.75));
+            pb.move_to(p(8.0, 2.5));
+            pb.line_to(p(5.25, 5.25));
+            pb.move_to(p(9.5, 4.0));
+            pb.line_to(p(6.75, 6.75));
+            pb.move_to(p(4.0, 4.75));
+            pb.line_to(p(7.25, 8.0));
+            pb.move_to(p(5.5, 6.5));
+            pb.line_to(p(2.0, 10.0));
         }
     }
     paint(window, pb.build(), color);

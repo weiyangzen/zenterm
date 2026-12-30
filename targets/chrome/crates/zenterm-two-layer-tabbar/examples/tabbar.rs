@@ -42,6 +42,7 @@ fn tab(id: &str, kind: L2Kind, title: &str, status: TabStatus, cwd: &str) -> L2I
         status,
         cwd: Some(format!("{HOME}/{cwd}")),
         env: None,
+        pinned: false,
     }
 }
 
@@ -55,6 +56,7 @@ impl Fixture {
             connection,
             missing: false,
             env: None,
+            pinned: false,
         };
         let mut cards = vec![
             card(

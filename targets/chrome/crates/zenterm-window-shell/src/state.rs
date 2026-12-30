@@ -8,7 +8,7 @@
 
 use anyhow::Context as _;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use zenterm_core::{Block, LayoutRecord, Tab, Workspace, new_id};
 use zenterm_cwd::{ActiveContext, HotCwdBus, RootRef};
@@ -104,6 +104,33 @@ pub enum CloseBlock {
     },
 }
 
+/// Result of [`ShellCore::call_grid_to_active_page`] (`CHR-026`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CallGridOutcome {
+    pub block_id: BlockId,
+    pub grid_num: u32,
+    pub from_tab: TabId,
+    pub to_tab: TabId,
+    pub moved: bool,
+    pub restored_from_minimized: bool,
+}
+
+/// Directory entry returned by [`ShellCore::list_all_grids`] for the right-rail `Call for Grid` drawer (`CHR-026`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GridDirectoryEntry {
+    pub grid_num: u32,
+    pub block_id: BlockId,
+    pub view: String,
+    pub workspace_id: WorkspaceId,
+    pub workspace_name: String,
+    pub tab_id: TabId,
+    pub tab_title: String,
+    pub cwd: Option<String>,
+    pub pinned: bool,
+    pub minimized: bool,
+    pub in_active_tab: bool,
+}
+
 /// Default bound on cached in-memory tab layouts (`CHR-018`). Cold tabs are evicted from
 /// RAM while their SQLite `layouts` and `blocks` rows stay untouched and reload on demand.
 pub const DEFAULT_MAX_CACHED_TABS: usize = 32;
@@ -117,6 +144,8 @@ pub struct ShellCore {
     tab_lru: VecDeque<TabId>,
     max_cached_tabs: usize,
     default_kind: String,
+    /// Next globally unique positive `#N` grid number to assign (`CHR-026`).
+    next_grid_num: u32,
 }
 
 impl std::fmt::Debug for ShellCore {
@@ -132,6 +161,12 @@ impl std::fmt::Debug for ShellCore {
 impl ShellCore {
     /// Wrap a loaded model. New tabs get one block of `default_kind` (normally `term`).
     pub fn new(model: WorkspaceModel, bus: Arc<HotCwdBus>, default_kind: &str) -> Self {
+        let next_grid_num = model
+            .store()
+            .max_grid_num()
+            .unwrap_or(0)
+            .saturating_add(1)
+            .max(1);
         Self {
             model,
             bus,
@@ -140,7 +175,261 @@ impl ShellCore {
             tab_lru: VecDeque::new(),
             max_cached_tabs: DEFAULT_MAX_CACHED_TABS,
             default_kind: default_kind.to_owned(),
+            next_grid_num,
         }
+    }
+
+    /// Allocate the next globally unique positive `#N` grid number (`CHR-026`).
+    pub fn alloc_grid_num(&mut self) -> u32 {
+        let num = self.next_grid_num.max(1);
+        self.next_grid_num = num.saturating_add(1);
+        num
+    }
+
+    /// Guarantee `spec` carries a valid positive `grid:num`, assigning one if missing (`CHR-026`).
+    fn ensure_grid_num(&mut self, spec: &mut BlockSpec) -> u32 {
+        if let Some(n) = spec.grid_num() {
+            if n >= self.next_grid_num {
+                self.next_grid_num = n.saturating_add(1);
+            }
+            n
+        } else {
+            let n = self.alloc_grid_num();
+            spec.set_grid_num(n);
+            n
+        }
+    }
+
+    /// Assigned positive `#N` grid number of a hydrated block, if known (`CHR-026`).
+    pub fn block_grid_num(&self, block: &BlockId) -> Option<u32> {
+        self.spec(block).and_then(BlockSpec::grid_num)
+    }
+
+    /// Whether `block` is pinned (`AGY GUI`-style) within its PAGE (`CHR-026`).
+    pub fn is_block_pinned(&self, block: &BlockId) -> bool {
+        self.spec(block).is_some_and(BlockSpec::is_pinned)
+    }
+
+    /// Set or clear the pinned state of `block` and persist it atomically (`CHR-026`).
+    pub fn set_block_pinned(&mut self, block: &BlockId, pinned: bool) -> anyhow::Result<bool> {
+        let tab = self.ensure_block_loaded(block).context("unknown block")?;
+        if let Some(spec) = self.tabs.get_mut(&tab).and_then(|p| p.specs.get_mut(block)) {
+            spec.set_pinned(pinned);
+        }
+        let mut updates = serde_json::Map::new();
+        updates.insert(
+            zenterm_view_api::META_GRID_PINNED.into(),
+            if pinned {
+                serde_json::Value::Bool(true)
+            } else {
+                serde_json::Value::Null
+            },
+        );
+        self.merge_meta(block, &updates)?;
+        Ok(pinned)
+    }
+
+    /// Toggle the pinned state of `block` and return the new pinned flag (`CHR-026`).
+    pub fn toggle_block_pin(&mut self, block: &BlockId) -> anyhow::Result<bool> {
+        let _ = self.ensure_block_loaded(block).context("unknown block")?;
+        let next = !self.is_block_pinned(block);
+        self.set_block_pinned(block, next)
+    }
+
+    /// Minimize `block` inside its current PAGE (hides from split tree into bottom dock
+    /// without destroying its spec or PTY, `CHR-026`).
+    pub fn minimize_block(&mut self, block: &BlockId) -> anyhow::Result<TabId> {
+        let tab = self.ensure_block_loaded(block).context("unknown block")?;
+        self.apply(&tab, &LayoutAction::Minimize { block: block.clone() })?;
+        Ok(tab)
+    }
+
+    /// Restore a minimized `block` back into its PAGE's split tree and focus it (`CHR-026`).
+    pub fn restore_block(&mut self, block: &BlockId) -> anyhow::Result<TabId> {
+        let tab = self.ensure_block_loaded(block).context("unknown block")?;
+        self.apply(&tab, &LayoutAction::Restore { block: block.clone() })?;
+        Ok(tab)
+    }
+
+    /// Minimized blocks currently docked in `tab` (`CHR-026`).
+    pub fn minimized_blocks(&self, tab: &TabId) -> Vec<BlockId> {
+        self.tabs
+            .get(tab)
+            .map_or_else(Vec::new, |p| p.layout.minimized().to_vec())
+    }
+
+    /// List all grids across every workspace & PAGE (including hibernated tabs via SQLite)
+    /// for the right-rail `Call for Grid` drawer (`CHR-026`). Lazily backfills `#N` numbers
+    /// for legacy rows so every pane is callable.
+    pub fn list_all_grids(&mut self) -> Vec<GridDirectoryEntry> {
+        let store = self.model.store().clone();
+        let active_tab = self.active_tab_id();
+        let Ok(rows) = store.list_all_blocks() else {
+            return Vec::new();
+        };
+        let mut ws_names: HashMap<WorkspaceId, String> = HashMap::new();
+        let mut tab_info: HashMap<TabId, (WorkspaceId, String)> = HashMap::new();
+        for ws in self.model.workspaces() {
+            ws_names.insert(ws.id.clone(), ws.display_name().to_owned());
+            for tab in self.model.tabs(&ws.id) {
+                tab_info.insert(tab.id.clone(), (ws.id.clone(), tab.title.clone()));
+            }
+        }
+        let mut minimized_by_tab: HashMap<TabId, HashSet<BlockId>> = HashMap::new();
+        for (tid, panes) in &self.tabs {
+            minimized_by_tab.insert(tid.clone(), panes.layout.minimized().iter().cloned().collect());
+        }
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            let Some((ws_id, tab_title)) = tab_info.get(&row.tab_id).cloned() else {
+                continue;
+            };
+            let ws_name = ws_names.get(&ws_id).cloned().unwrap_or_default();
+            let grid_num = if let Some(n) = row.grid_num() {
+                if n >= self.next_grid_num {
+                    self.next_grid_num = n.saturating_add(1);
+                }
+                n
+            } else {
+                let n = self.alloc_grid_num();
+                let mut up = serde_json::Map::new();
+                up.insert(zenterm_view_api::META_GRID_NUM.into(), serde_json::json!(n));
+                let _ = store.merge_block_meta(&row.id, &up);
+                self.merge_meta_cached(&row.id, &up);
+                n
+            };
+            let min_set = minimized_by_tab.entry(row.tab_id.clone()).or_insert_with(|| {
+                store
+                    .get_layout(&row.tab_id)
+                    .ok()
+                    .flatten()
+                    .and_then(|r| LayoutState::from_json(&r.tree).ok())
+                    .map(|l| l.minimized().iter().cloned().collect())
+                    .unwrap_or_default()
+            });
+            let pinned = row.is_pinned();
+            let minimized = min_set.contains(&row.id);
+            let cwd = self
+                .bus
+                .block_state(&row.id)
+                .map(|s| s.cwd)
+                .or(row.cwd);
+            out.push(GridDirectoryEntry {
+                grid_num,
+                block_id: row.id,
+                view: row.view,
+                workspace_id: ws_id,
+                workspace_name: ws_name,
+                in_active_tab: active_tab.as_ref() == Some(&row.tab_id),
+                tab_id: row.tab_id,
+                tab_title,
+                cwd,
+                pinned,
+                minimized,
+            });
+        }
+        out.sort_by_key(|e| (e.in_active_tab, e.grid_num));
+        out
+    }
+
+    /// Summon grid `#grid_num` from any PAGE/TAB into the active PAGE with ZERO PTY restart
+    /// (`CHR-026`, `DEC-22`). Preserves `BlockId`, `grid:num`, `grid:pinned`, and durable job;
+    /// auto-unminimizes if it was minimized.
+    pub fn call_grid_to_active_page(&mut self, grid_num: u32) -> anyhow::Result<CallGridOutcome> {
+        if grid_num == 0 {
+            anyhow::bail!("grid number must be >= 1");
+        }
+        let target_tab = self.active_tab_id().context("no active tab")?;
+        if !self.tabs.contains_key(&target_tab) {
+            let _ = self.ensure_tab_by_id(&target_tab)?;
+        }
+        // Locate matching block across hydrated tabs first, then SQLite (hibernated tabs).
+        let mut found_block = self
+            .tabs
+            .values()
+            .flat_map(|p| p.specs.values())
+            .find(|s| s.grid_num() == Some(grid_num))
+            .map(|s| s.block_id.clone());
+        if found_block.is_none() {
+            for row in self.model.store().list_all_blocks()? {
+                if row.grid_num() == Some(grid_num) && self.model.workspace_of_tab(&row.tab_id).is_some() {
+                    found_block = Some(row.id);
+                    break;
+                }
+            }
+        }
+        let block_id = found_block.with_context(|| format!("grid #{grid_num} not found"))?;
+        let source_tab = self
+            .ensure_block_loaded(&block_id)
+            .with_context(|| format!("source tab for grid #{grid_num} not found"))?;
+
+        if source_tab == target_tab {
+            let was_min = self
+                .tabs
+                .get(&target_tab)
+                .is_some_and(|p| p.layout.is_minimized(&block_id));
+            if was_min {
+                self.apply(&target_tab, &LayoutAction::Restore { block: block_id.clone() })?;
+            } else {
+                self.focus(&block_id)?;
+            }
+            return Ok(CallGridOutcome {
+                block_id,
+                grid_num,
+                from_tab: source_tab,
+                to_tab: target_tab,
+                moved: false,
+                restored_from_minimized: was_min,
+            });
+        }
+
+        let was_min = self
+            .tabs
+            .get(&source_tab)
+            .is_some_and(|p| p.layout.is_minimized(&block_id));
+        let spec = self
+            .tabs
+            .get(&source_tab)
+            .and_then(|p| p.specs.get(&block_id))
+            .cloned()
+            .with_context(|| format!("missing spec for grid #{grid_num}"))?;
+
+        // 1. Reassign ownership in SQLite atomically first (validates FK).
+        if !self.model.store().move_block_to_tab(&block_id, &target_tab)? {
+            anyhow::bail!("grid #{grid_num} no longer exists in store");
+        }
+        // 2. Detach from source PAGE layout & persist source layout.
+        self.apply(
+            &source_tab,
+            &LayoutAction::RemoveFromTab {
+                block: block_id.clone(),
+            },
+        )?;
+        if let Some(src) = self.tabs.get_mut(&source_tab) {
+            src.specs.remove(&block_id);
+        }
+        // 3. Insert into active PAGE layout & update reverse index.
+        if let Some(dst) = self.tabs.get_mut(&target_tab) {
+            dst.specs.insert(block_id.clone(), spec);
+        }
+        self.block_to_tab.insert(block_id.clone(), target_tab.clone());
+        self.apply(
+            &target_tab,
+            &LayoutAction::Place {
+                block: block_id.clone(),
+            },
+        )?;
+        self.bus.set_context(self.active_context());
+        self.bus.set_focus(Some(block_id.clone()));
+
+        Ok(CallGridOutcome {
+            block_id,
+            grid_num,
+            from_tab: source_tab,
+            to_tab: target_tab,
+            moved: true,
+            restored_from_minimized: was_min,
+        })
     }
 
     /// Override the bounded in-memory cached tab limit (`>= 1`).
@@ -313,13 +602,14 @@ impl ShellCore {
 
     /// Read the persisted layout + block rows of `tab`. A layout that references a block
     /// without a row keeps the block with an empty spec (it mounts as a placeholder).
-    fn restore(&self, tab: &Tab) -> anyhow::Result<Option<TabPanes>> {
-        let store = self.model.store();
+    /// Preserves minimized panes (`PLT-020`) and lazily assigns `#N` grid numbers (`CHR-026`).
+    fn restore(&mut self, tab: &Tab) -> anyhow::Result<Option<TabPanes>> {
+        let store = self.model.store().clone();
         let Some(rec) = store.get_layout(&tab.id)? else {
             return Ok(None);
         };
         let layout = LayoutState::from_json(&rec.tree)?;
-        if layout.root.is_none() {
+        if layout.root.is_none() && layout.minimized.is_empty() {
             return Ok(None);
         }
         let mut rows: HashMap<BlockId, Block> = store
@@ -329,14 +619,24 @@ impl ShellCore {
             .collect();
         let mut specs = BTreeMap::new();
         let referenced = layout
-            .blocks()
+            .all_blocks()
             .into_iter()
             .chain(layout.ephemeral.iter().cloned());
         for id in referenced {
-            let spec = match rows.remove(&id) {
+            let mut spec = match rows.remove(&id) {
                 Some(b) => spec_of(b),
                 None => BlockSpec::new(id.clone(), ""),
             };
+            if spec.grid_num().is_none() && !spec.view.is_empty() {
+                let n = self.ensure_grid_num(&mut spec);
+                let mut up = serde_json::Map::new();
+                up.insert(zenterm_view_api::META_GRID_NUM.into(), serde_json::json!(n));
+                let _ = store.merge_block_meta(&id, &up);
+            } else if let Some(n) = spec.grid_num()
+                && n >= self.next_grid_num
+            {
+                self.next_grid_num = n.saturating_add(1);
+            }
             specs.insert(id, spec);
         }
         for orphan in rows.into_keys() {
@@ -359,9 +659,10 @@ impl ShellCore {
     }
 
     /// One block of the default kind rooted at the tab folder.
-    fn default_panes(&self, tab: &Tab) -> anyhow::Result<TabPanes> {
-        let spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), &self.default_kind)
+    fn default_panes(&mut self, tab: &Tab) -> anyhow::Result<TabPanes> {
+        let mut spec = BlockSpec::new(BlockId::new(new_id(BlockId::PREFIX)), &self.default_kind)
             .with_cwd(&tab.root_path);
+        self.ensure_grid_num(&mut spec);
         let mut panes = TabPanes::default();
         panes.layout.apply(&LayoutAction::Insert {
             block: spec.block_id.clone(),
@@ -397,10 +698,11 @@ impl ShellCore {
     pub fn add_block_targeted(
         &mut self,
         tab: &TabId,
-        spec: BlockSpec,
+        mut spec: BlockSpec,
         placement: Placement,
         target_block: Option<&BlockId>,
     ) -> anyhow::Result<()> {
+        self.ensure_grid_num(&mut spec);
         let id = spec.block_id.clone();
         let panes = self.tabs.get(tab).context("unknown tab")?;
         if let Some(target) = target_block
@@ -467,11 +769,14 @@ impl ShellCore {
         tab: &TabId,
         rows: u8,
         cols: u8,
-        specs: Vec<BlockSpec>,
+        mut specs: Vec<BlockSpec>,
         replace_existing: bool,
     ) -> anyhow::Result<Vec<BlockId>> {
         if specs.is_empty() {
             anyhow::bail!("open_grid requires at least one block spec");
+        }
+        for spec in &mut specs {
+            self.ensure_grid_num(spec);
         }
         let capacity = (rows as usize).saturating_mul(cols as usize);
         if specs.len() > capacity {
@@ -583,9 +888,20 @@ impl ShellCore {
                 rows,
                 cols,
             } => {
-                let blocks = self.tabs.get(tab).context("unknown tab")?.layout.blocks();
+                // One-click Pinned-First Optimize (`CHR-026`, `DEC-21`): stably partition all
+                // visible (non-minimized) panes as `[pinned] ++ [normal]`, leaving minimized
+                // panes untouched in the dock with zero PTY restarts.
+                let blocks = {
+                    let panes = self.tabs.get(tab).context("unknown tab")?;
+                    let visible = panes.layout.blocks();
+                    let (mut pinned, normal): (Vec<BlockId>, Vec<BlockId>) = visible
+                        .into_iter()
+                        .partition(|id| panes.specs.get(id).is_some_and(BlockSpec::is_pinned));
+                    pinned.extend(normal);
+                    pinned
+                };
                 if blocks.is_empty() {
-                    anyhow::bail!("tab {tab} has no blocks to optimize");
+                    anyhow::bail!("tab {tab} has no visible blocks to optimize");
                 }
                 let plan = optimize_grid_dims(
                     blocks.len(),
@@ -673,9 +989,13 @@ impl ShellCore {
     }
 
     /// Drag-and-drop: move `block` next to `target` (side zones: a proportional close and
-    /// add, V13 §2.2) or swap (centre).
+    /// add, V13 §2.2) or swap (centre). Respects same-tier boundaries (`CHR-026`, `DEC-20`):
+    /// pinned panes reorder among pinned panes and normal panes reorder among normal panes.
     pub fn move_block(&mut self, block: &BlockId, target: &BlockId, zone: DropZone) -> anyhow::Result<()> {
         let tab = self.ensure_block_loaded(block).context("unknown block")?;
+        if block != target && self.is_block_pinned(block) != self.is_block_pinned(target) {
+            anyhow::bail!("cannot reorder across pinned and normal pane tiers");
+        }
         match zone.direction() {
             Some(dir) if block != target => self.apply_all(
                 &tab,
@@ -733,7 +1053,8 @@ impl ShellCore {
 
     /// Add a block with no explicit target (rail launchers, `Cmd+E`): WaveTerm grid fill —
     /// a new column while the row has fewer than five, then rows (V13 §2.2).
-    pub fn place_block(&mut self, tab: &TabId, spec: BlockSpec) -> anyhow::Result<()> {
+    pub fn place_block(&mut self, tab: &TabId, mut spec: BlockSpec) -> anyhow::Result<()> {
+        self.ensure_grid_num(&mut spec);
         let id = spec.block_id.clone();
         self.persist_block(tab, &spec)?;
         if let Err(e) = self.apply(tab, &LayoutAction::Place { block: id.clone() }) {

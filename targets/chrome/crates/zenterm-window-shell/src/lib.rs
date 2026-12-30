@@ -36,13 +36,14 @@ mod window;
 pub use crate::env::resolve_block_env;
 pub use crate::host::MountedBlocks;
 pub use crate::palette::{AuthModalState, PaletteAction, PaletteItem, PaletteState};
-pub use crate::state::{CloseBlock, ShellCore, TabPanes};
+pub use crate::state::{CallGridOutcome, CloseBlock, GridDirectoryEntry, ShellCore, TabPanes};
 pub use view::{WindowShell, mode_of_appearance};
 pub use window::{
-    BalancePanes, ClosePane, CommandPalette, EditCopy, EditFind, EditPaste, EditSelectAll, Hide, HideOthers,
-    Minimize, NewTermTab, NewWorktreeTab, OpenFolder, OpenHosts, OpenSettings, Quit, ShowAll, SplitDown,
-    SplitRight, ThemeDark, ThemeLight, ThemeSystem, ToggleBroadcast, ToggleFullScreen, ToggleRail,
-    ToggleTheme, ToggleZoom, ZoomWindow, launch_specs, open_main_window,
+    BalancePanes, CallForGrid, ClosePane, CommandPalette, EditCopy, EditFind, EditPaste, EditSelectAll,
+    Hide, HideOthers, Minimize, NewTermTab, NewWorktreeTab, OpenFolder, OpenHosts, OpenSettings,
+    OptimizeLayout, Quit, ShowAll, SplitDown, SplitRight, ThemeDark, ThemeLight, ThemeSystem,
+    ToggleBroadcast, ToggleFullScreen, ToggleRail, ToggleTheme, ToggleZoom, ZoomWindow, launch_specs,
+    open_main_window,
 };
 
 use std::path::PathBuf;

@@ -3,7 +3,7 @@
 //! both through a [`BlockViewRegistry`]. No leaf ever names another leaf's types.
 use crate::{
     BlockCommand, BlockHeader, BlockId, BlockSpec, DesignTokens, HostError, HotCwdSnapshot, LayoutControl,
-    Placement, TabControl, TabId, TermStateUpdate, Toast,
+    PaneOp, Placement, TabControl, TabId, TermStateUpdate, Toast, WorkspaceControl,
 };
 use gpui::{AnyView, App, FocusHandle, Window};
 use std::collections::BTreeMap;
@@ -106,6 +106,18 @@ pub enum HostRequest {
     /// Re-open a saved Workspace Template (`V15` §3.3).
     OpenWorkspaceTemplate {
         template_id: String,
+    },
+    /// Pin, unpin, minimize, or restore a pane without restarting its PTY (`PLT-020`).
+    PaneOp {
+        op: PaneOp,
+    },
+    /// Pin, unpin, or push a Layer-1 workspace TAB to the back (`PLT-020`).
+    WorkspaceOp {
+        op: WorkspaceControl,
+    },
+    /// Summon grid `#grid_num` from any PAGE/TAB into the active PAGE without restarting its PTY (`PLT-020`).
+    CallGrid {
+        grid_num: u32,
     },
 }
 

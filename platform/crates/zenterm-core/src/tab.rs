@@ -63,6 +63,26 @@ impl Tab {
             _ => None,
         }
     }
+
+    /// Whether this non-Main Layer-2 PAGE is pinned immediately after `Main` (`PLT-020`).
+    pub fn is_pinned(&self) -> bool {
+        !self.is_main()
+            && self
+                .meta
+                .get(crate::PINNED_META_KEY)
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+    }
+
+    /// Set or clear the pinned state of a non-Main Layer-2 PAGE (`Main` stays permanently locked at index 0).
+    pub fn set_pinned(&mut self, pinned: bool) {
+        if pinned && !self.is_main() {
+            self.meta
+                .insert(crate::PINNED_META_KEY.into(), serde_json::Value::Bool(true));
+        } else {
+            self.meta.remove(crate::PINNED_META_KEY);
+        }
+    }
 }
 
 /// The persisted tiling tree of one tab. The `tree` JSON is owned and validated by `zenterm-layout`.
@@ -110,6 +130,21 @@ mod tests {
         assert!(!wt.is_main());
         assert_eq!(wt.branch(), Some("feat/x"));
         assert_eq!(wt.worktree_root(), Some("/r/.zenterm-worktrees/feat"));
+    }
+
+    #[test]
+    fn tab_pin_accessor_ignores_main() {
+        let ws = WorkspaceId::new("ws-1");
+        let mut main = Tab::new(ws.clone(), TabKind::Main, "main", "/r");
+        main.set_pinned(true);
+        assert!(!main.is_pinned(), "Main is locked at 0 and never marked user-pinned");
+        let mut t = Tab::new(ws, TabKind::TermTab, "t", "/r");
+        assert!(!t.is_pinned());
+        t.set_pinned(true);
+        assert!(t.is_pinned());
+        t.set_pinned(false);
+        assert!(!t.is_pinned());
+        assert!(!t.meta.contains_key(crate::PINNED_META_KEY));
     }
 
     #[test]

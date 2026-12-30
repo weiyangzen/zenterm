@@ -7,10 +7,10 @@ stable_id_pattern: "^MST-[0-9]{3}$"
 
 # Top-Layer Master Blueprint — Zenterm (`zenkit-labs/zenterm`, `b3ehive v3.3`)
 
-> **Role**: `master` (Single top-level authority for global requirements, locked decisions `DEC-01..DEC-19`, clean-room private repo & toolchain freeze, Wave-0 1:1 learn & threat-model closure, Wave-1..v1.8.3 parallel leaf + security + visual craft closure, `app/zenterm-desktop/` assembly, and releases).
-> **Status**: **ACTIVE `b3ehive v3.3` STACK (`95 / 96` items `[x]` accepted; only `MST-007` operator settings golden session remains `[ ]`; `v1.8.3` items `term#TRM-017`, `chrome#CHR-024`, `top#MST-021` verified & accepted under `C-ZT-V183-SPEC`)**.
+> **Role**: `master` (Single top-level authority for global requirements, locked decisions `DEC-01..DEC-22`, clean-room private repo & toolchain freeze, Wave-0 1:1 learn & threat-model closure, Wave-1..v1.8.4 parallel leaf + security + visual craft closure, `app/zenterm-desktop/` assembly, and releases).
+> **Status**: **ACTIVE `b3ehive v3.3` STACK (`100 / 101` items `[x]` accepted; `MST-007` operator settings golden session open; `v1.8.4` items `plt#PLT-020`, `chrome#CHR-025`, `chrome#CHR-026`, `term#TRM-018`, `top#MST-022` all `[x]` accepted under `C-ZT-V184-SPEC`)**.
 > **Target Repo**: **100% Private Clean-Room Pure-Rust** `weiyangzen/zenterm` (`zenkit-labs/zenterm`; zero upstream Go/Electron/React code).
-> **b3ehive Version**: `3.3` (Anti-Cartesian 3-layer stack: `1 Master (top)` + `2 Platforms (learn, plt)` + `3 Isolated Leaves (term, chrome, files)` = **6 Blueprints / 96 Items**).
+> **b3ehive Version**: `3.3` (Anti-Cartesian 3-layer stack: `1 Master (top)` + `2 Platforms (learn, plt)` + `3 Isolated Leaves (term, chrome, files)` = **6 Blueprints / 101 Items**).
 
 ## Goal
 
@@ -20,7 +20,7 @@ Build and ship **Zenterm (`zenkit-labs/zenterm`)** as a **100% private, clean-ro
 2. **`zenpi`-Style High-Craft Two-Layer Chrome Tab Bar (`chrome` Leaf, `DEC-04` Locked)**: Compact `~64 px` macOS frosted-glass vibrancy dual-row Chrome bar — **Layer 1 (`34 px`)** for Workspaces/Folders and **Layer 2 (`30 px`)** for both free Terminal Tabs (`Cmd+T`) and first-class `git worktree` Tabs (`Cmd+Shift+T`) — verified by Dark & Light automated golden screenshots.
 3. **Terminal-First Pure Rust Performance & Security (`term` Leaf + `plt` Platform, `DEC-01..03` Locked)**: `<= 100 ms` cold start, `<= 45 MB` idle RSS, `<= 4 ms` key-to-photon @ 120 Hz, `< 1.0 s` 100 MB flood, `#![forbid(unsafe_code)]` default, zero localhost TCP (`0600` UDS + `PEERCRED`), strict SSH `known_hosts` + OS Keychain, OSC 52/8/CSI-21t/bracketed-paste hardening, zero-JS Markdown/tree-sitter preview, and `cargo-deny`/`cargo-audit` CI gates.
 
-## Anti-Cartesian Stack Architecture (`6 Blueprints / 96 Items`; v1.0 base `31` + v1.1..v1.8.0 minor appends `62` + v1.8.3 `TRM-017`, `CHR-024`, `MST-021`)
+## Anti-Cartesian Stack Architecture (`6 Blueprints / 101 Items`; v1.0 base `31` + v1.1..v1.8.3 minor appends `65` + v1.8.4 `PLT-020`, `CHR-025`, `CHR-026`, `TRM-018`, `MST-022`)
 
 ```mermaid
 flowchart TD
@@ -49,6 +49,7 @@ flowchart TD
 - Pinned Canon Manifest & Primary Facts: [`blueprints/canon/manifest.tsv`](canon/manifest.tsv), [`blueprints/canon/waveterm_and_zenpi_facts.md`](canon/waveterm_and_zenpi_facts.md)
 - Cross-Project Synergy Spec & Federated Manifest (`v1.8.0` × `zenpi v0.2.0`): [`blueprints/V180_ZENPI_SYNERGY_SPEC.md`](V180_ZENPI_SYNERGY_SPEC.md), [`blueprints/federated_synergy_stack.json`](federated_synergy_stack.json) -> lower stack `../zenpi/blueprints/blueprint_stack.json`
 - Flush-Left PAGE Bar & `zenpi` `50.168` DeepSeek/GPT Verification Spec (`v1.8.3`): [`blueprints/V183_PAGE_LEFT_AND_ZENPI_50168_SPEC.md`](V183_PAGE_LEFT_AND_ZENPI_50168_SPEC.md)
+- Grid/PAGE/TAB Pin, Minimize/Restore, Pinned-First Optimize & Right-Sidebar Call-for-Grid Spec (`v1.8.4`): [`blueprints/V184_GRID_PIN_MINIMIZE_CALL_SPEC.md`](V184_GRID_PIN_MINIMIZE_CALL_SPEC.md)
 
 ## Canon
 
@@ -75,6 +76,7 @@ flowchart TD
 | C-ZT-V171-RENAME-RESIZE-SPEC | `blueprints/V171_RENAME_RESIZE_SPEC.md` | 2026-12-14 | V | CHR-019, CHR-020, MST-019 |
 | C-ZT-V180-ZENPI-SYNERGY-SPEC | `blueprints/V180_ZENPI_SYNERGY_SPEC.md` | 2026-12-19 | V | PLT-019, TRM-016, CHR-021, CHR-022, CHR-023, MST-020 |
 | C-ZT-V183-SPEC | `blueprints/V183_PAGE_LEFT_AND_ZENPI_50168_SPEC.md` | 2026-12-30 | V | TRM-017, CHR-024, MST-021 |
+| C-ZT-V184-SPEC | `blueprints/V184_GRID_PIN_MINIMIZE_CALL_SPEC.md` | 2026-12-30 | V | PLT-020, CHR-025, CHR-026, TRM-018, MST-022 |
 
 ## Hard Engineering, Security & Craft Red Lines
 
@@ -291,6 +293,16 @@ flowchart TD
   - est_loc: 840
   - estimate_basis: zenpi_bridge env & response wait (~80) + probe/zenpi_models.rs loopback+live dual-path PTY/bridge verifier (~340) + tests/zenpi_50168_models.rs (~220) + docs/version/gate (~200)
   - canon: [C-ZT-V183-SPEC, C-ZT-V180-ZENPI-SYNERGY-SPEC, C-B3EHIVE-V3]
+- [x] [MST-022] Assemble & Release Zenterm v1.8.4 Grid/PAGE/TAB Pin, Minimize/Restore, Pinned-First Optimize & Right-Rail Call-for-Grid Across macOS, Linux & Windows (`blueprints/V184_GRID_PIN_MINIMIZE_CALL_SPEC.md`, `b3ehive v3.3`): wire `zt` UDS execution for `pane` (pin/unpin/minimize/restore), `call` (summon grid `#N`), `tab` (pin/unpin/back), `workspace` (pin/unpin/back), and enriched `blocks` (`grid_num`, `pinned`, `minimized`) in `app/zenterm-desktop/src/zt.rs`; add `.github/workflows/release-windows.yml` so GitHub Releases ship `macOS arm64` + `Linux x86_64` + `Windows x86_64` artifacts on every tag; bump workspace to `1.8.4` (`Cargo.toml`, `Cargo.lock`, `README.md`, `docs/COMMUNITY_TESTING.md`), refresh all 6 Gantts & `stack_ir.json`, pass `verify/gates/gate_mst_v184_release.sh`, build & sign isolated `target/release-bundle-1.8.4`, and publish GitHub Release `v1.8.4` for all three OSes
+  - layer: L4
+  - depends_on: [MST-021, plt#PLT-020, chrome#CHR-025, chrome#CHR-026, term#TRM-018]
+  - owned_paths: app/zenterm-desktop/src/zt.rs, app/zenterm-desktop/tests/desktop.rs, .github/workflows/release-windows.yml, Cargo.toml, Cargo.lock, README.md, docs/COMMUNITY_TESTING.md, blueprints/V184_GRID_PIN_MINIMIZE_CALL_SPEC.md, blueprints/OPEN_DECISIONS.md, blueprints/README.md, blueprints/00_Master_Blueprint.md, verify/gates/gate_mst_v184_release.sh
+  - oracle: verify/gates/gate_mst_v184_release.sh
+  - tier: T2
+  - budget: loc<1200
+  - est_loc: 420
+  - estimate_basis: zt.rs v1.8.4 UDS verbs & blocks enrichment (~160) + release-windows.yml (~85) + desktop tests/docs/version/gate (~175)
+  - canon: [C-ZT-V184-SPEC, C-ZT-V183-SPEC, C-B3EHIVE-V3]
 
 ## Decisions
 
@@ -317,3 +329,6 @@ flowchart TD
 - DECIDE v1_8_2_hide_modes_pending_b3ehive_v3_3=hide_ui_keep_schemas_open_dec_17 (operator, 2026-12-22) because the floating `Freeform | Preset | Dashboard` pill occluded the top-right pane `×` close button (breaking closing right-rail panes) and the three-mode semantics (global Dashboard vs per-page mode, positional Preset slot binding / unreachable Overflow, missing ephemeral overlays in Preset/Dashboard) require architectural alignment in `blueprints/V182_B3EHIVE_V33_MODES_DISCUSSION.md` (`DEC-17`) before re-exposing UI controls.
 - DECIDE l2_page_bar_flush_left=8px_no_l1_indent (operator, 2026-12-30, `DEC-18`) because indenting the Layer-2 PAGE row beneath the active Layer-1 TAB's accent dot wasted leading chrome width and shifted PAGE tabs on every TAB switch; permanently pinning Layer-2 `tabs_x = 8 px` (`vp_left = 2 px` preserving the `6 px` left concave flare of `Main`) keeps PAGE tabs anchored flush-left across all platforms and window states while the connected L1 silhouette parents the strip.
 - DECIDE zenterm_zenpi_50168_dual_probe=hermetic_plus_live (operator, 2026-12-30, `DEC-19`) because verifying `zenpi` running `192.168.50.168:18080` DeepSeek (`deepseek-flash`, `deepseek-v4-pro`) and GPT (`gpt-6.3-astra`, `gpt-6.2-sol`) models inside Zenterm requires both a zero-network deterministic loopback harness for CI and a live-LAN (`ZT_ZENPI_50168_LIVE=1`) probe exercising real `ZenpiBridge` v2 JSONL + real Zenterm PTY/VT with zero credential leakage.
+- DECIDE tiered_pin_push_back_same_tier_drag=all_three_levels (operator, 2026-12-30, `DEC-20`) because operators manage high-density TAB, PAGE, and Grid hierarchies needing pinned front locks and non-destructive push-to-back without losing mouse drag reorder among peers in the same tier; storing pin flags in existing JSON `meta` maps preserves zero-migration SQLite compatibility.
+- DECIDE per_page_minimize_dock_and_pinned_first_optimize=zero_pty_restart (operator, 2026-12-30, `DEC-21`) because minimizing panes into `LayoutState.minimized` keeps live durable PTYs untouched while clearing canvas clutter, and stably sorting visible panes `[pinned] ++ [normal]` on one-click Optimize respects pinned priority without disturbing minimized panes.
+- DECIDE self_maintained_grid_num_and_call_grid_plus_all_os_release=v184 (operator, 2026-12-30, `DEC-22`) because globally unique `#N` grid numbers + right-sidebar Call-for-Grid let operators summon any live terminal pane across PAGEs/TABs in one keystroke with zero PTY restart, and adding `release-windows.yml` alongside macOS and Linux delivers full 3-OS releases on `v1.8.4`.

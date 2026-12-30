@@ -99,11 +99,41 @@ impl Workspace {
             .filter(|s| !s.is_empty())
             .unwrap_or(&self.root_path)
     }
+
+    /// Whether this Layer-1 workspace TAB is pinned to the front tier (`PLT-020`).
+    pub fn is_pinned(&self) -> bool {
+        self.meta
+            .get(crate::PINNED_META_KEY)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    }
+
+    /// Set or clear the pinned state of this Layer-1 workspace TAB (`PLT-020`).
+    pub fn set_pinned(&mut self, pinned: bool) {
+        if pinned {
+            self.meta
+                .insert(crate::PINNED_META_KEY.into(), serde_json::Value::Bool(true));
+        } else {
+            self.meta.remove(crate::PINNED_META_KEY);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_pinned_accessor() {
+        let mut w = Workspace::new("/Users/x/proj", ConnectionRef::Local, AccentToken::Sage);
+        assert!(!w.is_pinned());
+        w.set_pinned(true);
+        assert!(w.is_pinned());
+        assert_eq!(w.meta.get(crate::PINNED_META_KEY), Some(&serde_json::json!(true)));
+        w.set_pinned(false);
+        assert!(!w.is_pinned());
+        assert!(!w.meta.contains_key(crate::PINNED_META_KEY));
+    }
 
     #[test]
     fn new_workspace_defaults() {

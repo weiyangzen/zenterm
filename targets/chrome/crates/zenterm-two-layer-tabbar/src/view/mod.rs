@@ -702,11 +702,12 @@ impl TwoLayerTabBar {
     fn on_release(&mut self, layer: Layer, cx: &mut Context<Self>) {
         match layer {
             Layer::One => {
-                if self.l1.press.is_none() {
+                let Some(idx) = self.l1.press.as_ref().map(|p| p.index) else {
                     return;
-                }
+                };
                 let keys: Vec<&str> = self.snapshot.workspaces.iter().map(|c| c.id.as_str()).collect();
-                if let Some(order) = self.l1.release(&keys, &self.l1_slots, 0) {
+                let bounds = self.snapshot.l1_drag_range(idx);
+                if let Some(order) = self.l1.release(&keys, &self.l1_slots, bounds) {
                     let ids = order
                         .iter()
                         .filter_map(|&i| self.snapshot.workspaces.get(i).map(|c| c.id.clone()))
@@ -715,11 +716,12 @@ impl TwoLayerTabBar {
                 }
             }
             Layer::Two => {
-                if self.l2.press.is_none() {
+                let Some(idx) = self.l2.press.as_ref().map(|p| p.index) else {
                     return;
-                }
+                };
                 let keys: Vec<&str> = self.snapshot.tabs.iter().map(|t| t.id.as_str()).collect();
-                if let Some(order) = self.l2.release(&keys, &self.l2_slots, 1) {
+                let bounds = self.snapshot.l2_drag_range(idx);
+                if let Some(order) = self.l2.release(&keys, &self.l2_slots, bounds) {
                     let ids = order
                         .iter()
                         .filter_map(|&i| self.snapshot.tabs.get(i).map(|t| t.id.clone()))

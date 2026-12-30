@@ -72,4 +72,12 @@ pub enum LayoutAction {
         rows: u8,
         cols: u8,
     },
+    /// Hide `block` from the active split tree into this PAGE's minimized dock without
+    /// destroying it (even when it is the sole visible pane, `PLT-020`).
+    Minimize { block: BlockId },
+    /// Restore a previously minimized `block` back into this PAGE's split tree and focus it (`PLT-020`).
+    Restore { block: BlockId },
+    /// Detach `block` from this PAGE (whether visible, minimized, or ephemeral, even if it is
+    /// the last block) so it can be transferred to another PAGE via `Call for Grid` (`PLT-020`).
+    RemoveFromTab { block: BlockId },
 }

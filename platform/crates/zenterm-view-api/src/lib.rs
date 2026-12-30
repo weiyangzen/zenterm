@@ -21,8 +21,9 @@ pub mod host;
 
 pub use block::{
     BlockCommand, BlockHeader, BlockSpec, BlockStatus, DualSftpTarget, EnvOverride, HostError,
-    InteractiveChallenge, InteractiveResponse, KeyboardPrompt, LayoutControl, LayoutZone, Placement,
-    ResizeTarget, TabControl, Toast, ToastKind, view_kind,
+    InteractiveChallenge, InteractiveResponse, KeyboardPrompt, LayoutControl, LayoutZone, META_GRID_NUM,
+    META_GRID_PINNED, PaneOp, Placement, ResizeTarget, TabControl, Toast, ToastKind, WorkspaceControl,
+    view_kind,
 };
 pub use chrome::{TabKind, TwoLayerChromeEvent};
 pub use conn::{ConnectionParseError, ConnectionRef};

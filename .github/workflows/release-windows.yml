@@ -1,0 +1,54 @@
+# Builds the Windows (x86_64-pc-windows-msvc) desktop bundle and attaches it to a GitHub release.
+# Mirrors release-linux.yml so every tagged release ships macOS, Linux, and Windows artifacts.
+name: release-windows
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and upload to (e.g. v1.8.4)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows-x86_64:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Rust toolchain (rust-toolchain.toml)
+        shell: pwsh
+        run: |
+          rustup show active-toolchain
+          if ($LASTEXITCODE -ne 0) { rustup toolchain install }
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build & Package Windows Release Bundle
+        shell: pwsh
+        run: |
+          $V = $env:TAG.TrimStart('v')
+          $env:ZENTERM_GIT_HASH = (git rev-parse --short HEAD).Trim()
+          $env:ZT_GIT_HASH = $env:ZENTERM_GIT_HASH
+          $env:ZT_RELEASE_OUT = "target/release-bundle-windows-$V"
+          powershell -ExecutionPolicy Bypass -File packaging/windows/build_windows_release.ps1
+          $Asset = "$($env:ZT_RELEASE_OUT)/zenterm-$V-x86_64-windows.zip"
+          $Sha = "$Asset.sha256"
+          if (-not (Test-Path $Asset)) { throw "Missing asset: $Asset" }
+          if (-not (Test-Path $Sha)) { throw "Missing sha256: $Sha" }
+          "ASSET=$Asset" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "ASSET_SHA=$Sha" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Upload to release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload $env:TAG $env:ASSET $env:ASSET_SHA --clobber

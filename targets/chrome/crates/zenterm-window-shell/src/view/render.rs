@@ -10,10 +10,10 @@ use crate::resize::{
     RESIZE_TOP_RIGHT_CORNER_W, active_resize_edges, cursor_for_resize_edge,
 };
 use crate::window::{
-    BalancePanes, ClosePane, CommandPalette, EditCopy, EditFind, EditPaste, EditSelectAll, Minimize,
-    NewTermTab, NewWorktreeTab, OpenFolder, OpenHosts, OpenSettings, SplitDown, SplitRight, ThemeDark,
-    ThemeLight, ThemeSystem, ToggleBroadcast, ToggleFullScreen, ToggleRail, ToggleTheme, ToggleZoom,
-    ZoomWindow,
+    BalancePanes, CallForGrid, ClosePane, CommandPalette, EditCopy, EditFind, EditPaste, EditSelectAll,
+    Minimize, NewTermTab, NewWorktreeTab, OpenFolder, OpenHosts, OpenSettings, OptimizeLayout, SplitDown,
+    SplitRight, ThemeDark, ThemeLight, ThemeSystem, ToggleBroadcast, ToggleFullScreen, ToggleRail,
+    ToggleTheme, ToggleZoom, ZoomWindow,
 };
 use gpui::{
     AnyElement, Bounds, Context, Decorations, IntoElement, MouseButton, ParentElement, Render, ResizeEdge,
@@ -209,6 +209,7 @@ impl Render for WindowShell {
         let broadcast_banner = self.render_broadcast_banner(cx);
         let open_picker = self.render_open_picker(cx);
         let palette = self.render_palette(cx);
+        let call_grid = self.render_call_grid_drawer(cx);
         let auth_modal = self.render_auth_modal(cx);
         let csd_frame = self.render_csd_frame(window);
         let resize_handles = self.render_resize_handles(window);
@@ -251,6 +252,12 @@ impl Render for WindowShell {
             .on_action(cx.listener(|this, _: &ClosePane, window, cx| this.close_focused_pane(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleZoom, window, cx| this.toggle_zoom(window, cx)))
             .on_action(cx.listener(|this, _: &BalancePanes, window, cx| this.balance_panes(None, window, cx)))
+            .on_action(cx.listener(|this, _: &OptimizeLayout, window, cx| {
+                this.optimize_active_page_layout(window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &CallForGrid, window, cx| {
+                this.toggle_call_grid_drawer(window, cx)
+            }))
             .on_action(cx.listener(|this, _: &ToggleRail, _window, cx| this.toggle_rail(cx)))
             .on_action(cx.listener(|this, _: &ToggleTheme, window, cx| this.toggle_theme(window, cx)))
             .on_action(cx.listener(|this, _: &ThemeSystem, window, cx| this.set_theme(None, window, cx)))
@@ -291,6 +298,7 @@ impl Render for WindowShell {
             .children(app_menu)
             .children(open_picker)
             .children(palette)
+            .children(call_grid)
             .children(auth_modal)
             .children(csd_frame)
             .children(resize_handles)
@@ -467,17 +475,25 @@ impl WindowShell {
         }
         let t = self.tokens.clone();
         let gap = t.geometry.pane_gap;
-        let area = pane_area(w, h, &t);
-        let (active_tab, ephemeral, magnified, focused, tiled_blocks) = match self.core.active_panes() {
-            Some((tab, p)) => (
-                Some(tab),
-                p.layout.ephemeral.clone(),
-                p.layout.magnified.clone(),
-                p.layout.focused().cloned(),
-                p.layout.blocks(),
-            ),
-            None => (None, None, None, None, Vec::new()),
+        let (active_tab, ephemeral, magnified, focused, tiled_blocks, minimized_blocks) =
+            match self.core.active_panes() {
+                Some((tab, p)) => (
+                    Some(tab),
+                    p.layout.ephemeral.clone(),
+                    p.layout.magnified.clone(),
+                    p.layout.focused().cloned(),
+                    p.layout.blocks(),
+                    p.layout.minimized().to_vec(),
+                ),
+                None => (None, None, None, None, Vec::new(), Vec::new()),
+            };
+        const MINIMIZED_DOCK_H: f32 = 30.0;
+        let dock_h = if minimized_blocks.is_empty() {
+            0.0
+        } else {
+            MINIMIZED_DOCK_H
         };
+        let area = pane_area(w, (h - dock_h).max(0.0), &t);
         let virtualized = magnified.is_none() && tiled_blocks.len() > self.scale.max_visible_tiles;
         let mut virtual_hud = None;
         let rects = if virtualized {
@@ -510,6 +526,8 @@ impl WindowShell {
             if !is_overlay && (rect.w < 2.0 || rect.h < 2.0) {
                 continue;
             }
+            let grid_num = self.core.block_grid_num(&block);
+            let pinned = self.core.is_block_pinned(&block);
             let props = PaneProps {
                 focused: if overlay_open {
                     is_overlay
@@ -518,6 +536,8 @@ impl WindowShell {
                 },
                 magnified: magnified.as_ref() == Some(&block),
                 overlay: is_overlay,
+                grid_num,
+                pinned,
                 block,
                 rect,
             };
@@ -529,6 +549,9 @@ impl WindowShell {
             }
         }
         let empty = panes.is_empty() && overlay.is_none();
+        let has_workspace = self.core.active_tab_id().is_some();
+        let minimized_dock = (!minimized_blocks.is_empty())
+            .then(|| self.render_minimized_dock(&minimized_blocks, MINIMIZED_DOCK_H, cx));
         let drop = if virtualized {
             None
         } else {
@@ -562,7 +585,7 @@ impl WindowShell {
             })
             .children(panes)
             .when(!virtualized, |d| {
-                d.children(self.render_dividers(w, h, cx))
+                d.children(self.render_dividers(w, h - dock_h, cx))
                     .children(self.divider_listener(cx))
             })
             .children(virtual_hud)
@@ -601,7 +624,16 @@ impl WindowShell {
                         .child(ring(radius, t.geometry.focus_ring_width, 0.0, c.ring)),
                 )
             })
-            .when(empty, |d| d.child(self.render_empty(cx)))
+            .when(empty, |d| {
+                if !minimized_blocks.is_empty() {
+                    d.child(self.render_all_minimized_empty(minimized_blocks.len(), dock_h, cx))
+                } else if has_workspace {
+                    d.child(self.render_empty_page(cx))
+                } else {
+                    d.child(self.render_empty(cx))
+                }
+            })
+            .children(minimized_dock)
             .child(toasts)
             .into_any_element()
     }
@@ -670,6 +702,246 @@ impl WindowShell {
                 div()
                     .text_color(c.text_muted)
                     .child(SharedString::from(zoom_hint)),
+            )
+            .into_any_element()
+    }
+
+    /// Bottom Minimized Panes Dock (`CHR-026`, `DEC-21`): shows `#N · title` pills for panes
+    /// minimized inside the active PAGE with 1-click Restore and `×` close.
+    fn render_minimized_dock(
+        &self,
+        minimized: &[BlockId],
+        dock_h: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let t = &self.tokens;
+        let c = &self.colors;
+        let s = &t.spacing;
+        let hover = !self.style.ignore_hover;
+        let pills = minimized.iter().map(|block_id| {
+            let num = self.core.block_grid_num(block_id);
+            let pinned = self.core.is_block_pinned(block_id);
+            let header = self.shared.header(block_id, cx);
+            let title = header
+                .as_ref()
+                .map(|h| h.title.trim())
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .or_else(|| self.core.spec(block_id).map(|sp| sp.view.clone()))
+                .unwrap_or_else(|| "pane".to_owned());
+            let id_str = block_id.to_string();
+            let restore_sel = format!("min-restore-{id_str}");
+            let close_sel = format!("min-close-{id_str}");
+            let b_restore = block_id.clone();
+            let b_close = block_id.clone();
+            div()
+                .id(SharedString::from(restore_sel.clone()))
+                .debug_selector(move || restore_sel.clone())
+                .h(px(22.0))
+                .px(px(s.xs + s.xxs))
+                .flex()
+                .items_center()
+                .gap(px(s.xs))
+                .rounded(px(t.geometry.tab_radius))
+                .bg(c.header)
+                .border_1()
+                .border_color(if pinned { c.ring } else { c.hairline_strong })
+                .cursor_pointer()
+                .when(hover, |d| d.hover(|d| d.bg(c.hover)))
+                .text_size(px(t.typography.ui_size_small))
+                .text_color(c.text)
+                .when_some(num, |d, n| {
+                    d.child(
+                        div()
+                            .font_family(t.typography.mono_family.clone())
+                            .text_color(if pinned { c.ring } else { c.text_secondary })
+                            .child(SharedString::from(format!("#{n}"))),
+                    )
+                })
+                .child(
+                    div()
+                        .max_w(px(140.0))
+                        .truncate()
+                        .child(SharedString::from(title)),
+                )
+                .child(
+                    div()
+                        .id(SharedString::from(close_sel.clone()))
+                        .debug_selector(move || close_sel.clone())
+                        .size(px(14.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(3.0))
+                        .text_color(c.text_muted)
+                        .when(hover, |d| d.hover(|d| d.bg(c.selected).text_color(c.text)))
+                        .child(icon(Icon::Close, 9.0, c.text_muted))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.close_block(&b_close, window, cx);
+                        })),
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.restore_pane(&b_restore, window, cx);
+                }))
+                .into_any_element()
+        });
+
+        div()
+            .id("minimized-panes-dock")
+            .debug_selector(|| "minimized-panes-dock".into())
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom_0()
+            .h(px(dock_h))
+            .px(px(s.sm))
+            .flex()
+            .items_center()
+            .gap(px(s.xs))
+            .bg(c.rail)
+            .border_t_1()
+            .border_color(c.hairline_strong)
+            .occlude()
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(t.typography.ui_size_small))
+                    .text_color(c.text_muted)
+                    .child("Minimized:"),
+            )
+            .children(pills)
+            .into_any_element()
+    }
+
+    /// Calm prompt shown when every pane on the active PAGE is minimized (`CHR-026`).
+    fn render_all_minimized_empty(&self, count: usize, dock_h: f32, cx: &mut Context<Self>) -> AnyElement {
+        let t = &self.tokens;
+        let c = &self.colors;
+        let s = &t.spacing;
+        let hover = !self.style.ignore_hover;
+        div()
+            .id("all-minimized-empty")
+            .debug_selector(|| "all-minimized-empty".into())
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .bottom(px(dock_h))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(s.md))
+            .child(div().text_color(c.text_secondary).child(SharedString::from(format!(
+                "{count} minimized pane{} docked below",
+                if count == 1 { "" } else { "s" }
+            ))))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(s.sm))
+                    .child(
+                        div()
+                            .id("restore-all-minimized")
+                            .debug_selector(|| "restore-all-minimized".into())
+                            .px(px(s.md))
+                            .h(px(s.xl + s.xs))
+                            .flex()
+                            .items_center()
+                            .rounded(px(t.geometry.tab_radius))
+                            .border_1()
+                            .border_color(c.ring)
+                            .cursor_pointer()
+                            .when(hover, |d| d.hover(|d| d.bg(c.hover)))
+                            .text_size(px(t.typography.ui_size_small))
+                            .text_color(c.text)
+                            .child("Restore All Panes")
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.restore_all_minimized(window, cx)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("minimized-new-term")
+                            .px(px(s.md))
+                            .h(px(s.xl + s.xs))
+                            .flex()
+                            .items_center()
+                            .rounded(px(t.geometry.tab_radius))
+                            .border_1()
+                            .border_color(c.hairline_strong)
+                            .cursor_pointer()
+                            .when(hover, |d| d.hover(|d| d.bg(c.hover)))
+                            .text_size(px(t.typography.ui_size_small))
+                            .text_color(c.text)
+                            .child("+ New Terminal")
+                            .on_click(cx.listener(|this, _, window, cx| this.split(false, window, cx))),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// Empty PAGE prompt shown when a PAGE's panes were moved away via `Call for Grid` (`CHR-026`).
+    fn render_empty_page(&self, cx: &mut Context<Self>) -> AnyElement {
+        let t = &self.tokens;
+        let c = &self.colors;
+        let s = &t.spacing;
+        let hover = !self.style.ignore_hover;
+        div()
+            .id("empty-page-state")
+            .debug_selector(|| "empty-page-state".into())
+            .absolute()
+            .inset_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(s.md))
+            .child(div().text_color(c.text_secondary).child("No panes on this PAGE"))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(s.sm))
+                    .child(
+                        div()
+                            .id("empty-new-term")
+                            .px(px(s.md))
+                            .h(px(s.xl + s.xs))
+                            .flex()
+                            .items_center()
+                            .rounded(px(t.geometry.tab_radius))
+                            .border_1()
+                            .border_color(c.ring)
+                            .cursor_pointer()
+                            .when(hover, |d| d.hover(|d| d.bg(c.hover)))
+                            .text_size(px(t.typography.ui_size_small))
+                            .text_color(c.text)
+                            .child("+ New Terminal")
+                            .on_click(cx.listener(|this, _, window, cx| this.split(false, window, cx))),
+                    )
+                    .child(
+                        div()
+                            .id("empty-call-grid")
+                            .px(px(s.md))
+                            .h(px(s.xl + s.xs))
+                            .flex()
+                            .items_center()
+                            .rounded(px(t.geometry.tab_radius))
+                            .border_1()
+                            .border_color(c.hairline_strong)
+                            .cursor_pointer()
+                            .when(hover, |d| d.hover(|d| d.bg(c.hover)))
+                            .text_size(px(t.typography.ui_size_small))
+                            .text_color(c.text)
+                            .child("Call for Grid (#N)…")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_call_grid_drawer(window, cx)
+                            })),
+                    ),
             )
             .into_any_element()
     }
@@ -889,6 +1161,20 @@ impl WindowShell {
                 Some("Ctrl+Alt+E"),
                 false,
                 Box::new(|this, window, cx| this.balance_panes(None, window, cx)),
+            ),
+            item(
+                "app-menu-optimize",
+                "Optimize Grid Layout (Pinned First)",
+                None,
+                false,
+                Box::new(|this, window, cx| this.optimize_active_page_layout(window, cx)),
+            ),
+            item(
+                "app-menu-call-grid",
+                "Call for Grid (#N)…",
+                None,
+                false,
+                Box::new(|this, window, cx| this.open_call_grid_drawer(window, cx)),
             ),
             item(
                 "app-menu-broadcast",

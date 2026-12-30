@@ -31,6 +31,7 @@ mod v180_preset_bento;
 mod v181_durability_regressions;
 mod v182_rail_close_and_mode_hide;
 mod v183_page_left_align;
+mod v184_grid_pin_min_call;
 
 use zenterm_core::{ConnectionRef, WorkspaceId};
 use zenterm_workspace_model::{ModelError, OpenOutcome, WorkspaceModel};

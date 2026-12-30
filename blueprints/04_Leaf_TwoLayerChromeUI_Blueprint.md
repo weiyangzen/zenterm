@@ -286,6 +286,28 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
   - estimate_basis: metrics.rs l2_tabs_leading & tests (~30) + l1/l2/mod/paint.rs flush-left cleanup (~50) + v183_page_left_align.rs GPUI bounds invariance closure suite (~110) + gate (~30)
   - capability: [two-layer-chrome]
   - canon: [C-ZT-V183-SPEC]
+- [x] [CHR-025] Tiered TAB (L1) & PAGE (L2) Pin, Non-Destructive Push-to-Back & Same-Tier Mouse/Keyboard Reorder (`blueprints/V184_GRID_PIN_MINIMIZE_CALL_SPEC.md` §2.2, `DEC-20`): add `pin_workspace`, `send_workspace_to_back`, `pin_tab`, and `send_tab_to_back` in `zenterm-workspace-model` enforcing strict pinned-prefix tier ordering (`Main` locked at PAGE index 0, pinned TABs in `[0..pinned_count)`, pinned PAGEs in `[1..1+pinned_count)`, newly opened TABs inserted after the pinned prefix, and `reorder`/`reorder_tabs` allowing full within-tier permutation while blocking cross-tier drops); add `L1Card.pinned`/`L2Item.pinned`, accented pin glyphs, tier-clamped mouse drag ranges `(drag_lo, drag_hi)` in `StripState`, tier-scoped keyboard reorder in `events.rs`, and `TabBarEvent::{TogglePinWorkspace, SendWorkspaceToBack, TogglePinTab, SendTabToBack}` in `zenterm-two-layer-tabbar`
+  - layer: L3
+  - depends_on: [CHR-024, plt#PLT-020]
+  - owned_paths: targets/chrome/crates/zenterm-workspace-model/src/, targets/chrome/crates/zenterm-two-layer-tabbar/src/, verify/gates/gate_chr_v184_tiered_tab_page_pin.sh
+  - oracle: verify/gates/gate_chr_v184_tiered_tab_page_pin.sh
+  - tier: T1
+  - budget: loc<1200
+  - est_loc: 460
+  - estimate_basis: workspace-model layer1/layer2 pin+send_to_back+tier validation (~210) + tabbar snapshot/events/strip/l1/l2/paint tier drag & pin badges (~190) + unit tests & gate (~60)
+  - capability: [two-layer-chrome]
+  - canon: [C-ZT-V184-SPEC]
+- [x] [CHR-026] AGY-Style Pane Pin, Per-PAGE Minimize/Restore Dock, Self-Maintained `#N` Grid IDs, Pinned-First Optimize & Right-Sidebar Call-for-Grid (`blueprints/V184_GRID_PIN_MINIMIZE_CALL_SPEC.md` §2.3, `DEC-20..DEC-22`): wire monotonic global `grid:num` auto-assignment & backfill, `set_block_pinned`, `minimize_block`, `restore_block`, `call_grid_to_active_page`, `list_all_grids`, same-tier pane drag-drop (`pinned <-> pinned`, `normal <-> normal`), and pinned-first non-minimized `LayoutControl::Optimize` in `zenterm-window-shell/src/state.rs`; render `#N` header badges, AGY-style `Pin` & `Minimize` header buttons, bottom `30 px` Minimized Panes Dock (`min-restore-<id>` / `min-close-<id>`), TAB/PAGE context-menu `Pin` & `Push to Back` entries, right-rail **`Optimize Grid Layout`** (`rail-optimize-layout`) and **`Call for Grid`** (`rail-call-grid`) opening a live `#N` summon drawer (`call-grid-overlay`) moving grids across PAGEs/TABs with zero PTY restart; verify all flows via headless GPUI closure suite (`v184_grid_pin_min_call.rs`)
+  - layer: L3
+  - depends_on: [CHR-025, plt#PLT-020]
+  - owned_paths: targets/chrome/crates/zenterm-window-shell/src/, targets/chrome/tests/closure/tests/closure/v184_grid_pin_min_call.rs, targets/chrome/tests/closure/tests/closure/main.rs, verify/gates/gate_chr_v184_grid_pin_min_call.sh
+  - oracle: verify/gates/gate_chr_v184_grid_pin_min_call.sh
+  - tier: T1
+  - budget: loc<2200
+  - est_loc: 960
+  - estimate_basis: window-shell state.rs grid_num/pin/minimize/restore/call_grid/optimize (~310) + pane.rs/render.rs/rail.rs/menu.rs/overlays.rs/icons.rs/view/mod.rs UI & Call-for-Grid drawer (~410) + headless GPUI closure tests v184_grid_pin_min_call.rs & gate (~240)
+  - capability: [two-layer-chrome]
+  - canon: [C-ZT-V184-SPEC]
 
 ## Decisions
 

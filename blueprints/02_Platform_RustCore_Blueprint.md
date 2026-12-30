@@ -231,6 +231,17 @@ Deliver the clean-room, high-performance, security-hardened pure-Rust core share
   - estimate_basis: zenterm-layout preset.rs mirroring zenpi/src/layout.rs (1617 LOC baseline -> ~480 pure preset+codec) + agent_graph.rs Sugiyama solver & DagStore ingest (~520) + view-api/srv synergy RPC types (~210) + property/unit tests & gate (~240)
   - capability: [tiling-layout-engine, view-api-design-tokens, headless-daemon-runtime, zenpi-synergy-bento-dag]
   - canon: [C-ZT-V180-ZENPI-SYNERGY-SPEC]
+- [x] [PLT-020] Persistent Pin, Minimize/Restore, Self-Maintained `#N` Grid IDs & Cross-Page Block Move Primitives (`blueprints/V184_GRID_PIN_MINIMIZE_CALL_SPEC.md` §2.1, `DEC-20..DEC-22`): add zero-migration `meta` helpers in `zenterm-core` (`PINNED_META_KEY`, `GRID_NUM_META_KEY`, `GRID_PINNED_META_KEY`; `Workspace::is_pinned`/`set_pinned`, `Tab::is_pinned`/`set_pinned`, `Block::grid_num`/`set_grid_num`/`is_pinned`/`set_pinned`); add `PaneOp` (`TogglePin | SetPinned | Minimize | Restore`), `HostRequest::PaneOp`, `HostRequest::CallGrid { grid_num }`, and `TabControl` pin/send-to-back variants in `zenterm-view-api`; add `Store::list_all_blocks`, `Store::max_grid_num`, and atomic `Store::move_block_to_tab` in `zenterm-store`; extend `zenterm-layout::LayoutState` with persisted `minimized: Vec<BlockId>` (validated disjoint from `root` and `ephemeral`), `all_blocks()`, and atomic `LayoutAction::{Minimize, Restore, RemoveFromTab}`
+  - layer: L2
+  - depends_on: [PLT-019]
+  - owned_paths: platform/crates/zenterm-core/src/, platform/crates/zenterm-view-api/src/, platform/crates/zenterm-store/src/blocks.rs, platform/crates/zenterm-layout/src/action.rs, platform/crates/zenterm-layout/src/state.rs, platform/crates/zenterm-layout/src/bento.rs, verify/gates/gate_plt_v184_grid_primitives.sh
+  - oracle: verify/gates/gate_plt_v184_grid_primitives.sh
+  - tier: T1
+  - budget: loc<1200
+  - est_loc: 460
+  - estimate_basis: zenterm-core meta accessors (~60) + zenterm-view-api PaneOp/HostRequest/TabControl (~65) + zenterm-store list_all_blocks/max_grid_num/move_block_to_tab (~85) + zenterm-layout minimized & Minimize/Restore/RemoveFromTab + unit tests & gate (~250)
+  - capability: [clean-object-store, tiling-layout-engine, view-api-design-tokens]
+  - canon: [C-ZT-V184-SPEC]
 
 ## Decisions
 

@@ -9,7 +9,7 @@ use std::collections::HashSet;
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LayoutState {
-    /// The split tree; `None` when the tab has no panes.
+    /// The split tree; `None` when the tab has no visible panes.
     pub root: Option<LayoutNode>,
     /// MRU focus history of tree blocks; `[0]` is the focused block.
     pub focus_stack: Vec<BlockId>,
@@ -17,6 +17,8 @@ pub struct LayoutState {
     pub magnified: Option<BlockId>,
     /// Overlay block that is not part of the tree until promoted.
     pub ephemeral: Option<BlockId>,
+    /// Panes minimized in this PAGE's bottom dock (disjoint from `root` and `ephemeral`, `PLT-020`).
+    pub minimized: Vec<BlockId>,
     /// Next id handed to a new node; greater than every id in the tree.
     pub next_node_id: NodeId,
 }
@@ -41,13 +43,31 @@ impl LayoutState {
         self.focus_stack.first()
     }
 
-    /// Tree blocks in order (left→right / top→bottom). The ephemeral overlay is
-    /// not included until promoted.
+    /// Tree blocks in order (left→right / top→bottom). Minimized panes and the ephemeral
+    /// overlay are not included.
     pub fn blocks(&self) -> Vec<BlockId> {
         let mut out = Vec::with_capacity(self.root.as_ref().map_or(0, LayoutNode::leaf_count));
         if let Some(root) = &self.root {
             root.for_each_block(&mut |b| out.push(b.clone()));
         }
+        out
+    }
+
+    /// Panes currently minimized in this PAGE's bottom dock, in minimize order (`PLT-020`).
+    pub fn minimized(&self) -> &[BlockId] {
+        &self.minimized
+    }
+
+    /// Whether `block` is currently minimized in this PAGE (`PLT-020`).
+    pub fn is_minimized(&self, block: &BlockId) -> bool {
+        self.minimized.iter().any(|b| b == block)
+    }
+
+    /// All non-ephemeral blocks belonging to this PAGE: visible tree blocks followed by
+    /// minimized blocks (`PLT-020`).
+    pub fn all_blocks(&self) -> Vec<BlockId> {
+        let mut out = self.blocks();
+        out.extend(self.minimized.iter().cloned());
         out
     }
 
@@ -62,7 +82,7 @@ impl LayoutState {
 
     /// Serialize to the persisted JSON form (iteratively, safe for 1,000+ deep trees, `PLT-018`).
     pub fn to_json(&self) -> serde_json::Value {
-        let mut map = serde_json::Map::with_capacity(5);
+        let mut map = serde_json::Map::with_capacity(6);
         map.insert(
             "root".into(),
             match &self.root {
@@ -82,6 +102,12 @@ impl LayoutState {
             "ephemeral".into(),
             serde_json::to_value(&self.ephemeral).unwrap_or(serde_json::Value::Null),
         );
+        if !self.minimized.is_empty() {
+            map.insert(
+                "minimized".into(),
+                serde_json::to_value(&self.minimized).unwrap_or(serde_json::Value::Null),
+            );
+        }
         map.insert("next_node_id".into(), serde_json::Value::from(self.next_node_id));
         serde_json::Value::Object(map)
     }
@@ -108,6 +134,10 @@ impl LayoutState {
             None | Some(serde_json::Value::Null) => None,
             Some(ev) => Some(BlockId::deserialize(ev).map_err(|e| LayoutError::Json(e.to_string()))?),
         };
+        let minimized = match obj.get("minimized") {
+            None | Some(serde_json::Value::Null) => Vec::new(),
+            Some(mv) => Vec::<BlockId>::deserialize(mv).map_err(|e| LayoutError::Json(e.to_string()))?,
+        };
         let next_node_id = match obj.get("next_node_id") {
             None => 0,
             Some(nv) => NodeId::deserialize(nv).map_err(|e| LayoutError::Json(e.to_string()))?,
@@ -117,6 +147,7 @@ impl LayoutState {
             focus_stack,
             magnified,
             ephemeral,
+            minimized,
             next_node_id,
         };
         s.validate()?;
@@ -182,6 +213,22 @@ impl LayoutState {
                 "ephemeral block {e} is also in tree"
             )));
         }
+        let mut seen_min = HashSet::with_capacity(self.minimized.len());
+        for m in &self.minimized {
+            if !seen_min.insert(m) {
+                return Err(LayoutError::DuplicateBlock(m.clone()));
+            }
+            if blocks.contains(m) {
+                return Err(LayoutError::Invalid(format!(
+                    "minimized block {m} is also in tree"
+                )));
+            }
+            if self.ephemeral.as_ref() == Some(m) {
+                return Err(LayoutError::Invalid(format!(
+                    "minimized block {m} is also ephemeral"
+                )));
+            }
+        }
         Ok(())
     }
 
@@ -213,7 +260,7 @@ impl LayoutState {
     fn apply_in_place(&mut self, a: &LayoutAction) -> Result<(), LayoutError> {
         match a {
             LayoutAction::Insert { block, target, dir } => {
-                if self.ephemeral.as_ref() == Some(block) {
+                if self.ephemeral.as_ref() == Some(block) || self.is_minimized(block) {
                     return Err(LayoutError::DuplicateBlock(block.clone()));
                 }
                 self.insert(block.clone(), target.as_ref(), *dir)?;
@@ -246,7 +293,7 @@ impl LayoutState {
             }
             LayoutAction::Balance { node } => self.balance(*node)?,
             LayoutAction::Add { block, target, dir } => {
-                if self.ephemeral.as_ref() == Some(block) {
+                if self.ephemeral.as_ref() == Some(block) || self.is_minimized(block) {
                     return Err(LayoutError::DuplicateBlock(block.clone()));
                 }
                 self.add(block.clone(), target.as_ref(), *dir)?;
@@ -254,7 +301,7 @@ impl LayoutState {
             }
             LayoutAction::Close { block } => self.close(block)?,
             LayoutAction::Place { block } => {
-                if self.ephemeral.as_ref() == Some(block) {
+                if self.ephemeral.as_ref() == Some(block) || self.is_minimized(block) {
                     return Err(LayoutError::DuplicateBlock(block.clone()));
                 }
                 self.place(block.clone())?;
@@ -271,7 +318,7 @@ impl LayoutState {
                 }
             }
             LayoutAction::SetEphemeral { block } => {
-                if self.contains(block) {
+                if self.contains(block) || self.is_minimized(block) {
                     return Err(LayoutError::DuplicateBlock(block.clone()));
                 }
                 self.ephemeral = Some(block.clone());
@@ -287,6 +334,9 @@ impl LayoutState {
                 self.focus_front(block);
             }
             LayoutAction::TileGrid { blocks, rows, cols } => self.tile_grid(blocks, *rows, *cols)?,
+            LayoutAction::Minimize { block } => self.minimize(block)?,
+            LayoutAction::Restore { block } => self.restore_minimized(block)?,
+            LayoutAction::RemoveFromTab { block } => self.remove_from_tab(block)?,
         }
         Ok(())
     }
@@ -324,16 +374,30 @@ impl LayoutState {
         Ok(())
     }
 
-    /// Remove `block` from the tree (or clear it as the ephemeral overlay).
-    /// The sole remaining tree block cannot be removed: a layout that has
-    /// panes always tiles its bounds; closing the last pane closes the tab.
+    /// Remove `block` from the tree, minimized dock, or ephemeral overlay.
+    /// The sole remaining block of a tab cannot be removed ([`LayoutError::LastBlock`]):
+    /// closing the last pane closes the tab. When minimized panes remain in the dock,
+    /// removing the sole visible pane leaves the tab open with an empty canvas + dock.
     pub(crate) fn remove(&mut self, block: &BlockId) -> Result<(), LayoutError> {
         if self.ephemeral.as_ref() == Some(block) {
             self.ephemeral = None;
             return Ok(());
         }
+        if let Some(pos) = self.minimized.iter().position(|b| b == block) {
+            if self.root.is_none() && self.minimized.len() == 1 {
+                return Err(LayoutError::LastBlock(block.clone()));
+            }
+            self.minimized.remove(pos);
+            return Ok(());
+        }
         if matches!(&self.root, Some(LayoutNode::Leaf { block: b, .. }) if b == block) {
-            return Err(LayoutError::LastBlock(block.clone()));
+            if self.minimized.is_empty() {
+                return Err(LayoutError::LastBlock(block.clone()));
+            }
+            self.root = None;
+            self.focus_stack.clear();
+            self.magnified = None;
+            return Ok(());
         }
         self.remove_from_tree(block)?;
         self.focus_stack.retain(|b| b != block);
@@ -341,6 +405,23 @@ impl LayoutState {
             self.magnified = None;
         }
         Ok(())
+    }
+
+    /// Detach the leaf for `block`, collapsing its parent split (or clearing `root` when it
+    /// is the sole leaf and `allow_empty` is `true`).
+    pub(crate) fn remove_from_tree_allow_empty(
+        &mut self,
+        block: &BlockId,
+        allow_empty: bool,
+    ) -> Result<(), LayoutError> {
+        if matches!(&self.root, Some(LayoutNode::Leaf { block: b, .. }) if b == block) {
+            if allow_empty {
+                self.root = None;
+                return Ok(());
+            }
+            return Err(LayoutError::LastBlock(block.clone()));
+        }
+        self.remove_from_tree(block)
     }
 
     /// Detach the leaf for `block`, collapsing its parent split.

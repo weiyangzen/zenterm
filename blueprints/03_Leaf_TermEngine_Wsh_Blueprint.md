@@ -210,6 +210,17 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - estimate_basis: headless_agent.rs nested v2 event/response parsing, request IDs, wait_for_response & secret redaction (~190) + unit tests & gate (~90)
   - capability: [term-pty-durable, zenpi-synergy-bento-dag]
   - canon: [C-ZT-V183-SPEC]
+- [x] [TRM-018] `zt` CLI Verbs for Grid Pin, Minimize/Restore, TAB/PAGE Pin & Push-to-Back, and Call-for-Grid (`blueprints/V184_GRID_PIN_MINIMIZE_CALL_SPEC.md` §2.4): extend `targets/term/crates/zenterm-sh` (`zt`) over authenticated local UDS only (`zero OSC 16162`) with `zt call <grid_num>` (summon grid `#N` to active PAGE), `zt pane pin|unpin|minimize|restore <target>`, `zt tab pin|unpin|back <tab>`, and `zt workspace pin|unpin|back <workspace>`, plus keep `zt blocks --json` / `zt layout optimize` surfacing `grid_num`, `pinned`, and `minimized` cleanly while maintaining `<= 6 MB` static binary budget
+  - layer: L3
+  - depends_on: [TRM-017, plt#PLT-020]
+  - owned_paths: targets/term/crates/zenterm-sh/src/cmd/, verify/gates/gate_trm_v184_grid_cli.sh
+  - oracle: verify/gates/gate_trm_v184_grid_cli.sh
+  - tier: T1
+  - budget: loc<700
+  - est_loc: 240
+  - estimate_basis: zenterm-sh cmd verbs call/pane/tab/workspace (~170) + CLI unit tests & gate (~70)
+  - capability: [term-pty-durable]
+  - canon: [C-ZT-V184-SPEC]
 
 ## Decisions
 

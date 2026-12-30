@@ -34,6 +34,7 @@ Each probe opens a window for a few seconds. Leave the mouse and keyboard alone 
 
 | Check | Budget | Developer measurement (macOS, M1 Ultra, 100 Hz) |
 |---|---|---|
+| Grid/PAGE/TAB pin, push-to-back, minimize dock, pinned-first optimize & Call-for-Grid (`v1.8.4`) | 0 PTY restarts across minimize/restore/optimize/cross-PAGE Call-for-Grid; strict same-tier mouse drag across L1/L2/Pane; `#N` grid numbering persisted | Verified in `v184_grid_pin_min_call` closure suite & `gate_mst_v184_release.sh` |
 | Layer-2 PAGE bar flush-left alignment (`v1.8.3`) | `l2-tab-0` at `8.0 px` (`±0.5 px`) across all L1 TAB switches, resizes & L2 drag reorder | Verified in `v183_page_left_align` closure suite |
 | `zenpi` `50.168` DeepSeek & GPT models inside Zenterm (`v1.8.3`) | 4/4 models (`deepseek-flash`, `deepseek-v4-pro`, `gpt-6.3-astra`, `gpt-6.2-sol`) + PTY/VT + 0 secret leaks | Verified in loopback & live `192.168.50.168:18080` (`--probe zenpi-models`) |
 | TabBar single-click vs drag (`v1.8.0`) | 0 accidental drags on Tap-to-Click / jitter ≤ 8 px / diagonal exit | Verified in `v180_click_drag` closure suite |

@@ -13,19 +13,37 @@ use zenterm_two_layer_tabbar::{TabBarEvent, TabHit};
 pub(crate) enum MenuAction {
     Rename,
     Environment,
+    TogglePin,
+    SendToBack,
     Close,
 }
 
 /// Width of the menu (canon: popovers on the 4 px grid).
-const MENU_W: f32 = 200.0;
+const MENU_W: f32 = 208.0;
 
-/// Entries for `target`: Close only where closing is allowed (never the Main PAGE).
-pub(crate) fn menu_items(target: &TabHit, closable: bool) -> Vec<(MenuAction, &'static str)> {
+/// Entries for `target`: Pin / Push-to-Back / Close only where allowed (never the Main PAGE).
+pub(crate) fn menu_items(target: &TabHit, closable: bool, pinned: bool) -> Vec<(MenuAction, &'static str)> {
     let mut items = vec![
         (MenuAction::Rename, "Rename…"),
         (MenuAction::Environment, "Environment…"),
     ];
     if closable {
+        items.push((
+            MenuAction::TogglePin,
+            match (target, pinned) {
+                (TabHit::Workspace(_), false) => "Pin TAB",
+                (TabHit::Workspace(_), true) => "Unpin TAB",
+                (TabHit::Tab(_), false) => "Pin PAGE",
+                (TabHit::Tab(_), true) => "Unpin PAGE",
+            },
+        ));
+        items.push((
+            MenuAction::SendToBack,
+            match target {
+                TabHit::Workspace(_) => "Push TAB to Back",
+                TabHit::Tab(_) => "Push PAGE to Back",
+            },
+        ));
         items.push((
             MenuAction::Close,
             match target {
@@ -43,6 +61,20 @@ impl WindowShell {
         match action {
             MenuAction::Rename => self.tabbar.update(cx, |b, cx| b.begin_rename(target, window, cx)),
             MenuAction::Environment => self.open_settings(Some(target), window, cx),
+            MenuAction::TogglePin => {
+                let ev = match target {
+                    TabHit::Workspace(id) => TabBarEvent::TogglePinWorkspace(id),
+                    TabHit::Tab(id) => TabBarEvent::TogglePinTab(id),
+                };
+                self.bar_event(ev, window, cx);
+            }
+            MenuAction::SendToBack => {
+                let ev = match target {
+                    TabHit::Workspace(id) => TabBarEvent::SendWorkspaceToBack(id),
+                    TabHit::Tab(id) => TabBarEvent::SendTabToBack(id),
+                };
+                self.bar_event(ev, window, cx);
+            }
             MenuAction::Close => {
                 let ev = match target {
                     TabHit::Workspace(id) => TabBarEvent::CloseWorkspace(id),
@@ -56,44 +88,27 @@ impl WindowShell {
 
     pub(super) fn render_context_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let ContextMenu { target, x, y } = self.context_menu.clone()?;
-        let closable = match &target {
-            TabHit::Workspace(_) => true,
-            TabHit::Tab(id) => self
-                .tabbar
-                .read(cx)
-                .snapshot()
+        let snap = self.tabbar.read(cx).snapshot();
+        let (closable, pinned) = match &target {
+            TabHit::Workspace(id) => (
+                true,
+                snap.workspaces.iter().any(|w| &w.id == id && w.pinned),
+            ),
+            TabHit::Tab(id) => snap
                 .tabs
                 .iter()
-                .any(|t| &t.id == id && t.closable()),
+                .find(|t| &t.id == id)
+                .map_or((false, false), |t| (t.closable(), t.pinned)),
         };
         let t = &self.tokens;
         let c = &self.colors;
         let s = &t.spacing;
         let hover = !self.style.ignore_hover;
-        let items = menu_items(&target, closable);
+        let items = menu_items(&target, closable, pinned);
         let n = items.len();
-        let rows = items.into_iter().enumerate().map(|(i, (action, label))| {
-            let target = target.clone();
-            let destructive = action == MenuAction::Close;
-            div()
-                .id(("ctx-item", i))
-                .h(px(s.lg + s.sm))
-                .px(px(s.sm))
-                .flex()
-                .items_center()
-                .rounded(px(t.geometry.tab_radius))
-                .cursor_pointer()
-                .text_color(if destructive { c.error } else { c.text })
-                .when(hover, |d| d.hover(|d| d.bg(c.hover)))
-                .child(label)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.run_menu(target.clone(), action.clone(), window, cx)
-                }))
-                .into_any_element()
-        });
-        let mut list: Vec<AnyElement> = Vec::with_capacity(n + 1);
-        for (i, r) in rows.enumerate() {
-            if i == 2 {
+        let mut list: Vec<AnyElement> = Vec::with_capacity(n + 2);
+        for (i, (action, label)) in items.into_iter().enumerate() {
+            if action == MenuAction::TogglePin || action == MenuAction::Close {
                 list.push(
                     div()
                         .my(px(s.xs))
@@ -102,7 +117,27 @@ impl WindowShell {
                         .into_any_element(),
                 );
             }
-            list.push(r);
+            let target = target.clone();
+            let destructive = action == MenuAction::Close;
+            let debug_id = format!("ctx-item-{i}");
+            list.push(
+                div()
+                    .id(("ctx-item", i))
+                    .debug_selector(move || debug_id.clone())
+                    .h(px(s.lg + s.sm))
+                    .px(px(s.sm))
+                    .flex()
+                    .items_center()
+                    .rounded(px(t.geometry.tab_radius))
+                    .cursor_pointer()
+                    .text_color(if destructive { c.error } else { c.text })
+                    .when(hover, |d| d.hover(|d| d.bg(c.hover)))
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.run_menu(target.clone(), action.clone(), window, cx)
+                    }))
+                    .into_any_element(),
+            );
         }
         Some(
             deferred(
@@ -139,12 +174,38 @@ mod tests {
     use zenterm_view_api::{TabId, WorkspaceId};
 
     #[test]
-    fn environment_entry_on_both_layers_and_main_page_stays() {
+    fn environment_pin_back_and_close_entries_respect_main_page() {
         let tab = TabHit::Workspace(WorkspaceId::new("ws-1"));
-        let labels: Vec<_> = menu_items(&tab, true).into_iter().map(|(_, l)| l).collect();
-        assert_eq!(labels, ["Rename…", "Environment…", "Close TAB"]);
+        let labels: Vec<_> = menu_items(&tab, true, false)
+            .into_iter()
+            .map(|(_, l)| l)
+            .collect();
+        assert_eq!(
+            labels,
+            ["Rename…", "Environment…", "Pin TAB", "Push TAB to Back", "Close TAB"]
+        );
+        let pinned_labels: Vec<_> = menu_items(&tab, true, true)
+            .into_iter()
+            .map(|(_, l)| l)
+            .collect();
+        assert_eq!(
+            pinned_labels,
+            ["Rename…", "Environment…", "Unpin TAB", "Push TAB to Back", "Close TAB"]
+        );
+        let page = TabHit::Tab(TabId::new("tab-2"));
+        let page_labels: Vec<_> = menu_items(&page, true, false)
+            .into_iter()
+            .map(|(_, l)| l)
+            .collect();
+        assert_eq!(
+            page_labels,
+            ["Rename…", "Environment…", "Pin PAGE", "Push PAGE to Back", "Close PAGE"]
+        );
         let main = TabHit::Tab(TabId::new("tab-1"));
-        let labels: Vec<_> = menu_items(&main, false).into_iter().map(|(_, l)| l).collect();
+        let labels: Vec<_> = menu_items(&main, false, false)
+            .into_iter()
+            .map(|(_, l)| l)
+            .collect();
         assert_eq!(labels, ["Rename…", "Environment…"]);
     }
 }

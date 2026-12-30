@@ -197,10 +197,14 @@ impl WindowShell {
                 continue;
             }
             if let Some(block_id) = assigned.bindings.get(slot.spec.id) {
+                let grid_num = self.core.block_grid_num(block_id);
+                let pinned = self.core.is_block_pinned(block_id);
                 let props = PaneProps {
                     focused: focused.as_ref() == Some(block_id),
                     magnified: false,
                     overlay: false,
+                    grid_num,
+                    pinned,
                     block: block_id.clone(),
                     rect: slot.rect,
                 };

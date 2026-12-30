@@ -131,8 +131,24 @@ fn live_text_row(b: &Value) -> String {
     let s = |k: &str| b.get(k).and_then(Value::as_str).map(sanitize).unwrap_or_default();
     let focused = if b.get("focused").and_then(Value::as_bool) == Some(true) {
         "*"
+    } else if b.get("minimized").and_then(Value::as_bool) == Some(true) {
+        "-"
     } else {
         " "
+    };
+    let num = b
+        .get("grid_num")
+        .and_then(Value::as_u64)
+        .map(|n| format!("#{n}"))
+        .unwrap_or_else(|| "-".to_owned());
+    let flags = match (
+        b.get("pinned").and_then(Value::as_bool) == Some(true),
+        b.get("minimized").and_then(Value::as_bool) == Some(true),
+    ) {
+        (true, true) => "P,M",
+        (true, false) => "P",
+        (false, true) => "M",
+        (false, false) => "-",
     };
     let dims = b
         .get("grid_size")
@@ -145,7 +161,7 @@ fn live_text_row(b: &Value) -> String {
         })
         .unwrap_or_else(|| "-".to_owned());
     let row = format!(
-        "{focused} {:<24} {:<10} {:<20} {:<9} {}",
+        "{focused} {num:<5} {flags:<3} {:<24} {:<10} {:<20} {:<9} {}",
         s("id"),
         s("view"),
         s("tab"),

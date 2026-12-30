@@ -123,7 +123,7 @@ fn open_multi_workspace(workspace_count: usize, pages_each: usize, width: f32) -
     };
     let handle = cx.update(|cx| open_main_window(cx, deps)).expect("open window");
     cx.run_until_parked();
-    let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
+    let vcx = VisualTestContext::from_window(handle.into(), &cx);
     vcx.run_until_parked();
     Harness {
         cx: vcx,

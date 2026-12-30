@@ -2,7 +2,7 @@
 //! the drag gesture (canon R-02: one strip implementation, per-layer metrics).
 
 use crate::geometry::{
-    TabGeom, clamp_scroll, content_width, drop_index, ease_out, layout_tabs, moved, reveal_scroll,
+    TabGeom, clamp_scroll, content_width, drop_index_in_range, ease_out, layout_tabs, moved, reveal_scroll,
 };
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -82,7 +82,8 @@ impl StripState {
     /// Lay out, apply drag and tweens, keep the active tab revealed.
     ///
     /// `keys` are stable tab ids in committed order; `natural` are intrinsic widths.
-    /// `pin_lo` is the first draggable index (1 on Layer 2, where `Main` is pinned).
+    /// `drag_bounds` is the inclusive `(lo, hi)` slot range the dragged tab may move within
+    /// (`CHR-025`: pinned items stay within the pinned prefix, normal items stay within normal).
     #[allow(clippy::too_many_arguments)]
     pub fn frame(
         &mut self,
@@ -92,14 +93,14 @@ impl StripState {
         viewport: f32,
         (min_w, max_w, gap): (f32, f32, f32),
         reveal_margin: f32,
-        pin_lo: usize,
+        drag_bounds: (usize, usize),
         dur: Duration,
         now: Instant,
     ) -> StripFrame {
         let (slots, overflow) = layout_tabs(natural, viewport, min_w, max_w, gap);
         let content = content_width(&slots);
 
-        // Drag: compute the virtual order and the dragged tab's free position.
+        // Drag: compute the virtual order and the dragged tab's tier-clamped position.
         let mut dragging = None;
         let mut target_x: Vec<f32> = slots.iter().map(|g| g.x).collect();
         if let Some(p) = &self.press
@@ -107,12 +108,15 @@ impl StripState {
             && p.index < slots.len()
             && keys.get(p.index) == Some(&p.key.as_str())
         {
+            let max_idx = slots.len().saturating_sub(1);
+            let lo_idx = drag_bounds.0.min(max_idx);
+            let hi_idx = drag_bounds.1.min(max_idx).max(lo_idx);
             let g = slots[p.index];
             let free_x = g.x + p.cur_x - p.start_x;
-            let lo = slots[pin_lo.min(slots.len() - 1)].x;
-            let hi = (content - g.w).max(lo);
+            let lo = slots[lo_idx].x;
+            let hi = (slots[hi_idx].right() - g.w).max(lo);
             let drag_x = free_x.clamp(lo, hi);
-            let to = drop_index(&slots, p.index, free_x, pin_lo);
+            let to = drop_index_in_range(&slots, p.index, free_x, lo_idx, hi_idx);
             let order: Vec<usize> = moved(&(0..slots.len()).collect::<Vec<_>>(), p.index, to);
             let widths: Vec<f32> = order.iter().map(|&i| slots[i].w).collect();
             let (virt, _) = layout_tabs(&widths, viewport, min_w, max_w, gap);
@@ -268,22 +272,30 @@ impl StripState {
     }
 
     /// Pointer released. Returns `Some(new_order)` (indices into the committed order) when
-    /// a drag moved the tab to a different slot. Aborts without reordering if the strip's
-    /// keys mutated mid-drag so `p.index` no longer points to `p.key`.
-    pub fn release(&mut self, keys: &[&str], slots: &[TabGeom], pin_lo: usize) -> Option<Vec<usize>> {
+    /// a drag moved the tab to a different slot within `drag_bounds`. Aborts without
+    /// reordering if the strip's keys mutated mid-drag so `p.index` no longer points to `p.key`.
+    pub fn release(
+        &mut self,
+        keys: &[&str],
+        slots: &[TabGeom],
+        drag_bounds: (usize, usize),
+    ) -> Option<Vec<usize>> {
         let p = self.press.take()?;
         if !p.dragging || p.index >= slots.len() || keys.get(p.index) != Some(&p.key.as_str()) {
             return None;
         }
+        let max_idx = slots.len().saturating_sub(1);
+        let lo_idx = drag_bounds.0.min(max_idx);
+        let hi_idx = drag_bounds.1.min(max_idx).max(lo_idx);
         let g = slots[p.index];
-        let content = content_width(slots);
-        let lo = slots[pin_lo.min(slots.len() - 1)].x;
+        let lo = slots[lo_idx].x;
+        let hi = (slots[hi_idx].right() - g.w).max(lo);
         let free_x = g.x + p.cur_x - p.start_x;
-        let drag_x = free_x.clamp(lo, (content - g.w).max(lo));
+        let drag_x = free_x.clamp(lo, hi);
         // The dropped tab glides from where it was released into its slot.
         self.last_shown.insert(p.key.clone(), drag_x);
         self.settling = Some(p.key);
-        let to = drop_index(slots, p.index, free_x, pin_lo);
+        let to = drop_index_in_range(slots, p.index, free_x, lo_idx, hi_idx);
         (to != p.index).then(|| moved(&(0..slots.len()).collect::<Vec<_>>(), p.index, to))
     }
 
@@ -310,7 +322,17 @@ mod tests {
         now: Instant,
     ) -> StripFrame {
         let natural = vec![120.0; keys.len()];
-        s.frame(keys, &natural, active, 1000.0, DIMS, 24.0, 0, dur, now)
+        s.frame(
+            keys,
+            &natural,
+            active,
+            1000.0,
+            DIMS,
+            24.0,
+            (0, keys.len().saturating_sub(1)),
+            dur,
+            now,
+        )
     }
 
     #[test]
@@ -367,7 +389,7 @@ mod tests {
         assert_eq!(g.shown_x[1], 0.0, "neighbour slid into the gap");
         // Right edge 310 is past c's centre (304): leading-edge rule, a lands last.
         assert_eq!(g.shown_x[2], 122.0);
-        assert_eq!(s.release(&["a", "b", "c"], &f.slots, 0), Some(vec![1, 2, 0]));
+        assert_eq!(s.release(&["a", "b", "c"], &f.slots, (0, 2)), Some(vec![1, 2, 0]));
         assert!(s.press.is_none());
     }
 
@@ -378,7 +400,7 @@ mod tests {
         let f = frame(&mut s, &["a", "b", "c"], Some(0), Duration::ZERO, t0);
         s.arm("a", 0, 10.0);
         assert!(s.drag_to(200.0, 4.0));
-        assert_eq!(s.release(&["b", "a", "c"], &f.slots, 0), None);
+        assert_eq!(s.release(&["b", "a", "c"], &f.slots, (0, 2)), None);
         assert!(s.press.is_none());
     }
 
@@ -387,7 +409,7 @@ mod tests {
         let mut s = StripState::default();
         let f = frame(&mut s, &["a", "b"], Some(0), Duration::ZERO, Instant::now());
         s.arm_at("b", 1, 300.0, 16.0);
-        assert_eq!(s.release(&["a", "b"], &f.slots, 0), None);
+        assert_eq!(s.release(&["a", "b"], &f.slots, (0, 1)), None);
     }
 
     #[test]
@@ -414,13 +436,45 @@ mod tests {
             1000.0,
             DIMS,
             24.0,
-            1,
+            (1, 2),
             Duration::ZERO,
             Instant::now(),
         );
         s.arm("y", 2, 300.0);
         s.drag_to(-500.0, 4.0);
-        assert_eq!(s.release(&["m", "x", "y"], &f.slots, 1), Some(vec![0, 2, 1]));
+        assert_eq!(s.release(&["m", "x", "y"], &f.slots, (1, 2)), Some(vec![0, 2, 1]));
+    }
+
+    #[test]
+    fn tiered_drag_bounds_keep_pinned_and_normal_separated() {
+        let mut s = StripState::default();
+        let natural = vec![120.0; 4];
+        // Pinned tier [0, 1], normal tier [2, 3].
+        let f = s.frame(
+            &["p0", "p1", "n0", "n1"],
+            &natural,
+            Some(0),
+            1000.0,
+            DIMS,
+            24.0,
+            (0, 1),
+            Duration::ZERO,
+            Instant::now(),
+        );
+        // Dragging pinned p0 far right clamps at slot 1 (swaps with p1, never enters normal tier).
+        s.arm("p0", 0, 10.0);
+        s.drag_to(800.0, 4.0);
+        assert_eq!(
+            s.release(&["p0", "p1", "n0", "n1"], &f.slots, (0, 1)),
+            Some(vec![1, 0, 2, 3])
+        );
+        // Dragging normal n1 far left clamps at slot 2 (swaps with n0, never enters pinned tier).
+        s.arm("n1", 3, 400.0);
+        s.drag_to(-500.0, 4.0);
+        assert_eq!(
+            s.release(&["p0", "p1", "n0", "n1"], &f.slots, (2, 3)),
+            Some(vec![0, 1, 3, 2])
+        );
     }
 
     #[test]
@@ -436,7 +490,7 @@ mod tests {
             1000.0,
             DIMS,
             24.0,
-            0,
+            (0, 11),
             Duration::ZERO,
             Instant::now(),
         );
