@@ -1,4 +1,5 @@
-//! Headless agent process supervisor (`TRM-016`, `C-ZT-V180-ZENPI-SYNERGY-SPEC` §3.3).
+//! Headless agent process supervisor (`TRM-016`, `TRM-017`, `C-ZT-V180-ZENPI-SYNERGY-SPEC` §3.3,
+//! `C-ZT-V183-SPEC` §2.1).
 //!
 //! Launches and supervises headless agent processes (such as `zenpi --mode headless`
 //! speaking strict LF-delimited JSONL over stdio pipes, or detached CLI agents)
@@ -7,7 +8,9 @@
 //! Guarantees:
 //! * Bounded event ring buffer (strict byte cap, never unbounded growth).
 //! * Bounded line reader (overlong stdout/stderr lines are truncated rather than OOMing).
-//! * Heartbeat timestamp tracking and approval/attention badge extraction (`waiting_approval`).
+//! * Heartbeat timestamp tracking, approval/attention badge extraction (`waiting_approval`),
+//!   real `zenpi` v2 nested event & terminal response parsing, and secret redaction before
+//!   retaining lines in the event ring or summary.
 //! * Strict single-line valid-JSON validation on [`HeadlessAgentHandle::send_jsonl`].
 //! * Graceful shutdown (`shutdown` JSONL + stdin EOF + bounded wait + kill) and child reaping
 //!   on [`Drop`], with zero zombie processes.
@@ -22,6 +25,7 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -33,10 +37,14 @@ pub const MAX_EVENT_LINE_BYTES: usize = 64 * 1024;
 pub const MAX_SUMMARY_CHARS: usize = 240;
 /// Maximum pending approval items tracked per agent.
 pub const MAX_PENDING_APPROVALS: usize = 64;
+/// Maximum terminal command responses retained per agent.
+pub const MAX_RETAINED_RESPONSES: usize = 256;
 /// Grace window after sending `shutdown` and closing stdin before sending kill.
 const SHUTDOWN_WAIT: Duration = Duration::from_millis(500);
 /// Poll interval while waiting for graceful shutdown.
 const SHUTDOWN_POLL: Duration = Duration::from_millis(15);
+/// Poll interval while waiting for a terminal response.
+const RESPONSE_POLL: Duration = Duration::from_millis(10);
 
 /// Operational status of a supervised headless agent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -131,6 +139,19 @@ pub struct PendingApproval {
     pub timestamp_ms: u64,
 }
 
+/// Terminal response captured for a request sent to a headless agent (`TRM-017`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeadlessResponseOutcome {
+    pub request_id: String,
+    pub command: String,
+    pub success: bool,
+    pub content: Option<String>,
+    pub model: Option<String>,
+    pub error: Option<String>,
+    pub code: Option<String>,
+    pub timestamp_ms: u64,
+}
+
 /// Fixed-byte-budget FIFO ring of recent event lines.
 ///
 /// Pushing past `cap_bytes` evicts the oldest lines first; an individual line
@@ -222,6 +243,10 @@ pub struct HeadlessAgentSnapshot {
     pub event_ring_bytes: usize,
     pub pending_approvals: Vec<PendingApproval>,
     pub exit_code: Option<i32>,
+    /// Cumulative tool calls observed in nested `zenpi` v2 event streams (`TRM-017`).
+    pub tool_calls_observed: u64,
+    /// Last model identifier reported by a `zenpi` response or event (`TRM-017`).
+    pub last_model: Option<String>,
     /// Always `false` for headless agents — no terminal VT grid is allocated.
     pub vt_allocated: bool,
 }
@@ -233,12 +258,17 @@ struct SharedState {
     last_sequence: Option<u64>,
     pending_approvals: VecDeque<PendingApproval>,
     ring: HeadlessEventRing,
+    responses: VecDeque<HeadlessResponseOutcome>,
+    redacted_secrets: Vec<String>,
+    tool_calls_observed: u64,
+    last_model: Option<String>,
     exit_code: Option<i32>,
     exited: bool,
+    stdout_eof: bool,
 }
 
 impl SharedState {
-    fn new(ring_bytes: usize) -> Self {
+    fn new(ring_bytes: usize, redacted_secrets: Vec<String>) -> Self {
         Self {
             status: HeadlessAgentStatus::Starting,
             summary: String::new(),
@@ -246,8 +276,13 @@ impl SharedState {
             last_sequence: None,
             pending_approvals: VecDeque::new(),
             ring: HeadlessEventRing::new(ring_bytes),
+            responses: VecDeque::new(),
+            redacted_secrets,
+            tool_calls_observed: 0,
+            last_model: None,
             exit_code: None,
             exited: false,
+            stdout_eof: false,
         }
     }
 
@@ -276,13 +311,55 @@ impl SharedState {
         }
     }
 
+    fn record_response(&mut self, outcome: HeadlessResponseOutcome) {
+        if let Some(ref model) = outcome.model {
+            self.last_model = Some(model.clone());
+        }
+        if !outcome.success {
+            if let Some(ref err) = outcome.error {
+                let clean = clean_summary(err);
+                if !clean.is_empty() {
+                    self.summary = clean;
+                }
+            }
+        } else if let Some(ref content) = outcome.content {
+            let clean = clean_summary(content);
+            if !clean.is_empty() {
+                self.summary = clean;
+            }
+        }
+        self.responses.retain(|r| r.request_id != outcome.request_id);
+        if self.responses.len() >= MAX_RETAINED_RESPONSES {
+            self.responses.pop_front();
+        }
+        let success = outcome.success;
+        let command = outcome.command.clone();
+        self.responses.push_back(outcome);
+        if self.exited {
+            return;
+        }
+        if !success {
+            self.status = HeadlessAgentStatus::Red;
+        } else if self.pending_approvals.is_empty() {
+            match command.as_str() {
+                "shutdown" => self.status = HeadlessAgentStatus::Green,
+                "prompt" => self.status = HeadlessAgentStatus::Idle,
+                _ if matches!(self.status, HeadlessAgentStatus::Starting) => {
+                    self.status = HeadlessAgentStatus::Running;
+                }
+                _ => {}
+            }
+        }
+    }
+
     fn apply_stdout_line(&mut self, line: &str) {
         let ts = now_ms();
         self.heartbeat_ms = ts;
-        self.ring.push(line.to_owned());
+        let scrubbed = redact_secrets(line, &self.redacted_secrets);
+        self.ring.push(scrubbed.clone());
 
-        let Ok(val) = serde_json::from_str::<Value>(line) else {
-            let clean = clean_summary(line);
+        let Ok(val) = serde_json::from_str::<Value>(&scrubbed) else {
+            let clean = clean_summary(&scrubbed);
             if !clean.is_empty() {
                 self.summary = clean;
             }
@@ -302,6 +379,11 @@ impl SharedState {
         let seq = obj
             .get("sequence")
             .or_else(|| obj.get("seq"))
+            .or_else(|| {
+                obj.get("event")
+                    .and_then(Value::as_object)
+                    .and_then(|ev| ev.get("sequence").or_else(|| ev.get("seq")))
+            })
             .and_then(Value::as_u64);
         if let Some(s) = seq {
             self.last_sequence = Some(self.last_sequence.map_or(s, |prev| prev.max(s)));
@@ -316,36 +398,128 @@ impl SharedState {
             self.heartbeat_ms = explicit_ts;
         }
 
-        let event_kind = obj
+        let top_type = obj
             .get("type")
-            .or_else(|| obj.get("event"))
-            .or_else(|| obj.get("kind"))
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_ascii_lowercase();
-        let status_field = obj
+
+        // Real `zenpi --mode headless` terminal response envelope (`TRM-017`).
+        if top_type == "response" {
+            let request_id = obj
+                .get("id")
+                .or_else(|| obj.get("request_id"))
+                .and_then(Value::as_str)
+                .unwrap_or("unknown")
+                .to_owned();
+            let command = obj
+                .get("command")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let success = obj.get("success").and_then(Value::as_bool).unwrap_or(false);
+            let data = obj.get("data");
+            let content = data
+                .and_then(extract_assistant_content)
+                .map(|c| redact_secrets(&c, &self.redacted_secrets));
+            let model = data.and_then(extract_response_model);
+            let error = obj
+                .get("error")
+                .and_then(Value::as_str)
+                .map(|e| redact_secrets(e, &self.redacted_secrets));
+            let code = obj.get("code").and_then(Value::as_str).map(str::to_owned);
+            self.record_response(HeadlessResponseOutcome {
+                request_id,
+                command,
+                success,
+                content,
+                model,
+                error,
+                code,
+                timestamp_ms: self.heartbeat_ms,
+            });
+            return;
+        }
+
+        // Real `zenpi --mode headless` v2 nested event envelope (`{"type":"event","event":{...}}`).
+        let nested_obj = if top_type == "event" {
+            obj.get("event").and_then(Value::as_object)
+        } else {
+            None
+        };
+        let payload = nested_obj.unwrap_or(obj);
+
+        if let Some(model) = extract_model_from_obj(payload) {
+            self.last_model = Some(model);
+        }
+
+        let event_kind = if let Some(ev) = nested_obj {
+            ev.get("type")
+                .or_else(|| ev.get("kind"))
+                .or_else(|| ev.get("event"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_ascii_lowercase()
+        } else {
+            obj.get("type")
+                .or_else(|| obj.get("event"))
+                .or_else(|| obj.get("kind"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_ascii_lowercase()
+        };
+        let status_field = payload
             .get("status")
+            .or_else(|| obj.get("status"))
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_ascii_lowercase();
-        let requires_approval = obj
+        let requires_approval = payload
             .get("requires_approval")
+            .or_else(|| obj.get("requires_approval"))
             .and_then(Value::as_bool)
             .unwrap_or(false)
-            || obj
+            || payload
                 .get("waiting_approval")
+                .or_else(|| obj.get("waiting_approval"))
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
 
-        let extracted_summary = obj
+        if matches!(
+            event_kind.as_str(),
+            "tool_started" | "tool_call" | "tool_use" | "tool_execution_start"
+        ) {
+            self.tool_calls_observed = self.tool_calls_observed.saturating_add(1);
+        }
+
+        let extracted_summary = payload
             .get("summary")
+            .or_else(|| payload.get("message"))
+            .or_else(|| payload.get("title"))
+            .or_else(|| payload.get("text"))
+            .or_else(|| payload.get("error"))
+            .or_else(|| obj.get("summary"))
             .or_else(|| obj.get("message"))
             .or_else(|| obj.get("title"))
             .or_else(|| obj.get("text"))
             .or_else(|| obj.get("error"))
             .and_then(Value::as_str)
             .map(clean_summary)
-            .filter(|s| !s.is_empty());
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                if matches!(
+                    event_kind.as_str(),
+                    "tool_started" | "tool_finished" | "tool_call" | "tool_use"
+                ) {
+                    payload
+                        .get("tool")
+                        .or_else(|| payload.get("name"))
+                        .and_then(Value::as_str)
+                        .map(|tool| clean_summary(&format!("{event_kind}: {tool}")))
+                } else {
+                    None
+                }
+            });
 
         if let Some(ref s) = extracted_summary {
             self.summary = s.clone();
@@ -364,14 +538,23 @@ impl SharedState {
         );
 
         if is_approval_request {
-            let approval_id = obj
+            let approval_id = payload
                 .get("approval_id")
+                .or_else(|| payload.get("request_id"))
+                .or_else(|| payload.get("id"))
+                .or_else(|| obj.get("approval_id"))
                 .or_else(|| obj.get("request_id"))
                 .or_else(|| obj.get("id"))
                 .and_then(Value::as_str)
                 .map(str::to_owned);
             let summary = extracted_summary
-                .or_else(|| obj.get("tool").and_then(Value::as_str).map(clean_summary))
+                .or_else(|| {
+                    payload
+                        .get("tool")
+                        .or_else(|| obj.get("tool"))
+                        .and_then(Value::as_str)
+                        .map(clean_summary)
+                })
                 .unwrap_or_else(|| "approval required".into());
             // Replace existing entry with same approval id, else enqueue capped.
             if let Some(ref aid) = approval_id {
@@ -394,8 +577,11 @@ impl SharedState {
         }
 
         if is_approval_resolved {
-            let resolved_id = obj
+            let resolved_id = payload
                 .get("approval_id")
+                .or_else(|| payload.get("request_id"))
+                .or_else(|| payload.get("id"))
+                .or_else(|| obj.get("approval_id"))
                 .or_else(|| obj.get("request_id"))
                 .or_else(|| obj.get("id"))
                 .and_then(Value::as_str);
@@ -418,10 +604,10 @@ impl SharedState {
             (_, "green") | ("done" | "completed" | "green", _) if self.pending_approvals.is_empty() => {
                 self.status = HeadlessAgentStatus::Green;
             }
-            (_, "red") | ("error" | "failed" | "red", _) => {
+            (_, "red") | ("error" | "failed" | "turn_failed" | "red", _) => {
                 self.status = HeadlessAgentStatus::Red;
             }
-            (_, "idle") | ("idle", _) if self.pending_approvals.is_empty() => {
+            (_, "idle") | ("idle" | "turn_completed", _) if self.pending_approvals.is_empty() => {
                 self.status = HeadlessAgentStatus::Idle;
             }
             (_, "running") => {
@@ -448,7 +634,8 @@ impl SharedState {
 
     fn apply_stderr_line(&mut self, line: &str) {
         self.heartbeat_ms = now_ms();
-        let clean = clean_summary(line);
+        let scrubbed = redact_secrets(line, &self.redacted_secrets);
+        let clean = clean_summary(&scrubbed);
         if clean.is_empty() {
             return;
         }
@@ -473,6 +660,8 @@ impl SharedState {
             event_ring_bytes: self.ring.len_bytes(),
             pending_approvals: self.pending_approvals.iter().cloned().collect(),
             exit_code: self.exit_code,
+            tool_calls_observed: self.tool_calls_observed,
+            last_model: self.last_model.clone(),
             vt_allocated: false,
         }
     }
@@ -485,6 +674,7 @@ pub struct HeadlessAgentHandle {
     id: String,
     pid: u32,
     max_line_bytes: usize,
+    next_req_id: AtomicU64,
     stdin: Mutex<Option<ChildStdin>>,
     child: Arc<Mutex<Option<Child>>>,
     state: Arc<Mutex<SharedState>>,
@@ -529,7 +719,11 @@ impl HeadlessAgentHandle {
             .ok_or_else(|| io::Error::other("headless agent stderr pipe unavailable"))?;
 
         let max_line_bytes = cfg.max_line_bytes.max(64);
-        let state = Arc::new(Mutex::new(SharedState::new(cfg.event_ring_bytes)));
+        let redacted_secrets = collect_secret_env_values(&cfg.env);
+        let state = Arc::new(Mutex::new(SharedState::new(
+            cfg.event_ring_bytes,
+            redacted_secrets,
+        )));
         let child_arc = Arc::new(Mutex::new(Some(child)));
 
         let out_state = Arc::clone(&state);
@@ -544,6 +738,7 @@ impl HeadlessAgentHandle {
                         out_state.lock().apply_stdout_line(&line);
                     }
                 }
+                out_state.lock().stdout_eof = true;
                 // Non-blocking reap check if the child has already exited on EOF.
                 // Never block here: if stdout closed early while the child stayed alive,
                 // leave `Child` in place so `shutdown()` / `Drop` can kill and reap it.
@@ -583,6 +778,7 @@ impl HeadlessAgentHandle {
             id: cfg.id,
             pid,
             max_line_bytes,
+            next_req_id: AtomicU64::new(1),
             stdin: Mutex::new(stdin),
             child: child_arc,
             state,
@@ -638,24 +834,70 @@ impl HeadlessAgentHandle {
         self.send_jsonl(&line)
     }
 
-    /// Sends a `prompt` control message.
+    fn alloc_req_id(&self) -> String {
+        let n = self.next_req_id.fetch_add(1, Ordering::Relaxed);
+        format!("zt-req-{n}")
+    }
+
+    /// Sends a `prompt` control message with an auto-assigned deterministic request ID.
     pub fn send_prompt(&self, text: &str) -> Result<()> {
-        self.send_json(&json!({ "type": "prompt", "text": text }))
+        let id = self.alloc_req_id();
+        self.send_prompt_with_id(&id, text)
+    }
+
+    /// Sends a `prompt` control message tagged with an explicit `id` (`TRM-017`).
+    pub fn send_prompt_with_id(&self, id: &str, text: &str) -> Result<()> {
+        if id.trim().is_empty() || id.chars().any(char::is_control) {
+            return Err(JobError::Protocol("request id must be non-empty".into()));
+        }
+        self.send_json(&json!({ "id": id, "type": "prompt", "text": text }))
+    }
+
+    /// Returns the terminal response captured for `request_id`, if already received.
+    pub fn response_for(&self, request_id: &str) -> Option<HeadlessResponseOutcome> {
+        self.state
+            .lock()
+            .responses
+            .iter()
+            .find(|r| r.request_id == request_id)
+            .cloned()
+    }
+
+    /// Blocks up to `timeout` waiting for the terminal `{"type":"response","id":request_id,...}`
+    /// envelope from the agent (`TRM-017`). Returns `None` on timeout or early EOF without a
+    /// matching response.
+    pub fn wait_for_response(&self, request_id: &str, timeout: Duration) -> Option<HeadlessResponseOutcome> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            {
+                let guard = self.state.lock();
+                if let Some(resp) = guard.responses.iter().find(|r| r.request_id == request_id) {
+                    return Some(resp.clone());
+                }
+                if guard.stdout_eof {
+                    return None;
+                }
+            }
+            if Instant::now() >= deadline {
+                return None;
+            }
+            std::thread::sleep(RESPONSE_POLL);
+        }
     }
 
     /// Sends a `steer` control message.
     pub fn send_steer(&self, text: &str) -> Result<()> {
-        self.send_json(&json!({ "type": "steer", "text": text }))
+        self.send_json(&json!({ "id": self.alloc_req_id(), "type": "steer", "text": text }))
     }
 
     /// Sends a `cancel` control message.
     pub fn send_cancel(&self) -> Result<()> {
-        self.send_json(&json!({ "type": "cancel" }))
+        self.send_json(&json!({ "id": self.alloc_req_id(), "type": "cancel" }))
     }
 
     /// Sends an `approve` control message for a pending approval request.
     pub fn send_approve(&self, approval_id: Option<&str>, approved: bool) -> Result<()> {
-        let mut msg = json!({ "type": "approve", "approved": approved });
+        let mut msg = json!({ "id": self.alloc_req_id(), "type": "approve", "approved": approved });
         if let Some(id) = approval_id {
             msg["approval_id"] = Value::String(id.to_owned());
         }
@@ -666,7 +908,11 @@ impl HeadlessAgentHandle {
     /// `from_sequence` (i.e. all events with sequence `>= from_sequence`, so callers
     /// should pass the first unseen sequence: `last_seen.saturating_add(1)`).
     pub fn send_resume(&self, from_sequence: u64) -> Result<()> {
-        self.send_json(&json!({ "type": "resume", "from_sequence": from_sequence }))
+        self.send_json(&json!({
+            "id": self.alloc_req_id(),
+            "type": "resume",
+            "from_sequence": from_sequence
+        }))
     }
 
     /// Non-blocking exit status poll.
@@ -723,7 +969,7 @@ impl HeadlessAgentHandle {
     /// reaps the child process, joins reader threads, and returns the exit code if known.
     pub fn shutdown(&self) -> Option<i32> {
         // Best-effort graceful shutdown notification, then close stdin.
-        let _ = self.send_jsonl(r#"{"type":"shutdown"}"#);
+        let _ = self.send_json(&json!({ "id": self.alloc_req_id(), "type": "shutdown" }));
         drop(self.stdin.lock().take());
 
         // Take ownership of `Child` (if reader didn't already reap it on EOF).
@@ -853,6 +1099,113 @@ fn now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
+}
+
+fn is_secret_env_key(key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    upper.contains("KEY") || upper.contains("TOKEN") || upper.contains("SECRET") || upper.contains("PASSWORD")
+}
+
+fn collect_secret_env_values(env: &[(String, String)]) -> Vec<String> {
+    let mut out = Vec::new();
+    for (k, v) in env {
+        let trimmed = v.trim();
+        if is_secret_env_key(k) && trimmed.len() >= 6 && !out.iter().any(|s| s == trimmed) {
+            out.push(trimmed.to_owned());
+        }
+    }
+    // Redact longest secrets first to avoid partial-prefix leaks.
+    out.sort_by_key(|a| std::cmp::Reverse(a.len()));
+    out
+}
+
+fn redact_secrets(input: &str, configured_secrets: &[String]) -> String {
+    let mut out = input.to_owned();
+    for secret in configured_secrets {
+        if !secret.is_empty() && out.contains(secret.as_str()) {
+            out = out.replace(secret.as_str(), "[REDACTED]");
+        }
+    }
+    redact_sk_tokens(&out)
+}
+
+/// Scrubs OpenAI/DeepSeek/proxy-style `sk-<token>` substrings (>= 8 payload chars) without
+/// external regex overhead.
+fn redact_sk_tokens(input: &str) -> String {
+    if !input.contains("sk-") {
+        return input.to_owned();
+    }
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if i + 3 <= bytes.len() && &bytes[i..i + 3] == b"sk-" {
+            let prev_ok = i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
+            if prev_ok {
+                let mut end = i + 3;
+                while end < bytes.len()
+                    && (bytes[end].is_ascii_alphanumeric() || matches!(bytes[end], b'-' | b'_' | b'.'))
+                {
+                    end += 1;
+                }
+                if end - (i + 3) >= 8 {
+                    out.push_str("[REDACTED]");
+                    i = end;
+                    continue;
+                }
+            }
+        }
+        let ch = input[i..].chars().next().unwrap_or('\0');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn extract_assistant_content(data: &Value) -> Option<String> {
+    if let Some(s) = data
+        .get("assistant")
+        .and_then(|a| a.get("content"))
+        .and_then(Value::as_str)
+    {
+        return Some(s.to_owned());
+    }
+    if let Some(arr) = data
+        .get("assistant")
+        .and_then(|a| a.get("content"))
+        .and_then(Value::as_array)
+    {
+        let joined: Vec<&str> = arr
+            .iter()
+            .filter_map(|item| item.get("text").and_then(Value::as_str))
+            .collect();
+        if !joined.is_empty() {
+            return Some(joined.join(""));
+        }
+    }
+    data.get("content")
+        .or_else(|| data.get("text"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+fn extract_response_model(data: &Value) -> Option<String> {
+    data.get("assistant")
+        .and_then(|a| a.get("metadata"))
+        .and_then(|m| m.get("model"))
+        .or_else(|| data.get("assistant").and_then(|a| a.get("model")))
+        .or_else(|| data.get("model"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+fn extract_model_from_obj(obj: &serde_json::Map<String, Value>) -> Option<String> {
+    obj.get("model")
+        .or_else(|| obj.get("metadata").and_then(|m| m.get("model")))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
 }
 
 #[cfg(test)]
@@ -985,5 +1338,100 @@ done
         assert_eq!(cfg.program, "zenpi");
         assert_eq!(cfg.args, ["--mode", "headless", "--session", "/tmp/sess.jsonl"]);
         assert_eq!(cfg.event_ring_bytes, DEFAULT_EVENT_RING_BYTES);
+    }
+
+    #[test]
+    fn parses_zenpi_v2_nested_events_responses_and_redacts_secrets() {
+        let secrets = collect_secret_env_values(&[
+            ("ZENPI_API_KEY".into(), "toklens-super-secret-value-99".into()),
+            ("HOME".into(), "/tmp/not-secret".into()),
+        ]);
+        let mut st = SharedState::new(8192, secrets);
+
+        st.apply_stdout_line(
+            r#"{"schema_version":1,"type":"event","sequence":2,"request_id":"p1","event":{"type":"tool_started","tool":"read","path":"token.txt"}}"#,
+        );
+        st.apply_stdout_line(
+            r#"{"schema_version":1,"type":"event","sequence":3,"request_id":"p1","event":{"type":"tool_finished","tool":"read","ok":true}}"#,
+        );
+        st.apply_stdout_line(
+            r#"{"schema_version":1,"type":"event","sequence":4,"request_id":"p1","event":{"type":"approval_request","approval_id":"ap-9","summary":"confirm with toklens-super-secret-value-99 and sk-live1234567890"}}"#,
+        );
+        let mid = st.snapshot("z-v2", 42);
+        assert_eq!(mid.status, HeadlessAgentStatus::WaitingApproval);
+        assert_eq!(mid.tool_calls_observed, 1);
+        assert_eq!(mid.attention, 1);
+        assert!(!mid.summary.contains("toklens-super-secret-value-99"));
+        assert!(!mid.summary.contains("sk-live1234567890"));
+        assert!(mid.summary.contains("[REDACTED]"));
+
+        st.apply_stdout_line(
+            r#"{"schema_version":1,"type":"event","sequence":5,"request_id":"p1","event":{"type":"approval_resolved","approval_id":"ap-9"}}"#,
+        );
+        st.apply_stdout_line(
+            r#"{"schema_version":1,"id":"p1","type":"response","command":"prompt","success":true,"data":{"assistant":{"role":"assistant","content":"ALPHA_42","metadata":{"model":"deepseek-flash","provider":"deepseek"}}}}"#,
+        );
+
+        let snap = st.snapshot("z-v2", 42);
+        assert_eq!(snap.status, HeadlessAgentStatus::Idle);
+        assert_eq!(snap.tool_calls_observed, 1);
+        assert_eq!(snap.last_model.as_deref(), Some("deepseek-flash"));
+        assert_eq!(snap.summary, "ALPHA_42");
+        assert_eq!(snap.attention, 0);
+        assert!(!snap.waiting_approval);
+        let resp = st
+            .responses
+            .iter()
+            .find(|r| r.request_id == "p1")
+            .expect("response p1");
+        assert!(resp.success);
+        assert_eq!(resp.content.as_deref(), Some("ALPHA_42"));
+        assert_eq!(resp.model.as_deref(), Some("deepseek-flash"));
+        for raw in st.ring.lines() {
+            assert!(
+                !raw.contains("toklens-super-secret-value-99"),
+                "ring leaked configured secret"
+            );
+            assert!(!raw.contains("sk-live1234567890"), "ring leaked sk- token");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn send_prompt_with_id_and_wait_for_response_roundtrip() {
+        let script = r#"
+while IFS= read -r line; do
+  case "$line" in
+    *'"id":"turn-1"'*)
+      printf '{"schema_version":1,"type":"event","sequence":1,"request_id":"turn-1","event":{"type":"tool_started","tool":"read"}}\n'
+      printf '{"schema_version":1,"id":"turn-1","type":"response","command":"prompt","success":true,"data":{"assistant":{"content":"ALPHA_42","metadata":{"model":"gpt-6.3-astra"}}}}\n'
+      ;;
+    *'"type":"shutdown"'*)
+      printf '{"schema_version":1,"id":"shut","type":"response","command":"shutdown","success":true}\n'
+      exit 0
+      ;;
+  esac
+done
+"#;
+        let mut cfg = HeadlessAgentConfig::new("ag-v2", "/bin/sh");
+        cfg.args = vec!["-c".into(), script.into()];
+        cfg.env
+            .push(("ZENPI_API_KEY".into(), "sk-secret-env-key-9999".into()));
+        let handle = HeadlessAgentHandle::spawn(cfg).expect("spawn v2");
+        handle
+            .send_prompt_with_id("turn-1", "read token")
+            .expect("send prompt");
+        let outcome = handle
+            .wait_for_response("turn-1", Duration::from_secs(5))
+            .expect("terminal response");
+        assert!(outcome.success);
+        assert_eq!(outcome.content.as_deref(), Some("ALPHA_42"));
+        assert_eq!(outcome.model.as_deref(), Some("gpt-6.3-astra"));
+        let snap = handle.snapshot();
+        assert_eq!(snap.tool_calls_observed, 1);
+        assert_eq!(snap.last_model.as_deref(), Some("gpt-6.3-astra"));
+        assert_eq!(snap.status, HeadlessAgentStatus::Idle);
+        let code = handle.shutdown();
+        assert_eq!(code, Some(0));
     }
 }

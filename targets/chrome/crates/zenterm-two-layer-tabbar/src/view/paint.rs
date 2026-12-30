@@ -1,6 +1,5 @@
-//! Vector painting: the connected active-tab silhouette, the `└` connector, and the small
-//! glyphs (close, plus, chevron, kind icons) drawn as strokes for pixel exactness instead
-//! of font glyphs.
+//! Vector painting: the connected active-tab silhouette and the small glyphs (close,
+//! plus, chevron, kind icons) drawn as strokes for pixel exactness instead of font glyphs.
 
 use gpui::{Bounds, Hsla, Path, PathBuilder, Pixels, Window, point, px};
 
@@ -123,35 +122,6 @@ fn silhouette_path(
     );
     pb.close();
     pb.build()
-}
-
-/// `└` connector: a vertical stroke from the strip top at `x` down to `mid_y`, a 4 px
-/// rounded elbow, and a short arm to `x + arm`.
-pub fn connector(
-    window: &mut Window,
-    origin: gpui::Point<Pixels>,
-    x: f32,
-    mid_y: f32,
-    arm: f32,
-    width: f32,
-    color: Hsla,
-) {
-    let ox = f32::from(origin.x);
-    let oy = f32::from(origin.y);
-    let x = ox + x;
-    let r = 4.0_f32.min(arm).min(mid_y);
-    let mut pb = PathBuilder::stroke(px(width));
-    pb.move_to(point(px(x), px(oy)));
-    pb.line_to(point(px(x), px(oy + mid_y - r)));
-    pb.arc_to(
-        point(px(r), px(r)),
-        px(0.0),
-        false,
-        false,
-        point(px(x + r), px(oy + mid_y)),
-    );
-    pb.line_to(point(px(x + arm), px(oy + mid_y)));
-    paint(window, pb.build(), color);
 }
 
 /// A crisp `×` of side `size` centred in `b`.

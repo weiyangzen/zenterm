@@ -139,3 +139,22 @@
 - **Status (`2026-12-22`, `v1.8.2`)**: The top-right floating `Freeform | Preset | Dashboard` switcher pill has been hidden in `v1.8.2` because (1) it directly overlapped the top-right pane's `×` close button (blocking closing panes opened from the right widget rail), and (2) the three-mode interaction model has unresolved scope, slot-binding, overlay, and state-authority conflicts.
 - **Discussion Blueprint**: See [`blueprints/V182_B3EHIVE_V33_MODES_DISCUSSION.md`](V182_B3EHIVE_V33_MODES_DISCUSSION.md) for the full 5-flaw forensic audit and structured **Q1–Q4** options (`Dashboard` scope, `Preset` as one-shot `LayoutState` templates vs persistent slots, non-overlapping chrome placement, and `zenpi` synergy continuity).
 - **Guardrail Active Until Locked**: Persisted tabs loaded from `zenterm.db` default cleanly to `PageViewMode::Freeform` so no user is trapped in a hidden mode; underlying `zenterm-layout` preset math and `zt agents` / `zt dag` CLI contracts remain intact.
+
+---
+
+## DEC-18 — Layer-2 PAGE Strip Permanently Flush-Left (`v1.8.3`, `CHR-024`) — **[LOCKED: Flush Left, Zero L1-Tab Indentation]**
+
+- **Operator Ruling (`2026-12-30`)**: *"zenterm 的page层左侧应该贴着左边而不是 对齐上方tab"*
+- **Locked Policy**:
+  - Layer 2 (the `30 px` PAGE strip) permanently starts flush-left at `m.l2_tabs_leading()` (`8 px`, symmetrical with `inset_trailing = 8 px`, leaving `2 px` leading room for the `6 px` concave flare of active `Main` with zero clipping).
+  - The Layer-1 dot-tracking indentation and `└` connector are retired; the connected active Layer-1 card silhouette (`p.l2` fill with concave flares) parents the Layer-2 strip without shifting PAGE tabs horizontally when switching Layer-1 TABs.
+  - Supersedes the L2-indent clause in `DEC-04` while preserving `34 px + 30 px` dual-row height, `Main` pin, worktree tabs, inline rename (`CHR-019`), and click-drag safety (`CHR-021`).
+
+---
+
+## DEC-19 — First-Class `zenterm` Verification of `zenpi` on `192.168.50.168` DeepSeek & GPT Models (`v1.8.3`, `TRM-017`, `MST-021`) — **[LOCKED: Dual Hermetic + Live Probe]**
+
+- **Operator Ruling (`2026-12-30`)**: *"zenterm 需要 能够测试 zenpi 里面跑 50.168的 deepseek 和 gpt 系列模型的正常表现"*
+- **Locked Policy**:
+  - Upgrade `HeadlessAgentHandle` (`TRM-017`) to natively parse real `zenpi` v2 nested `{"type":"event","event":{...}}` streams and terminal `{"type":"response",...}` replies, auto-assign request IDs, and scrub any API keys / bearer tokens from retained rings.
+  - Ship `zenterm-desktop --probe zenpi-models` (`MST-021`) testing real `zenpi` inside BOTH `ZenpiBridge` (headless JSONL) AND a real Zenterm PTY/VT `TermBlockView` across both **DeepSeek** (`chat_completions`: `deepseek-flash`, `deepseek-v4-pro`) and **GPT/Codex** (`responses`: `gpt-6.3-astra`, `gpt-6.2-sol`) families — deterministic loopback by default in CI, and live `192.168.50.168:18080` verification under `ZT_ZENPI_50168_LIVE=1` with zero credentials written to disk or logs.

@@ -37,8 +37,8 @@ pub use client::{DEFAULT_TIMEOUT, JobClient, JobStream, SpawnRequest, StreamClos
 pub use error::{JobError, Result};
 pub use headless_agent::{
     DEFAULT_EVENT_RING_BYTES, HeadlessAgentConfig, HeadlessAgentHandle, HeadlessAgentSnapshot,
-    HeadlessAgentStatus, HeadlessEventRing, MAX_EVENT_LINE_BYTES, MAX_PENDING_APPROVALS, MAX_SUMMARY_CHARS,
-    PendingApproval,
+    HeadlessAgentStatus, HeadlessEventRing, HeadlessResponseOutcome, MAX_EVENT_LINE_BYTES,
+    MAX_PENDING_APPROVALS, MAX_RETAINED_RESPONSES, MAX_SUMMARY_CHARS, PendingApproval,
 };
 pub use ring::{DEFAULT_RING_BYTES, OutputRing};
 pub use server::{

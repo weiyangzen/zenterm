@@ -23,8 +23,9 @@ $B --probe flood      # ZT_FLOOD_MS, ZT_FLOOD_RAW_PTY_MIBS
 $B --probe stress     # ZT_STRESS_P95_FRAME_MS
 $B --probe extreme-scale # ZT_EXTREME_COLD_OPEN_MS, ZT_EXTREME_206_P95_FRAME_MS, ZT_EXTREME_MOUNTED_PANES
 $B --probe hotcwd     # ZT_HOTCWD_LOCAL_MS, ZT_HOTCWD_SSH_MS, ZT_FOCUS_STEAL
-$B --probe security   # ZT_SECURITY_CASES, ZT_SECURITY_FAILURES
-$B --probe ime        # ZT_IME_COMMIT
+$B --probe security     # ZT_SECURITY_CASES, ZT_SECURITY_FAILURES
+$B --probe ime          # ZT_IME_COMMIT
+$B --probe zenpi-models # ZT_ZENPI_MODELS_PASSED, ZT_ZENPI_PTY_VT, ZT_ZENPI_SECRET_LEAK (set ZT_ZENPI_50168_LIVE=1 for live 50.168)
 ```
 
 Each probe opens a window for a few seconds. Leave the mouse and keyboard alone while it runs, and close other heavy workloads first.
@@ -33,6 +34,8 @@ Each probe opens a window for a few seconds. Leave the mouse and keyboard alone 
 
 | Check | Budget | Developer measurement (macOS, M1 Ultra, 100 Hz) |
 |---|---|---|
+| Layer-2 PAGE bar flush-left alignment (`v1.8.3`) | `l2-tab-0` at `8.0 px` (`±0.5 px`) across all L1 TAB switches, resizes & L2 drag reorder | Verified in `v183_page_left_align` closure suite |
+| `zenpi` `50.168` DeepSeek & GPT models inside Zenterm (`v1.8.3`) | 4/4 models (`deepseek-flash`, `deepseek-v4-pro`, `gpt-6.3-astra`, `gpt-6.2-sol`) + PTY/VT + 0 secret leaks | Verified in loopback & live `192.168.50.168:18080` (`--probe zenpi-models`) |
 | TabBar single-click vs drag (`v1.8.0`) | 0 accidental drags on Tap-to-Click / jitter ≤ 8 px / diagonal exit | Verified in `v180_click_drag` closure suite |
 | Preset BentoBox switch (`v1.8.0`) | 0 PTY restarts; split tree preserved; overflow dock active | Verified in `v180_preset_bento` closure suite |
 | Headless Agent Dashboard & `zt dag` (`v1.8.0`) | VT suspended (`set_visible(false)`); isolated cards + Sugiyama DAG | Verified in `v180_agent_dashboard` & `gate_trm_v180_agent_dag_cli` |

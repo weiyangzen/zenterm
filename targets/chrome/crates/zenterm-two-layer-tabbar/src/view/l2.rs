@@ -1,8 +1,9 @@
-//! Layer 2: the 30 px connected strip of the active workspace (`└` connector, kind icons,
-//! status dots, `⎇ branch` pills, live CWD chip, `[+]` / `[▾ +wt]`).
+//! Layer 2: the 30 px connected PAGE strip of the active workspace, anchored flush-left
+//! (`CHR-024`, `DEC-18`) — kind icons, status dots, `⎇ branch` pills, live CWD chip,
+//! `[+]` / `[▾ +wt]`.
 
 use super::env_tag::env_tag_width;
-use super::l1::{L1Info, RENAME_MAX_W, TAB_OVERSCAN_PX, separators};
+use super::l1::{RENAME_MAX_W, TAB_OVERSCAN_PX, separators};
 use super::paint::{self, Icon};
 use super::text::{TextCache, TextRole};
 use super::{Hover, Layer, TwoLayerTabBar};
@@ -84,7 +85,6 @@ impl TwoLayerTabBar {
         &mut self,
         width: f32,
         now: Instant,
-        l1: &L1Info,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (AnyElement, bool) {
@@ -153,28 +153,11 @@ impl TwoLayerTabBar {
         let buttons_w = m.add + m.inner_gap_tight + m.add_wt_w;
         let add_gap = m.flare + m.gap;
 
-        // The `└` connector sits under the active card's dot and L2 indents with it, as far
-        // as the strip still fits; past that L2 stops indenting and the connector is
-        // dropped (the connected silhouette alone parents the strip).
-        let (l2_content, _) =
-            crate::geometry::layout_tabs(&natural, f32::MAX, sm.min_w, effective_max_w, m.gap);
-        let needed = crate::geometry::content_width(&l2_content)
-            + add_gap
-            + buttons_w
-            + chip_reserve
-            + m.inset_trailing
-            + (m.connector_slot - 4.0);
-        let max_conn = (width - needed).floor();
-        let dot = l1.active_dot_x.unwrap_or(0.0);
-        let target = m.connector_x(dot, max_conn);
-        let show_connector = l1.active_dot_x.is_some() && (target - dot).abs() < 1.0;
-        let (conn_x, conn_moving) = self.connector.value(target, now, dur);
-        let conn_x = conn_x.round() + 0.5 * (hair.min(1.0));
-        let tabs_x = m.l2_tabs_x(conn_x.floor());
-
+        // Layer-2 PAGE tabs sit permanently flush-left at `m.l2_tabs_leading()` (8 px,
+        // leaving 2 px before x = 0 for active `Main`'s 6 px left concave flare) instead of
+        // indenting beneath Layer 1's active tab (`CHR-024`, `DEC-18`).
+        let tabs_x = m.l2_tabs_leading();
         let keys: Vec<&str> = self.snapshot.tabs.iter().map(|t| t.id.as_str()).collect();
-        let buttons_w = m.add + m.inner_gap_tight + m.add_wt_w;
-        let add_gap = m.flare + m.gap;
         let avail = (width - tabs_x - m.inset_trailing - chip_reserve - buttons_w - add_gap).max(0.0);
         let active = self.snapshot.active_tab;
         let frame = self.l2.frame(
@@ -287,10 +270,6 @@ impl TwoLayerTabBar {
             .children(tabs);
 
         let p = &self.palette;
-        let conn_color = l1.active_accent.map_or(p.text_muted, |a| p.connector_of(a));
-        let mid_y = sm.tab_top + sm.tab_h / 2.0;
-        // The arm reaches into the first tab's leading padding (hidden under an active silhouette).
-        let arm = tabs_x - conn_x + m.inner_gap_tight;
         let btn_y = sm.tab_top + (sm.tab_h - m.add) / 2.0;
         let row = div()
             .relative()
@@ -307,21 +286,6 @@ impl TwoLayerTabBar {
                     .h(px(hair))
                     .bg(p.hairline),
             )
-            .when(show_connector, |d| {
-                d.child(
-                    canvas(
-                        |_, _, _| (),
-                        move |b, _, window, _| {
-                            paint::connector(window, b.origin, conn_x, mid_y, arm, 1.0, conn_color)
-                        },
-                    )
-                    .absolute()
-                    .left_0()
-                    .top_0()
-                    .w(px(tabs_x))
-                    .h(px(sm.row_h)),
-                )
-            })
             .child(viewport)
             .child(self.add_button("l2-add-term", buttons_x, btn_y, TabBarEvent::NewTermTab, cx))
             .child(self.add_worktree_button(buttons_x + m.add + m.inner_gap_tight, btn_y, cx))
@@ -346,7 +310,7 @@ impl TwoLayerTabBar {
                 )
             })
             .children(self.drag_listener(Layer::Two, cx));
-        (row.into_any_element(), frame.animating || conn_moving)
+        (row.into_any_element(), frame.animating)
     }
 
     fn fade_l2(&self, x: f32, h: f32, leading: bool) -> AnyElement {

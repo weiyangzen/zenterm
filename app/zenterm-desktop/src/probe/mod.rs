@@ -5,6 +5,7 @@
 mod hotcwd;
 mod perf;
 mod security;
+pub mod zenpi_models;
 
 use crate::{app, app::Daemon, hub::Hub};
 use gpui::{App, Application, AsyncApp, Task, WindowHandle};
@@ -16,9 +17,12 @@ use zenterm_view_api::{BlockSpec, host::BlockViewFactory};
 use zenterm_window_shell::{WindowShell, WindowStyle};
 
 /// Every probe name.
-pub const NAMES: [&str; 7] = ["latency", "flood", "stress", "extreme-scale", "hotcwd", "security", "ime"];
+pub const NAMES: [&str; 8] =
+    ["latency", "flood", "stress", "extreme-scale", "hotcwd", "security", "ime", "zenpi-models"];
 /// Hard deadline for any probe (never hang a gate).
 const DEADLINE: Duration = Duration::from_secs(180);
+/// Extended deadline for live network `50.168` multi-model probes.
+const LIVE_MODEL_DEADLINE: Duration = Duration::from_secs(360);
 
 /// A running probe: resolves to its `ZT_*` lines (or the failure).
 pub type Probe = Task<anyhow::Result<Vec<String>>>;
@@ -34,9 +38,15 @@ pub fn run_with_overrides(name: &str, overrides: crate::StartupOverrides) {
     if std::env::var_os(zenterm_config::paths::ENV_HOME).is_none() {
         app::fatal("probes need ZENTERM_HOME (a scratch directory)");
     }
-    std::thread::spawn(|| {
-        std::thread::sleep(DEADLINE);
-        eprintln!("zenterm-desktop: probe exceeded {DEADLINE:?}");
+    let deadline =
+        if name == "zenpi-models" && std::env::var("ZT_ZENPI_50168_LIVE").ok().as_deref() == Some("1") {
+            LIVE_MODEL_DEADLINE
+        } else {
+            DEADLINE
+        };
+    std::thread::spawn(move || {
+        std::thread::sleep(deadline);
+        eprintln!("zenterm-desktop: probe exceeded {deadline:?}");
         std::process::exit(3);
     });
     let server = app::start_server();
@@ -56,6 +66,7 @@ pub fn run_with_overrides(name: &str, overrides: crate::StartupOverrides) {
             "extreme-scale" => perf::extreme_scale(&server, &hub, overrides, cx),
             "hotcwd" => hotcwd::run(&server, &hub, cx),
             "security" => security::run(&server, &hub, cx),
+            "zenpi-models" => zenpi_models::run(&server, &hub, cx),
             _ => perf::ime(&server, &hub, cx),
         };
         cx.set_global(Daemon(Some(server)));

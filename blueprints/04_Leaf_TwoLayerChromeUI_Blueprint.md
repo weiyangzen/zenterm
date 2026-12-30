@@ -275,6 +275,17 @@ Deliver the complete `#![forbid(unsafe_code)]` two-layer workspace & worktree st
   - estimate_basis: agent_dashboard.rs independent cards grid + peek/approval drawer (~560) + dag_canvas.rs GPUI layered node & Bezier edge painter + pan/zoom hit-testing (~580) + view wiring & headless GPUI closure tests + gate (~340)
   - capability: [two-layer-chrome, zenpi-synergy-bento-dag]
   - canon: [C-ZT-V180-ZENPI-SYNERGY-SPEC]
+- [x] [CHR-024] Flush-Left Layer-2 PAGE Strip Alignment (`blueprints/V183_PAGE_LEFT_AND_ZENPI_50168_SPEC.md` §2.2, `DEC-18`): pin Layer-2 PAGE tabs permanently flush-left at `ChromeMetrics::l2_tabs_leading()` (`8.0 px`, symmetrical with `inset_trailing = 8.0 px`, `vp_left = 2.0 px` preserving the `6.0 px` left concave flare of active `Main` without clipping) instead of indenting Layer 2 beneath the active Layer-1 TAB's accent dot; remove the L1-dot horizontal offset and `└` connector in `zenterm-two-layer-tabbar/src/view/l2.rs` so switching L1 TABs never shifts PAGE tabs horizontally and L2 gains full strip width across macOS, Linux, Windows, and fullscreen; preserve `Main` pin, drag-reorder, `CHR-019` inline rename, `CHR-021` click-drag safety, and `v1.8.2` rail close `×`; verify via headless GPUI closure tests (`targets/chrome/tests/closure/tests/closure/v183_page_left_align.rs`) and `verify/gates/gate_chr_v183_page_left_align.sh`
+  - layer: L3
+  - depends_on: [CHR-023]
+  - owned_paths: targets/chrome/crates/zenterm-two-layer-tabbar/src/metrics.rs, targets/chrome/crates/zenterm-two-layer-tabbar/src/view/l1.rs, targets/chrome/crates/zenterm-two-layer-tabbar/src/view/l2.rs, targets/chrome/crates/zenterm-two-layer-tabbar/src/view/mod.rs, targets/chrome/crates/zenterm-two-layer-tabbar/src/view/paint.rs, targets/chrome/tests/closure/tests/closure/v183_page_left_align.rs, targets/chrome/tests/closure/tests/closure/main.rs, verify/gates/gate_chr_v183_page_left_align.sh
+  - oracle: verify/gates/gate_chr_v183_page_left_align.sh
+  - tier: T1
+  - budget: loc<600
+  - est_loc: 220
+  - estimate_basis: metrics.rs l2_tabs_leading & tests (~30) + l1/l2/mod/paint.rs flush-left cleanup (~50) + v183_page_left_align.rs GPUI bounds invariance closure suite (~110) + gate (~30)
+  - capability: [two-layer-chrome]
+  - canon: [C-ZT-V183-SPEC]
 
 ## Decisions
 

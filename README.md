@@ -4,7 +4,7 @@ Zenterm is a fast, local-first, security-hardened terminal workspace and Termius
 
 ![Zenterm main window (dark)](app/zenterm-desktop/tests/golden/main-dark.png)
 
-> **Status: v1.8.2 (Pane close & chrome polish patch on top of v1.8.1: ensures every right-rail opened pane has an always-visible, unobstructed, clickable `×` close button, and hides the `Freeform | Preset | Dashboard` switcher UI pending `b3ehive v3.3` architecture discussion).** Runs daily on macOS (Apple Silicon) and Linux (Ubuntu 24.04 Wayland/X11). Windows `x86_64-pc-windows-msvc` builds and verifies in cross-compile/CI; real hardware Serial/Mosh and custom `ProxyCommand` bastions are tracked in [docs/COMMUNITY_TESTING.md](docs/COMMUNITY_TESTING.md).
+> **Status: v1.8.3 (Flush-left Layer-2 PAGE bar + built-in `zenpi` `50.168` DeepSeek & GPT series verification probe on top of v1.8.2).** Runs daily on macOS (Apple Silicon) and Linux (Ubuntu 24.04 Wayland/X11). Windows `x86_64-pc-windows-msvc` builds and verifies in cross-compile/CI; real hardware Serial/Mosh and custom `ProxyCommand` bastions are tracked in [docs/COMMUNITY_TESTING.md](docs/COMMUNITY_TESTING.md).
 
 ## What it is
 
@@ -21,6 +21,16 @@ Zenterm is a fast, local-first, security-hardened terminal workspace and Termius
   - Fail-closed SSH `known_hosts`, zero silent output-triggered password injection, and SSH agent forwarding OFF by default.
   - Bracketed-paste spoof stripping, shell-paste confirmation, and OSC 52 / terminal-report sanitization.
   - Contained VFS (no `../` or symlink escapes), secrets stored only in macOS Keychain (`unsafe` forbidden workspace-wide outside explicit FFI/PTY/Keychain allowlist).
+
+## What's fixed in v1.8.3
+
+- **Layer-2 PAGE bar anchored flush-left (`CHR-024`, `DEC-18`):**
+  - Removed the Layer-1 active-tab horizontal indentation and `└` connector offset from the Layer-2 PAGE strip (`zenterm-two-layer-tabbar`): `Main` (`l2-tab-0`) now sits permanently flush-left at `8 px` (`vp_left = 2 px`, keeping its `6 px` left concave flare completely unclipped) regardless of which Layer-1 TAB is active, across window resizes and drag-reorder, while reclaiming full horizontal width for PAGE tabs.
+- **Built-in `zenpi` `50.168` DeepSeek & GPT series verification inside Zenterm (`TRM-017` + `MST-021`, `DEC-19`):**
+  - Upgraded `HeadlessAgentHandle` (`zenterm-durable-job`) and `ZenpiBridge` (`zenterm-desktop`) to natively parse real `zenpi --mode headless` v2 nested events (`tool_started` / `tool_finished` / `approval_request` / `turn_completed`) and terminal responses (`id`-correlated `send_prompt_and_wait`), pass isolated per-worker environment variables (`spawn_local_with_env`), and redact configured API keys / `sk-*` bearer tokens before retaining lines in the bounded event ring.
+  - Added `zenterm-desktop --probe zenpi-models`, verifying real `zenpi` inside BOTH `ZenpiBridge` headless JSONL AND live Zenterm PTY/VT `TermBlockView` panes across **DeepSeek** (`deepseek-flash`, `deepseek-v4-pro` via `/v1/chat/completions`) and **GPT** (`gpt-6.3-astra`, `gpt-6.2-sol` via `/responses`), in both hermetic loopback mode (default) and live `192.168.50.168:18080` mode (`ZT_ZENPI_50168_LIVE=1`).
+- **`b3ehive v3.3` blueprint optimization:**
+  - Reconciled stale v3.0.0 headers in `blueprints/00_Master_Blueprint.md` & `blueprints/README.md`, codified `C-ZT-V183-SPEC` (`DEC-18`, `DEC-19`), and refreshed all six same-name `*_Gantt.md` projections and `stack_ir.json`.
 
 ## What's fixed in v1.8.2
 
@@ -51,11 +61,11 @@ Zenterm is a fast, local-first, security-hardened terminal workspace and Termius
 
 ## Install
 
-Download pre-built releases from [Releases](https://github.com/weiyangzen/zenterm/releases), or build from source below (`v1.8.2` can be built directly on macOS into an isolated bundle):
+Download pre-built releases from [Releases](https://github.com/weiyangzen/zenterm/releases), or build from source below (`v1.8.3` can be built directly on macOS into an isolated bundle):
 
 | Platform | Asset |
 |---|---|
-| macOS 13+ on Apple Silicon | `Zenterm-<version>-arm64.dmg` (e.g. `Zenterm-1.8.2-arm64.dmg`) |
+| macOS 13+ on Apple Silicon | `Zenterm-<version>-arm64.dmg` (e.g. `Zenterm-1.8.3-arm64.dmg`) |
 | Linux (Ubuntu 24.04 x86_64) | `zenterm-<version>-x86_64-linux.tar.gz` |
 | `zt` helper | `zenterm-sh-<target>` (`aarch64-apple-darwin`, static musl `x86_64` / `aarch64-unknown-linux-musl`) |
 
@@ -74,7 +84,7 @@ You need Rust 1.97 or newer (pinned in `rust-toolchain.toml`).
 ```sh
 cargo run --release -p zenterm-desktop                                # run desktop app
 cargo build --release -p zenterm-sh                                   # build zt CLI helper
-ZT_RELEASE_OUT=target/release-bundle-1.8.2 packaging/build_release.sh # isolated macOS .app/.dmg, musl zt, SBOM, SHA256SUMS
+ZT_RELEASE_OUT=target/release-bundle-1.8.3 packaging/build_release.sh # isolated macOS .app/.dmg, musl zt, SBOM, SHA256SUMS
 ```
 
 Ubuntu 24.04 build dependencies:
@@ -106,7 +116,10 @@ sudo apt-get install -y build-essential pkg-config libxkbcommon-dev libxkbcommon
 
 Zenterm 是一个使用纯 Rust 与 GPUI 构建的高性能、本地优先（Local-First）、默认安全的终端工作区与 Termius 桌面替代方案。
 
-- **当前版本 `v1.8.2`**：在 `v1.8.1` 基础上修复右边栏打开格子的关闭体验，并暂时隐藏存在逻辑争议的模式切换条：
+- **当前版本 `v1.8.3`**：在 `v1.8.2` 基础上完成两项核心体验与工程验收升级，并按 `b3ehive v3.3` 规范完整同步蓝图与甘特图：
+  1. **修复第二层 PAGE 标签栏左侧贴边对齐（`CHR-024`, `DEC-18`）**：移除 PAGE 层跟随上方激活 TAB 圆点右移的缩进及 `└` 连接线偏移，使 `Main` 及所有 PAGE 标签永久贴左侧 `8 px` 对齐（保留左凹弧无裁切），无论切换哪一个一级 TAB 或缩放窗口，PAGE 栏左边缘均稳固不动，并释放更多横向标签宽度。
+  2. **内置 Zenterm 内测 `zenpi` 跑 `50.168` DeepSeek 与 GPT 系列模型能力（`TRM-017` + `MST-021`, `DEC-19`）**：升级 `HeadlessAgentHandle` 与 `ZenpiBridge` 完整解析 `zenpi --mode headless` v2 嵌套事件与终态响应，支持按 worker 注入隔离环境变量并在事件环落盘前自动脱敏密钥；新增 `zenterm-desktop --probe zenpi-models`，同时通过 `ZenpiBridge` 与 Zenterm 真实 PTY/VT 终端格子端到端验证 DeepSeek（`deepseek-flash`、`deepseek-v4-pro`）与 GPT（`gpt-6.3-astra`、`gpt-6.2-sol`）的工具调用与多轮记忆，默认支持离线回环确定性自测，设置 `ZT_ZENPI_50168_LIVE=1` 可直连 `192.168.50.168:18080` 实机验收。
+- **`v1.8.2` 修复摘要**：在 `v1.8.1` 基础上修复右边栏打开格子的关闭体验，并暂时隐藏存在逻辑争议的模式切换条：
   1. **修复右边栏打开的格子关不掉的问题**：移除悬浮在画布右上角、直接遮挡最右侧格子 `×` 关闭按钮的模式切换条，并将超密页虚拟滚动 HUD 移至右下角；在交互窗口中为所有非终端工具/侧栏格子（`Files`、`System`、`Processes`、`Hosts`、`Tunnels`、`Snippets`、`Preview`、`Settings`）常驻显示右上角 `×` 关闭按钮，并在标题栏按钮上阻断左键拖动冒泡，彻底避免拖动标题栏劫持点击 `×`。
   2. **隐藏 `Freeform / Preset / Dashboard` 切换 UI 并归档至 `b3ehive v3.3` 蓝图讨论**：隐藏画布右上角的模式切换条，并将历史保存在 `preset`/`dashboard` 模式的标签页安全恢复为 `Freeform`（不卡死、不丢数据，底层 CLI/Schema 保持兼容）；已将五项逻辑问题与重构方案整理进 [`blueprints/V182_B3EHIVE_V33_MODES_DISCUSSION.md`](blueprints/V182_B3EHIVE_V33_MODES_DISCUSSION.md)（`DEC-17`）待讨论敲定。
 - **`v1.8.1` 修复摘要**：在 `v1.8.0`（跨项目 `zenpi` 协同、双层标签栏单击防误拖、Preset BentoBox 与 Headless Agent Dashboard / DAG）及 `v1.5.0`–`v1.7.1` 完整 Termius 对齐与超大规模虚拟化能力之上，重点修复三项核心稳定性与体验问题：

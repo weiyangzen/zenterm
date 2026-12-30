@@ -15,17 +15,12 @@ use gpui::{
     linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 use std::time::Instant;
-use zenterm_view_api::AccentToken;
 use zenterm_view_api::tokens::Typography;
 
-/// What Layer 2 needs from Layer 1 this frame.
+/// What Layer 2 / parent render needs from Layer 1 this frame.
 pub(super) struct L1Info {
     /// A tween is running.
     pub animating: bool,
-    /// Active card's accent-dot centre in window coords (connector anchor).
-    pub active_dot_x: Option<f32>,
-    /// Active card's accent (connector tint).
-    pub active_accent: Option<AccentToken>,
 }
 
 /// Intrinsic width of a card: pad · dot · label · [ssh] · [badge] · close · pad.
@@ -245,11 +240,6 @@ impl TwoLayerTabBar {
 
         let info = L1Info {
             animating: frame.animating,
-            active_dot_x: active.and_then(|a| frame.shown_x.get(a)).map(|x| {
-                let dot = vp_left + to_vp(*x) + sm.pad_x + m.dot / 2.0;
-                dot.clamp(vp_left + m.flare, vp_left + vp_w - m.flare)
-            }),
-            active_accent: self.snapshot.active_card().map(|c| c.accent),
         };
 
         let content = frame.content;

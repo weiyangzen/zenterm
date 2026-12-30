@@ -1,4 +1,4 @@
-//! `HeadlessAgentBridge` v1 (`C-ZT-V180-ZENPI-SYNERGY-SPEC` §3.3, `MST-020`).
+//! `HeadlessAgentBridge` v1/v2 (`C-ZT-V180-ZENPI-SYNERGY-SPEC` §3.3, `MST-020`, `MST-021`).
 //!
 //! Spawns and supervises local (or SSH-piped) `zenpi --mode headless --session <path>`
 //! workers using `zenterm_durable_job::headless_agent::HeadlessAgentHandle`, mirroring
@@ -8,11 +8,13 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
 use zenterm_durable_job::headless_agent::{
     HeadlessAgentConfig, HeadlessAgentHandle, HeadlessAgentSnapshot, HeadlessAgentStatus,
+    HeadlessResponseOutcome,
 };
 use zenterm_srv::SynergyRegistry;
 use zenterm_view_api::{AgentKind, AgentNodeDto, AgentRuntimeMode, AgentStatus};
@@ -24,7 +26,7 @@ pub struct ZenpiWorker {
     pub cwd: PathBuf,
     pub session_path: PathBuf,
     pub remote_host: Option<String>,
-    pub handle: HeadlessAgentHandle,
+    pub handle: Arc<HeadlessAgentHandle>,
 }
 
 /// Manages headless `zenpi` sessions attached to the desktop host.
@@ -48,10 +50,20 @@ impl ZenpiBridge {
     pub fn spawn_local(
         &self, id: String, label: String, cwd: PathBuf, session_path: PathBuf,
     ) -> Result<AgentNodeDto> {
+        self.spawn_local_with_env(id, label, cwd, session_path, Vec::new())
+    }
+
+    /// Spawn a local `zenpi --mode headless --session <session_path>` worker with explicit
+    /// per-worker environment variables (`MST-021`, `TRM-017`). Secret-like env values are
+    /// automatically redacted before anything enters the retained event ring or summary.
+    pub fn spawn_local_with_env(
+        &self, id: String, label: String, cwd: PathBuf, session_path: PathBuf, env: Vec<(String, String)>,
+    ) -> Result<AgentNodeDto> {
         let mut cfg = HeadlessAgentConfig::zenpi_headless(&id, &session_path);
         cfg.program = self.zenpi_bin.to_string_lossy().into_owned();
         cfg.cwd = Some(cwd.clone());
-        let handle = HeadlessAgentHandle::spawn(cfg).context("spawn zenpi headless worker")?;
+        cfg.env = env;
+        let handle = Arc::new(HeadlessAgentHandle::spawn(cfg).context("spawn zenpi headless worker")?);
         let snap = handle.snapshot();
         let dto = snapshot_to_dto(&id, &label, &cwd, &session_path, None, &snap);
         let worker = ZenpiWorker { id: id.clone(), label, cwd, session_path, remote_host: None, handle };
@@ -65,6 +77,46 @@ impl ZenpiBridge {
         let workers = self.workers.lock();
         let w = workers.get(id).with_context(|| format!("unknown zenpi worker {id}"))?;
         w.handle.send_prompt(text).context("send prompt")
+    }
+
+    /// Send a prompt turn tagged with an explicit `request_id` (`MST-021`).
+    pub fn send_prompt_with_id(&self, id: &str, request_id: &str, text: &str) -> Result<()> {
+        let workers = self.workers.lock();
+        let w = workers.get(id).with_context(|| format!("unknown zenpi worker {id}"))?;
+        w.handle.send_prompt_with_id(request_id, text).context("send prompt with id")
+    }
+
+    /// Wait up to `timeout` for worker `id`'s terminal response matching `request_id` without
+    /// holding the worker registry lock (`MST-021`).
+    pub fn wait_for_response(
+        &self, id: &str, request_id: &str, timeout: Duration,
+    ) -> Result<HeadlessResponseOutcome> {
+        let handle = {
+            let workers = self.workers.lock();
+            let w = workers.get(id).with_context(|| format!("unknown zenpi worker {id}"))?;
+            Arc::clone(&w.handle)
+        };
+        handle
+            .wait_for_response(request_id, timeout)
+            .with_context(|| format!("timed out waiting for response `{request_id}` from worker {id}"))
+    }
+
+    /// Send a prompt tagged with `request_id` and wait up to `timeout` for its terminal response.
+    pub fn send_prompt_and_wait(
+        &self, id: &str, request_id: &str, text: &str, timeout: Duration,
+    ) -> Result<HeadlessResponseOutcome> {
+        self.send_prompt_with_id(id, request_id, text)?;
+        self.wait_for_response(id, request_id, timeout)
+    }
+
+    /// Point-in-time low-level snapshot of worker `id`.
+    pub fn worker_snapshot(&self, id: &str) -> Option<HeadlessAgentSnapshot> {
+        self.workers.lock().get(id).map(|w| w.handle.snapshot())
+    }
+
+    /// Retained secret-redacted JSONL event ring for worker `id`.
+    pub fn recent_events(&self, id: &str) -> Vec<String> {
+        self.workers.lock().get(id).map(|w| w.handle.recent_events()).unwrap_or_default()
     }
 
     /// Resume a disconnected headless session idempotently with inclusive replay

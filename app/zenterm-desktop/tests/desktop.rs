@@ -22,6 +22,7 @@ fn modes_parse() {
     assert_eq!(parse_mode(&args(&["-psn_0_1234"])), Ok(Mode::Normal));
     assert_eq!(parse_mode(&args(&["--probe", "flood"])), Ok(Mode::Probe("flood".into())));
     assert_eq!(parse_mode(&args(&["--probe", "extreme-scale"])), Ok(Mode::Probe("extreme-scale".into())));
+    assert_eq!(parse_mode(&args(&["--probe", "zenpi-models"])), Ok(Mode::Probe("zenpi-models".into())));
     assert_eq!(
         parse_mode(&args(&["--golden", "main", "--theme", "light"])),
         Ok(Mode::Golden { dark: false })

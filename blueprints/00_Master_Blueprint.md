@@ -5,12 +5,12 @@ same_name_gantt: blueprints/00_Master_Gantt.md
 stable_id_pattern: "^MST-[0-9]{3}$"
 ```
 
-# Top-Layer Master Blueprint — Zenterm (`zenkit-labs/zenterm`, Rev 1.1 Optimized)
+# Top-Layer Master Blueprint — Zenterm (`zenkit-labs/zenterm`, `b3ehive v3.3`)
 
-> **Role**: `master` (Single top-level authority for global requirements, locked decisions `DEC-01..DEC-06`, clean-room private repo & toolchain freeze, Wave-0 1:1 learn & threat-model closure, Wave-1 parallel leaf + security + visual craft closure, final `app/zenterm-desktop/` assembly, and v1.0 release).
-> **Status**: **BLUEPRINT OPTIMIZED & DECISIONS LOCKED — EXECUTION NOT STARTED (`0 / 31` items accepted; all items `[ ]` open until operator gives explicit go-ahead)**.
-> **Target Repo & Local Path**: **100% Private Clean-Room Pure-Rust** `zenkit-labs/zenterm` / `/Users/mac/Github/zenterm` (zero upstream Go/Electron/React code enters this repo).
-> **b3ehive Version**: `3.0.0` (Anti-Cartesian 3-layer stack: `1 Master (top)` + `2 Platforms (learn, plt)` + `3 Isolated Leaves (term, chrome, files)` = **6 Blueprints / 31 Items**).
+> **Role**: `master` (Single top-level authority for global requirements, locked decisions `DEC-01..DEC-19`, clean-room private repo & toolchain freeze, Wave-0 1:1 learn & threat-model closure, Wave-1..v1.8.3 parallel leaf + security + visual craft closure, `app/zenterm-desktop/` assembly, and releases).
+> **Status**: **ACTIVE `b3ehive v3.3` STACK (`95 / 96` items `[x]` accepted; only `MST-007` operator settings golden session remains `[ ]`; `v1.8.3` items `term#TRM-017`, `chrome#CHR-024`, `top#MST-021` verified & accepted under `C-ZT-V183-SPEC`)**.
+> **Target Repo**: **100% Private Clean-Room Pure-Rust** `weiyangzen/zenterm` (`zenkit-labs/zenterm`; zero upstream Go/Electron/React code).
+> **b3ehive Version**: `3.3` (Anti-Cartesian 3-layer stack: `1 Master (top)` + `2 Platforms (learn, plt)` + `3 Isolated Leaves (term, chrome, files)` = **6 Blueprints / 96 Items**).
 
 ## Goal
 
@@ -20,7 +20,7 @@ Build and ship **Zenterm (`zenkit-labs/zenterm`)** as a **100% private, clean-ro
 2. **`zenpi`-Style High-Craft Two-Layer Chrome Tab Bar (`chrome` Leaf, `DEC-04` Locked)**: Compact `~64 px` macOS frosted-glass vibrancy dual-row Chrome bar — **Layer 1 (`34 px`)** for Workspaces/Folders and **Layer 2 (`30 px`)** for both free Terminal Tabs (`Cmd+T`) and first-class `git worktree` Tabs (`Cmd+Shift+T`) — verified by Dark & Light automated golden screenshots.
 3. **Terminal-First Pure Rust Performance & Security (`term` Leaf + `plt` Platform, `DEC-01..03` Locked)**: `<= 100 ms` cold start, `<= 45 MB` idle RSS, `<= 4 ms` key-to-photon @ 120 Hz, `< 1.0 s` 100 MB flood, `#![forbid(unsafe_code)]` default, zero localhost TCP (`0600` UDS + `PEERCRED`), strict SSH `known_hosts` + OS Keychain, OSC 52/8/CSI-21t/bracketed-paste hardening, zero-JS Markdown/tree-sitter preview, and `cargo-deny`/`cargo-audit` CI gates.
 
-## Anti-Cartesian Stack Architecture (`6 Blueprints / 84 Items`; v1.1 revision adds PLT-008, TRM-006, CHR-005, MST-006, MST-007; v1.2 revision adds TRM-007, TRM-008, CHR-006, CHR-007, MST-008; v1.3 revision adds PLT-009, CHR-008, CHR-009, MST-009; v1.3.1 revision adds PLT-010, PLT-011, CHR-010, CHR-011, MST-010; v1.4.0 revision adds PLT-012, TRM-009, CHR-012, MST-011; v1.4.1 revision adds PLT-013, TRM-010, CHR-013, MST-012; v1.4.2 revision adds TRM-011, MST-013; v1.5–v3.0 Termius-Replacement revision adds LRN-007, PLT-014..016, TRM-012..013, CHR-014..015, FIL-005..006, MST-014..016; v1.6.1 Adversarial Grill Hardening adds PLT-017, TRM-014, CHR-016, FIL-007, MST-017; v1.7.0 b3ehive v3.3 Extreme-Scale Architecture adds PLT-018, TRM-015, FIL-008, CHR-017, CHR-018, MST-018)
+## Anti-Cartesian Stack Architecture (`6 Blueprints / 96 Items`; v1.0 base `31` + v1.1..v1.8.0 minor appends `62` + v1.8.3 `TRM-017`, `CHR-024`, `MST-021`)
 
 ```mermaid
 flowchart TD
@@ -48,6 +48,7 @@ flowchart TD
 - Performance, Security & Visual Craft Architecture Spec: [`blueprints/ARCHITECTURE_SPEC.md`](ARCHITECTURE_SPEC.md)
 - Pinned Canon Manifest & Primary Facts: [`blueprints/canon/manifest.tsv`](canon/manifest.tsv), [`blueprints/canon/waveterm_and_zenpi_facts.md`](canon/waveterm_and_zenpi_facts.md)
 - Cross-Project Synergy Spec & Federated Manifest (`v1.8.0` × `zenpi v0.2.0`): [`blueprints/V180_ZENPI_SYNERGY_SPEC.md`](V180_ZENPI_SYNERGY_SPEC.md), [`blueprints/federated_synergy_stack.json`](federated_synergy_stack.json) -> lower stack `../zenpi/blueprints/blueprint_stack.json`
+- Flush-Left PAGE Bar & `zenpi` `50.168` DeepSeek/GPT Verification Spec (`v1.8.3`): [`blueprints/V183_PAGE_LEFT_AND_ZENPI_50168_SPEC.md`](V183_PAGE_LEFT_AND_ZENPI_50168_SPEC.md)
 
 ## Canon
 
@@ -73,6 +74,7 @@ flowchart TD
 | C-ZT-V170-SCALE-SPEC | `blueprints/V170_EXTREME_SCALE_SPEC.md` | 2026-12-12 | V | PLT-018, TRM-015, FIL-008, CHR-017, CHR-018, MST-018 |
 | C-ZT-V171-RENAME-RESIZE-SPEC | `blueprints/V171_RENAME_RESIZE_SPEC.md` | 2026-12-14 | V | CHR-019, CHR-020, MST-019 |
 | C-ZT-V180-ZENPI-SYNERGY-SPEC | `blueprints/V180_ZENPI_SYNERGY_SPEC.md` | 2026-12-19 | V | PLT-019, TRM-016, CHR-021, CHR-022, CHR-023, MST-020 |
+| C-ZT-V183-SPEC | `blueprints/V183_PAGE_LEFT_AND_ZENPI_50168_SPEC.md` | 2026-12-30 | V | TRM-017, CHR-024, MST-021 |
 
 ## Hard Engineering, Security & Craft Red Lines
 
@@ -279,6 +281,16 @@ flowchart TD
   - est_loc: 720
   - estimate_basis: zenpi_bridge.rs stdio/SSH JSONL headless lifecycle & resume (~280) + zt.rs layout mode / dag / agents routing (~160) + cross-repo interop test harness & gate_mst_v180_synergy.sh (~220) + version/docs (~60)
   - canon: [C-ZT-V180-ZENPI-SYNERGY-SPEC, C-B3EHIVE-V3]
+- [x] [MST-021] Assemble & Release Zenterm v1.8.3 Flush-Left PAGE Bar & `zenpi` `50.168` DeepSeek/GPT Model Verification (`blueprints/V183_PAGE_LEFT_AND_ZENPI_50168_SPEC.md`, `b3ehive v3.3`): extend `ZenpiBridge` (`app/zenterm-desktop/src/zenpi_bridge.rs`) with `spawn_local_with_env` & `send_prompt_and_wait` (zero secrets logged/persisted); add `zenterm-desktop --probe zenpi-models` (`app/zenterm-desktop/src/probe/zenpi_models.rs`, wired in `probe/mod.rs` & `lib.rs`) verifying real `zenpi` inside BOTH `ZenpiBridge` (headless JSONL v2) AND a real Zenterm PTY/VT `TermBlockView` across both **DeepSeek series** (`deepseek-flash`, `deepseek-v4-pro` via `chat_completions`) and **GPT/Codex series** (`gpt-6.3-astra`, `gpt-6.2-sol` via `responses`) — deterministic hermetic loopback by default in CI and live `192.168.50.168:18080` verification under `ZT_ZENPI_50168_LIVE=1` (single-turn + `read` tool-call + multi-turn recall + clean PTY/VT + zero secret leakage); add integration test `app/zenterm-desktop/tests/zenpi_50168_models.rs`; bump workspace to `1.8.3` (`Cargo.toml`, `Cargo.lock`, `README.md`, `docs/COMMUNITY_TESTING.md`); refresh all 6 same-name Gantts & `stack_ir.json`; pass `gate_mst_v183_release.sh` (covering `TRM-017`, `CHR-024`, `v1.8.2` rail close, full workspace `fmt`/`clippy -D warnings`/`cargo test`, `unsafe_audit`/`boundary_check`/`secret_scan`, `gate_synergy_blueprints.sh`, isolated signed macOS `1.8.3` `.app`/`.dmg`/`SHA256SUMS`, and live `192.168.50.168:18080` DeepSeek + GPT `--probe zenpi-models`) and publish GitHub Release `v1.8.3`
+  - layer: L4
+  - depends_on: [MST-020, term#TRM-017, chrome#CHR-024]
+  - owned_paths: app/zenterm-desktop/src/zenpi_bridge.rs, app/zenterm-desktop/src/probe/zenpi_models.rs, app/zenterm-desktop/src/probe/mod.rs, app/zenterm-desktop/src/lib.rs, app/zenterm-desktop/tests/desktop.rs, app/zenterm-desktop/tests/synergy_interop.rs, app/zenterm-desktop/tests/zenpi_50168_models.rs, Cargo.toml, Cargo.lock, README.md, docs/COMMUNITY_TESTING.md, blueprints/V183_PAGE_LEFT_AND_ZENPI_50168_SPEC.md, blueprints/OPEN_DECISIONS.md, blueprints/README.md, blueprints/00_Master_Blueprint.md, verify/gates/gate_mst_v183_release.sh
+  - oracle: verify/gates/gate_mst_v183_release.sh
+  - tier: T2
+  - budget: loc<1800
+  - est_loc: 840
+  - estimate_basis: zenpi_bridge env & response wait (~80) + probe/zenpi_models.rs loopback+live dual-path PTY/bridge verifier (~340) + tests/zenpi_50168_models.rs (~220) + docs/version/gate (~200)
+  - canon: [C-ZT-V183-SPEC, C-ZT-V180-ZENPI-SYNERGY-SPEC, C-B3EHIVE-V3]
 
 ## Decisions
 
@@ -303,3 +315,5 @@ flowchart TD
 - DECIDE federated_master_in_zenterm_child_in_zenpi=true (operator, 2026-12-19: "先整理个b3ehive v3.3 blueprint ，主入口在zenterm，然后 他放一个下层blueprint在zenpi项目里") because `zenterm` (GPUI desktop) and `zenpi` (zero-GPU TUI + Rust `pi` headless runtime) live in separate repositories and serve distinct audiences; keeping `zenterm/blueprints/00_Master_Blueprint.md#MST-020` + `federated_synergy_stack.json` as the master coordination entry while placing a self-validating empirical `b3ehive v3.3` lower stack at `../zenpi/blueprints/blueprint_stack.json` preserves repo-relative path validation, independent CI, and strict zero-coupling JSON/JSONL interop.
 - DECIDE synergy_blueprint_review_first=true (operator, 2026-12-19: "先整理个b3ehive v3.3 blueprint") because the dual-project overhaul spans both repositories across four waves; all new items (`CHR-021..023`, `PLT-019`, `TRM-016`, `MST-020`, and child `ZPM/ZPP/ZPT/ZPO`) start `[ ]` open pending operator blueprint review while Wave 0 (`CHR-021` single-click drag hotfix) is ready for immediate execution upon approval.
 - DECIDE v1_8_2_hide_modes_pending_b3ehive_v3_3=hide_ui_keep_schemas_open_dec_17 (operator, 2026-12-22) because the floating `Freeform | Preset | Dashboard` pill occluded the top-right pane `×` close button (breaking closing right-rail panes) and the three-mode semantics (global Dashboard vs per-page mode, positional Preset slot binding / unreachable Overflow, missing ephemeral overlays in Preset/Dashboard) require architectural alignment in `blueprints/V182_B3EHIVE_V33_MODES_DISCUSSION.md` (`DEC-17`) before re-exposing UI controls.
+- DECIDE l2_page_bar_flush_left=8px_no_l1_indent (operator, 2026-12-30, `DEC-18`) because indenting the Layer-2 PAGE row beneath the active Layer-1 TAB's accent dot wasted leading chrome width and shifted PAGE tabs on every TAB switch; permanently pinning Layer-2 `tabs_x = 8 px` (`vp_left = 2 px` preserving the `6 px` left concave flare of `Main`) keeps PAGE tabs anchored flush-left across all platforms and window states while the connected L1 silhouette parents the strip.
+- DECIDE zenterm_zenpi_50168_dual_probe=hermetic_plus_live (operator, 2026-12-30, `DEC-19`) because verifying `zenpi` running `192.168.50.168:18080` DeepSeek (`deepseek-flash`, `deepseek-v4-pro`) and GPT (`gpt-6.3-astra`, `gpt-6.2-sol`) models inside Zenterm requires both a zero-network deterministic loopback harness for CI and a live-LAN (`ZT_ZENPI_50168_LIVE=1`) probe exercising real `ZenpiBridge` v2 JSONL + real Zenterm PTY/VT with zero credential leakage.

@@ -30,6 +30,7 @@ mod v180_click_drag;
 mod v180_preset_bento;
 mod v181_durability_regressions;
 mod v182_rail_close_and_mode_hide;
+mod v183_page_left_align;
 
 use zenterm_core::{ConnectionRef, WorkspaceId};
 use zenterm_workspace_model::{ModelError, OpenOutcome, WorkspaceModel};

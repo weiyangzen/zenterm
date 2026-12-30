@@ -1,9 +1,9 @@
 # 04_Leaf_TwoLayerChromeUI — Read-Only Gantt Projection
 
-> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: 80ae4dbf6a207204`).
+> **READ-ONLY PROJECTION** generated from `blueprints/04_Leaf_TwoLayerChromeUI_Blueprint.md` (`blueprint_id: chrome`, `sha256: 5a87697f79480e59`).
 > Do not edit manually or parse back as authority (b3ehive Law 1).
 
-- Items: **23** | Accepted `[x]`: **23** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **17,730**
+- Items: **24** | Accepted `[x]`: **24** | Submitted `[_]`: **0** | Open `[ ]`: **0** | Total Est LOC: **17,950**
 
 | Layer | Mark | ID | Title | Est / Budget | Depends On | Oracle |
 |:---:|:---:|:---:|---|:---:|---|---|
@@ -30,6 +30,7 @@
 | `L3` | `[x]` | `CHR-021` | Fix Two-Layer TabBar Single-Click Accidental Drag Bug (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §2): eliminate the same-frame dropped `MouseUpEvent` race and missing `pressed_button` guard in `TwoLayerTabBar::drag_listener`, `rename_drag_listener`, and `WindowShell::divider_listener` by attaching direct `.on_mouse_up(MouseButton::Left, ...)` + `.on_mouse_up_out(...)` handlers on L1/L2 tabs, the tab bar root, and dividers; require `ev.pressed_button == Some(MouseButton::Left)` on every `MouseMoveEvent` (immediately releasing/cancelling stale armed presses when no button is held); raise `ChromeMetrics::drag_threshold` from `4 px` (`s.xs`) to `8 px` (`s.sm`) with horizontal-dominant drag promotion (`|dx| > threshold && |dx| >= |dy|`) so fast clicks, macOS Tap-to-Click, micro-jitter, and diagonal mouse exits into the canvas never trigger drag visuals while genuine horizontal tab reorders remain smooth | `280 / loc<700` | `[CHR-020]` | `verify/gates/gate_chr_v180_click_drag.sh` |
 | `L3` | `[x]` | `CHR-022` | `zenpi` Auto-Format Preset BentoBox Mode in `WindowShell` (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §3.1): add per-page `PageViewMode` (`Freeform` ↔ `Preset(Project | Goal | Learn | Review | Session)`) in `ShellCore` & `WindowShell` with a compact mode pill in L2/Command Palette (`⇧⌘K`) and `zt layout mode` support; when in `Preset` mode, auto-format live panes into `zenpi`'s responsive 3-column named-slot Bento geometry (`Left / Center / Right` ratios + row weights + collapsible optional slots) with zero PTY/job restarts, parking unmapped extra panes in a clean overflow slot, and restoring the exact `Freeform` split tree when toggling back | `1,020 / loc<1800` | `[CHR-021, plt#PLT-019]` | `verify/gates/gate_chr_v180_preset_bento.sh` |
 | `L3` | `[x]` | `CHR-023` | Headless Agent Dashboard & Interactive Relation DAG Canvas in `WindowShell` (`blueprints/V180_ZENPI_SYNERGY_SPEC.md` §3.2): add per-page `Dashboard` mode ("不看 agent 渲染，只看大盘") that suspends terminal VT painting (`BlockView::set_visible(false)`) for headless agents and renders the live `AgentGraphSnapshot` v1 inside GPUI — partitioning isolated (`deg == 0`) agents into a clean token-styled Independent Bento Cards grid and connected (`|V| >= 2`) project agents into an interactive Sugiyama layered DAG canvas (smooth Bezier/orthogonal edges styled by `spawn | depends_on | handoff | worktree_of | shared_goal`, status pulse, heartbeat, pending approval badges, pan/zoom) with click-to-peek ephemeral transcript/approval drawer and 1-click Attach/Steer/Pause | `1,480 / loc<2400` | `[CHR-022, plt#PLT-019]` | `verify/gates/gate_chr_v180_agent_dashboard.sh` |
+| `L3` | `[x]` | `CHR-024` | Flush-Left Layer-2 PAGE Strip Alignment (`blueprints/V183_PAGE_LEFT_AND_ZENPI_50168_SPEC.md` §2.2, `DEC-18`): pin Layer-2 PAGE tabs permanently flush-left at `ChromeMetrics::l2_tabs_leading()` (`8.0 px`, symmetrical with `inset_trailing = 8.0 px`, `vp_left = 2.0 px` preserving the `6.0 px` left concave flare of active `Main` without clipping) instead of indenting Layer 2 beneath the active Layer-1 TAB's accent dot; remove the L1-dot horizontal offset and `└` connector in `zenterm-two-layer-tabbar/src/view/l2.rs` so switching L1 TABs never shifts PAGE tabs horizontally and L2 gains full strip width across macOS, Linux, Windows, and fullscreen; preserve `Main` pin, drag-reorder, `CHR-019` inline rename, `CHR-021` click-drag safety, and `v1.8.2` rail close `×`; verify via headless GPUI closure tests (`targets/chrome/tests/closure/tests/closure/v183_page_left_align.rs`) and `verify/gates/gate_chr_v183_page_left_align.sh` | `220 / loc<600` | `[CHR-023]` | `verify/gates/gate_chr_v183_page_left_align.sh` |
 
 ```mermaid
 flowchart LR
@@ -56,6 +57,7 @@ flowchart LR
     CHR_021["CHR-021 [x]"]
     CHR_022["CHR-022 [x]"]
     CHR_023["CHR-023 [x]"]
+    CHR_024["CHR-024 [x]"]
     CHR_001 --> CHR_002
     CHR_002 --> CHR_003
     CHR_003 --> CHR_004
@@ -80,4 +82,5 @@ flowchart LR
     CHR_020 --> CHR_021
     CHR_021 --> CHR_022
     CHR_022 --> CHR_023
+    CHR_023 --> CHR_024
 ```

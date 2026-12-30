@@ -36,9 +36,9 @@ pub struct ChromeMetrics {
     pub inset_fullscreen: f32,
     /// Trailing inset (8).
     pub inset_trailing: f32,
-    /// L2 leading inset (12) — the connector slot starts here at the earliest.
+    /// L2 leading inset (8 px) — PAGE tabs sit flush-left from this edge (`CHR-024`, `DEC-18`).
     pub l2_inset: f32,
-    /// Connector slot width (16).
+    /// Legacy connector slot width (16).
     pub connector_slot: f32,
     /// Top radius of tabs (6).
     pub radius: f32,
@@ -107,7 +107,7 @@ impl ChromeMetrics {
             inset_traffic: g.traffic_light_inset,
             inset_fullscreen: s.md,
             inset_trailing: s.sm,
-            l2_inset: s.md,
+            l2_inset: s.sm,
             connector_slot: s.lg,
             radius: g.tab_radius,
             flare: g.tab_radius,
@@ -142,14 +142,20 @@ impl ChromeMetrics {
         }
     }
 
-    /// Connector stroke x for an active card whose accent dot centre is at `dot_x`
-    /// (window coords), clamped to `[l2_inset + 4, max]`.
+    /// Fixed flush-left leading edge (window coords) of the first Layer-2 PAGE tab
+    /// (`CHR-024`, `DEC-18`). Clamped to `>= self.flare` so the active `Main` tab's left
+    /// inverse-radius flare paints inside `x >= 0` with zero clipping.
+    pub fn l2_tabs_leading(&self) -> f32 {
+        self.l2_inset.max(self.flare)
+    }
+
+    /// Legacy connector stroke x helper, clamped to `[l2_inset + 4, max]`.
     pub fn connector_x(&self, dot_x: f32, max: f32) -> f32 {
         let lo = self.l2_inset + 4.0;
         dot_x.clamp(lo, max.max(lo))
     }
 
-    /// Leading edge of the first L2 tab for a connector at `connector_x`.
+    /// Legacy leading-edge helper for a connector at `connector_x`.
     pub fn l2_tabs_x(&self, connector_x: f32) -> f32 {
         connector_x - 4.0 + self.connector_slot
     }
@@ -177,11 +183,17 @@ mod tests {
     }
 
     #[test]
-    fn connector_clamps_to_the_l2_inset() {
+    fn l2_tabs_leading_is_flush_left_without_clipping_flare() {
         let m = ChromeMetrics::new(&DesignTokens::light());
-        assert_eq!(m.connector_x(2.0, 400.0), 16.0);
+        assert_eq!(m.l2_inset, 8.0);
+        assert_eq!(m.l2_tabs_leading(), 8.0);
+        assert!(
+            m.l2_tabs_leading() - m.flare >= 0.0,
+            "left flare of active Main tab must stay inside x >= 0"
+        );
+        assert_eq!(m.connector_x(2.0, 400.0), 12.0);
         assert_eq!(m.connector_x(92.0, 400.0), 92.0);
         assert_eq!(m.connector_x(900.0, 400.0), 400.0);
-        assert_eq!(m.l2_tabs_x(16.0), 28.0, "12 px inset + 16 px slot");
+        assert_eq!(m.l2_tabs_x(12.0), 24.0);
     }
 }

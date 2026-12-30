@@ -74,8 +74,6 @@ pub struct TwoLayerTabBar {
     text: TextCache,
     l1: StripState,
     l2: StripState,
-    /// Tween state for the `└` connector / L2 indent when the active card moves.
-    connector: strip::Glide,
     rename: Option<Rename>,
     hover: Option<Hover>,
     /// `false` ignores the pointer for presentation (golden renders): no hover state,
@@ -140,7 +138,6 @@ impl TwoLayerTabBar {
             text: TextCache::default(),
             l1: StripState::default(),
             l2: StripState::default(),
-            connector: strip::Glide::default(),
             rename: None,
             hover: None,
             hover_enabled: true,
@@ -932,7 +929,7 @@ impl Render for TwoLayerTabBar {
         let width = f32::from(window.viewport_size().width);
         let now = Instant::now();
         let (l1, l1_info) = self.render_l1(width, now, window, cx);
-        let (l2, l2_animating) = self.render_l2(width, now, &l1_info, window, cx);
+        let (l2, l2_animating) = self.render_l2(width, now, window, cx);
         if l1_info.animating || l2_animating {
             window.request_animation_frame();
         }

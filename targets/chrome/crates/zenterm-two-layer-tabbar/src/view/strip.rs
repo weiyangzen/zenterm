@@ -296,40 +296,6 @@ impl StripState {
     }
 }
 
-/// A single eased scalar (the `└` connector / L2 indent following the active card).
-#[derive(Debug, Default)]
-pub struct Glide {
-    tween: Option<Tween>,
-    last: Option<f32>,
-}
-
-impl Glide {
-    /// Displayed value for `target` and whether it is still moving.
-    pub fn value(&mut self, target: f32, now: Instant, dur: Duration) -> (f32, bool) {
-        let shown = match (self.tween, self.last) {
-            (_, None) => target,
-            _ if dur.is_zero() => target,
-            (Some(tw), _) if (tw.to - target).abs() < 0.01 => tw.value(now, dur),
-            (tw, Some(prev)) if (prev - target).abs() > 0.5 => {
-                let from = tw.map_or(prev, |t| t.value(now, dur));
-                self.tween = Some(Tween {
-                    from,
-                    to: target,
-                    start: now,
-                });
-                from
-            }
-            _ => target,
-        };
-        let moving = self.tween.is_some_and(|t| !t.done(now, dur)) && !dur.is_zero();
-        if !moving {
-            self.tween = None;
-        }
-        self.last = Some(if moving { shown } else { target });
-        (if moving { shown } else { target }, moving)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -345,27 +311,6 @@ mod tests {
     ) -> StripFrame {
         let natural = vec![120.0; keys.len()];
         s.frame(keys, &natural, active, 1000.0, DIMS, 24.0, 0, dur, now)
-    }
-
-    #[test]
-    fn glide_eases_toward_new_targets() {
-        let dur = Duration::from_millis(120);
-        let t0 = Instant::now();
-        let mut g = Glide::default();
-        assert_eq!(g.value(16.0, t0, dur), (16.0, false), "first value snaps");
-        let (v, moving) = g.value(200.0, t0, dur);
-        assert!(moving && v == 16.0);
-        let (v, _) = g.value(200.0, t0 + Duration::from_millis(60), dur);
-        assert!(v > 16.0 && v < 200.0);
-        assert_eq!(
-            g.value(200.0, t0 + Duration::from_millis(500), dur),
-            (200.0, false)
-        );
-        assert_eq!(
-            g.value(50.0, t0, Duration::ZERO),
-            (50.0, false),
-            "reduce motion snaps"
-        );
     }
 
     #[test]

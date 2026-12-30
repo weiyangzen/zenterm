@@ -199,6 +199,17 @@ Deliver the pure-Rust terminal engine that makes Zenterm genuinely faster and sa
   - estimate_basis: headless_agent.rs JSONL pipe supervisor + heartbeat/approval ring (~460) + zenterm-sh dag_cli.rs Unicode card & layered Sugiyama renderer + watch loop (~480) + unit/CLI snapshot tests & gate (~240)
   - capability: [term-pty-durable, zenpi-synergy-bento-dag]
   - canon: [C-ZT-V180-ZENPI-SYNERGY-SPEC]
+- [x] [TRM-017] Real `zenpi` v2 Nested JSONL Event & Terminal Response Supervision + Secret Redaction (`blueprints/V183_PAGE_LEFT_AND_ZENPI_50168_SPEC.md` §2.1): upgrade `targets/term/crates/zenterm-durable-job/src/headless_agent.rs` to natively parse real `zenpi --mode headless` v2 nested `{"type":"event","sequence":N,"request_id":...,"event":{"type":...}}` frames (`approval_request`, `approval_resolved`, `tool_started`, `tool_finished`, `assistant_text_delta`, `turn_completed`, `turn_failed`, `error`) and v1/v2 terminal `{"type":"response","id":...,"command":...,"success":true|false,"data":{"assistant":{"content":...,"metadata":{"model":...}}},"error":...,"code":...}` replies while preserving 100% `TRM-016` flat JSONL backward compatibility; emit monotonic `"id"` fields on outbound `prompt`/`steer`/`approve`/`resume`/`cancel`/`shutdown` frames; expose `send_prompt_with_id` and `wait_for_response(id, timeout)` returning typed `HeadlessResponseOutcome` (`success`, `content`, `model`, `error`, `code`) plus `tool_calls_observed` on `HeadlessAgentSnapshot`; scrub secret-like env values (`*KEY*`, `*TOKEN*`, `*SECRET*`, `*PASSWORD*`) and `sk-*` bearer tokens before retaining lines in `HeadlessEventRing` or `summary`
+  - layer: L3
+  - depends_on: [TRM-016]
+  - owned_paths: targets/term/crates/zenterm-durable-job/src/headless_agent.rs, verify/gates/gate_trm_v183_zenpi_protocol.sh
+  - oracle: verify/gates/gate_trm_v183_zenpi_protocol.sh
+  - tier: T1
+  - budget: loc<700
+  - est_loc: 280
+  - estimate_basis: headless_agent.rs nested v2 event/response parsing, request IDs, wait_for_response & secret redaction (~190) + unit tests & gate (~90)
+  - capability: [term-pty-durable, zenpi-synergy-bento-dag]
+  - canon: [C-ZT-V183-SPEC]
 
 ## Decisions
 

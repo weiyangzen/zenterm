@@ -8,7 +8,7 @@
 //! zenterm-desktop                                   normal launch (extreme-scale defaults on)
 //! zenterm-desktop [--max-mounted-panes N] [--max-visible-tiles N]
 //!                 [--nofile-limit N] [--ring-bytes N]
-//! zenterm-desktop --probe latency|flood|stress|extreme-scale|hotcwd|security|ime
+//! zenterm-desktop --probe latency|flood|stress|extreme-scale|hotcwd|security|ime|zenpi-models
 //! zenterm-desktop --golden main --theme dark|light
 //! ```
 #![forbid(unsafe_code)]
