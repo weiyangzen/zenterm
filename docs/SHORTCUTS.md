@@ -38,7 +38,7 @@ A unit test on the encoder or the action asserts each row.
 | `⌘↑` / `⌘↓` | previous / next prompt | scroll to the OSC 133 / 16162 prompt mark | ARCHITECTURE_SPEC §5.2 |
 | `⇧Home` / `⇧End`, `⌘Home` / `⌘End` | scrollback top / bottom | view scroll, no bytes | WaveTerm `term-model.ts` (`Shift:Home`, `Cmd:Home`) |
 | `⌘=` (`⌘+`) / `⌘-` / `⌘0` | font larger / smaller / reset | per pane, persisted in `spec.meta["term:fontsize"]`, 8–32 pt | iTerm2; WaveTerm `term:fontsize` |
-| Linux `Ctrl+Shift+C` / `Ctrl+Shift+V` | copy / paste | clipboard actions | WaveTerm `term-model.ts` |
+| Linux `Ctrl+Shift+C` / `Ctrl+V` (`Ctrl+Shift+V`, `Shift+Insert`) | copy / paste | clipboard actions (`Ctrl+V` falls back to `0x16` when clipboard is empty or image-only) | WaveTerm `term-model.ts` |
 
 - The editing rows work the same in the primary and alternate screens, as in iTerm2 and
   WaveTerm.

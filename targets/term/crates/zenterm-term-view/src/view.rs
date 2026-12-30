@@ -76,7 +76,9 @@ pub fn init(cx: &mut App) {
         cx.bind_keys([
             KeyBinding::new("ctrl-shift-c", Copy, ctx),
             KeyBinding::new("cmd-c", Copy, ctx),
+            KeyBinding::new("ctrl-v", Paste, ctx),
             KeyBinding::new("ctrl-shift-v", Paste, ctx),
+            KeyBinding::new("shift-insert", Paste, ctx),
             KeyBinding::new("cmd-v", Paste, ctx),
             KeyBinding::new("ctrl-shift-f", Find, ctx),
             KeyBinding::new("cmd-f", Find, ctx),
@@ -198,6 +200,19 @@ const FLOOD_FRAME: Duration = Duration::from_millis(25);
 /// Settle pause between bracketed paste end (`\x1b[201~`) and trailing `\r` for `InjectInput`
 /// so TUIs (`codex`, `claude`, `omp`) reliably finish reading the pasted prompt before submit.
 const INJECT_ENTER_DELAY: Duration = Duration::from_millis(30);
+
+/// Read the platform clipboard, falling back to the X11/Wayland primary selection on Linux
+/// when the regular clipboard selection is empty (or fails to yield content).
+fn read_platform_clipboard(cx: &App) -> Option<ClipboardItem> {
+    if let Some(item) = cx.read_from_clipboard() {
+        return Some(item);
+    }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    if let Some(item) = cx.read_from_primary() {
+        return Some(item);
+    }
+    None
+}
 
 /// How long to hold back the repaint for new output: zero normally; while a flood streams
 /// in (at least [`FLOOD_BYTES`] parsed since the last paint at `last_paint`), until
@@ -1558,7 +1573,14 @@ impl TermBlockView {
             Some(PaneKey::Prompt(dir)) => self.jump_prompt(dir, cx),
             Some(PaneKey::Zoom(z)) => self.zoom_font(z, cx),
             Some(PaneKey::Copy) => self.copy(&Copy, window, cx),
-            Some(PaneKey::Paste) => self.paste(&Paste, window, cx),
+            Some(PaneKey::Paste) => {
+                let raw_ctrl_v = k.modifiers.control
+                    && !k.modifiers.shift
+                    && !k.modifiers.alt
+                    && !k.modifiers.platform
+                    && k.key.eq_ignore_ascii_case("v");
+                self.paste_with_fallback(raw_ctrl_v, window, cx);
+            }
             None => return,
         }
         cx.stop_propagation();
@@ -1629,15 +1651,31 @@ impl TermBlockView {
         if let Some(text) = self.io.terminal().lock().term().selection_to_string()
             && !text.is_empty()
         {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
+            let item = ClipboardItem::new_string(text);
+            cx.write_to_clipboard(item.clone());
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            cx.write_to_primary(item);
         }
     }
 
     pub(crate) fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
+        self.paste_with_fallback(false, window, cx);
+    }
+
+    fn paste_with_fallback(
+        &mut self,
+        forward_raw_ctrl_v_if_empty: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.session.pending_paste().is_some() || self.link_confirm.is_some() {
             return;
         }
-        let Some(item) = cx.read_from_clipboard() else {
+        let item = read_platform_clipboard(cx);
+        let Some(item) = item else {
+            if forward_raw_ctrl_v_if_empty && !self.search.is_open() {
+                self.write_user_input(vec![0x16], window, cx);
+            }
             return;
         };
         if let Some(text) = item.text().filter(|s| !s.is_empty()) {
@@ -1661,10 +1699,16 @@ impl TermBlockView {
                 let t = self.io.terminal().lock();
                 (t.mode_bracketed_paste(), t.mode_alt_screen())
             };
-            if self.session.should_forward_clipboard_image(bracketed, alt_screen) {
+            if forward_raw_ctrl_v_if_empty
+                || self.session.should_forward_clipboard_image(bracketed, alt_screen)
+            {
                 self.preedit.clear();
                 self.write_user_input(vec![0x16], window, cx);
             }
+            return;
+        }
+        if forward_raw_ctrl_v_if_empty && !self.search.is_open() {
+            self.write_user_input(vec![0x16], window, cx);
         }
     }
 
@@ -1808,6 +1852,19 @@ impl TermBlockView {
                 sgr,
             ) {
                 self.io.write(bytes);
+            }
+            return;
+        }
+        if ev.button == MouseButton::Middle {
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            if let Some(text) = cx
+                .read_from_primary()
+                .or_else(|| cx.read_from_clipboard())
+                .and_then(|item| item.text())
+                .filter(|s| !s.is_empty())
+            {
+                self.preedit.clear();
+                self.paste_text_in(&text, Some(window), cx);
             }
             return;
         }

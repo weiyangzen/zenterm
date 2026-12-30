@@ -97,22 +97,23 @@ pub enum PaneKey {
     Prompt(PromptDir),
     /// Change the pane font size.
     Zoom(Zoom),
-    /// Copy the selection (Linux `Ctrl+Shift+C`).
+    /// Copy the selection (Linux/Windows `Ctrl+Shift+C`).
     Copy,
-    /// Paste the clipboard (Linux `Ctrl+Shift+V`).
+    /// Paste the clipboard (Linux/Windows `Ctrl+V`, `Ctrl+Shift+V`, `Shift+Insert`).
     Paste,
 }
 
 /// Classify `k` for the pane, or `None` to let it continue to bindings / text input.
 ///
-/// See [`classify`]; the non-macOS `Ctrl` / `Ctrl+Shift` pane chords apply on Linux and Windows.
+/// See [`classify`]; the non-macOS `Ctrl` / `Ctrl+Shift` / `Shift+Insert` pane chords apply on
+/// Linux and Windows.
 pub fn pane_key(k: &Keystroke, modes: KeyModes) -> Option<PaneKey> {
     classify(k, modes, !cfg!(target_os = "macos"))
 }
 
-/// [`pane_key`] with the platform made explicit (`non_macos` enables `Ctrl+Shift+C/V`,
-/// `Ctrl+Shift+Up/Down`, and `Ctrl+=`/`Ctrl++`/`Ctrl+-`/`Ctrl+0` while leaving bare
-/// `Ctrl+<letter>` sequences untouched for the PTY).
+/// [`pane_key`] with the platform made explicit (`non_macos` enables `Ctrl+V`, `Ctrl+Shift+C/V`,
+/// `Shift+Insert`, `Ctrl+Shift+Up/Down`, and `Ctrl+=`/`Ctrl++`/`Ctrl+-`/`Ctrl+0` while leaving
+/// other bare `Ctrl+<letter>` sequences such as `Ctrl+C`/`Ctrl+D` untouched for the PTY).
 ///
 /// * `Cmd` chords: `⌘←/→` line start/end, `⌘⌫` kill to line start, `⌘⌦` kill to line end,
 ///   `⌘↑/↓` prompt jumps, `⌘Home/End` scrollback, `⌘=`/`⌘+`/`⌘-`/`⌘0` zoom. Every other
@@ -167,6 +168,7 @@ pub fn classify(k: &Keystroke, modes: KeyModes, non_macos: bool) -> Option<PaneK
             "enter" => return bytes(b"\n"),
             "home" => return Some(PaneKey::Scroll(ScrollTo::Top)),
             "end" => return Some(PaneKey::Scroll(ScrollTo::Bottom)),
+            "insert" if non_macos => return Some(PaneKey::Paste),
             _ => {}
         }
     }
@@ -187,6 +189,8 @@ pub fn classify(k: &Keystroke, modes: KeyModes, non_macos: bool) -> Option<PaneK
             if key == "down" {
                 return Some(PaneKey::Prompt(PromptDir::Next));
             }
+        } else if key.eq_ignore_ascii_case("v") {
+            return Some(PaneKey::Paste);
         } else if key == "-" {
             return Some(PaneKey::Zoom(Zoom::Out));
         } else if key == "0" {
@@ -412,8 +416,11 @@ mod tests {
         let m = KeyModes::default();
         assert_eq!(classify(&ks("ctrl-shift-c"), m, true), Some(PaneKey::Copy));
         assert_eq!(classify(&ks("ctrl-shift-v"), m, true), Some(PaneKey::Paste));
-        // macOS: Ctrl+Shift+C stays a control byte for the shell.
+        assert_eq!(classify(&ks("ctrl-v"), m, true), Some(PaneKey::Paste));
+        assert_eq!(classify(&ks("shift-insert"), m, true), Some(PaneKey::Paste));
+        // macOS: Ctrl+Shift+C and Ctrl+V stay control bytes for the shell (`Cmd+V` pastes).
         assert_eq!(classify(&ks("ctrl-shift-c"), m, false), bytes(&[0x03]));
+        assert_eq!(classify(&ks("ctrl-v"), m, false), bytes(&[0x16]));
         assert_eq!(
             classify(&ks("ctrl-c"), m, true),
             bytes(&[0x03]),
