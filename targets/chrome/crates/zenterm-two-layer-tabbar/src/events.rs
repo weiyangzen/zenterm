@@ -61,6 +61,13 @@ pub enum TabBarEvent {
     TogglePinTab(TabId),
     /// Non-destructively push a non-Main Layer-2 PAGE to the end of the strip (`CHR-025`).
     SendTabToBack(TabId),
+    /// Move a Layer-2 PAGE into another Layer-1 TAB (via drag-and-drop or Import PAGE ID).
+    MoveTabToWorkspace {
+        /// PAGE being moved.
+        tab: TabId,
+        /// Destination Layer-1 TAB.
+        workspace: WorkspaceId,
+    },
     /// Right-click: the host shows its context menu (Rename…, Environment…, Close).
     ContextMenu {
         /// Target.
@@ -228,6 +235,10 @@ pub fn apply_event(model: &mut WorkspaceModel, ev: &TabBarEvent) -> anyhow::Resu
         }
         TabBarEvent::SendTabToBack(id) => {
             model.send_tab_to_back(id)?;
+            Applied::Done
+        }
+        TabBarEvent::MoveTabToWorkspace { tab, workspace } => {
+            model.move_tab_to_workspace(tab, workspace)?;
             Applied::Done
         }
         TabBarEvent::OpenFolder

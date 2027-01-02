@@ -331,6 +331,8 @@ impl WindowShell {
             title,
             icon: kind_icon,
         };
+        let blk_ctx = p.block.clone();
+        let gnum_ctx = p.grid_num;
         div()
             .id(SharedString::from(format!("hdr-{id}")))
             .h(px(g.pane_header_height - g.hairline))
@@ -347,7 +349,20 @@ impl WindowShell {
             .font_family(ty.ui_family.clone())
             .text_size(px(ty.ui_size_small))
             .when(!p.overlay, |d| {
-                d.on_drag(drag, move |pane, offset, _window, cx| {
+                d.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.open_pane_context_menu(
+                            blk_ctx.clone(),
+                            gnum_ctx,
+                            f32::from(ev.position.x),
+                            f32::from(ev.position.y),
+                            cx,
+                        );
+                    }),
+                )
+                .on_drag(drag, move |pane, offset, _window, cx| {
                     let colors = ghost_colors.clone();
                     let font = ghost_font.clone();
                     let pane = pane.clone();

@@ -310,6 +310,156 @@ impl WorkspaceModel {
         self.apply_tab_order(wi, ws, order.to_vec())
     }
 
+    /// Move an entire Layer-2 PAGE (`tab`) from its current Layer-1 TAB into `dest_ws`,
+    /// preserving its `TabId`, layout, blocks, and live durable PTYs with zero restart.
+    /// Refuses moving the sole remaining PAGE out of its source TAB.
+    pub fn move_tab_to_workspace(
+        &mut self,
+        tab: &TabId,
+        dest_ws: &WorkspaceId,
+    ) -> anyhow::Result<crate::MoveTabOutcome> {
+        let (src_wi, src_ti) = self.locate_tab(tab)?;
+        let dst_wi = self.index_of(dest_ws)?;
+        self.ensure_loaded_idx(dst_wi)?;
+        let src_ws_id = self.entries[src_wi].ws_id();
+
+        if src_wi == dst_wi {
+            let title = self.entries[src_wi]
+                .tabs
+                .lock()
+                .expect("entry tabs lock")
+                .as_ref()
+                .expect("loaded")[src_ti]
+                .title
+                .clone();
+            return Ok(crate::MoveTabOutcome {
+                tab_id: tab.clone(),
+                from_ws: src_ws_id,
+                to_ws: dest_ws.clone(),
+                title,
+                moved: false,
+            });
+        }
+
+        let src_len = self.entries[src_wi]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_ref()
+            .expect("loaded")
+            .len();
+        if src_len <= 1 {
+            anyhow::bail!("cannot move the sole remaining PAGE out of its TAB");
+        }
+        self.check_tab_room(dst_wi)?;
+
+        let mut moving = self.entries[src_wi]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_ref()
+            .expect("loaded")[src_ti]
+            .clone();
+
+        // Ensure unique title within destination TAB.
+        let dst_titles: HashSet<String> = self.entries[dst_wi]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_ref()
+            .expect("loaded")
+            .iter()
+            .map(|t| t.title.clone())
+            .collect();
+        let mut final_title = moving.title.clone();
+        if dst_titles.contains(&final_title) {
+            let base = final_title.clone();
+            for n in 2..=999 {
+                let suffix = format!(" #{n}");
+                let budget = TAB_TITLE_MAX_CHARS.saturating_sub(suffix.chars().count()).max(4);
+                let trimmed: String = base.chars().take(budget).collect();
+                let cand = format!("{}{suffix}", trimmed.trim_end());
+                if !dst_titles.contains(&cand) {
+                    final_title = cand;
+                    break;
+                }
+            }
+        }
+        let title_changed = final_title != moving.title;
+        moving.workspace_id = dest_ws.clone();
+        moving.title = final_title.clone();
+
+        // 1. Atomically reassign workspace ownership in SQLite first (preserves blocks/layouts/jobs).
+        if !self.store.move_tab_to_workspace(tab, dest_ws)? {
+            return Err(ModelError::UnknownTab(tab.clone()).into());
+        }
+        if title_changed {
+            self.store.put_tab(&moving)?;
+            moving.version += 1;
+        }
+
+        // 2. Update source workspace (`tab_order` & `active_tab`).
+        let mut src_ws = self.entries[src_wi].ws_clone();
+        src_ws.tab_order.retain(|t| t != tab);
+        if src_ws.active_tab.as_ref() == Some(tab) || src_ws.active_tab.is_none() {
+            let next = src_ti.min(src_ws.tab_order.len().saturating_sub(1));
+            src_ws.active_tab = src_ws.tab_order.get(next).cloned();
+        }
+        self.persist_ws(&mut src_ws)?;
+
+        // 3. Insert into destination workspace obeying `[pinned] ++ [normal]` tier order.
+        let insert_idx = {
+            let guard = self.entries[dst_wi].tabs.lock().expect("entry tabs lock");
+            let tabs = guard.as_ref().expect("loaded");
+            if moving.is_pinned() {
+                tabs.iter().filter(|t| t.is_pinned()).count()
+            } else {
+                tabs.len()
+            }
+        };
+        let mut dst_ws = self.entries[dst_wi].ws_clone();
+        dst_ws.tab_order.retain(|t| t != tab);
+        let clamped_idx = insert_idx.min(dst_ws.tab_order.len());
+        dst_ws.tab_order.insert(clamped_idx, tab.clone());
+        dst_ws.active_tab = Some(tab.clone());
+        self.persist_ws(&mut dst_ws)?;
+
+        // 4. Commit in-memory entries & renumber both workspaces.
+        *self.entries[src_wi].ws.lock().expect("entry ws lock") = src_ws;
+        self.entries[src_wi]
+            .tabs
+            .lock()
+            .expect("entry tabs lock")
+            .as_mut()
+            .expect("loaded")
+            .remove(src_ti);
+        *self.entries[dst_wi].ws.lock().expect("entry ws lock") = dst_ws;
+        {
+            let mut guard = self.entries[dst_wi].tabs.lock().expect("entry tabs lock");
+            let dst_tabs = guard.as_mut().expect("loaded");
+            let idx = clamped_idx.min(dst_tabs.len());
+            dst_tabs.insert(idx, moving);
+        }
+        self.tab_to_ws.insert(tab.clone(), dest_ws.clone());
+        self.renumber_tabs(src_wi)?;
+        self.renumber_tabs(dst_wi)?;
+
+        // Activate destination workspace so the moved PAGE is immediately visible.
+        let _ = self.activate(dest_ws);
+        self.events.push(Ev::TabActivated {
+            workspace: dest_ws.clone(),
+            tab: tab.clone(),
+        });
+
+        Ok(crate::MoveTabOutcome {
+            tab_id: tab.clone(),
+            from_ws: src_ws_id,
+            to_ws: dest_ws.clone(),
+            title: final_title,
+            moved: true,
+        })
+    }
+
     fn apply_tab_order(&mut self, wi: usize, ws: &WorkspaceId, order: Vec<TabId>) -> anyhow::Result<()> {
         let unchanged = {
             let guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
@@ -887,5 +1037,40 @@ mod tests {
             err.downcast_ref::<ModelError>(),
             Some(ModelError::RemoteUnsupported(_))
         ));
+    }
+
+    #[test]
+    fn move_tab_to_workspace_preserves_id_handles_duplicate_title_and_guards_sole_page() {
+        let d1 = tempfile::tempdir().unwrap();
+        let d2 = tempfile::tempdir().unwrap();
+        let (store, mut m, ws1) = open(d1.path());
+        let OpenOutcome::Opened(ws2) = m.open_folder(d2.path(), ConnectionRef::Local).unwrap() else {
+            panic!()
+        };
+        // Sole page in ws1 cannot be moved out.
+        let sole = m.tabs(&ws1)[0].id.clone();
+        assert!(m.move_tab_to_workspace(&sole, &ws2).is_err());
+
+        // Add a second page in ws1 with the same title as ws2's existing page ("main").
+        let p2 = m.new_term_tab(&ws1).unwrap();
+        m.rename_tab(&p2, "shared").unwrap();
+        let ws2_dup = m.new_term_tab(&ws2).unwrap();
+        m.rename_tab(&ws2_dup, "shared").unwrap();
+
+        let out = m.move_tab_to_workspace(&p2, &ws2).expect("move page");
+        assert!(out.moved);
+        assert_eq!(out.tab_id, p2);
+        assert_eq!(out.from_ws, ws1);
+        assert_eq!(out.to_ws, ws2);
+        assert_eq!(out.title, "shared #2");
+        assert_eq!(m.workspace_of_tab(&p2), Some(ws2.clone()));
+        assert_eq!(m.tabs(&ws1).len(), 1);
+        assert_eq!(m.tabs(&ws2).len(), 3);
+
+        // Persisted cleanly across reload.
+        let m2 = WorkspaceModel::load(store).unwrap();
+        assert_eq!(m2.tabs(&ws1).len(), 1);
+        assert_eq!(m2.tabs(&ws2).len(), 3);
+        assert!(m2.tabs(&ws2).iter().any(|t| t.id == p2 && t.title == "shared #2"));
     }
 }

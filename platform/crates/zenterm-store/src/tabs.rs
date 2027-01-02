@@ -148,6 +148,35 @@ impl Store {
         })
     }
 
+    /// Atomically reassign `id` to `target_ws` in one SQLite write transaction, preserving
+    /// its `TabId`, layout, blocks, and attached durable jobs. Returns `Ok(true)` if the tab
+    /// exists (no-op if already in `target_ws`), `Ok(false)` if no such tab exists, or
+    /// `Err(StoreError::MissingParent)` if `target_ws` does not exist.
+    pub fn move_tab_to_workspace(&self, id: &TabId, target_ws: &WorkspaceId) -> Result<bool> {
+        self.write(|tx| {
+            let target_exists: Option<i64> = tx
+                .prepare_cached("SELECT 1 FROM workspaces WHERE id = ?1")?
+                .query_row([target_ws.as_str()], |r| r.get(0))
+                .optional()?;
+            if target_exists.is_none() {
+                return Err(crate::StoreError::MissingParent);
+            }
+            let current_ws: Option<String> = tx
+                .prepare_cached("SELECT workspace_id FROM tabs WHERE id = ?1")?
+                .query_row([id.as_str()], |r| r.get(0))
+                .optional()?;
+            let Some(cur) = current_ws else {
+                return Ok(false);
+            };
+            if cur == target_ws.as_str() {
+                return Ok(true);
+            }
+            tx.prepare_cached("UPDATE tabs SET workspace_id = ?1, version = version + 1 WHERE id = ?2")?
+                .execute(params![target_ws.as_str(), id.as_str()])?;
+            Ok(true)
+        })
+    }
+
     /// Delete a tab; its layout and blocks cascade, its jobs are detached, and it
     /// is removed from the owning workspace's `tab_order` / `active_tab`.
     pub fn delete_tab(&self, id: &TabId) -> Result<()> {
@@ -286,5 +315,25 @@ mod tests {
         let got = s.get_layout(&t.id).unwrap().unwrap();
         assert_eq!(got.tree, l.tree);
         assert_eq!(got.version, 2);
+    }
+
+    #[test]
+    fn move_tab_to_workspace_preserves_layout_and_validates_target() {
+        let (s, w1) = setup();
+        let w2 = Workspace::new("/r2", ConnectionRef::Local, AccentToken::Cobalt);
+        s.put_workspace(&w2).unwrap();
+        let t = Tab::new(w1.id.clone(), TabKind::TermTab, "page-a", "/r");
+        s.put_tab(&t).unwrap();
+        let l = LayoutRecord::new(t.id.clone(), serde_json::json!({"root": {"leaf": "blk-1"}}));
+        s.put_layout(&l).unwrap();
+
+        assert!(matches!(
+            s.move_tab_to_workspace(&t.id, &WorkspaceId::new("ws-missing")),
+            Err(StoreError::MissingParent)
+        ));
+        assert!(s.move_tab_to_workspace(&t.id, &w2.id).unwrap());
+        let got = s.get_tab(&t.id).unwrap().unwrap();
+        assert_eq!(got.workspace_id, w2.id);
+        assert_eq!(s.get_layout(&t.id).unwrap().unwrap().tree, l.tree);
     }
 }

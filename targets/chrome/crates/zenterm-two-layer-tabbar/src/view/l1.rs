@@ -250,6 +250,7 @@ impl TwoLayerTabBar {
         };
 
         let content = frame.content;
+        let l1_vp_bounds = std::rc::Rc::clone(&self.l1_vp_bounds);
         let viewport = div()
             .id("l1-viewport")
             .absolute()
@@ -259,6 +260,14 @@ impl TwoLayerTabBar {
             .h(px(sm.row_h))
             .overflow_hidden()
             .occlude()
+            .child(
+                canvas(
+                    move |b, _, _| l1_vp_bounds.set(Some(b)),
+                    |_, _, _, _| (),
+                )
+                .absolute()
+                .size_full(),
+            )
             .on_scroll_wheel(cx.listener(move |this, ev: &ScrollWheelEvent, _, cx| {
                 let d = ev.delta.pixel_delta(px(20.0));
                 let (dx, dy) = (f32::from(d.x), f32::from(d.y));
@@ -510,7 +519,14 @@ impl TwoLayerTabBar {
             .w(px(w))
             .h(px(sm.tab_h))
             .cursor_default();
-        if is_active {
+        let is_drop_target = self.l1_drop_target.as_ref() == Some(&card.id);
+        if is_drop_target {
+            el = el
+                .bg(p.hover)
+                .border_2()
+                .border_color(p.accent)
+                .rounded(px(m.radius));
+        } else if is_active {
             let (r, flare, fill, outline, top) = (m.radius, m.flare, p.l2, p.hairline_strong, accent);
             let body_h = sm.row_h - sm.tab_top;
             el = el.child(

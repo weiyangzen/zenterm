@@ -1223,36 +1223,89 @@ impl ShellCore {
             anyhow::bail!("grid number must be >= 1");
         }
         let target_tab = self.active_tab_id().context("no active tab")?;
-        if !self.tabs.contains_key(&target_tab) {
-            let _ = self.ensure_tab_by_id(&target_tab)?;
+        self.move_grid_to_tab(&format!("#{grid_num}"), &target_tab)
+    }
+
+    /// Move a grid identified by `#N`, `N`, or `blk-...` from ANY PAGE/TAB into `target_tab`
+    /// with ZERO PTY restart. Preserves `BlockId`, `grid:num`, `grid:pinned`, and durable job;
+    /// auto-unminimizes if minimized, applies 60/40 layout if appropriate, and closes an empty
+    /// source PAGE when another PAGE exists in its TAB.
+    pub fn move_grid_to_tab(
+        &mut self,
+        grid_ref: &str,
+        target_tab: &TabId,
+    ) -> anyhow::Result<CallGridOutcome> {
+        let trimmed = grid_ref.trim();
+        if trimmed.is_empty() {
+            anyhow::bail!("grid ID cannot be empty");
         }
-        // Locate matching block across hydrated tabs first, then SQLite (hibernated tabs).
-        let mut found_block = self
-            .tabs
-            .values()
-            .flat_map(|p| p.specs.values())
-            .find(|s| s.grid_num() == Some(grid_num))
-            .map(|s| s.block_id.clone());
-        if found_block.is_none() {
-            for row in self.model.store().list_all_blocks()? {
-                if row.grid_num() == Some(grid_num) && self.model.workspace_of_tab(&row.tab_id).is_some() {
-                    found_block = Some(row.id);
-                    break;
+        if !self.tabs.contains_key(target_tab) {
+            let _ = self.ensure_tab_by_id(target_tab)?;
+        }
+
+        let parsed_num: Option<u32> = trimmed
+            .strip_prefix('#')
+            .unwrap_or(trimmed)
+            .parse::<u32>()
+            .ok()
+            .filter(|&n| n > 0);
+
+        let mut found_block: Option<BlockId> = None;
+        if let Some(num) = parsed_num {
+            found_block = self
+                .tabs
+                .values()
+                .flat_map(|p| p.specs.values())
+                .find(|s| s.grid_num() == Some(num))
+                .map(|s| s.block_id.clone());
+            if found_block.is_none() {
+                for row in self.model.store().list_all_blocks()? {
+                    if row.grid_num() == Some(num) && self.model.workspace_of_tab(&row.tab_id).is_some() {
+                        found_block = Some(row.id);
+                        break;
+                    }
+                }
+            }
+        } else {
+            let needle = BlockId::new(trimmed.to_owned());
+            if self.tabs.values().any(|p| p.specs.contains_key(&needle)) {
+                found_block = Some(needle);
+            } else if let Some(row) = self.model.store().get_block(&needle)?
+                && self.model.workspace_of_tab(&row.tab_id).is_some()
+            {
+                found_block = Some(row.id);
+            } else {
+                // Allow unique prefix match on `blk-...` for convenient pasting.
+                let mut matches: Vec<BlockId> = self
+                    .model
+                    .store()
+                    .list_all_blocks()?
+                    .into_iter()
+                    .filter(|r| {
+                        r.id.as_str().starts_with(trimmed)
+                            && self.model.workspace_of_tab(&r.tab_id).is_some()
+                    })
+                    .map(|r| r.id)
+                    .collect();
+                if matches.len() == 1 {
+                    found_block = matches.pop();
                 }
             }
         }
-        let block_id = found_block.with_context(|| format!("grid #{grid_num} not found"))?;
+
+        let block_id = found_block.with_context(|| format!("grid {trimmed:?} not found"))?;
         let source_tab = self
             .ensure_block_loaded(&block_id)
-            .with_context(|| format!("source tab for grid #{grid_num} not found"))?;
+            .with_context(|| format!("source tab for grid {trimmed:?} not found"))?;
+        let grid_num = self.block_grid_num(&block_id).unwrap_or(0);
 
-        if source_tab == target_tab {
+        if &source_tab == target_tab {
             let was_min = self
                 .tabs
-                .get(&target_tab)
+                .get(target_tab)
                 .is_some_and(|p| p.layout.is_minimized(&block_id));
             if was_min {
-                self.apply(&target_tab, &LayoutAction::Restore { block: block_id.clone() })?;
+                self.apply(target_tab, &LayoutAction::Restore { block: block_id.clone() })?;
             } else {
                 self.focus(&block_id)?;
             }
@@ -1260,7 +1313,7 @@ impl ShellCore {
                 block_id,
                 grid_num,
                 from_tab: source_tab,
-                to_tab: target_tab,
+                to_tab: target_tab.clone(),
                 moved: false,
                 restored_from_minimized: was_min,
             });
@@ -1275,11 +1328,11 @@ impl ShellCore {
             .get(&source_tab)
             .and_then(|p| p.specs.get(&block_id))
             .cloned()
-            .with_context(|| format!("missing spec for grid #{grid_num}"))?;
+            .with_context(|| format!("missing spec for grid {trimmed:?}"))?;
 
         // 1. Reassign ownership in SQLite atomically first (validates FK).
-        if !self.model.store().move_block_to_tab(&block_id, &target_tab)? {
-            anyhow::bail!("grid #{grid_num} no longer exists in store");
+        if !self.model.store().move_block_to_tab(&block_id, target_tab)? {
+            anyhow::bail!("grid {trimmed:?} no longer exists in store");
         }
         // 2. Detach from source PAGE layout & persist source layout.
         self.apply(
@@ -1291,17 +1344,19 @@ impl ShellCore {
         if let Some(src) = self.tabs.get_mut(&source_tab) {
             src.specs.remove(&block_id);
         }
-        // 3. Insert into active PAGE layout & update reverse index.
-        if let Some(dst) = self.tabs.get_mut(&target_tab) {
+        // 3. Insert into target PAGE layout & update reverse index.
+        if let Some(dst) = self.tabs.get_mut(target_tab) {
             dst.specs.insert(block_id.clone(), spec);
         }
         self.block_to_tab.insert(block_id.clone(), target_tab.clone());
         self.apply(
-            &target_tab,
+            target_tab,
             &LayoutAction::Place {
                 block: block_id.clone(),
             },
         )?;
+        let _ = self.maybe_apply_main_side_layout(target_tab);
+        let _ = self.apply(target_tab, &LayoutAction::Focus { block: block_id.clone() });
         self.bus.set_context(self.active_context());
         self.bus.set_focus(Some(block_id.clone()));
 
@@ -1309,10 +1364,46 @@ impl ShellCore {
             block_id,
             grid_num,
             from_tab: source_tab,
-            to_tab: target_tab,
+            to_tab: target_tab.clone(),
             moved: true,
             restored_from_minimized: was_min,
         })
+    }
+
+    /// Move an entire Layer-2 PAGE (`tab_id`, or unique prefix of `tab-...`) into `dest_ws`
+    /// with ZERO PTY restart. Keeps all hydrated panes and durable jobs attached in place.
+    pub fn move_page_to_workspace(
+        &mut self,
+        tab_ref: &str,
+        dest_ws: &WorkspaceId,
+    ) -> anyhow::Result<zenterm_workspace_model::MoveTabOutcome> {
+        let trimmed = tab_ref.trim();
+        if trimmed.is_empty() {
+            anyhow::bail!("PAGE ID cannot be empty");
+        }
+        let mut resolved: Option<TabId> = None;
+        let exact = TabId::new(trimmed.to_owned());
+        if self.model.workspace_of_tab(&exact).is_some() {
+            resolved = Some(exact);
+        } else {
+            let mut prefix_matches = Vec::new();
+            for ws in self.model.workspaces() {
+                for t in self.model.tabs(&ws.id) {
+                    if t.id.as_str().starts_with(trimmed) {
+                        prefix_matches.push(t.id);
+                    }
+                }
+            }
+            if prefix_matches.len() == 1 {
+                resolved = prefix_matches.pop();
+            }
+        }
+        let tab_id = resolved.with_context(|| format!("PAGE {trimmed:?} not found"))?;
+        let out = self.model.move_tab_to_workspace(&tab_id, dest_ws)?;
+        let _ = self.ensure_tab_by_id(&out.tab_id);
+        self.bus.set_context(self.active_context());
+        self.bus.set_focus(self.focused());
+        Ok(out)
     }
 
     /// Override the bounded in-memory cached tab limit (`>= 1`).
@@ -2835,5 +2926,49 @@ mod tests {
         assert!(!out2.created);
         assert_eq!(out2.block_id, out.block_id);
         assert_eq!(f.core.panes(&tab).unwrap().layout.blocks().len(), 2);
+    }
+
+    #[test]
+    fn move_grid_to_tab_by_num_or_block_id_and_move_page_to_workspace() {
+        let mut f = fixture(2);
+        let wss = f.core.model().workspaces();
+        let ws0 = wss[0].id.clone();
+        let ws1 = wss[1].id.clone();
+
+        f.core.model_mut().activate(&ws0).unwrap();
+        f.core.refresh().unwrap();
+        let page_a = f.core.active_tab_id().unwrap();
+        let blk_a = f.core.focused().unwrap();
+        let gnum_a = f.core.block_grid_num(&blk_a).unwrap();
+
+        let _page_b = f.core.model_mut().new_term_tab(&ws0).unwrap();
+        f.core.refresh().unwrap();
+        let blk_b = f.core.focused().unwrap();
+
+        // Move grid from page_b into page_a by BlockId string.
+        let mv1 = f.core.move_grid_to_tab(blk_b.as_str(), &page_a).expect("move by block id");
+        assert!(mv1.moved);
+        assert_eq!(mv1.to_tab, page_a);
+        assert_eq!(f.core.tab_of(&blk_b), Some(page_a.clone()));
+        assert_eq!(f.core.panes(&page_a).unwrap().layout.blocks().len(), 2);
+
+        // Move grid back out into a new page_c by `#N` grid number.
+        let page_c = f.core.model_mut().new_term_tab(&ws0).unwrap();
+        f.core.refresh().unwrap();
+        let mv2 = f
+            .core
+            .move_grid_to_tab(&format!("#{gnum_a}"), &page_c)
+            .expect("move by #N");
+        assert!(mv2.moved);
+        assert_eq!(mv2.block_id, blk_a);
+        assert_eq!(f.core.tab_of(&blk_a), Some(page_c.clone()));
+
+        // Move entire page_c (with blk_a intact) from ws0 into ws1!
+        let pm = f.core.move_page_to_workspace(page_c.as_str(), &ws1).expect("move page");
+        assert!(pm.moved);
+        assert_eq!(pm.tab_id, page_c);
+        assert_eq!(pm.to_ws, ws1);
+        assert_eq!(f.core.model().workspace_of_tab(&page_c), Some(ws1.clone()));
+        assert_eq!(f.core.tab_of(&blk_a), Some(page_c));
     }
 }

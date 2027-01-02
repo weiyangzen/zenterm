@@ -31,7 +31,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use strip::StripState;
 use text::TextCache;
-use zenterm_view_api::DesignTokens;
+use zenterm_view_api::{DesignTokens, TabId, WorkspaceId};
 
 /// Which strip a gesture belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +82,13 @@ pub struct TwoLayerTabBar {
     /// Committed-order geometry of the last frame (drop targets on release).
     l1_slots: Vec<TabGeom>,
     l2_slots: Vec<TabGeom>,
+    /// Last painted window bounds of Layer-1 & Layer-2 viewports for cross-layer drag hit-testing.
+    pub(super) l1_vp_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pub(super) l2_vp_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Highlighted Layer-1 TAB while dragging a Layer-2 PAGE upward onto another TAB.
+    pub(super) l1_drop_target: Option<WorkspaceId>,
+    /// Highlighted Layer-2 PAGE while dragging a Grid pane onto another PAGE.
+    pub(super) l2_drop_target: Option<TabId>,
     /// Optional callback triggered by the leading `≡` app-menu button on non-macOS platforms.
     pub(super) on_app_menu: Option<AppMenuCallback>,
 }
@@ -143,6 +150,10 @@ impl TwoLayerTabBar {
             hover_enabled: true,
             l1_slots: Vec::new(),
             l2_slots: Vec::new(),
+            l1_vp_bounds: Rc::new(Cell::new(None)),
+            l2_vp_bounds: Rc::new(Cell::new(None)),
+            l1_drop_target: None,
+            l2_drop_target: None,
             on_app_menu: None,
         }
     }
@@ -179,6 +190,44 @@ impl TwoLayerTabBar {
     /// Current snapshot.
     pub fn snapshot(&self) -> &TabBarSnapshot {
         &self.snapshot
+    }
+
+    /// Hit-test a window point against the Layer-2 PAGE strip (for dragging a Grid onto another PAGE).
+    pub fn l2_tab_at(&self, pos: Point<Pixels>) -> Option<TabId> {
+        let b = self.l2_vp_bounds.get()?;
+        if !b.contains(&pos) {
+            return None;
+        }
+        let local_x = f32::from(pos.x - b.origin.x) - self.metrics.flare + self.l2.scroll;
+        for (i, slot) in self.l2_slots.iter().enumerate() {
+            if local_x >= slot.x && local_x <= slot.right() {
+                return self.snapshot.tabs.get(i).map(|t| t.id.clone());
+            }
+        }
+        None
+    }
+
+    /// Hit-test a window point against the Layer-1 TAB strip (for dragging a PAGE onto another TAB).
+    pub fn l1_workspace_at(&self, pos: Point<Pixels>) -> Option<WorkspaceId> {
+        let b = self.l1_vp_bounds.get()?;
+        if !b.contains(&pos) {
+            return None;
+        }
+        let local_x = f32::from(pos.x - b.origin.x) - self.metrics.flare + self.l1.scroll;
+        for (i, slot) in self.l1_slots.iter().enumerate() {
+            if local_x >= slot.x && local_x <= slot.right() {
+                return self.snapshot.workspaces.get(i).map(|w| w.id.clone());
+            }
+        }
+        None
+    }
+
+    /// Highlight (or clear) a Layer-2 PAGE drop target during an external Grid drag.
+    pub fn set_external_l2_drop_target(&mut self, target: Option<TabId>, cx: &mut Context<Self>) {
+        if self.l2_drop_target != target {
+            self.l2_drop_target = target;
+            cx.notify();
+        }
     }
 
     /// `true` while an inline Layer-1 or Layer-2 rename editor is open (`CHR-019`).
@@ -631,6 +680,9 @@ impl TwoLayerTabBar {
     /// nothing is reordered. Returns `false` when no drag is in progress.
     pub fn cancel_drag(&mut self, cx: &mut Context<Self>) -> bool {
         let mut cancelled = false;
+        if self.l1_drop_target.take().is_some() {
+            cancelled = true;
+        }
         for strip in [&mut self.l1, &mut self.l2] {
             if strip.press.as_ref().is_some_and(|p| p.dragging) {
                 strip.cancel();
@@ -645,9 +697,10 @@ impl TwoLayerTabBar {
 
     /// `true` while a TAB or PAGE is being dragged.
     pub fn is_dragging(&self) -> bool {
-        [&self.l1, &self.l2]
-            .iter()
-            .any(|s| s.press.as_ref().is_some_and(|p| p.dragging))
+        self.l1_drop_target.is_some()
+            || [&self.l1, &self.l2]
+                .iter()
+                .any(|s| s.press.as_ref().is_some_and(|p| p.dragging))
     }
 
     fn on_drag_move(&mut self, layer: Layer, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
@@ -661,6 +714,25 @@ impl TwoLayerTabBar {
         let threshold = self.metrics.drag_threshold;
         let x = f32::from(ev.position.x);
         let y = f32::from(ev.position.y);
+        // Cross-layer drag: dragging a Layer-2 PAGE upward onto another Layer-1 TAB.
+        if layer == Layer::Two
+            && let Some(p) = self.l2.press.as_ref()
+            && (y - p.start_y).abs() > threshold
+        {
+            let active_ws = self.snapshot.active_card().map(|c| &c.id);
+            let target_ws = self
+                .l1_workspace_at(ev.position)
+                .filter(|ws| Some(ws) != active_ws);
+            if target_ws.is_some() {
+                if self.l1_drop_target != target_ws {
+                    self.l1_drop_target = target_ws;
+                    cx.notify();
+                }
+                return;
+            } else if self.l1_drop_target.take().is_some() {
+                cx.notify();
+            }
+        }
         if self.strip_mut(layer).drag_to_point(x, y, threshold) {
             cx.notify();
         }
@@ -716,6 +788,18 @@ impl TwoLayerTabBar {
                 }
             }
             Layer::Two => {
+                if let Some(dest_ws) = self.l1_drop_target.take() {
+                    if let Some(p) = self.l2.press.take()
+                        && let Some(tab) = self.snapshot.tabs.get(p.index).map(|t| t.id.clone())
+                    {
+                        cx.emit(TabBarEvent::MoveTabToWorkspace {
+                            tab,
+                            workspace: dest_ws,
+                        });
+                    }
+                    cx.notify();
+                    return;
+                }
                 let Some(idx) = self.l2.press.as_ref().map(|p| p.index) else {
                     return;
                 };

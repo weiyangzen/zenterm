@@ -198,13 +198,19 @@ pub(super) fn virtual_grid_neighbor(
 
 impl Render for WindowShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.drop.is_some() && !cx.has_active_drag() {
+        if (self.drop.is_some() || self.drop_tab.is_some()) && !cx.has_active_drag() {
             self.drop = None;
+            if self.drop_tab.take().is_some() {
+                self.tabbar
+                    .update(cx, |bar, cx| bar.set_external_l2_drop_target(None, cx));
+            }
         }
         let (cw, ch) = self.canvas_size(window);
         let canvas = self.render_canvas(cw, ch, window, cx);
         let rail = self.render_rail(cx);
         let menu = self.render_context_menu(cx);
+        let pane_menu = self.render_pane_context_menu(cx);
+        let import_modal = self.render_import_id_modal(cx);
         let app_menu = self.render_app_menu(cx);
         let broadcast_banner = self.render_broadcast_banner(cx);
         let open_picker = self.render_open_picker(cx);
@@ -228,6 +234,8 @@ impl Render for WindowShell {
             .font_family(t.typography.ui_family.clone())
             .text_size(px(t.typography.ui_size))
             .text_color(self.colors.text)
+            .on_drag_move::<DraggedPane>(cx.listener(Self::on_root_drag_move))
+            .on_drop::<DraggedPane>(cx.listener(Self::on_root_drop))
             .capture_key_down(cx.listener(Self::on_key_down))
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| {
                 this.bar_event(TabBarEvent::OpenFolder, window, cx)
@@ -295,6 +303,8 @@ impl Render for WindowShell {
                     .child(rail),
             )
             .children(menu)
+            .children(pane_menu)
+            .children(import_modal)
             .children(app_menu)
             .children(open_picker)
             .children(palette)

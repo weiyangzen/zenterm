@@ -946,4 +946,173 @@ impl WindowShell {
                 .into_any_element(),
         )
     }
+
+    /// Floating modal for `Import Grid ID…` (into a PAGE) and `Import PAGE ID…` (into a TAB).
+    pub(super) fn render_import_id_modal(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let modal = self.import_modal.as_ref()?;
+        let t = &self.tokens;
+        let c = &self.colors;
+        let s = &t.spacing;
+        let hover = !self.style.ignore_hover;
+
+        let (heading, placeholder, hint) = match &modal.target {
+            super::ImportTarget::GridIntoPage { tab_title, .. } => (
+                format!("Import Grid ID → {tab_title}"),
+                "Paste #N or blk-… (e.g. #12)".to_owned(),
+                "Moves the Grid into this PAGE without restarting its terminal.".to_owned(),
+            ),
+            super::ImportTarget::PageIntoTab { workspace_name, .. } => (
+                format!("Import PAGE ID → {workspace_name}"),
+                "Paste tab-… PAGE ID".to_owned(),
+                "Moves the entire PAGE (all grids & live PTYs) into this TAB.".to_owned(),
+            ),
+        };
+        let query_display = if modal.query.is_empty() {
+            placeholder
+        } else {
+            format!("{}|", modal.query)
+        };
+        let is_empty = modal.query.is_empty();
+
+        Some(
+            div()
+                .id("import-id-modal-scrim")
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .bg(c.scrim)
+                .flex()
+                .items_start()
+                .justify_center()
+                .pt(px(88.0))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.import_modal = None;
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div()
+                        .id("import-id-modal-card")
+                        .w(px(440.0))
+                        .p(px(s.md))
+                        .rounded(px(s.sm + s.xxs))
+                        .bg(c.elevated)
+                        .border_1()
+                        .border_color(c.hairline_strong)
+                        .shadow(elevation(c, s.sm, s.xl))
+                        .occlude()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .flex()
+                        .flex_col()
+                        .gap(px(s.sm))
+                        .child(
+                            div()
+                                .text_size(px(t.typography.ui_size))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(c.text)
+                                .truncate()
+                                .child(SharedString::from(heading)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(t.typography.ui_size_small))
+                                .text_color(c.text_secondary)
+                                .child(SharedString::from(hint)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(s.xs))
+                                .child(
+                                    div()
+                                        .id("import-id-input")
+                                        .flex_1()
+                                        .min_w_0()
+                                        .h(px(32.0))
+                                        .px(px(s.sm))
+                                        .flex()
+                                        .items_center()
+                                        .rounded(px(t.geometry.tab_radius))
+                                        .bg(c.canvas)
+                                        .border_1()
+                                        .border_color(c.ring)
+                                        .font_family(t.typography.mono_family.clone())
+                                        .text_size(px(t.typography.ui_size_small))
+                                        .text_color(if is_empty { c.text_muted } else { c.text })
+                                        .truncate()
+                                        .child(SharedString::from(query_display)),
+                                )
+                                .child(
+                                    div()
+                                        .id("import-id-paste")
+                                        .h(px(32.0))
+                                        .px(px(s.sm))
+                                        .flex()
+                                        .items_center()
+                                        .rounded(px(t.geometry.tab_radius))
+                                        .bg(c.hover)
+                                        .border_1()
+                                        .border_color(c.hairline_strong)
+                                        .cursor_pointer()
+                                        .when(hover, |d| d.hover(|d| d.bg(c.selected)))
+                                        .text_size(px(t.typography.ui_size_small))
+                                        .text_color(c.text)
+                                        .child("Paste")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.paste_into_import_modal(cx);
+                                        })),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_end()
+                                .gap(px(s.xs))
+                                .pt(px(s.xxs))
+                                .child(
+                                    div()
+                                        .id("import-id-cancel")
+                                        .h(px(28.0))
+                                        .px(px(s.md))
+                                        .flex()
+                                        .items_center()
+                                        .rounded(px(t.geometry.tab_radius))
+                                        .cursor_pointer()
+                                        .when(hover, |d| d.hover(|d| d.bg(c.hover)))
+                                        .text_size(px(t.typography.ui_size_small))
+                                        .text_color(c.text_secondary)
+                                        .child("Cancel")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.import_modal = None;
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(
+                                    div()
+                                        .id("import-id-submit")
+                                        .h(px(28.0))
+                                        .px(px(s.md))
+                                        .flex()
+                                        .items_center()
+                                        .rounded(px(t.geometry.tab_radius))
+                                        .bg(c.ring)
+                                        .cursor_pointer()
+                                        .text_size(px(t.typography.ui_size_small))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(gpui::white())
+                                        .child("Import")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.submit_import_modal(window, cx);
+                                        })),
+                                ),
+                        ),
+                )
+                .into_any_element(),
+        )
+    }
 }

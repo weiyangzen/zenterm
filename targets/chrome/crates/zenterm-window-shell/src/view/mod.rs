@@ -91,6 +91,35 @@ pub(crate) struct ContextMenu {
     pub y: f32,
 }
 
+/// An open right-click context menu on a Pane (Grid) header.
+#[derive(Clone, Debug)]
+pub(crate) struct PaneContextMenu {
+    pub block_id: BlockId,
+    pub grid_num: Option<u32>,
+    pub x: f32,
+    pub y: f32,
+}
+
+/// Target of the floating Import ID modal (`Import Grid ID…` into a PAGE or `Import PAGE ID…` into a TAB).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ImportTarget {
+    GridIntoPage {
+        tab_id: TabId,
+        tab_title: String,
+    },
+    PageIntoTab {
+        workspace_id: zenterm_view_api::WorkspaceId,
+        workspace_name: String,
+    },
+}
+
+/// Interactive state for the floating Import Grid ID / Import PAGE ID modal.
+#[derive(Clone, Debug)]
+pub(crate) struct ImportIdModalState {
+    pub target: ImportTarget,
+    pub query: String,
+}
+
 /// A pane focus move.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PaneNav {
@@ -220,6 +249,12 @@ pub struct WindowShell {
     on_layer_closed: Option<Arc<dyn Fn() + Send + Sync>>,
     /// The TAB / PAGE context menu, if open.
     pub(crate) context_menu: Option<ContextMenu>,
+    /// The Pane (Grid) header right-click context menu, if open.
+    pub(crate) pane_context_menu: Option<PaneContextMenu>,
+    /// Open Import Grid ID / Import PAGE ID modal, if any.
+    pub(crate) import_modal: Option<ImportIdModalState>,
+    /// Highlighted Layer-2 PAGE drop target while dragging a Grid pane onto the PAGE strip.
+    pub(crate) drop_tab: Option<TabId>,
     /// Compact non-macOS dropdown application menu anchored below the Row-1 `≡` button.
     pub(crate) app_menu_open: bool,
     /// Shared Vault store for `⇧⌘K` Quick Connect, Hosts connect, and Workspace Templates (`V15`).
@@ -429,6 +464,9 @@ impl WindowShell {
             env,
             on_layer_closed: deps.on_layer_closed,
             context_menu: None,
+            pane_context_menu: None,
+            import_modal: None,
+            drop_tab: None,
             app_menu_open: false,
             vault: deps.vault,
             palette: None,
@@ -1260,12 +1298,17 @@ impl WindowShell {
                 return self.run_plan(plan, window, cx);
             }
             TabBarEvent::ContextMenu { target, x, y } => {
+                self.pane_context_menu = None;
                 self.context_menu = Some(ContextMenu {
                     target: target.clone(),
                     x: *x,
                     y: *y,
                 });
                 cx.notify();
+                return;
+            }
+            TabBarEvent::MoveTabToWorkspace { tab, workspace } => {
+                self.move_page_to_workspace_str(tab.as_str(), workspace, window, cx);
                 return;
             }
             TabBarEvent::RenameEnded => {
@@ -1641,6 +1684,63 @@ impl WindowShell {
             cx.notify();
             return;
         }
+        if self.import_modal.is_some() {
+            cx.stop_propagation();
+            let key = ev.keystroke.key.as_str();
+            let mods = ev.keystroke.modifiers;
+            match key {
+                "escape" => {
+                    self.import_modal = None;
+                    cx.notify();
+                    return;
+                }
+                "enter" | "return" => {
+                    self.submit_import_modal(window, cx);
+                    return;
+                }
+                "backspace" => {
+                    if let Some(m) = &mut self.import_modal {
+                        m.query.pop();
+                    }
+                }
+                k if zenterm_view_api::platform::is_input_paste(
+                    k,
+                    mods.control,
+                    mods.alt,
+                    mods.shift,
+                    mods.platform,
+                ) =>
+                {
+                    if let Some(text) = zenterm_view_api::clipboard::read_clipboard_text(cx)
+                        && let Some(m) = &mut self.import_modal
+                    {
+                        let clean: String = text
+                            .lines()
+                            .next()
+                            .unwrap_or("")
+                            .chars()
+                            .filter(|c| !c.is_control())
+                            .collect();
+                        if !clean.is_empty() {
+                            m.query.push_str(clean.trim());
+                        }
+                    }
+                }
+                _ => {
+                    if zenterm_view_api::platform::is_text_input_char_modifier(
+                        mods.control,
+                        mods.alt,
+                        mods.platform,
+                    ) && let Some(ch) = &ev.keystroke.key_char
+                        && let Some(m) = &mut self.import_modal
+                    {
+                        m.query.push_str(ch);
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
         if self.open_picker {
             if ev.keystroke.key == "escape" {
                 self.open_picker = false;
@@ -1661,8 +1761,11 @@ impl WindowShell {
             cx.notify();
             return;
         }
-        if self.context_menu.is_some() && ev.keystroke.key == "escape" {
+        if (self.context_menu.is_some() || self.pane_context_menu.is_some())
+            && ev.keystroke.key == "escape"
+        {
             self.context_menu = None;
+            self.pane_context_menu = None;
             cx.stop_propagation();
             cx.notify();
             return;
@@ -2157,6 +2260,171 @@ impl WindowShell {
                 self.toast(ToastKind::Success, msg, cx);
             }
             Err(e) => self.toast(ToastKind::Error, e.to_string(), cx),
+        }
+    }
+
+    /// Open right-click context menu on a Pane (Grid) header.
+    pub(crate) fn open_pane_context_menu(
+        &mut self,
+        block_id: BlockId,
+        grid_num: Option<u32>,
+        x: f32,
+        y: f32,
+        cx: &mut Context<Self>,
+    ) {
+        self.context_menu = None;
+        self.pane_context_menu = Some(PaneContextMenu {
+            block_id,
+            grid_num,
+            x,
+            y,
+        });
+        cx.notify();
+    }
+
+    /// Export (copy) a Grid's ID (`#N` or full `blk-...`) to the system clipboard.
+    pub(crate) fn copy_grid_id(
+        &mut self,
+        block_id: &BlockId,
+        grid_num: Option<u32>,
+        copy_block_id: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let text = if copy_block_id {
+            block_id.as_str().to_owned()
+        } else if let Some(n) = grid_num {
+            format!("#{n}")
+        } else {
+            block_id.as_str().to_owned()
+        };
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
+        self.toast(ToastKind::Success, format!("Copied Grid ID: {text}"), cx);
+    }
+
+    /// Export (copy) a Layer-2 PAGE's ID (`tab-...`) to the system clipboard.
+    pub(crate) fn copy_page_id(&mut self, tab_id: &TabId, cx: &mut Context<Self>) {
+        let text = tab_id.as_str().to_owned();
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
+        self.toast(ToastKind::Success, format!("Copied PAGE ID: {text}"), cx);
+    }
+
+    /// Open the floating Import Grid ID / Import PAGE ID modal, auto-prefilling from clipboard
+    /// when the clipboard already contains a matching ID format.
+    pub(crate) fn open_import_modal(&mut self, target: ImportTarget, cx: &mut Context<Self>) {
+        self.context_menu = None;
+        self.pane_context_menu = None;
+        self.call_grid = None;
+        self.palette = None;
+        let prefill = zenterm_view_api::clipboard::read_clipboard_text(cx)
+            .and_then(|raw| {
+                let s = raw.lines().next().unwrap_or("").trim().to_owned();
+                if s.is_empty() || s.len() > 128 {
+                    return None;
+                }
+                let ok = match &target {
+                    ImportTarget::GridIntoPage { .. } => {
+                        s.starts_with("blk-")
+                            || s.strip_prefix('#').unwrap_or(&s).parse::<u32>().is_ok()
+                    }
+                    ImportTarget::PageIntoTab { .. } => s.starts_with("tab-"),
+                };
+                ok.then_some(s)
+            })
+            .unwrap_or_default();
+        self.import_modal = Some(ImportIdModalState {
+            target,
+            query: prefill,
+        });
+        cx.notify();
+    }
+
+    /// Paste from system clipboard into the open Import ID modal.
+    pub(crate) fn paste_into_import_modal(&mut self, cx: &mut Context<Self>) {
+        if let Some(text) = zenterm_view_api::clipboard::read_clipboard_text(cx)
+            && let Some(m) = &mut self.import_modal
+        {
+            let clean: String = text
+                .lines()
+                .next()
+                .unwrap_or("")
+                .chars()
+                .filter(|c| !c.is_control())
+                .collect();
+            if !clean.trim().is_empty() {
+                m.query = clean.trim().to_owned();
+                cx.notify();
+            }
+        }
+    }
+
+    /// Submit the Import Grid ID / Import PAGE ID modal.
+    pub(crate) fn submit_import_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(modal) = self.import_modal.take() else {
+            return;
+        };
+        let query = modal.query.trim().to_owned();
+        if query.is_empty() {
+            self.toast(ToastKind::Error, "Please enter or paste an ID first.".into(), cx);
+            cx.notify();
+            return;
+        }
+        match modal.target {
+            ImportTarget::GridIntoPage { tab_id, tab_title } => {
+                match self.core.move_grid_to_tab(&query, &tab_id) {
+                    Ok(out) => {
+                        if let Some(ws) = self.core.workspace_of(&tab_id) {
+                            let _ = self.core.model_mut().activate(&ws);
+                        }
+                        let _ = self.core.model_mut().activate_tab(&tab_id);
+                        self.after_change(window, cx);
+                        let label = if out.grid_num > 0 {
+                            format!("#{}", out.grid_num)
+                        } else {
+                            out.block_id.as_str().to_owned()
+                        };
+                        let msg = if out.moved {
+                            format!("Imported Grid {label} → {tab_title}")
+                        } else {
+                            format!("Grid {label} is already in {tab_title}")
+                        };
+                        self.toast(ToastKind::Success, msg, cx);
+                    }
+                    Err(e) => self.toast(ToastKind::Error, format!("{e:#}"), cx),
+                }
+            }
+            ImportTarget::PageIntoTab { workspace_id, .. } => {
+                self.move_page_to_workspace_str(&query, &workspace_id, window, cx);
+            }
+        }
+    }
+
+    /// Move a Layer-2 PAGE (`tab_ref`) into another Layer-1 TAB (`dest_ws`) with zero PTY restart.
+    pub(crate) fn move_page_to_workspace_str(
+        &mut self,
+        tab_ref: &str,
+        dest_ws: &zenterm_view_api::WorkspaceId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let dest_name = self
+            .core
+            .model()
+            .workspaces()
+            .into_iter()
+            .find(|w| &w.id == dest_ws)
+            .map(|w| w.display_name().to_owned())
+            .unwrap_or_else(|| dest_ws.as_str().to_owned());
+        match self.core.move_page_to_workspace(tab_ref, dest_ws) {
+            Ok(out) => {
+                self.after_change(window, cx);
+                let msg = if out.moved {
+                    format!("Moved PAGE \"{}\" → {dest_name}", out.title)
+                } else {
+                    format!("PAGE \"{}\" is already in {dest_name}", out.title)
+                };
+                self.toast(ToastKind::Success, msg, cx);
+            }
+            Err(e) => self.toast(ToastKind::Error, format!("{e:#}"), cx),
         }
     }
 
@@ -3709,6 +3977,68 @@ impl WindowShell {
             (f32::from(vp.width) - rail_width(&self.tokens, self.rail_collapsed)).max(0.0),
             (f32::from(vp.height) - chrome_height(&self.tokens)).max(0.0),
         )
+    }
+
+    fn on_root_drag_move(
+        &mut self,
+        ev: &DragMoveEvent<DraggedPane>,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let pos = ev.event.position;
+        let active_tab = self.core.active_tab_id();
+        let target_tab = self
+            .tabbar
+            .read(cx)
+            .l2_tab_at(pos)
+            .filter(|t| active_tab.as_ref() != Some(t));
+        if target_tab != self.drop_tab {
+            self.drop_tab = target_tab.clone();
+            if target_tab.is_some() && self.drop.is_some() {
+                self.drop = None;
+            }
+            self.tabbar
+                .update(cx, |bar, cx| bar.set_external_l2_drop_target(target_tab, cx));
+            cx.notify();
+        }
+    }
+
+    fn on_root_drop(&mut self, dragged: &DraggedPane, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(target_tab) = self.drop_tab.take() else {
+            return;
+        };
+        self.drop = None;
+        self.tabbar
+            .update(cx, |bar, cx| bar.set_external_l2_drop_target(None, cx));
+        let tab_title = self
+            .core
+            .workspace_of(&target_tab)
+            .and_then(|ws| {
+                self.core
+                    .model()
+                    .tabs(&ws)
+                    .into_iter()
+                    .find(|t| t.id == target_tab)
+                    .map(|t| t.title)
+            })
+            .unwrap_or_else(|| target_tab.as_str().to_owned());
+        match self.core.move_grid_to_tab(dragged.block.as_str(), &target_tab) {
+            Ok(out) => {
+                let _ = self.core.model_mut().activate_tab(&target_tab);
+                self.after_change(window, cx);
+                let label = if out.grid_num > 0 {
+                    format!("#{}", out.grid_num)
+                } else {
+                    out.block_id.as_str().to_owned()
+                };
+                self.toast(
+                    ToastKind::Success,
+                    format!("Moved Grid {label} → {tab_title}"),
+                    cx,
+                );
+            }
+            Err(e) => self.toast(ToastKind::Error, format!("{e:#}"), cx),
+        }
     }
 
     fn on_drag_move(&mut self, ev: &DragMoveEvent<DraggedPane>, window: &mut Window, cx: &mut Context<Self>) {

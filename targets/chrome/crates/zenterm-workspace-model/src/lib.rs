@@ -129,6 +129,17 @@ pub enum TabCloseOutcome {
     RefusedMain,
 }
 
+/// Result of [`WorkspaceModel::move_tab_to_workspace`]: moving an entire Layer-2 PAGE
+/// (with all its blocks/layouts/durable jobs intact) into another Layer-1 TAB.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MoveTabOutcome {
+    pub tab_id: TabId,
+    pub from_ws: WorkspaceId,
+    pub to_ws: WorkspaceId,
+    pub title: String,
+    pub moved: bool,
+}
+
 /// One open workspace and its lazily loaded tabs (in `tab_order`; `tabs[0]` is `Main`).
 #[derive(Debug)]
 struct Entry {
