@@ -127,6 +127,20 @@ pub struct RestoreArchiveOutcome {
     pub restored_count: usize,
 }
 
+/// Result of [`ShellCore::archive_block`]: moving a pane into the dedicated `Archived` TAB's
+/// minimized space while recording its exact origin TAB and PAGE for direct restore.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArchiveBlockOutcome {
+    pub block_id: BlockId,
+    pub block_title: String,
+    pub origin_workspace_alias: String,
+    pub origin_tab_title: String,
+    pub archive_workspace_id: WorkspaceId,
+    pub archive_tab_id: TabId,
+    pub archive_tab_title: String,
+    pub closed_empty_source_tab: bool,
+}
+
 /// Directory entry returned by [`ShellCore::list_all_grids`] for the right-rail `Call for Grid` drawer (`CHR-026`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GridDirectoryEntry {
@@ -248,6 +262,295 @@ impl ShellCore {
         self.set_block_pinned(block, next)
     }
 
+    /// Whether `ws` is the dedicated minimized `Archived` Layer-1 TAB.
+    fn is_archived_workspace(ws: &Workspace) -> bool {
+        ws.meta
+            .get("agy:archived_tab")
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
+            || ws.display_name().eq_ignore_ascii_case("Archived")
+    }
+
+    /// Whether the currently active Layer-1 TAB is the dedicated `Archived` TAB.
+    pub fn is_active_workspace_archived(&self) -> bool {
+        self.active_workspace()
+            .as_ref()
+            .is_some_and(Self::is_archived_workspace)
+    }
+
+    /// Refresh the trailing `(N)` count on an archived category PAGE title if present.
+    fn refresh_archived_page_count(&mut self, tab_id: &TabId, origin_alias: &str) {
+        let primary_count = self.tabs.get(tab_id).map_or(0, |panes| {
+            panes
+                .layout
+                .minimized()
+                .iter()
+                .filter(|bid| {
+                    panes.specs.get(*bid).is_none_or(|sp| {
+                        sp.meta.get("agy:role").and_then(serde_json::Value::as_str) != Some("btw")
+                    })
+                })
+                .count()
+        });
+        let desired = format!("{origin_alias} ({primary_count})");
+        let _ = self.model.rename_tab(tab_id, &desired);
+    }
+
+    /// Move `block` out of its active PAGE into the dedicated `Archived` Layer-1 TAB's
+    /// minimized space (under the matching origin category PAGE), recording all
+    /// `archive:origin_*` metadata so clicking Restore later returns it straight back to
+    /// its original TAB and PAGE.
+    pub fn archive_block(&mut self, block: &BlockId) -> anyhow::Result<ArchiveBlockOutcome> {
+        use zenterm_view_api::{
+            ConnectionRef, META_ARCHIVE_GROUP_ID, META_ARCHIVE_ORIGIN_CWD,
+            META_ARCHIVE_ORIGIN_PINNED, META_ARCHIVE_ORIGIN_TAB_TITLE,
+            META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS, META_ARCHIVE_ORIGIN_WORKSPACE_ID,
+        };
+
+        let source_tab = self.ensure_block_loaded(block).context("unknown block")?;
+        let source_ws_id = self
+            .model
+            .workspace_of_tab(&source_tab)
+            .context("source workspace not found")?;
+        let source_ws = self
+            .model
+            .workspaces()
+            .into_iter()
+            .find(|w| w.id == source_ws_id)
+            .context("source workspace missing")?;
+        if Self::is_archived_workspace(&source_ws) {
+            anyhow::bail!("pane is already in the Archived tab");
+        }
+        let source_tab_row = self
+            .model
+            .tabs(&source_ws_id)
+            .into_iter()
+            .find(|t| t.id == source_tab)
+            .context("source PAGE missing")?;
+        let mut spec = self
+            .tabs
+            .get(&source_tab)
+            .and_then(|p| p.specs.get(block))
+            .cloned()
+            .context("block spec missing")?;
+
+        let origin_ws_alias = source_ws.display_name().to_owned();
+        let origin_tab_title = source_tab_row.title.clone();
+        let origin_cwd = spec
+            .cwd
+            .clone()
+            .unwrap_or_else(|| source_tab_row.root_path.clone());
+        let origin_pinned = source_tab_row.is_pinned() || spec.is_pinned();
+        let block_title = spec
+            .meta
+            .get("title")
+            .and_then(serde_json::Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| origin_tab_title.clone());
+        let group_id = spec
+            .meta
+            .get("agy:parent_id")
+            .or_else(|| spec.meta.get("agy:conversation_id"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+            .unwrap_or_else(|| block.to_string());
+
+        // 1. Find or create the dedicated `Archived` Layer-1 TAB (pushed to the back).
+        let archive_workspace_id = if let Some(ws) = self
+            .model
+            .workspaces()
+            .into_iter()
+            .find(Self::is_archived_workspace)
+        {
+            ws.id
+        } else {
+            let arch_dir = std::env::var_os("HOME")
+                .map(|h| std::path::PathBuf::from(h).join(".zenterm-agy-tabs/archived"))
+                .unwrap_or_else(|| std::path::PathBuf::from("/tmp/zenterm-archived"));
+            let _ = std::fs::create_dir_all(&arch_dir);
+            let outcome = self.model.open_folder(&arch_dir, ConnectionRef::Local)?;
+            let wid = match outcome {
+                zenterm_workspace_model::OpenOutcome::Opened(id)
+                | zenterm_workspace_model::OpenOutcome::Selected(id) => id,
+                zenterm_workspace_model::OpenOutcome::LimitReached => {
+                    anyhow::bail!("cannot create Archived tab: workspace limit reached");
+                }
+            };
+            let _ = self.model.rename(&wid, "Archived");
+            if let Some(mut ws_row) = self.model.store().get_workspace(&wid)? {
+                ws_row
+                    .meta
+                    .insert("agy:archived_tab".into(), serde_json::Value::Bool(true));
+                ws_row
+                    .meta
+                    .insert("pushed_to_back".into(), serde_json::Value::Bool(true));
+                let _ = self.model.store().put_workspace(&ws_row);
+            }
+            let _ = self.model.send_workspace_to_back(&wid);
+            // Keep the user on their original workspace.
+            let _ = self.model.activate(&source_ws_id);
+            wid
+        };
+
+        // 2. Find or create the matching origin-category PAGE inside `Archived`.
+        let existing_arch_tab = self
+            .model
+            .tabs(&archive_workspace_id)
+            .into_iter()
+            .find(|t| {
+                t.meta
+                    .get(META_ARCHIVE_ORIGIN_WORKSPACE_ID)
+                    .and_then(serde_json::Value::as_str)
+                    == Some(source_ws_id.as_str())
+                    || t.meta
+                        .get(META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS)
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|a| a.eq_ignore_ascii_case(&origin_ws_alias))
+                    || t.title.eq_ignore_ascii_case(&origin_ws_alias)
+                    || t.title
+                        .to_ascii_lowercase()
+                        .starts_with(&format!("{} (", origin_ws_alias.to_ascii_lowercase()))
+            });
+
+        let (archive_tab_id, mut archive_tab_title) = if let Some(tab) = existing_arch_tab {
+            let _ = self.ensure_tab_by_id(&tab.id)?;
+            (tab.id, tab.title)
+        } else {
+            let new_tab = self.model.new_term_tab(&archive_workspace_id)?;
+            let desired = format!("{origin_ws_alias} (1)");
+            let final_title = if self.model.rename_tab(&new_tab, &desired).is_ok() {
+                desired
+            } else {
+                let _ = self.model.rename_tab(&new_tab, &origin_ws_alias);
+                origin_ws_alias.clone()
+            };
+            if let Some(mut trow) = self.model.store().get_tab(&new_tab)? {
+                trow.meta.insert(
+                    META_ARCHIVE_ORIGIN_WORKSPACE_ID.into(),
+                    serde_json::json!(source_ws_id.as_str()),
+                );
+                trow.meta.insert(
+                    META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS.into(),
+                    serde_json::json!(origin_ws_alias),
+                );
+                let _ = self.model.store().put_tab(&trow);
+            }
+            self.tabs.insert(new_tab.clone(), TabPanes::default());
+            self.touch_tab_lru(&new_tab);
+            (new_tab, final_title)
+        };
+
+        // 3. Persist archive:origin_* metadata on the block and move it into Archived minimized space.
+        let mut updates = serde_json::Map::new();
+        updates.insert(
+            META_ARCHIVE_ORIGIN_WORKSPACE_ID.into(),
+            serde_json::json!(source_ws_id.as_str()),
+        );
+        updates.insert(
+            META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS.into(),
+            serde_json::json!(origin_ws_alias),
+        );
+        updates.insert(
+            META_ARCHIVE_ORIGIN_TAB_TITLE.into(),
+            serde_json::json!(origin_tab_title),
+        );
+        updates.insert(
+            META_ARCHIVE_ORIGIN_CWD.into(),
+            serde_json::json!(origin_cwd),
+        );
+        updates.insert(
+            META_ARCHIVE_ORIGIN_PINNED.into(),
+            serde_json::json!(origin_pinned),
+        );
+        updates.insert(META_ARCHIVE_GROUP_ID.into(), serde_json::json!(group_id));
+        if spec.meta.contains_key("agy:conversation_id") || spec.meta.contains_key("agy:archived") {
+            updates.insert("agy:archived".into(), serde_json::Value::Bool(true));
+        }
+        for (k, v) in &updates {
+            spec.meta.insert(k.clone(), v.clone());
+        }
+        self.model.store().merge_block_meta(block, &updates)?;
+        if !self
+            .model
+            .store()
+            .move_block_to_tab(block, &archive_tab_id)?
+        {
+            anyhow::bail!("pane no longer exists in store");
+        }
+
+        // 4. Detach from source PAGE and park inside Archived PAGE's minimized dock (root stays null).
+        self.apply(
+            &source_tab,
+            &LayoutAction::RemoveFromTab {
+                block: block.clone(),
+            },
+        )?;
+        if let Some(src) = self.tabs.get_mut(&source_tab) {
+            src.specs.remove(block);
+        }
+        if let Some(dst) = self.tabs.get_mut(&archive_tab_id) {
+            dst.specs.insert(block.clone(), spec);
+            if !dst.layout.minimized.iter().any(|b| b == block) {
+                dst.layout.minimized.push(block.clone());
+            }
+            let tree = dst.layout.to_json();
+            let version = self
+                .model
+                .store()
+                .get_layout(&archive_tab_id)?
+                .map_or(1, |r| r.version + 1);
+            self.model.store().put_layout(&LayoutRecord {
+                tab_id: archive_tab_id.clone(),
+                tree,
+                version,
+            })?;
+        }
+        self.block_to_tab
+            .insert(block.clone(), archive_tab_id.clone());
+
+        self.refresh_archived_page_count(&archive_tab_id, &origin_ws_alias);
+        if let Some(t) = self
+            .model
+            .tabs(&archive_workspace_id)
+            .into_iter()
+            .find(|t| t.id == archive_tab_id)
+        {
+            archive_tab_title = t.title;
+        }
+
+        // 5. If the source PAGE is now empty and another PAGE exists in the TAB, close the ghost PAGE cleanly.
+        let source_empty = self.tabs.get(&source_tab).is_some_and(|p| {
+            p.layout.root.is_none()
+                && p.layout.minimized.is_empty()
+                && p.layout.ephemeral.is_none()
+        });
+        let mut closed_empty_source_tab = false;
+        if source_empty
+            && matches!(
+                self.model.close_tab(&source_tab, true),
+                Ok(zenterm_workspace_model::TabCloseOutcome::Closed)
+            )
+        {
+            self.tabs.remove(&source_tab);
+            closed_empty_source_tab = true;
+        }
+        let _ = self.model.activate(&source_ws_id);
+        self.bus.set_context(self.active_context());
+        self.bus.set_focus(self.focused());
+
+        Ok(ArchiveBlockOutcome {
+            block_id: block.clone(),
+            block_title,
+            origin_workspace_alias: origin_ws_alias,
+            origin_tab_title,
+            archive_workspace_id,
+            archive_tab_id,
+            archive_tab_title,
+            closed_empty_source_tab,
+        })
+    }
+
     /// Whether `block` carries archive-origin metadata (lives in the minimized `Archived` space).
     pub fn is_block_archived(&self, block: &BlockId) -> bool {
         self.spec(block).is_some_and(|s| {
@@ -337,7 +640,7 @@ impl ShellCore {
                     .get(META_ARCHIVE_GROUP_ID)
                     .and_then(serde_json::Value::as_str)
                     == Some(gid.as_str());
-                if same {
+                if same && !sp.is_hidden_background_agent() {
                     let is_main = sp.meta.get("agy:role").and_then(serde_json::Value::as_str)
                         == Some("main")
                         || bid == block;
@@ -485,29 +788,24 @@ impl ShellCore {
             moved_ids.push(bid);
         }
 
-        // Tile multi-pane restored sessions (main + /btw grids) cleanly.
-        if moved_ids.len() > 1 {
-            let n = moved_ids.len();
-            let (rows, cols): (u8, u8) = match n {
-                2 => (1, 2),
-                3 => (1, 3),
-                4 => (2, 2),
-                5..=6 => (2, 3),
-                7..=8 => (2, 4),
-                9 => (3, 3),
-                _ => (3, u8::try_from(n.div_ceil(3)).unwrap_or(u8::MAX)),
-            };
+        // Tile multi-pane restored sessions (main 60% left + /btw portrait columns on right 40%).
+        let total_visible = self
+            .tabs
+            .get(&dest_tab_id)
+            .map_or(0, |p| p.layout.blocks().len());
+        if total_visible > 1 && !self.maybe_apply_main_side_layout(&dest_tab_id) && moved_ids.len() > 1 {
             let _ = self.apply(
                 &dest_tab_id,
-                &LayoutAction::TileGrid {
-                    blocks: moved_ids.clone(),
-                    rows,
-                    cols,
+                &LayoutAction::MainSideGrid {
+                    main: moved_ids[0].clone(),
+                    side: moved_ids[1..].to_vec(),
+                    main_ratio: 0.60,
                 },
             );
         }
 
-        // 4. Switch window directly to the restored origin TAB + PAGE and focus the main pane.
+        // 4. Refresh count on source archived category PAGE & switch directly to restored TAB/PAGE.
+        self.refresh_archived_page_count(&source_tab, &dest_workspace_alias);
         let _ = self.model.activate(&dest_workspace_id);
         let _ = self.model.activate_tab(&dest_tab_id);
         let _ = self.focus(&primary_block);
@@ -524,6 +822,64 @@ impl ShellCore {
         }))
     }
 
+    /// If `tab` has a clear primary `main` pane (`agy:role == "main"` or a single pinned pane)
+    /// alongside `>= 1` sibling panes (`/btw`s), arrange it as 60% left `main` + 40% right
+    /// vertically-elongated portrait columns. Returns `true` if applied.
+    fn maybe_apply_main_side_layout(&mut self, tab: &TabId) -> bool {
+        let Some((main, side)) = self.tabs.get(tab).and_then(|panes| {
+            let visible = panes.layout.blocks();
+            if visible.len() < 2 {
+                return None;
+            }
+            let main_by_role: Vec<BlockId> = visible
+                .iter()
+                .filter(|id| {
+                    panes
+                        .specs
+                        .get(*id)
+                        .and_then(|sp| sp.meta.get("agy:role"))
+                        .and_then(serde_json::Value::as_str)
+                        == Some("main")
+                })
+                .cloned()
+                .collect();
+            let main_id = if main_by_role.len() == 1 {
+                main_by_role[0].clone()
+            } else {
+                let pinned: Vec<BlockId> = visible
+                    .iter()
+                    .filter(|id| panes.specs.get(*id).is_some_and(BlockSpec::is_pinned))
+                    .cloned()
+                    .collect();
+                if pinned.len() == 1 {
+                    pinned[0].clone()
+                } else {
+                    return None;
+                }
+            };
+            let side: Vec<BlockId> = visible
+                .into_iter()
+                .filter(|id| id != &main_id)
+                .collect();
+            if side.is_empty() {
+                None
+            } else {
+                Some((main_id, side))
+            }
+        }) else {
+            return false;
+        };
+        self.apply(
+            tab,
+            &LayoutAction::MainSideGrid {
+                main,
+                side,
+                main_ratio: 0.60,
+            },
+        )
+        .is_ok()
+    }
+
     /// Minimize `block` inside its current PAGE (hides from split tree into bottom dock
     /// without destroying its spec or PTY, `CHR-026`).
     pub fn minimize_block(&mut self, block: &BlockId) -> anyhow::Result<TabId> {
@@ -533,9 +889,14 @@ impl ShellCore {
     }
 
     /// Restore a minimized `block` back into its PAGE's split tree and focus it (`CHR-026`).
+    /// When the PAGE has a single primary/pinned `main` pane alongside restored `/btw` panes,
+    /// keeps `main` at 60% left and evenly tiles the `/btw`s in right-side portrait columns.
     pub fn restore_block(&mut self, block: &BlockId) -> anyhow::Result<TabId> {
         let tab = self.ensure_block_loaded(block).context("unknown block")?;
         self.apply(&tab, &LayoutAction::Restore { block: block.clone() })?;
+        if self.maybe_apply_main_side_layout(&tab) {
+            let _ = self.apply(&tab, &LayoutAction::Focus { block: block.clone() });
+        }
         Ok(tab)
     }
 
@@ -896,7 +1257,7 @@ impl ShellCore {
         let Some(rec) = store.get_layout(&tab.id)? else {
             return Ok(None);
         };
-        let layout = LayoutState::from_json(&rec.tree)?;
+        let mut layout = LayoutState::from_json(&rec.tree)?;
         if layout.root.is_none() && layout.minimized.is_empty() {
             return Ok(None);
         }
@@ -906,26 +1267,62 @@ impl ShellCore {
             .map(|b| (b.id.clone(), b))
             .collect();
         let mut specs = BTreeMap::new();
+        let mut hidden_ids = Vec::new();
         let referenced = layout
             .all_blocks()
             .into_iter()
             .chain(layout.ephemeral.iter().cloned());
         for id in referenced {
-            let mut spec = match rows.remove(&id) {
-                Some(b) => spec_of(b),
-                None => BlockSpec::new(id.clone(), ""),
-            };
-            if spec.grid_num().is_none() && !spec.view.is_empty() {
-                let n = self.ensure_grid_num(&mut spec);
-                let mut up = serde_json::Map::new();
-                up.insert(zenterm_view_api::META_GRID_NUM.into(), serde_json::json!(n));
-                let _ = store.merge_block_meta(&id, &up);
-            } else if let Some(n) = spec.grid_num()
-                && n >= self.next_grid_num
-            {
-                self.next_grid_num = n.saturating_add(1);
+            if let Some(mut spec) = rows.remove(&id).map(spec_of) {
+                if spec.is_hidden_background_agent() {
+                    hidden_ids.push(id);
+                    continue;
+                }
+                if spec.grid_num().is_none() && !spec.view.is_empty() {
+                    let n = self.ensure_grid_num(&mut spec);
+                    let mut up = serde_json::Map::new();
+                    up.insert(zenterm_view_api::META_GRID_NUM.into(), serde_json::json!(n));
+                    let _ = store.merge_block_meta(&id, &up);
+                } else if let Some(n) = spec.grid_num()
+                    && n >= self.next_grid_num
+                {
+                    self.next_grid_num = n.saturating_add(1);
+                }
+                specs.insert(id, spec);
+            } else {
+                specs.insert(id.clone(), BlockSpec::new(id, ""));
             }
-            specs.insert(id, spec);
+        }
+        if !hidden_ids.is_empty() {
+            for hid in &hidden_ids {
+                let _ = layout.apply(&LayoutAction::RemoveFromTab { block: hid.clone() });
+            }
+            if layout.root.is_none() && layout.minimized.is_empty() {
+                return Ok(None);
+            }
+            let visible = layout.blocks();
+            if visible.len() >= 2 {
+                let mains: Vec<BlockId> = visible
+                    .iter()
+                    .filter(|id| {
+                        specs
+                            .get(*id)
+                            .and_then(|sp| sp.meta.get("agy:role"))
+                            .and_then(serde_json::Value::as_str)
+                            == Some("main")
+                    })
+                    .cloned()
+                    .collect();
+                if mains.len() == 1 {
+                    let main = mains[0].clone();
+                    let side: Vec<BlockId> = visible.into_iter().filter(|id| id != &main).collect();
+                    let _ = layout.apply(&LayoutAction::MainSideGrid {
+                        main,
+                        side,
+                        main_ratio: 0.60,
+                    });
+                }
+            }
         }
         for orphan in rows.into_keys() {
             store.delete_block(&orphan)?;
@@ -1190,6 +1587,24 @@ impl ShellCore {
                 };
                 if blocks.is_empty() {
                     anyhow::bail!("tab {tab} has no visible blocks to optimize");
+                }
+                if rows.is_none() && cols.is_none() && self.maybe_apply_main_side_layout(tab) {
+                    let side_n = blocks.len().saturating_sub(1);
+                    let side_cols: u8 = match side_n {
+                        0 => 0,
+                        1 => 1,
+                        2..=6 => 2,
+                        7..=12 => 3,
+                        13..=20 => 4,
+                        k => u8::try_from(((k as f32 * 0.75).sqrt().ceil() as usize).max(4))
+                            .unwrap_or(u8::MAX),
+                    };
+                    let side_rows = if side_cols == 0 {
+                        1
+                    } else {
+                        u8::try_from(side_n.div_ceil(usize::from(side_cols))).unwrap_or(u8::MAX)
+                    };
+                    return Ok(Some((side_rows, 1u8.saturating_add(side_cols))));
                 }
                 let plan = optimize_grid_dims(
                     blocks.len(),
@@ -2083,5 +2498,45 @@ mod tests {
         let dest_panes = f.core.panes(&outcome.dest_tab_id).expect("dest panes");
         assert_eq!(dest_panes.layout.blocks().len(), 2);
         assert!(dest_panes.layout.minimized().is_empty());
+    }
+
+    #[test]
+    fn archive_block_and_restore_roundtrip_to_origin_tab_and_page() {
+        let mut f = fixture(2);
+        let workspaces = f.core.model().workspaces();
+        let origin_ws = workspaces[0].clone();
+        let archive_ws = workspaces[1].clone();
+        f.core.model_mut().rename(&origin_ws.id, "NGP & AI Research").unwrap();
+        f.core.model_mut().rename(&archive_ws.id, "Archived").unwrap();
+
+        f.core.model_mut().activate(&origin_ws.id).unwrap();
+        let page_id = f.core.model_mut().new_term_tab(&origin_ws.id).unwrap();
+        f.core.model_mut().rename_tab(&page_id, "Test Grok 5").unwrap();
+        f.core.model_mut().activate_tab(&page_id).unwrap();
+        f.core.refresh().unwrap();
+
+        let blk = f.core.focused().expect("active pane");
+        let archived = f.core.archive_block(&blk).expect("archive_block");
+        assert_eq!(archived.origin_workspace_alias, "NGP & AI Research");
+        assert_eq!(archived.origin_tab_title, "Test Grok 5");
+        assert_eq!(archived.archive_workspace_id, archive_ws.id);
+        assert!(archived.closed_empty_source_tab);
+        assert!(f.core.is_block_archived(&blk));
+        let arch_panes = f.core.panes(&archived.archive_tab_id).expect("arch panes");
+        assert!(arch_panes.layout.root.is_none());
+        assert_eq!(arch_panes.layout.minimized(), std::slice::from_ref(&blk));
+
+        // Now restore directly back from Archived -> NGP & AI Research / Test Grok 5!
+        let restored = f
+            .core
+            .restore_archived_block(&blk)
+            .expect("restore")
+            .expect("archive restore outcome");
+        assert_eq!(restored.dest_workspace_id, origin_ws.id);
+        assert_eq!(restored.dest_tab_title, "Test Grok 5");
+        assert_eq!(restored.restored_count, 1);
+        assert!(!f.core.is_block_archived(&blk));
+        assert_eq!(f.core.model().active_id(), Some(&origin_ws.id));
+        assert_eq!(f.core.active_tab_id(), Some(restored.dest_tab_id));
     }
 }

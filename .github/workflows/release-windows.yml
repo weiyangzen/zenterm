@@ -36,6 +36,7 @@ jobs:
         shell: pwsh
         run: |
           $V = $env:TAG.TrimStart('v')
+          $env:ZT_RELEASE_VERSION = $V
           $env:ZENTERM_GIT_HASH = (git rev-parse --short HEAD).Trim()
           $env:ZT_GIT_HASH = $env:ZENTERM_GIT_HASH
           $env:ZT_RELEASE_OUT = "target/release-bundle-windows-$V"

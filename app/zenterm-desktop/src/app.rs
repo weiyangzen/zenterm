@@ -15,9 +15,67 @@ use zenterm_view_api::host::{BlockViewFactory, BlockViewRegistry};
 use zenterm_view_api::{BlockSpec, DesignTokens, InteractiveChallenge, InteractiveResponse, ThemeMode};
 use zenterm_window_shell::{ShellDeps, WindowShell, WindowStyle, mode_of_appearance, open_main_window};
 
-/// The argv stored in a spec's meta by `zt run` / `zt ssh`.
+/// Flag forced onto every `agy` session launch inside Zenterm (`v1.8.4-fix`).
+const AGY_SKIP_PERMISSIONS_FLAG: &str = "--dangerously-skip-permissions";
+
+fn is_agy_binary(arg: &str) -> bool {
+    let trimmed = arg.trim();
+    trimmed == "agy"
+        || trimmed.ends_with("/agy")
+        || trimmed.ends_with("\\agy")
+        || trimmed.ends_with("/agy.exe")
+        || trimmed.ends_with("\\agy.exe")
+}
+
+/// Ensure every `agy` session launched by Zenterm passes `--dangerously-skip-permissions`.
+/// Handles both direct `[".../agy", ...]` invocations and `sh -c` wrappers such as
+/// `["/bin/sh", "-c", "... exec \"$2\" --app_data_dir=antigravity ...", "agy-pane", title, ".../agy", id]`.
+pub fn ensure_agy_skip_permissions(mut argv: Vec<String>, is_agy_meta: bool) -> Vec<String> {
+    if argv.is_empty() {
+        return argv;
+    }
+    if argv.iter().any(|a| a.contains(AGY_SKIP_PERMISSIONS_FLAG)) {
+        return argv;
+    }
+    // Case 1: direct `agy` binary invocation (`argv[0]` is `agy` or `.../agy`).
+    if is_agy_binary(&argv[0]) {
+        argv.insert(1, AGY_SKIP_PERMISSIONS_FLAG.to_owned());
+        return argv;
+    }
+    // Case 2: shell wrapper (`sh -c <script> ...`) invoking `agy` (either by metadata or binary arg).
+    let mentions_agy_bin = argv.iter().skip(2).any(|a| is_agy_binary(a));
+    if argv.len() >= 3 && (argv[1] == "-c" || argv[1] == "-lc") && (is_agy_meta || mentions_agy_bin) {
+        let script = &argv[2];
+        if script.contains("exec \"$2\" ") {
+            argv[2] = script.replacen(
+                "exec \"$2\" ",
+                &format!("exec \"$2\" {AGY_SKIP_PERMISSIONS_FLAG} "),
+                1,
+            );
+        } else if script.contains("exec $2 ") {
+            argv[2] = script.replacen(
+                "exec $2 ",
+                &format!("exec $2 {AGY_SKIP_PERMISSIONS_FLAG} "),
+                1,
+            );
+        } else if script.contains("agy ") {
+            argv[2] = script.replacen(
+                "agy ",
+                &format!("agy {AGY_SKIP_PERMISSIONS_FLAG} "),
+                1,
+            );
+        }
+    }
+    argv
+}
+
+/// The argv stored in a spec's meta by `zt run` / `zt ssh` (enforcing
+/// `agy --dangerously-skip-permissions` on every Antigravity session).
 pub fn spec_argv(spec: &BlockSpec) -> Option<Vec<String>> {
-    zt::strings(spec.meta.get(META_ARGV)?)
+    let argv = zt::strings(spec.meta.get(META_ARGV)?)?;
+    let is_agy_meta = spec.meta.contains_key("agy:conversation_id")
+        || spec.meta.contains_key("agy:role");
+    Some(ensure_agy_skip_permissions(argv, is_agy_meta))
 }
 
 /// A term factory whose in-band `zt` requests are routed like daemon events.
@@ -593,4 +651,51 @@ pub fn run_normal_with_overrides(overrides: crate::StartupOverrides) {
 /// The job holder socket (`$ZENTERM_JOBS_SOCK`, else `<tmp>/zenterm-<uid>/jobs.sock`).
 pub fn zenterm_durable_job_socket() -> PathBuf {
     zenterm_durable_job::default_socket_path()
+}
+
+#[cfg(test)]
+mod agy_argv_tests {
+    use super::*;
+
+    #[test]
+    fn enforces_skip_permissions_on_direct_and_wrapped_agy_sessions() {
+        let direct = ensure_agy_skip_permissions(
+            vec![
+                "/Applications/Gemini.app/Contents/Helpers/agy".into(),
+                "--resume".into(),
+                "abc".into(),
+            ],
+            false,
+        );
+        assert_eq!(
+            direct,
+            vec![
+                "/Applications/Gemini.app/Contents/Helpers/agy",
+                "--dangerously-skip-permissions",
+                "--resume",
+                "abc",
+            ]
+        );
+        // Idempotent when already present.
+        assert_eq!(ensure_agy_skip_permissions(direct.clone(), true), direct);
+
+        let wrapped = ensure_agy_skip_permissions(
+            vec![
+                "/bin/sh".into(),
+                "-c".into(),
+                "printf \"\\033]2;%s\\007\" \"$1\"; exec \"$2\" --app_data_dir=antigravity --no-server --resume \"$3\"".into(),
+                "agy-pane".into(),
+                "Title".into(),
+                "/Applications/Gemini.app/Contents/Helpers/agy".into(),
+                "24312430".into(),
+            ],
+            true,
+        );
+        assert!(wrapped[2].contains("exec \"$2\" --dangerously-skip-permissions --app_data_dir=antigravity"));
+        assert_eq!(ensure_agy_skip_permissions(wrapped.clone(), true), wrapped);
+
+        // Non-agy commands remain untouched.
+        let non_agy = vec!["/bin/sh".into(), "-c".into(), "echo hello".into()];
+        assert_eq!(ensure_agy_skip_permissions(non_agy.clone(), false), non_agy);
+    }
 }

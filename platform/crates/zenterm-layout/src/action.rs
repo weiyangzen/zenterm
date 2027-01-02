@@ -72,6 +72,13 @@ pub enum LayoutAction {
         rows: u8,
         cols: u8,
     },
+    /// Replace the tiling tree with a main-left (`main_ratio`, e.g. `0.60`) + portrait
+    /// right-hand column grid over `side` panes (vertically-elongated columns for `/btw`s).
+    MainSideGrid {
+        main: BlockId,
+        side: Vec<BlockId>,
+        main_ratio: f32,
+    },
     /// Hide `block` from the active split tree into this PAGE's minimized dock without
     /// destroying it (even when it is the sole visible pane, `PLT-020`).
     Minimize { block: BlockId },

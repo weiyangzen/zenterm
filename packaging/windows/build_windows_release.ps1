@@ -4,11 +4,15 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Push-Location $RepoRoot
 try {
-    $CargoToml = Get-Content -Raw "Cargo.toml"
-    if ($CargoToml -notmatch '(?m)^version\s*=\s*"([^"]+)"') {
-        throw "Cannot read workspace version from Cargo.toml"
+    if ($env:ZT_RELEASE_VERSION) {
+        $Version = $env:ZT_RELEASE_VERSION
+    } else {
+        $CargoToml = Get-Content -Raw "Cargo.toml"
+        if ($CargoToml -notmatch '(?m)^version\s*=\s*"([^"]+)"') {
+            throw "Cannot read workspace version from Cargo.toml"
+        }
+        $Version = $Matches[1]
     }
-    $Version = $Matches[1]
 
     # Load packaging/author.env identically to packaging/load_author_env.sh (no execution).
     $Allowed = @(

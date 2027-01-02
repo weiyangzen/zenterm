@@ -27,6 +27,7 @@ fn natural_width(
     t: &Typography,
     m: &ChromeMetrics,
     it: &L2Item,
+    show_close: bool,
 ) -> (f32, Option<String>) {
     let gap = m.inner_gap_tight + 2.0;
     let mut w =
@@ -37,7 +38,7 @@ fn natural_width(
     if it.env.is_some() {
         w += m.inner_gap_tight + env_tag_width(text, window, t, m);
     }
-    w += if it.closable() {
+    w += if show_close {
         m.inner_gap_tight + m.close_hit + (m.l2.pad_x - m.inner_gap_tight)
     } else {
         m.l2.pad_x
@@ -118,6 +119,7 @@ impl TwoLayerTabBar {
         } else {
             sm.max_w
         };
+        let show_close = self.snapshot.tabs.len() > 1;
         let (natural, pills): (Vec<f32>, Vec<Option<String>>) = self
             .snapshot
             .tabs
@@ -143,7 +145,8 @@ impl TwoLayerTabBar {
                         .max(L2_RENAME_MIN_W);
                     (w, None)
                 } else {
-                    let (w, pill) = natural_width(&mut self.text, window, &self.tokens.typography, &m, it);
+                    let (w, pill) =
+                        natural_width(&mut self.text, window, &self.tokens.typography, &m, it, show_close);
                     let w = if renaming_idx.is_some() {
                         w.min(sm.max_w)
                     } else {
@@ -157,14 +160,14 @@ impl TwoLayerTabBar {
         let add_gap = m.flare + m.gap;
 
         // Layer-2 PAGE tabs sit permanently flush-left at `m.l2_tabs_leading()` (8 px,
-        // leaving 2 px before x = 0 for active `Main`'s 6 px left concave flare) instead of
+        // leaving 2 px before x = 0 for the leading tab's 6 px left concave flare) instead of
         // indenting beneath Layer 1's active tab (`CHR-024`, `DEC-18`).
         let tabs_x = m.l2_tabs_leading();
         let keys: Vec<&str> = self.snapshot.tabs.iter().map(|t| t.id.as_str()).collect();
         let avail = (width - tabs_x - m.inset_trailing - chip_reserve - buttons_w - add_gap).max(0.0);
         let active = self.snapshot.active_tab;
         let drag_bounds = self.l2.press.as_ref().map_or_else(
-            || (1, keys.len().saturating_sub(1)),
+            || (0, keys.len().saturating_sub(1)),
             |p| self.snapshot.l2_drag_range(p.index),
         );
         let frame = self.l2.frame(
@@ -412,8 +415,7 @@ impl TwoLayerTabBar {
         };
         let (icon, icon_color) = (
             match it.kind {
-                L2Kind::Main => Icon::Home,
-                L2Kind::Term => Icon::Prompt,
+                L2Kind::Main | L2Kind::Term => Icon::Prompt,
                 L2Kind::Worktree { .. } => Icon::Folder,
             },
             if is_active { p.text_secondary } else { p.text_muted },
@@ -473,13 +475,14 @@ impl TwoLayerTabBar {
             _ => None,
         };
         let is_renaming_this = renaming.is_some();
+        let closable = self.snapshot.tabs.len() > 1;
         let content = div()
             .relative()
             .flex()
             .items_center()
             .h_full()
             .pl(px(sm.pad_x))
-            .pr(px(if !is_renaming_this && it.closable() {
+            .pr(px(if !is_renaming_this && closable {
                 sm.pad_x - m.inner_gap_tight
             } else {
                 sm.pad_x
@@ -510,7 +513,7 @@ impl TwoLayerTabBar {
                     d.child(self.env_tag(("l2-env", i), names))
                 })
                 .children(pill)
-                .when(it.closable(), |d| {
+                .when(closable, |d| {
                     d.child(self.close_button(
                         ("l2-close", i),
                         Layer::Two,
@@ -525,10 +528,9 @@ impl TwoLayerTabBar {
             });
 
         let key = id.as_str().to_owned();
-        let draggable = it.closable();
+        let draggable = self.snapshot.tabs.len() > 1;
         let id_sel = id.clone();
         let id_mid = id.clone();
-        let closable = it.closable();
         el.child(content)
             .on_hover(cx.listener(move |this, h: &bool, _, cx| {
                 if *h {

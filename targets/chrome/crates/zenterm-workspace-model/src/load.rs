@@ -122,32 +122,21 @@ impl WorkspaceModel {
         leftover.sort_by(|a, b| (a.order, &a.id).cmp(&(b.order, &b.id)));
         tabs.extend(leftover);
 
-        // Exactly one Main, at index 0.
-        let mut repaired_kind = HashSet::new();
-        match tabs.iter().position(Tab::is_main) {
-            Some(0) => {}
-            Some(i) => {
-                let main = tabs.remove(i);
-                tabs.insert(0, main);
-            }
-            None => {
-                let mut main = Tab::new(ws.id.clone(), TabKind::Main, MAIN_TAB_TITLE, ws.root_path.clone());
-                self.store.put_tab(&main)?;
-                main.version += 1;
-                tabs.insert(0, main);
-            }
+        // Guarantee at least one page exists when a workspace has none; never force-lock
+        // any page to index 0 — every page obeys the same `[pinned] ++ [normal]` tiers.
+        let repaired_kind: HashSet<TabId> = HashSet::new();
+        if tabs.is_empty() {
+            let mut initial = Tab::new(ws.id.clone(), TabKind::TermTab, MAIN_TAB_TITLE, ws.root_path.clone());
+            self.store.put_tab(&initial)?;
+            initial.version += 1;
+            tabs.push(initial);
         }
-        for t in tabs.iter_mut().skip(1).filter(|t| t.is_main()) {
-            t.kind = TabKind::TermTab;
-            repaired_kind.insert(t.id.clone());
-        }
-        // Enforce tiered ordering on load: [Main] ++ [pinned PAGEs] ++ [normal PAGEs] (`CHR-025`).
-        if tabs.len() > 2 {
-            let tail = tabs.split_off(1);
+        // Enforce tiered ordering on load: [pinned PAGEs] ++ [normal PAGEs] (`CHR-025`).
+        if tabs.len() > 1 {
             let (mut pinned_tabs, normal_tabs): (Vec<Tab>, Vec<Tab>) =
-                tail.into_iter().partition(Tab::is_pinned);
-            tabs.append(&mut pinned_tabs);
-            tabs.extend(normal_tabs);
+                tabs.into_iter().partition(Tab::is_pinned);
+            pinned_tabs.extend(normal_tabs);
+            tabs = pinned_tabs;
         }
         let mut order_updates = Vec::new();
         for (i, t) in tabs.iter_mut().enumerate() {
@@ -222,14 +211,12 @@ mod tests {
         assert_eq!(m.active_id(), Some(&b.id));
         let a_tabs = m.tabs(&a.id);
         assert_eq!(a_tabs.len(), 1);
-        assert!(a_tabs[0].is_main());
         let b_tabs = m.tabs(&b.id);
         assert_eq!(
             b_tabs.iter().map(|t| t.id.clone()).collect::<Vec<_>>(),
-            vec![main.id.clone(), term.id.clone(), stray.id.clone()]
+            vec![term.id.clone(), main.id.clone(), stray.id.clone()]
         );
-        assert_eq!(b_tabs.iter().filter(|t| t.is_main()).count(), 1);
-        assert_eq!(m.active_tab(&b.id).unwrap().id, main.id);
+        assert_eq!(m.active_tab(&b.id).unwrap().id, term.id);
 
         // Repairs are durable: a second load changes nothing and agrees exactly.
         let m2 = WorkspaceModel::load(store).unwrap();

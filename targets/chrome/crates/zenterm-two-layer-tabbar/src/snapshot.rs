@@ -78,9 +78,9 @@ pub struct L2Item {
 }
 
 impl L2Item {
-    /// `Main` tabs cannot be closed (canon L2-03).
+    /// Every Layer-2 PAGE is closable when the TAB has more than one PAGE.
     pub fn closable(&self) -> bool {
-        !matches!(self.kind, L2Kind::Main)
+        true
     }
 }
 
@@ -227,17 +227,17 @@ impl TabBarSnapshot {
     }
 
     /// Inclusive drag/reorder slot range `(lo, hi)` for Layer-2 tab `index` (`CHR-025`):
-    /// `Main` stays at `(0, 0)`; pinned PAGEs drag within `[1, p]`; normal PAGEs drag within `[1 + p, n - 1]`.
+    /// pinned PAGEs drag freely within `[0, p - 1]`; normal PAGEs drag within `[p, n - 1]`.
     pub fn l2_drag_range(&self, index: usize) -> (usize, usize) {
         let n = self.tabs.len();
-        if n <= 1 || index == 0 {
+        if n == 0 {
             return (0, 0);
         }
-        let p = self.tabs.iter().skip(1).take_while(|t| t.pinned).count();
-        if index <= p {
-            (1, p.max(1).min(n - 1))
+        let p = self.tabs.iter().take_while(|t| t.pinned).count();
+        if index < p {
+            (0, p.saturating_sub(1))
         } else {
-            ((1 + p).min(n - 1), n - 1)
+            (p.min(n - 1), n - 1)
         }
     }
 }
@@ -283,7 +283,7 @@ mod tests {
         );
         assert_eq!(snap.tabs.len(), 2);
         assert_eq!(snap.tabs[0].kind, L2Kind::Main);
-        assert!(!snap.tabs[0].closable());
+        assert!(snap.tabs[0].closable());
         assert_eq!(snap.tabs[1].kind, L2Kind::Term);
         assert_eq!(snap.tabs[1].status, TabStatus::Running);
         assert_eq!(snap.tabs[1].cwd.as_deref(), Some("/tmp/x"));

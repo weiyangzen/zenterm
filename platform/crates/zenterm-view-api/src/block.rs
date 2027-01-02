@@ -134,6 +134,40 @@ impl BlockSpec {
             self.meta.remove(META_GRID_PINNED);
         }
     }
+    /// Whether this block represents an unnamed/background agent session (e.g. temporary
+    /// grill or subagent with no human interaction) that should be excluded from interactive
+    /// pane restoration and auto-load (`v1.8.4-fix`). Only `main` and `btw` human-interactive
+    /// agent sessions are displayed.
+    pub fn is_hidden_background_agent(&self) -> bool {
+        if self
+            .meta
+            .get("agy:human_interactive")
+            .and_then(serde_json::Value::as_bool)
+            == Some(false)
+        {
+            return true;
+        }
+        if let Some(role) = self.meta.get("agy:role").and_then(serde_json::Value::as_str) {
+            if matches!(role, "subagent" | "background" | "grill" | "worker") {
+                return true;
+            }
+            if matches!(role, "main" | "btw") {
+                return false;
+            }
+        }
+        if self.meta.contains_key("agy:conversation_id") {
+            let title = self
+                .meta
+                .get("title")
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .unwrap_or("");
+            if title.is_empty() || title == "-" || title.eq_ignore_ascii_case("(untitled)") {
+                return true;
+            }
+        }
+        false
+    }
 }
 
 /// Status dot shown in pane headers and Layer-2 tabs.
@@ -229,6 +263,7 @@ pub enum PaneOp {
     SetPinned { block_id: BlockId, pinned: bool },
     Minimize { block_id: BlockId },
     Restore { block_id: BlockId },
+    Archive { block_id: BlockId },
 }
 
 /// Structured tab operations routed through [`crate::host::HostRequest::TabOp`].

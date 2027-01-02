@@ -358,6 +358,85 @@ impl LayoutState {
         Ok(())
     }
 
+    /// [`crate::LayoutAction::MainSideGrid`]: place `main` on the left at `main_ratio`
+    /// (clamped to `MIN_RATIO..=MAX_RATIO`, e.g. `0.60`) spanning full height, and partition
+    /// `side` panes cleanly across portrait vertical columns on the right (`1 - main_ratio`).
+    pub(crate) fn main_side_grid(
+        &mut self,
+        main: &BlockId,
+        side: &[BlockId],
+        main_ratio: f32,
+    ) -> Result<(), LayoutError> {
+        if !main_ratio.is_finite() {
+            return Err(LayoutError::InvalidRatio(main_ratio));
+        }
+        let mut seen = HashSet::with_capacity(1 + side.len());
+        for b in std::iter::once(main).chain(side.iter()) {
+            if !seen.insert(b) || self.ephemeral.as_ref() == Some(b) || self.is_minimized(b) {
+                return Err(LayoutError::DuplicateBlock(b.clone()));
+            }
+        }
+
+        let main_leaf = LayoutNode::Leaf {
+            id: self.alloc_id(),
+            block: main.clone(),
+        };
+        let root = if side.is_empty() {
+            main_leaf
+        } else {
+            // Portrait-leaning column count for the right ~40% vertical strip:
+            // 1 -> 1 col, 2..=6 -> 2 cols, 7..=12 -> 3 cols, 13..=20 -> 4 cols, else ceil(sqrt(k * 0.75)).
+            let n = side.len();
+            let cols = match n {
+                1 => 1,
+                2..=6 => 2,
+                7..=12 => 3,
+                13..=20 => 4,
+                k => ((k as f32 * 0.75).sqrt().ceil() as usize).max(4),
+            };
+            let mut col_nodes = Vec::with_capacity(cols);
+            let mut idx = 0usize;
+            let mut rem_items = n;
+            let mut rem_cols = cols;
+            while idx < n {
+                let take = rem_items.div_ceil(rem_cols);
+                let chunk = &side[idx..idx + take];
+                let leaves: Vec<LayoutNode> = chunk
+                    .iter()
+                    .map(|b| LayoutNode::Leaf {
+                        id: self.alloc_id(),
+                        block: b.clone(),
+                    })
+                    .collect();
+                let mut next_id = || self.alloc_id();
+                col_nodes.push(balanced_chain(leaves, Axis::Vertical, &mut next_id));
+                idx += take;
+                rem_items -= take;
+                rem_cols -= 1;
+            }
+            let mut next_id = || self.alloc_id();
+            let right_node = balanced_chain(col_nodes, Axis::Horizontal, &mut next_id);
+            let split_id = self.alloc_id();
+            LayoutNode::Split {
+                id: split_id,
+                axis: Axis::Horizontal,
+                ratio: main_ratio.clamp(MIN_RATIO, MAX_RATIO),
+                first: Box::new(main_leaf),
+                second: Box::new(right_node),
+            }
+        };
+
+        self.root = Some(root);
+        self.focus_stack.retain(|b| seen.contains(b));
+        if self.focus_stack.is_empty() {
+            self.focus_stack.push(main.clone());
+        }
+        if self.magnified.as_ref().is_some_and(|m| !seen.contains(m)) {
+            self.magnified = None;
+        }
+        Ok(())
+    }
+
     /// Export the full tree with computed pixel rects for `zt layout tree`.
     pub fn snapshot(&self, bounds: Rect, gap: f32) -> LayoutSnapshot {
         LayoutSnapshot {
@@ -534,5 +613,39 @@ mod tests {
         let back: LayoutSnapshot = serde_json::from_str(&json).expect("de");
         assert_eq!(snap, back);
         assert_eq!(snap.root.as_ref().map(|r| r.kind), Some(SnapshotKind::Split));
+    }
+
+    #[test]
+    fn main_side_grid_gives_main_60_percent_and_portrait_side_columns() {
+        let bounds = Rect::new(0.0, 0.0, 1500.0, 1000.0);
+        for k in [1usize, 2, 3, 4, 6, 10, 15, 19] {
+            let mut st = LayoutState::new();
+            let main = BlockId::from("main");
+            let side = ids(k);
+            st.apply(&LayoutAction::MainSideGrid {
+                main: main.clone(),
+                side: side.clone(),
+                main_ratio: 0.60,
+            })
+            .expect("main_side_grid");
+            st.validate().expect("valid");
+            let rects: HashMap<BlockId, Rect> = st.compute_rects(bounds, 4.0).into_iter().collect();
+            let mr = rects[&main];
+            assert!(
+                (mr.w / bounds.w - 0.60).abs() < 0.01,
+                "k={k}: main width ratio {} != 0.60",
+                mr.w / bounds.w
+            );
+            assert!((mr.h - bounds.h).abs() < 1.0, "k={k}: main must span full height");
+            for b in &side {
+                let r = rects[b];
+                assert!(
+                    r.h > r.w,
+                    "k={k}: side pane {b} expected portrait (h > w), got {}x{}",
+                    r.w,
+                    r.h
+                );
+            }
+        }
     }
 }

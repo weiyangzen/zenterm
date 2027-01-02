@@ -22,6 +22,8 @@ pub(crate) enum Icon {
     Thumbtack,
     /// Pane minimize dash (`CHR-026`).
     Minimize,
+    /// Pane archive box (`v1.8.4-fix`): move pane to the minimized `Archived` TAB.
+    Archive,
     /// Right-rail Call-for-Grid `#` icon (`CHR-026`).
     GridCall,
     /// Right-rail One-Click Optimize Bento Grid icon (`CHR-026`).
@@ -274,6 +276,15 @@ pub(crate) fn paint_icon(window: &mut Window, icon: Icon, b: Bounds<Pixels>, col
             let mut pb = stroke();
             pb.move_to(p(0.20, 0.56));
             pb.line_to(p(0.80, 0.56));
+            paint(window, pb.build(), color);
+        }
+        Icon::Archive => {
+            // Crisp archive box: top lid bar + lower box + centered handle slot.
+            rounded_rect(window, p(0.10, 0.14), p(0.90, 0.36), 0.06 * s, w, color);
+            rounded_rect(window, p(0.16, 0.36), p(0.84, 0.86), 0.06 * s, w, color);
+            let mut pb = stroke();
+            pb.move_to(p(0.38, 0.56));
+            pb.line_to(p(0.62, 0.56));
             paint(window, pb.build(), color);
         }
         Icon::GridCall => {

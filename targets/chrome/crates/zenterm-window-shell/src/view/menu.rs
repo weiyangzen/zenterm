@@ -21,14 +21,13 @@ pub(crate) enum MenuAction {
 /// Width of the menu (canon: popovers on the 4 px grid).
 const MENU_W: f32 = 208.0;
 
-/// Entries for `target`: Pin / Push-to-Back / Close only where allowed (never the Main PAGE).
+/// Entries for `target`: Pin & Push-to-Back are always available on every TAB and PAGE;
+/// Close is included whenever `closable` is true (always for TAB, whenever >1 PAGE for PAGE).
 pub(crate) fn menu_items(target: &TabHit, closable: bool, pinned: bool) -> Vec<(MenuAction, &'static str)> {
     let mut items = vec![
         (MenuAction::Rename, "Rename…"),
         (MenuAction::Environment, "Environment…"),
-    ];
-    if closable {
-        items.push((
+        (
             MenuAction::TogglePin,
             match (target, pinned) {
                 (TabHit::Workspace(_), false) => "Pin TAB",
@@ -36,14 +35,16 @@ pub(crate) fn menu_items(target: &TabHit, closable: bool, pinned: bool) -> Vec<(
                 (TabHit::Tab(_), false) => "Pin PAGE",
                 (TabHit::Tab(_), true) => "Unpin PAGE",
             },
-        ));
-        items.push((
+        ),
+        (
             MenuAction::SendToBack,
             match target {
                 TabHit::Workspace(_) => "Push TAB to Back",
                 TabHit::Tab(_) => "Push PAGE to Back",
             },
-        ));
+        ),
+    ];
+    if closable {
         items.push((
             MenuAction::Close,
             match target {
@@ -98,7 +99,7 @@ impl WindowShell {
                 .tabs
                 .iter()
                 .find(|t| &t.id == id)
-                .map_or((false, false), |t| (t.closable(), t.pinned)),
+                .map_or((false, false), |t| (snap.tabs.len() > 1, t.pinned)),
         };
         let t = &self.tokens;
         let c = &self.colors;
@@ -201,11 +202,14 @@ mod tests {
             page_labels,
             ["Rename…", "Environment…", "Pin PAGE", "Push PAGE to Back", "Close PAGE"]
         );
-        let main = TabHit::Tab(TabId::new("tab-1"));
-        let labels: Vec<_> = menu_items(&main, false, false)
+        let sole = TabHit::Tab(TabId::new("tab-1"));
+        let labels: Vec<_> = menu_items(&sole, false, false)
             .into_iter()
             .map(|(_, l)| l)
             .collect();
-        assert_eq!(labels, ["Rename…", "Environment…"]);
+        assert_eq!(
+            labels,
+            ["Rename…", "Environment…", "Pin PAGE", "Push PAGE to Back"]
+        );
     }
 }

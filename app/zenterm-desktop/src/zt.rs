@@ -592,6 +592,7 @@ pub fn exec_sync(
                     "unpin" => PaneOp::SetPinned { block_id, pinned: false },
                     "minimize" => PaneOp::Minimize { block_id },
                     "restore" => PaneOp::Restore { block_id },
+                    "archive" => PaneOp::Archive { block_id },
                     other => return Err(HostError::Refused(format!("unsupported pane action: {other}"))),
                 };
                 s.exec_pane_op(op, window, cx)

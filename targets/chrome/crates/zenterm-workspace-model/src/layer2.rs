@@ -107,17 +107,16 @@ impl WorkspaceModel {
     pub fn close_tab(&mut self, tab: &TabId, force: bool) -> anyhow::Result<TabCloseOutcome> {
         let (wi, ti) = self.locate_tab(tab)?;
         let ws_snap = self.entries[wi].ws_clone();
-        let tab_kind = self.entries[wi]
-            .tabs
-            .lock()
-            .expect("entry tabs lock")
-            .as_ref()
-            .expect("loaded")[ti]
-            .kind
-            .clone();
+        let (tabs_len, tab_kind) = {
+            let guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
+            let tabs = guard.as_ref().expect("loaded");
+            (tabs.len(), tabs[ti].kind.clone())
+        };
+        if tabs_len <= 1 {
+            return Ok(TabCloseOutcome::RefusedMain);
+        }
         match &tab_kind {
-            TabKind::Main => return Ok(TabCloseOutcome::RefusedMain),
-            TabKind::TermTab => {}
+            TabKind::Main | TabKind::TermTab => {}
             TabKind::GitWorktree { name, root: wt, .. } => {
                 let root = PathBuf::from(&ws_snap.root_path);
                 if let Some(changed_files) = remove_worktree(&root, name, Path::new(wt), force)? {
@@ -213,16 +212,15 @@ impl WorkspaceModel {
         Ok(())
     }
 
-    /// Pin or unpin a non-Main Layer-2 PAGE, preserving the tier order
-    /// `[Main] ++ [pinned PAGEs] ++ [normal PAGEs]` (`CHR-025`).
-    /// Calling this on `Main` is a safe no-op (`Main` is always locked at index 0).
+    /// Pin or unpin any Layer-2 PAGE, preserving the tier order
+    /// `[pinned PAGEs] ++ [normal PAGEs]` (`CHR-025`). The first PAGE behaves like any other.
     pub fn pin_tab(&mut self, tab: &TabId, pinned: bool) -> anyhow::Result<()> {
         let (wi, ti) = self.locate_tab(tab)?;
         let mut cand = {
             let guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
             guard.as_ref().expect("loaded")[ti].clone()
         };
-        if cand.is_main() || cand.is_pinned() == pinned {
+        if cand.is_pinned() == pinned {
             return Ok(());
         }
         cand.set_pinned(pinned);
@@ -239,28 +237,25 @@ impl WorkspaceModel {
             let pinned_others = tabs
                 .iter()
                 .enumerate()
-                .filter(|(i, t)| *i > 0 && *i != ti && t.is_pinned())
+                .filter(|(i, t)| *i != ti && t.is_pinned())
                 .count();
             let mut ids: Vec<TabId> = tabs.iter().map(|t| t.id.clone()).collect();
             ids.remove(ti);
-            let dest = (1 + pinned_others).min(ids.len());
+            let dest = pinned_others.min(ids.len());
             ids.insert(dest, tab.clone());
             (ws_id, ids)
         };
         self.apply_tab_order(wi, &ws_id, order)
     }
 
-    /// Non-destructively unpin (if pinned) and push a non-Main Layer-2 PAGE to the end of
-    /// its workspace's tab strip (`CHR-025`). Calling this on `Main` is a safe no-op.
+    /// Non-destructively unpin (if pinned) and push any Layer-2 PAGE to the end of
+    /// its workspace's tab strip (`CHR-025`).
     pub fn send_tab_to_back(&mut self, tab: &TabId) -> anyhow::Result<()> {
         let (wi, ti) = self.locate_tab(tab)?;
         let mut cand = {
             let guard = self.entries[wi].tabs.lock().expect("entry tabs lock");
             guard.as_ref().expect("loaded")[ti].clone()
         };
-        if cand.is_main() {
-            return Ok(());
-        }
         if cand.is_pinned() {
             cand.set_pinned(false);
             self.store.put_tab(&cand)?;
@@ -280,8 +275,8 @@ impl WorkspaceModel {
         self.apply_tab_order(wi, &ws_id, order)
     }
 
-    /// Replace the tab order of `ws`. `order` must be a permutation of its tabs with `Main`
-    /// first and pinned PAGEs strictly before normal PAGEs (`CHR-025`).
+    /// Replace the tab order of `ws`. `order` must be a permutation of its tabs with
+    /// pinned PAGEs strictly before normal PAGEs (`CHR-025`); index 0 is not force-locked.
     pub fn reorder_tabs(&mut self, ws: &WorkspaceId, order: &[TabId]) -> anyhow::Result<()> {
         let wi = self.index_of(ws)?;
         self.ensure_loaded_idx(wi)?;
@@ -300,11 +295,8 @@ impl WorkspaceModel {
         if !is_permutation(&current_refs, order) {
             return Err(ModelError::InvalidOrder("not a permutation of the workspace's tabs").into());
         }
-        if order.first() != current.first() {
-            return Err(ModelError::InvalidOrder("the main tab must stay first").into());
-        }
         let mut seen_unpinned = false;
-        for id in order.iter().skip(1) {
+        for id in order {
             if pinned_set.contains(id) {
                 if seen_unpinned {
                     return Err(
@@ -692,7 +684,7 @@ mod tests {
     }
 
     #[test]
-    fn tab_limit_and_main_is_pinned() {
+    fn tab_limit_and_first_page_behaves_like_any_other() {
         let d = tempfile::tempdir().unwrap();
         let (_s, mut m, ws) = open(d.path());
         for _ in 1..MAX_TABS_PER_WORKSPACE {
@@ -704,16 +696,26 @@ mod tests {
             Some(ModelError::TabLimit(32))
         ));
         let ids: Vec<_> = m.tabs(&ws).into_iter().map(|t| t.id).collect();
-        let main = ids[0].clone();
-        assert_eq!(m.close_tab(&main, true).unwrap(), TabCloseOutcome::RefusedMain);
+        let first = ids[0].clone();
+        // First page can move freely with other normal pages.
         let mut moved = ids.clone();
         moved.swap(0, 1);
-        assert!(m.reorder_tabs(&ws, &moved).is_err(), "main stays first");
-        let mut rev = ids.clone();
-        rev[1..].reverse();
+        m.reorder_tabs(&ws, &moved).unwrap();
+        assert_eq!(m.tabs(&ws).into_iter().map(|t| t.id).collect::<Vec<_>>(), moved);
+        let mut rev = moved.clone();
+        rev.reverse();
         m.reorder_tabs(&ws, &rev).unwrap();
         assert_eq!(m.tabs(&ws).into_iter().map(|t| t.id).collect::<Vec<_>>(), rev);
         assert!(m.reorder_tabs(&ws, &rev[..3]).is_err());
+        // First page can close when other pages exist.
+        assert_eq!(m.close_tab(&first, false).unwrap(), TabCloseOutcome::Closed);
+        // Only the last remaining page refuses close.
+        while m.tabs(&ws).len() > 1 {
+            let victim = m.tabs(&ws)[0].id.clone();
+            assert_eq!(m.close_tab(&victim, false).unwrap(), TabCloseOutcome::Closed);
+        }
+        let sole = m.tabs(&ws)[0].id.clone();
+        assert_eq!(m.close_tab(&sole, true).unwrap(), TabCloseOutcome::RefusedMain);
     }
 
     #[test]
@@ -830,45 +832,46 @@ mod tests {
     fn pin_and_send_tab_to_back_preserve_tier_and_allow_same_tier_reorder() {
         let d = tempfile::tempdir().unwrap();
         let (store, mut m, ws) = open(d.path());
-        let main = m.tabs(&ws)[0].id.clone();
+        let first = m.tabs(&ws)[0].id.clone();
         let a = m.new_term_tab(&ws).unwrap();
         let b = m.new_term_tab(&ws).unwrap();
         let c = m.new_term_tab(&ws).unwrap();
         let e = m.new_term_tab(&ws).unwrap();
+        let ids = |m: &WorkspaceModel| m.tabs(&ws).into_iter().map(|t| t.id).collect::<Vec<_>>();
 
-        // Main ignores pin and send-to-back.
-        m.pin_tab(&main, true).unwrap();
-        m.send_tab_to_back(&main).unwrap();
-        assert_eq!(m.tabs(&ws)[0].id, main);
-        assert!(!m.tabs(&ws)[0].is_pinned());
+        // First page can be pinned and pushed to back just like any other page.
+        m.pin_tab(&first, true).unwrap();
+        assert!(m.tabs(&ws)[0].is_pinned());
+        m.send_tab_to_back(&first).unwrap();
+        assert_eq!(ids(&m), vec![a.clone(), b.clone(), c.clone(), e.clone(), first.clone()]);
+        assert!(!m.tabs(&ws).last().unwrap().is_pinned());
 
-        // Pin c then e -> [main, c(P), e(P), a, b].
+        // Pin c then e -> [c(P), e(P), a, b, first].
         m.pin_tab(&c, true).unwrap();
         m.pin_tab(&e, true).unwrap();
-        let ids = |m: &WorkspaceModel| m.tabs(&ws).into_iter().map(|t| t.id).collect::<Vec<_>>();
-        assert_eq!(ids(&m), vec![main.clone(), c.clone(), e.clone(), a.clone(), b.clone()]);
+        assert_eq!(ids(&m), vec![c.clone(), e.clone(), a.clone(), b.clone(), first.clone()]);
 
-        // Same-tier reorders work in both pinned and normal tiers.
-        m.reorder_tabs(&ws, &[main.clone(), e.clone(), c.clone(), b.clone(), a.clone()])
+        // Same-tier reorders work in both pinned and normal tiers (including index 0!).
+        m.reorder_tabs(&ws, &[e.clone(), c.clone(), first.clone(), b.clone(), a.clone()])
             .unwrap();
-        assert_eq!(ids(&m), vec![main.clone(), e.clone(), c.clone(), b.clone(), a.clone()]);
+        assert_eq!(ids(&m), vec![e.clone(), c.clone(), first.clone(), b.clone(), a.clone()]);
 
         // Cross-tier reorder is rejected.
         assert!(
-            m.reorder_tabs(&ws, &[main.clone(), e.clone(), b.clone(), c.clone(), a.clone()])
+            m.reorder_tabs(&ws, &[e.clone(), b.clone(), c.clone(), first.clone(), a.clone()])
                 .is_err()
         );
 
         // Push pinned tab e to back unpins it and moves it to the end without closing.
         m.send_tab_to_back(&e).unwrap();
-        assert_eq!(ids(&m), vec![main.clone(), c.clone(), b.clone(), a.clone(), e.clone()]);
+        assert_eq!(ids(&m), vec![c.clone(), first.clone(), b.clone(), a.clone(), e.clone()]);
         assert!(!m.tabs(&ws).last().unwrap().is_pinned());
-        assert!(m.tabs(&ws)[1].is_pinned());
+        assert!(m.tabs(&ws)[0].is_pinned());
 
         // Persisted cleanly across reload.
         let m2 = WorkspaceModel::load(store).unwrap();
         assert_eq!(ids(&m2), ids(&m));
-        assert!(m2.tabs(&ws)[1].is_pinned());
+        assert!(m2.tabs(&ws)[0].is_pinned());
     }
 
     #[test]

@@ -334,6 +334,11 @@ impl LayoutState {
                 self.focus_front(block);
             }
             LayoutAction::TileGrid { blocks, rows, cols } => self.tile_grid(blocks, *rows, *cols)?,
+            LayoutAction::MainSideGrid {
+                main,
+                side,
+                main_ratio,
+            } => self.main_side_grid(main, side, *main_ratio)?,
             LayoutAction::Minimize { block } => self.minimize(block)?,
             LayoutAction::Restore { block } => self.restore_minimized(block)?,
             LayoutAction::RemoveFromTab { block } => self.remove_from_tab(block)?,

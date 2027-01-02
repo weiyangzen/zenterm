@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
-VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+VERSION="${ZT_RELEASE_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}"
 [ -n "$VERSION" ] || { echo "cannot read the workspace version" >&2; exit 1; }
 # Author contacts compiled into Settings → About (blueprints/ENV_SETTINGS_SPEC.md §8).
 while IFS= read -r kv; do export "$kv"; done < <(packaging/load_author_env.sh packaging/author.env)

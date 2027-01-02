@@ -116,18 +116,16 @@ pub fn route_to_events(snap: &TabBarSnapshot, route: &ChromeRoute) -> Vec<TabBar
                 .and_then(|cur| select_tab(wrap_step(cur, n_tabs, matches!(a, L2Action::Next), 0))),
             L2Action::NewTermTab => Some(TabBarEvent::NewTermTab),
             L2Action::NewWorktreeTab => Some(TabBarEvent::NewWorktreeTab),
-            L2Action::MoveLeft | L2Action::MoveRight => {
-                snap.active_tab.filter(|&cur| cur > 0).and_then(|cur| {
-                    // Wraps strictly within the PAGE's tier (pinned among pinned, normal among normal).
-                    let (lo, hi) = snap.l2_drag_range(cur);
-                    let to = wrap_step_in_range(cur, lo, hi + 1, matches!(a, L2Action::MoveRight));
-                    let ids: Vec<_> = snap.tabs.iter().map(|t| t.id.clone()).collect();
-                    (to != cur).then(|| TabBarEvent::ReorderTabs(moved(&ids, cur, to)))
-                })
-            }
-            L2Action::CloseActive | L2Action::ClosePage => snap
-                .active_item()
-                .filter(|t| t.closable())
+            L2Action::MoveLeft | L2Action::MoveRight => snap.active_tab.and_then(|cur| {
+                // Wraps strictly within the PAGE's tier (pinned among pinned, normal among normal).
+                let (lo, hi) = snap.l2_drag_range(cur);
+                let to = wrap_step_in_range(cur, lo, hi + 1, matches!(a, L2Action::MoveRight));
+                let ids: Vec<_> = snap.tabs.iter().map(|t| t.id.clone()).collect();
+                (to != cur).then(|| TabBarEvent::ReorderTabs(moved(&ids, cur, to)))
+            }),
+            L2Action::CloseActive | L2Action::ClosePage => (snap.tabs.len() > 1)
+                .then(|| snap.active_item())
+                .flatten()
                 .map(|t| TabBarEvent::CloseTab(t.id.clone())),
         },
     };
@@ -301,9 +299,19 @@ mod tests {
     }
 
     #[test]
-    fn layer_two_routes_never_close_main() {
+    fn layer_two_routes_treat_first_page_like_any_other() {
         let mut s = snap();
-        assert!(route_to_events(&s, &ChromeRoute::L2(L2Action::CloseActive)).is_empty());
+        assert_eq!(
+            route_to_events(&s, &ChromeRoute::L2(L2Action::CloseActive)),
+            vec![TabBarEvent::CloseTab(TabId::new("tab-0"))]
+        );
+        assert_eq!(
+            route_to_events(&s, &ChromeRoute::L2(L2Action::MoveRight)),
+            vec![TabBarEvent::ReorderTabs(vec![
+                TabId::new("tab-1"),
+                TabId::new("tab-0")
+            ])]
+        );
         s.active_tab = Some(1);
         assert_eq!(
             route_to_events(&s, &ChromeRoute::L2(L2Action::CloseActive)),
@@ -318,6 +326,10 @@ mod tests {
             route_to_events(&s, &ChromeRoute::Pane(PaneAction::Search)),
             vec![TabBarEvent::Pane(PaneAction::Search)]
         );
+        // Sole remaining page does not emit CloseTab.
+        s.tabs.truncate(1);
+        s.active_tab = Some(0);
+        assert!(route_to_events(&s, &ChromeRoute::L2(L2Action::CloseActive)).is_empty());
     }
 
     #[test]
@@ -345,9 +357,14 @@ mod tests {
         apply_event(&mut model, &TabBarEvent::NewTermTab).expect("new tab");
         let ws = model.active_id().cloned().expect("active");
         assert_eq!(model.tabs(&ws).len(), 2);
-        let main = model.tabs(&ws)[0].id.clone();
+        let first = model.tabs(&ws)[0].id.clone();
         assert_eq!(
-            apply_event(&mut model, &TabBarEvent::CloseTab(main)).expect("close main"),
+            apply_event(&mut model, &TabBarEvent::CloseTab(first)).expect("close first"),
+            Applied::Tab(TabCloseOutcome::Closed)
+        );
+        let sole = model.tabs(&ws)[0].id.clone();
+        assert_eq!(
+            apply_event(&mut model, &TabBarEvent::CloseTab(sole)).expect("close sole"),
             Applied::Tab(TabCloseOutcome::RefusedMain)
         );
         assert_eq!(

@@ -24,13 +24,14 @@ pub const CALL: Command = Command {
 
 pub const PANE: Command = Command {
     name: "pane",
-    summary: "pin, unpin, minimize, or restore a pane",
+    summary: "pin, unpin, minimize, restore, or archive a pane",
     help: "Usage:\n  \
            zt pane pin [block-id|#N]\n  \
            zt pane unpin [block-id|#N]\n  \
            zt pane minimize [block-id|#N]\n  \
-           zt pane restore <block-id|#N>\n\n\
-           Controls pane pin and per-PAGE minimize/restore state with zero PTY restart.\n\
+           zt pane restore <block-id|#N>\n  \
+           zt pane archive [block-id|#N]\n\n\
+           Controls pane pin, per-PAGE minimize/restore, and Archived TAB archive/restore.\n\
            Defaults to $ZENTERM_BLOCK (or the focused pane) when omitted. Local UDS daemon only.\n",
     spec: Spec::new(&[]),
     run: pane_cmd,
@@ -99,11 +100,11 @@ fn call_grid(ctx: &Ctx, m: &Matches) -> Result<()> {
 fn pane_cmd(ctx: &Ctx, m: &Matches) -> Result<()> {
     m.max_positionals(2, "pane")?;
     let action = m.pos(0).ok_or_else(|| {
-        CliError::Usage("pane: missing action (pin|unpin|minimize|restore)".into())
+        CliError::Usage("pane: missing action (pin|unpin|minimize|restore|archive)".into())
     })?;
-    if !matches!(action, "pin" | "unpin" | "minimize" | "restore") {
+    if !matches!(action, "pin" | "unpin" | "minimize" | "restore" | "archive") {
         return Err(CliError::Usage(format!(
-            "pane: unknown action {:?} (expected pin|unpin|minimize|restore)",
+            "pane: unknown action {:?} (expected pin|unpin|minimize|restore|archive)",
             sanitize(action)
         )));
     }

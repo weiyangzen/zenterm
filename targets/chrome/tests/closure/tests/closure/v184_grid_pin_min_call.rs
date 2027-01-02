@@ -334,16 +334,17 @@ fn tab_and_page_pin_push_to_back_and_same_tier_mouse_drag() {
             })
             .expect("read pages")
     };
+    // Pinning pages 2 & 3 moves them to the front (the first page is NOT force-locked).
     assert_eq!(
         page_order(&mut h),
-        vec![tabs0[0].clone(), tabs0[2].clone(), tabs0[3].clone(), tabs0[1].clone()]
+        vec![tabs0[2].clone(), tabs0[3].clone(), tabs0[0].clone(), tabs0[1].clone()]
     );
+    assert!(h.cx.debug_bounds("l2-pin-0").is_some());
     assert!(h.cx.debug_bounds("l2-pin-1").is_some());
-    assert!(h.cx.debug_bounds("l2-pin-2").is_some());
-    assert!(h.cx.debug_bounds("l2-pin-3").is_none());
+    assert!(h.cx.debug_bounds("l2-pin-2").is_none());
 
-    // Drag pinned PAGE 1 far right -> swaps with pinned PAGE 2, never passes into normal tier.
-    let p_from = h.cx.debug_bounds("l2-tab-1").expect("l2-tab-1").center();
+    // Drag pinned PAGE 0 far right -> swaps with pinned PAGE 1, never passes into normal tier.
+    let p_from = h.cx.debug_bounds("l2-tab-0").expect("l2-tab-0").center();
     h.cx.simulate_mouse_down(p_from, MouseButton::Left, Modifiers::none());
     h.cx.run_until_parked();
     for step in 1..=10 {
@@ -359,7 +360,7 @@ fn tab_and_page_pin_push_to_back_and_same_tier_mouse_drag() {
     h.cx.run_until_parked();
     assert_eq!(
         page_order(&mut h),
-        vec![tabs0[0].clone(), tabs0[3].clone(), tabs0[2].clone(), tabs0[1].clone()]
+        vec![tabs0[3].clone(), tabs0[2].clone(), tabs0[0].clone(), tabs0[1].clone()]
     );
 
     // Push pinned PAGE tabs0[3] to back -> unpins and moves to end.
@@ -379,8 +380,30 @@ fn tab_and_page_pin_push_to_back_and_same_tier_mouse_drag() {
     h.cx.run_until_parked();
     assert_eq!(
         page_order(&mut h),
-        vec![tabs0[0].clone(), tabs0[2].clone(), tabs0[1].clone(), tabs0[3].clone()]
+        vec![tabs0[2].clone(), tabs0[0].clone(), tabs0[1].clone(), tabs0[3].clone()]
     );
+
+    // Original first PAGE tabs0[0] can also be pinned and pushed to back like any other PAGE.
+    h.handle
+        .update(&mut h.cx, |shell, window, cx| {
+            shell
+                .exec_tab_op(
+                    TabControl::Pin {
+                        tab_id: tabs0[0].clone(),
+                        pinned: true,
+                    },
+                    window,
+                    cx,
+                )
+                .expect("pin original first page");
+        })
+        .expect("update");
+    h.cx.run_until_parked();
+    assert_eq!(
+        page_order(&mut h),
+        vec![tabs0[2].clone(), tabs0[0].clone(), tabs0[1].clone(), tabs0[3].clone()]
+    );
+    assert!(h.cx.debug_bounds("l2-pin-1").is_some());
 }
 
 #[test]

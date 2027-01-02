@@ -82,18 +82,13 @@ fn layer2_term_and_worktree_lifecycle() {
     let dup_title = m.rename_tab(&t3, "pty work").expect_err("duplicate title");
     assert!(matches!(model_err(&dup_title), ModelError::Label(_)));
 
-    // Reorder: Main stays first.
+    // Reorder: the first page moves freely with other normal pages (not force-locked).
+    let moved_first: Vec<TabId> = vec![wt.clone(), main.id.clone(), t3.clone(), t2.clone()];
+    m.reorder_tabs(&ws, &moved_first).expect("first page moves freely");
+    assert_eq!(m.tabs(&ws).into_iter().map(|t| t.id).collect::<Vec<_>>(), moved_first);
     let order: Vec<TabId> = vec![main.id.clone(), wt.clone(), t3.clone(), t2.clone()];
     m.reorder_tabs(&ws, &order).expect("reorder");
     assert_eq!(m.tabs(&ws).into_iter().map(|t| t.id).collect::<Vec<_>>(), order);
-    let main_moved = m
-        .reorder_tabs(&ws, &[wt.clone(), main.id.clone(), t3.clone(), t2.clone()])
-        .expect_err("main must stay first");
-    assert!(matches!(model_err(&main_moved), ModelError::InvalidOrder(_)));
-    assert_eq!(
-        m.close_tab(&main.id, true).expect("close main"),
-        TabCloseOutcome::RefusedMain
-    );
 
     // Persistence: a reload restores every tab (kind, title, branch, order) exactly.
     let reloaded = WorkspaceModel::load(store.clone()).expect("reload");

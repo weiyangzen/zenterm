@@ -64,19 +64,17 @@ impl Tab {
         }
     }
 
-    /// Whether this non-Main Layer-2 PAGE is pinned immediately after `Main` (`PLT-020`).
+    /// Whether this Layer-2 PAGE is pinned to the front of its TAB (`PLT-020`).
     pub fn is_pinned(&self) -> bool {
-        !self.is_main()
-            && self
-                .meta
-                .get(crate::PINNED_META_KEY)
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false)
+        self.meta
+            .get(crate::PINNED_META_KEY)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
     }
 
-    /// Set or clear the pinned state of a non-Main Layer-2 PAGE (`Main` stays permanently locked at index 0).
+    /// Set or clear the pinned state of any Layer-2 PAGE (first PAGE behaves like any other).
     pub fn set_pinned(&mut self, pinned: bool) {
-        if pinned && !self.is_main() {
+        if pinned {
             self.meta
                 .insert(crate::PINNED_META_KEY.into(), serde_json::Value::Bool(true));
         } else {
@@ -133,11 +131,14 @@ mod tests {
     }
 
     #[test]
-    fn tab_pin_accessor_ignores_main() {
+    fn tab_pin_accessor_works_for_all_pages() {
         let ws = WorkspaceId::new("ws-1");
         let mut main = Tab::new(ws.clone(), TabKind::Main, "main", "/r");
+        assert!(!main.is_pinned());
         main.set_pinned(true);
-        assert!(!main.is_pinned(), "Main is locked at 0 and never marked user-pinned");
+        assert!(main.is_pinned(), "first page can be pinned just like any other page");
+        main.set_pinned(false);
+        assert!(!main.is_pinned());
         let mut t = Tab::new(ws, TabKind::TermTab, "t", "/r");
         assert!(!t.is_pinned());
         t.set_pinned(true);

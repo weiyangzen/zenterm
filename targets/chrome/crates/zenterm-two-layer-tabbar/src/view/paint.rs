@@ -162,7 +162,8 @@ pub fn chevron_down(window: &mut Window, b: Bounds<Pixels>, size: f32, width: f3
 /// Layer-2 kind icons on a 12 px grid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
-    /// `Main`: a small house (the workspace root).
+    /// `Main`: a small house (retained for compatibility; first PAGE now renders as `Prompt`).
+    #[allow(dead_code)]
     Home,
     /// `TermTab`: a `>_` prompt.
     Prompt,

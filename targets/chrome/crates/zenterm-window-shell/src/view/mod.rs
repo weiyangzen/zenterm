@@ -1291,7 +1291,7 @@ impl WindowShell {
             }
             Ok(Applied::Tab(TabCloseOutcome::RefusedMain)) => self.toast(
                 ToastKind::Info,
-                "The main tab stays open with its workspace.".into(),
+                "Cannot close the last PAGE of a TAB.".into(),
                 cx,
             ),
             Ok(_) => {}
@@ -1795,24 +1795,16 @@ impl WindowShell {
         match self.core.close_block(block) {
             Ok(CloseBlock::Closed { .. }) => self.after_change(window, cx),
             Ok(CloseBlock::LastBlock { tab }) => {
-                // The last pane closes its PAGE; `Main` cannot close, so its last pane closes
-                // the TAB through the normal flow (WaveTerm closes the tab, V13 §2.2).
+                // The last pane closes its PAGE; if it is the sole remaining PAGE of the
+                // workspace, close the TAB through the normal flow.
                 let ev = match self.core.workspace_of(&tab) {
-                    Some(ws) if self.is_main_tab(&ws, &tab) => TabBarEvent::CloseWorkspace(ws),
+                    Some(ws) if self.core.model().tabs(&ws).len() <= 1 => TabBarEvent::CloseWorkspace(ws),
                     _ => TabBarEvent::CloseTab(tab),
                 };
                 self.bar_event(ev, window, cx)
             }
             Err(e) => self.toast(ToastKind::Error, format!("{e:#}"), cx),
         }
-    }
-
-    fn is_main_tab(&self, ws: &zenterm_view_api::WorkspaceId, tab: &zenterm_view_api::TabId) -> bool {
-        self.core
-            .model()
-            .tabs(ws)
-            .iter()
-            .any(|t| &t.id == tab && t.is_main())
     }
 
     /// Focus `block`, activating its tab (and scrolling it into view if virtualized) first.
@@ -2010,6 +2002,25 @@ impl WindowShell {
             return;
         }
         self.after_change(window, cx);
+    }
+
+    /// Archive a pane into the dedicated `Archived` TAB's minimized space (matching its origin
+    /// category PAGE) so clicking Restore later sends it straight back to its origin TAB/PAGE.
+    pub fn archive_pane(&mut self, block: &BlockId, window: &mut Window, cx: &mut Context<Self>) {
+        match self.core.archive_block(block) {
+            Ok(outcome) => {
+                self.toast(
+                    ToastKind::Info,
+                    format!(
+                        "Archived '{}' → Archived / {}",
+                        outcome.block_title, outcome.origin_workspace_alias
+                    ),
+                    cx,
+                );
+                self.after_change(window, cx);
+            }
+            Err(e) => self.toast(ToastKind::Error, format!("{e:#}"), cx),
+        }
     }
 
     /// Restore a minimized pane from the PAGE dock back into the split tree (`CHR-026`),
@@ -2233,6 +2244,26 @@ impl WindowShell {
                     "tab_id": tab.as_str(),
                     "grid_num": grid_num,
                     "minimized": false,
+                }))
+            }
+            PaneOp::Archive { block_id } => {
+                let outcome = self
+                    .core
+                    .archive_block(&block_id)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                let grid_num = self.core.block_grid_num(&block_id);
+                self.after_change(window, cx);
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "block_id": outcome.block_id.as_str(),
+                    "archive_workspace_id": outcome.archive_workspace_id.as_str(),
+                    "archive_tab_id": outcome.archive_tab_id.as_str(),
+                    "archive_tab_title": outcome.archive_tab_title,
+                    "origin_workspace": outcome.origin_workspace_alias,
+                    "origin_tab_title": outcome.origin_tab_title,
+                    "closed_empty_source_tab": outcome.closed_empty_source_tab,
+                    "grid_num": grid_num,
+                    "archived": true,
                 }))
             }
         }
@@ -2609,7 +2640,7 @@ impl WindowShell {
                         Ok(serde_json::json!({ "ok": true, "tab_id": tab_id.as_str(), "closed": true }))
                     }
                     TabCloseOutcome::RefusedMain => Err(HostError::Refused(
-                        "cannot close the main tab of a workspace".into(),
+                        "cannot close the last page of a workspace".into(),
                     )),
                     TabCloseOutcome::RefusedDirty { changed_files } => Err(HostError::Refused(format!(
                         "refusing to close dirty worktree ({changed_files} changed files)"
@@ -2698,13 +2729,13 @@ impl WindowShell {
                 }))
             }
             CloseBlock::LastBlock { tab } => {
-                let is_main = self
+                let is_sole_page = self
                     .core
                     .workspace_of(&tab)
-                    .is_some_and(|ws| self.is_main_tab(&ws, &tab));
-                if is_main {
+                    .is_some_and(|ws| self.core.model().tabs(&ws).len() <= 1);
+                if is_sole_page {
                     return Err(HostError::Refused(format!(
-                        "cannot close the last block {block_id} of the main tab"
+                        "cannot close the last block {block_id} of the sole remaining page"
                     )));
                 }
                 match self
@@ -2724,7 +2755,7 @@ impl WindowShell {
                         }))
                     }
                     TabCloseOutcome::RefusedMain => Err(HostError::Refused(
-                        "cannot close the main tab of a workspace".into(),
+                        "cannot close the last page of a workspace".into(),
                     )),
                     TabCloseOutcome::RefusedDirty { changed_files } => Err(HostError::Refused(format!(
                         "refusing to close dirty worktree ({changed_files} changed files)"

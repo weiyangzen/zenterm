@@ -291,6 +291,20 @@ impl WindowShell {
                 move |this, window, cx| this.minimize_pane(&block_min, window, cx),
             );
             buttons = buttons.child(pin_btn).child(min_btn);
+            if !self.core.is_active_workspace_archived() {
+                let block_arch = p.block.clone();
+                let arch_btn = self.header_button(
+                    &format!("pane-archive-{id}"),
+                    Icon::Archive,
+                    "Archive pane to Archived TAB",
+                    show_ctrl,
+                    None,
+                    group,
+                    cx,
+                    move |this, window, cx| this.archive_pane(&block_arch, window, cx),
+                );
+                buttons = buttons.child(arch_btn);
+            }
         }
         // Keep `×` always visible on focused panes, overlays, and interactive right-rail
         // tool/widget panes (`files`, `hosts`, `tunnels`, `snippets`, `sysinfo`, `processes`,
