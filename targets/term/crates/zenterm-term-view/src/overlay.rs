@@ -500,7 +500,10 @@ impl TermBlockView {
 
     fn render_status(&self, scrolled: usize, cx: &mut Context<Self>) -> Option<AnyElement> {
         let t = &self.theme;
-        let (label, clickable) = if self.exited {
+        let can_restart = self.exited && self.can_restart_local_shell();
+        let (label, clickable) = if can_restart {
+            ("Process exited · Restart shell".to_owned(), true)
+        } else if self.exited {
             ("Process exited".to_owned(), false)
         } else if scrolled > 0 {
             (format!("↓ {scrolled} lines below"), true)
@@ -525,7 +528,11 @@ impl TermBlockView {
             .text_size(t.small())
             .text_color(t.text_secondary)
             .child(SharedString::from(label));
-        Some(if clickable {
+        Some(if can_restart {
+            pill.cursor(CursorStyle::PointingHand)
+                .on_click(cx.listener(|v, _, window, cx| v.drop_to_local_shell(window, cx)))
+                .into_any_element()
+        } else if clickable {
             pill.cursor(CursorStyle::PointingHand)
                 .on_click(cx.listener(|v, _, _, cx| v.jump_to_bottom(cx)))
                 .into_any_element()

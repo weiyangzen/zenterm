@@ -249,8 +249,10 @@ impl TermViewFactory {
         let installed = self.installed(&spec, cfg, &opened, &mut terminal);
         let shell = opened.backend.shell();
         let (io, bell) = io::PaneIo::start_with_config(opened.backend, terminal, pipe_cfg)?;
+        let restore_cfg = cfg.clone();
         Ok(cx.new(|cx| {
             let mut view = TermBlockView::new(spec, host, io, bell, shell, opts, window, cx);
+            view.set_restore_config(restore_cfg);
             view.install_restore(installed, window, cx);
             view
         }))

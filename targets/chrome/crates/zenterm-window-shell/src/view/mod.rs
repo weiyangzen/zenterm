@@ -2266,6 +2266,37 @@ impl WindowShell {
                     "archived": true,
                 }))
             }
+            PaneOp::OpenBtw {
+                parent_conv_id,
+                btw_conv_id,
+                title,
+                argv,
+                cwd,
+                source_block,
+            } => {
+                let outcome = self
+                    .core
+                    .open_agy_btw_pane(
+                        &parent_conv_id,
+                        &btw_conv_id,
+                        title,
+                        argv,
+                        cwd,
+                        source_block,
+                    )
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?;
+                self.after_change(window, cx);
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "created": outcome.created,
+                    "block_id": outcome.block_id.as_str(),
+                    "workspace_id": outcome.workspace_id.as_str(),
+                    "tab_id": outcome.tab_id.as_str(),
+                    "tab_title": outcome.tab_title,
+                    "grid_num": outcome.grid_num,
+                    "btw_count": outcome.btw_count,
+                }))
+            }
         }
     }
 

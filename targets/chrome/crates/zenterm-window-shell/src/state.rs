@@ -141,6 +141,19 @@ pub struct ArchiveBlockOutcome {
     pub closed_empty_source_tab: bool,
 }
 
+/// Result of [`ShellCore::open_agy_btw_pane`]: opening (or reusing) a `/btw` side-conversation
+/// pane inside its parent conversation's PAGE with automatic 60/40 main + portrait layout.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenBtwOutcome {
+    pub block_id: BlockId,
+    pub workspace_id: WorkspaceId,
+    pub tab_id: TabId,
+    pub tab_title: String,
+    pub grid_num: u32,
+    pub created: bool,
+    pub btw_count: usize,
+}
+
 /// Directory entry returned by [`ShellCore::list_all_grids`] for the right-rail `Call for Grid` drawer (`CHR-026`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GridDirectoryEntry {
@@ -878,6 +891,227 @@ impl ShellCore {
             },
         )
         .is_ok()
+    }
+
+    /// Open (or reuse idempotently) an Antigravity `/btw` side-conversation pane inside its
+    /// parent conversation's PAGE, applying the 60/40 main + portrait `/btw`s layout and
+    /// refreshing the PAGE's `(+N)` counter.
+    pub fn open_agy_btw_pane(
+        &mut self,
+        parent_conv_id: &str,
+        btw_conv_id: &str,
+        title: String,
+        argv: Vec<String>,
+        cwd: Option<String>,
+        source_block: Option<BlockId>,
+    ) -> anyhow::Result<OpenBtwOutcome> {
+        let all_blocks = self.model.store().list_all_blocks()?;
+
+        // 1. Idempotency: if a pane for `btw_conv_id` already exists anywhere, reuse it.
+        if let Some(existing) = all_blocks.iter().find(|b| {
+            b.meta
+                .get("agy:conversation_id")
+                .and_then(serde_json::Value::as_str)
+                == Some(btw_conv_id)
+        }) {
+            let tab_id = existing.tab_id.clone();
+            let block_id = existing.id.clone();
+            let _ = self.ensure_tab_by_id(&tab_id)?;
+            if self
+                .tabs
+                .get(&tab_id)
+                .is_some_and(|p| p.layout.minimized().contains(&block_id))
+            {
+                let _ = self.apply(&tab_id, &LayoutAction::Restore { block: block_id.clone() });
+            }
+            let _ = self.maybe_apply_main_side_layout(&tab_id);
+            let ws_id = self
+                .model
+                .workspace_of_tab(&tab_id)
+                .or_else(|| self.model.active_id().cloned())
+                .context("workspace not found for existing btw pane")?;
+            let tab_title = self
+                .model
+                .tabs(&ws_id)
+                .into_iter()
+                .find(|t| t.id == tab_id)
+                .map(|t| t.title)
+                .unwrap_or_default();
+            let btw_count = self.tabs.get(&tab_id).map_or(0, |p| {
+                p.specs
+                    .values()
+                    .filter(|sp| {
+                        sp.meta.get("agy:role").and_then(serde_json::Value::as_str) == Some("btw")
+                    })
+                    .count()
+            });
+            let grid_num = self.block_grid_num(&block_id).unwrap_or(0);
+            return Ok(OpenBtwOutcome {
+                block_id,
+                workspace_id: ws_id,
+                tab_id,
+                tab_title,
+                grid_num,
+                created: false,
+                btw_count,
+            });
+        }
+
+        // 2. Locate the parent conversation's PAGE (prefer non-archived `agy:conversation_id`
+        //    match, then explicit `source_block` from `$ZENTERM_BLOCK`, else active tab).
+        let archived_ws_ids: HashSet<WorkspaceId> = self
+            .model
+            .workspaces()
+            .into_iter()
+            .filter(Self::is_archived_workspace)
+            .map(|w| w.id)
+            .collect();
+
+        let parent_match = all_blocks
+            .iter()
+            .filter(|b| {
+                b.meta
+                    .get("agy:conversation_id")
+                    .and_then(serde_json::Value::as_str)
+                    == Some(parent_conv_id)
+            })
+            .min_by_key(|b| {
+                let is_archived = self
+                    .model
+                    .workspace_of_tab(&b.tab_id)
+                    .is_some_and(|w| archived_ws_ids.contains(&w));
+                let is_main = b
+                    .meta
+                    .get("agy:role")
+                    .and_then(serde_json::Value::as_str)
+                    == Some("main");
+                (is_archived, !is_main)
+            })
+            .map(|b| (b.tab_id.clone(), Some(b.id.clone()), b.cwd.clone()));
+
+        let (tab_id, anchor_block, fallback_cwd) = if let Some(found) = parent_match {
+            found
+        } else if let Some(src) = source_block.as_ref()
+            && let Some(tab) = self.ensure_block_loaded(src)
+        {
+            // Tag ad-hoc parent pane with `agy:role = main` + `agy:conversation_id` if unset
+            // so the 60/40 main + portrait `/btw` layout applies automatically.
+            let mut updates = serde_json::Map::new();
+            let needs_tag = self.spec(src).is_some_and(|sp| {
+                !sp.meta.contains_key("agy:role") || !sp.meta.contains_key("agy:conversation_id")
+            });
+            if needs_tag {
+                updates.insert("agy:role".into(), serde_json::json!("main"));
+                updates.insert(
+                    "agy:conversation_id".into(),
+                    serde_json::json!(parent_conv_id),
+                );
+                let _ = self.merge_meta(src, &updates);
+            }
+            let c = self.spec(src).and_then(|s| s.cwd.clone());
+            (tab, Some(src.clone()), c)
+        } else {
+            let tab = self
+                .active_tab_id()
+                .context("no parent PAGE or active PAGE available for /btw")?;
+            let foc = self.focused();
+            let c = foc.as_ref().and_then(|b| self.spec(b)).and_then(|s| s.cwd.clone());
+            (tab, foc, c)
+        };
+
+        let _ = self.ensure_tab_by_id(&tab_id)?;
+        let ws_id = self
+            .model
+            .workspace_of_tab(&tab_id)
+            .context("workspace not found for /btw parent PAGE")?;
+        let tab_root = self
+            .model
+            .tabs(&ws_id)
+            .into_iter()
+            .find(|t| t.id == tab_id)
+            .map(|t| t.root_path);
+
+        // 3. Build the new `/btw` pane spec and insert it into the parent PAGE.
+        let btw_block_id = BlockId::new(new_id(BlockId::PREFIX));
+        let existing_btw_count = self.tabs.get(&tab_id).map_or(0, |p| {
+            p.specs
+                .values()
+                .filter(|sp| {
+                    sp.meta.get("agy:role").and_then(serde_json::Value::as_str) == Some("btw")
+                })
+                .count()
+        });
+        let next_idx = existing_btw_count + 1;
+        let final_title = if title.trim().is_empty() {
+            format!("btw #{next_idx} · {}", &btw_conv_id[..btw_conv_id.len().min(8)])
+        } else if title.trim().starts_with("btw #") {
+            title.trim().to_owned()
+        } else {
+            format!("btw #{next_idx} · {}", title.trim())
+        };
+
+        let mut spec = BlockSpec::new(btw_block_id.clone(), view_kind::TERM);
+        spec.cwd = cwd.filter(|s| !s.trim().is_empty()).or(fallback_cwd).or(tab_root);
+        spec.meta
+            .insert("argv".into(), serde_json::json!(argv));
+        spec.meta
+            .insert("title".into(), serde_json::json!(final_title));
+        spec.meta
+            .insert("agy:conversation_id".into(), serde_json::json!(btw_conv_id));
+        spec.meta
+            .insert("agy:parent_id".into(), serde_json::json!(parent_conv_id));
+        spec.meta
+            .insert("agy:role".into(), serde_json::json!("btw"));
+        let grid_num = self.ensure_grid_num(&mut spec);
+
+        self.add_block_targeted(&tab_id, spec, Placement::SplitRight, anchor_block.as_ref())?;
+        let _ = self.maybe_apply_main_side_layout(&tab_id);
+        // Keep focus on the parent pane if the user is actively typing there, or focus the new btw
+        // when opened from a non-focused tab.
+        if let Some(anchor) = anchor_block.as_ref()
+            && self.active_tab_id().as_ref() == Some(&tab_id)
+        {
+            let _ = self.apply(&tab_id, &LayoutAction::Focus { block: anchor.clone() });
+        }
+
+        // 4. Refresh trailing `(+N)` counter on the parent PAGE title.
+        let new_btw_count = existing_btw_count + 1;
+        let mut tab_title = self
+            .model
+            .tabs(&ws_id)
+            .into_iter()
+            .find(|t| t.id == tab_id)
+            .map(|t| t.title)
+            .unwrap_or_default();
+        if !tab_title.is_empty() {
+            let stripped = match tab_title.rfind(" (+") {
+                Some(idx) if tab_title.ends_with(')') => tab_title[..idx].trim_end(),
+                _ => tab_title.as_str(),
+            };
+            let suffix = format!(" (+{new_btw_count})");
+            let max_base = 48usize.saturating_sub(suffix.chars().count()).max(8);
+            let base: String = if stripped.chars().count() > max_base {
+                let mut s: String = stripped.chars().take(max_base.saturating_sub(1)).collect();
+                s.push('…');
+                s
+            } else {
+                stripped.to_owned()
+            };
+            let desired = format!("{base}{suffix}");
+            if self.model.rename_tab(&tab_id, &desired).is_ok() {
+                tab_title = desired;
+            }
+        }
+
+        Ok(OpenBtwOutcome {
+            block_id: btw_block_id,
+            workspace_id: ws_id,
+            tab_id,
+            tab_title,
+            grid_num,
+            created: true,
+            btw_count: new_btw_count,
+        })
     }
 
     /// Minimize `block` inside its current PAGE (hides from split tree into bottom dock
@@ -2538,5 +2772,68 @@ mod tests {
         assert!(!f.core.is_block_archived(&blk));
         assert_eq!(f.core.model().active_id(), Some(&origin_ws.id));
         assert_eq!(f.core.active_tab_id(), Some(restored.dest_tab_id));
+    }
+
+    #[test]
+    fn open_agy_btw_pane_places_in_parent_page_60_40_and_is_idempotent() {
+        let mut f = fixture(1);
+        let ws = f.core.model().workspaces()[0].id.clone();
+        let tab = f.core.active_tab_id().expect("active tab");
+        f.core.model_mut().rename_tab(&tab, "Compare A100 INT4").unwrap();
+        let main_blk = f.core.focused().expect("main block");
+
+        let mut tag = serde_json::Map::new();
+        tag.insert("agy:conversation_id".into(), serde_json::json!("a59f588f-main"));
+        tag.insert("agy:role".into(), serde_json::json!("main"));
+        f.core.merge_meta(&main_blk, &tag).unwrap();
+
+        let argv = vec![
+            "/Applications/Gemini.app/Contents/Helpers/agy".into(),
+            "--dangerously-skip-permissions".into(),
+            "--resume".into(),
+            "e26f4f21-btw".into(),
+        ];
+        let out = f
+            .core
+            .open_agy_btw_pane(
+                "a59f588f-main",
+                "e26f4f21-btw",
+                "check A100 datasheet".into(),
+                argv.clone(),
+                None,
+                None,
+            )
+            .expect("open btw");
+        assert!(out.created);
+        assert_eq!(out.workspace_id, ws);
+        assert_eq!(out.tab_id, tab);
+        assert_eq!(out.btw_count, 1);
+        assert_eq!(out.tab_title, "Compare A100 INT4 (+1)");
+
+        // Layout must be 60/40 horizontal split with main on the left.
+        let panes = f.core.panes(&tab).expect("panes");
+        let rects = panes
+            .layout
+            .compute_rects(Rect::new(0.0, 0.0, 1500.0, 1000.0), 0.0);
+        let rm = rects.iter().find(|(id, _)| id == &main_blk).unwrap().1;
+        let rb = rects.iter().find(|(id, _)| id == &out.block_id).unwrap().1;
+        assert!((rm.w - 900.0).abs() < 2.0, "main should take 60% width: {rm:?}");
+        assert!((rb.w - 600.0).abs() < 2.0 && rb.h > rb.w, "btw should be portrait 40%: {rb:?}");
+
+        // Second call with same btw_conv_id is strictly idempotent (zero duplicate pane).
+        let out2 = f
+            .core
+            .open_agy_btw_pane(
+                "a59f588f-main",
+                "e26f4f21-btw",
+                "check A100 datasheet".into(),
+                argv,
+                None,
+                None,
+            )
+            .expect("idempotent btw");
+        assert!(!out2.created);
+        assert_eq!(out2.block_id, out.block_id);
+        assert_eq!(f.core.panes(&tab).unwrap().layout.blocks().len(), 2);
     }
 }

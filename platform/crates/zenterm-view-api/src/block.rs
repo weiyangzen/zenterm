@@ -264,6 +264,16 @@ pub enum PaneOp {
     Minimize { block_id: BlockId },
     Restore { block_id: BlockId },
     Archive { block_id: BlockId },
+    /// Open (or reuse if already present) an Antigravity `/btw` side-conversation pane
+    /// inside its parent conversation's PAGE and apply the 60/40 main + portrait `/btw`s layout.
+    OpenBtw {
+        parent_conv_id: String,
+        btw_conv_id: String,
+        title: String,
+        argv: Vec<String>,
+        cwd: Option<String>,
+        source_block: Option<BlockId>,
+    },
 }
 
 /// Structured tab operations routed through [`crate::host::HostRequest::TabOp`].

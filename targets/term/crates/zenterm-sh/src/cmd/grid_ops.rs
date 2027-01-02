@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::Command;
 use super::push::{MAX_TAB_TITLE, valid_block_ref};
-use crate::cli::{Matches, Spec};
+use crate::cli::{Flag, Matches, Spec};
 use crate::error::{CliError, Result};
 use crate::output::{self, clean_text, sanitize};
 use crate::transport::{Ctx, request};
@@ -24,16 +24,25 @@ pub const CALL: Command = Command {
 
 pub const PANE: Command = Command {
     name: "pane",
-    summary: "pin, unpin, minimize, restore, or archive a pane",
+    summary: "pin, unpin, minimize, restore, archive, or attach a /btw pane",
     help: "Usage:\n  \
            zt pane pin [block-id|#N]\n  \
            zt pane unpin [block-id|#N]\n  \
            zt pane minimize [block-id|#N]\n  \
            zt pane restore <block-id|#N>\n  \
-           zt pane archive [block-id|#N]\n\n\
-           Controls pane pin, per-PAGE minimize/restore, and Archived TAB archive/restore.\n\
+           zt pane archive [block-id|#N]\n  \
+           zt pane btw --parent <conv-id> --conv <btw-id> [--title <t>] [--cwd <dir>] [--app-data-dir <dir>]\n\n\
+           Controls pane pin, per-PAGE minimize/restore, Archived TAB archive/restore, and\n\
+           idempotent Antigravity /btw side-conversation takeover in 60/40 portrait layout.\n\
            Defaults to $ZENTERM_BLOCK (or the focused pane) when omitted. Local UDS daemon only.\n",
-    spec: Spec::new(&[]),
+    spec: Spec::new(&[
+        Flag::value("parent", None),
+        Flag::value("conv", None),
+        Flag::value("title", None),
+        Flag::value("cwd", None),
+        Flag::value("app-data-dir", None),
+        Flag::value("agy-bin", None),
+    ]),
     run: pane_cmd,
     hidden: false,
 };
@@ -98,13 +107,62 @@ fn call_grid(ctx: &Ctx, m: &Matches) -> Result<()> {
 }
 
 fn pane_cmd(ctx: &Ctx, m: &Matches) -> Result<()> {
-    m.max_positionals(2, "pane")?;
     let action = m.pos(0).ok_or_else(|| {
-        CliError::Usage("pane: missing action (pin|unpin|minimize|restore|archive)".into())
+        CliError::Usage("pane: missing action (pin|unpin|minimize|restore|archive|btw)".into())
     })?;
+    if action == "btw" {
+        m.max_positionals(1, "pane btw")?;
+        let parent = m
+            .value("parent")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| CliError::Usage("pane btw: missing --parent <conv-id>".into()))?;
+        let conv = m
+            .value("conv")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| CliError::Usage("pane btw: missing --conv <btw-id>".into()))?;
+        let mut req = request("pane");
+        req.insert("action".into(), json!("btw"));
+        req.insert("parent".into(), json!(parent));
+        req.insert("conv".into(), json!(conv));
+        if let Some(title) = m.value("title").map(|t| clean_text(t, 80)).filter(|s| !s.is_empty()) {
+            req.insert("title".into(), json!(title));
+        }
+        if let Some(cwd) = m.value("cwd").map(str::trim).filter(|s| !s.is_empty()) {
+            req.insert("cwd".into(), json!(cwd));
+        }
+        if let Some(dir) = m.value("app-data-dir").map(str::trim).filter(|s| !s.is_empty()) {
+            req.insert("app_data_dir".into(), json!(dir));
+        }
+        if let Some(bin) = m.value("agy-bin").map(str::trim).filter(|s| !s.is_empty()) {
+            req.insert("agy_bin".into(), json!(bin));
+        }
+        if let Some(block) = &ctx.block {
+            req.insert("block".into(), json!(block));
+        }
+        let reply = ctx.exec_zt(req)?;
+        if ctx.json {
+            return output::json(&reply);
+        }
+        let block = reply
+            .get("block_id")
+            .and_then(Value::as_str)
+            .map(sanitize)
+            .unwrap_or_default();
+        let tab = reply
+            .get("tab_title")
+            .and_then(Value::as_str)
+            .map(sanitize)
+            .unwrap_or_default();
+        let created = reply.get("created").and_then(Value::as_bool).unwrap_or(false);
+        let verb = if created { "opened" } else { "reused" };
+        return output::out(&format!("pane btw {verb}: {block} in {tab}\n"));
+    }
+    m.max_positionals(2, "pane")?;
     if !matches!(action, "pin" | "unpin" | "minimize" | "restore" | "archive") {
         return Err(CliError::Usage(format!(
-            "pane: unknown action {:?} (expected pin|unpin|minimize|restore|archive)",
+            "pane: unknown action {:?} (expected pin|unpin|minimize|restore|archive|btw)",
             sanitize(action)
         )));
     }
@@ -289,5 +347,41 @@ mod tests {
         let m = parse(&WORKSPACE.spec, "workspace", &args(&["list"])).unwrap();
         workspace_cmd(&d.ctx, &m).unwrap();
         assert_eq!(seen.lock().unwrap().pop().unwrap()["action"], "list");
+
+        // zt pane btw --parent p-1 --conv b-1 --title "side q" --app-data-dir antigravity
+        let m = parse(
+            &PANE.spec,
+            "pane",
+            &args(&[
+                "btw",
+                "--parent",
+                "p-1",
+                "--conv",
+                "b-1",
+                "--title",
+                "side q",
+                "--app-data-dir",
+                "antigravity",
+            ]),
+        )
+        .unwrap();
+        pane_cmd(&d.ctx, &m).unwrap();
+        let req = seen.lock().unwrap().pop().unwrap();
+        assert_eq!(
+            (
+                req["verb"].as_str(),
+                req["action"].as_str(),
+                req["parent"].as_str(),
+                req["conv"].as_str(),
+                req["app_data_dir"].as_str(),
+            ),
+            (
+                Some("pane"),
+                Some("btw"),
+                Some("p-1"),
+                Some("b-1"),
+                Some("antigravity"),
+            )
+        );
     }
 }

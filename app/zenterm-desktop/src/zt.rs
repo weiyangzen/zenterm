@@ -563,6 +563,63 @@ pub fn exec_sync(
         }
         "pane" => {
             let action = req.get("action").and_then(Value::as_str).unwrap_or_default();
+            if action == "btw" {
+                let parent_conv_id = text(req, "parent", 128)
+                    .ok_or_else(|| HostError::Refused("pane btw requires parent".into()))?;
+                let btw_conv_id = text(req, "conv", 128)
+                    .ok_or_else(|| HostError::Refused("pane btw requires conv".into()))?;
+                let title = text(req, "title", 80).unwrap_or_default();
+                let cwd = text(req, "cwd", 4096);
+                let source_block = text(req, "block", 128).map(BlockId::new);
+                let app_data_dir = text(req, "app_data_dir", 64);
+                let agy_bin = text(req, "agy_bin", 512).unwrap_or_else(|| {
+                    if std::path::Path::new("/Applications/Gemini.app/Contents/Helpers/agy").exists() {
+                        "/Applications/Gemini.app/Contents/Helpers/agy".to_owned()
+                    } else {
+                        "agy".to_owned()
+                    }
+                });
+                let argv = if let Some(explicit_argv) = req.get("argv").and_then(strings) {
+                    crate::app::ensure_agy_skip_permissions(explicit_argv, true)
+                } else {
+                    let pane_title = if title.is_empty() {
+                        format!("btw · {}", &btw_conv_id[..btw_conv_id.len().min(8)])
+                    } else {
+                        title.clone()
+                    };
+                    let script = match app_data_dir.as_deref() {
+                        Some(dir) if !dir.is_empty() && dir != "antigravity-cli" => {
+                            format!(
+                                "printf \"\\033]2;%s\\007\" \"$1\"; exec \"$2\" --dangerously-skip-permissions --app_data_dir={dir} --no-server --resume \"$3\""
+                            )
+                        }
+                        _ => "printf \"\\033]2;%s\\007\" \"$1\"; exec \"$2\" --dangerously-skip-permissions --resume \"$3\"".to_owned(),
+                    };
+                    vec![
+                        "/bin/sh".to_owned(),
+                        "-c".to_owned(),
+                        script,
+                        "agy-pane".to_owned(),
+                        pane_title,
+                        agy_bin,
+                        btw_conv_id.clone(),
+                    ]
+                };
+                return shell_entity.update(cx, |s, cx| {
+                    s.exec_pane_op(
+                        PaneOp::OpenBtw {
+                            parent_conv_id,
+                            btw_conv_id,
+                            title,
+                            argv,
+                            cwd,
+                            source_block,
+                        },
+                        window,
+                        cx,
+                    )
+                });
+            }
             let explicit_target = text(req, "target", 128).map(BlockId::new);
             let grid_num = req
                 .get("grid_num")

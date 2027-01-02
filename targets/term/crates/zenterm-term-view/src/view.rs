@@ -263,6 +263,13 @@ pub struct TermBlockView {
     toast_task: Option<Task<()>>,
     /// Crash restore: durable job + meta sink ([`crate::restore`]).
     restore: crate::restore::ViewRestore,
+    /// Local restore config so exited custom-`argv` panes (e.g. `agy`, `zt run`) drop cleanly
+    /// back into the user's interactive shell instead of stalling on "Process exited".
+    restore_cfg: Option<crate::restore::RestoreConfig>,
+    /// True once an exited custom-`argv` pane has already dropped into an interactive shell.
+    dropped_to_shell: bool,
+    /// In-flight background task spawning the fallback local interactive shell.
+    shell_fallback_task: Option<Task<()>>,
     /// Optional SSH/remote channel opener for live auto-reconnect (`V15` §2.3).
     remote_opener: Option<crate::channels::RemoteOpener>,
     /// Exponential-backoff reconnect policy for dropped remote sessions (`V15` §2.3).
@@ -365,6 +372,9 @@ impl TermBlockView {
             blink_task: None,
             toast_task: None,
             restore: crate::restore::ViewRestore::default(),
+            restore_cfg: None,
+            dropped_to_shell: false,
+            shell_fallback_task: None,
             remote_opener: None,
             reconnect_policy: zenterm_conn::ReconnectPolicy::default(),
             reconnect_countdown: None,
@@ -498,10 +508,14 @@ impl TermBlockView {
                 }
                 PtyEvent::Eof => {
                     if self.conn_phase == ConnPhase::Connected {
-                        self.exited = true;
-                        redraw = true;
-                        if !self.spec.connection.is_local() && self.auto_reconnect_enabled() {
-                            self.schedule_reconnect(window, cx);
+                        if self.should_auto_drop_to_shell() {
+                            self.drop_to_local_shell(window, cx);
+                        } else {
+                            self.exited = true;
+                            redraw = true;
+                            if !self.spec.connection.is_local() && self.auto_reconnect_enabled() {
+                                self.schedule_reconnect(window, cx);
+                            }
                         }
                     }
                 }
@@ -627,8 +641,12 @@ impl TermBlockView {
                     fx.extend(v.session.on_process_cwd(&cwd.to_string_lossy()));
                 }
                 if exit.is_some() && !v.exited {
-                    v.exited = true;
-                    cx.notify();
+                    if v.should_auto_drop_to_shell() {
+                        v.drop_to_local_shell(w, cx);
+                    } else {
+                        v.exited = true;
+                        cx.notify();
+                    }
                 }
                 v.apply(fx, w, cx);
             });
@@ -637,6 +655,170 @@ impl TermBlockView {
     }
 
     // ── Crash restore (`crate::restore`) ─────────────────────────────────────────────────
+
+    /// Store the local restore config used for shell fallback when a custom `argv` exits.
+    pub(crate) fn set_restore_config(&mut self, cfg: crate::restore::RestoreConfig) {
+        self.restore_cfg = Some(cfg);
+    }
+
+    /// Whether an exited local pane can start a fresh interactive shell in-place.
+    pub(crate) fn can_restart_local_shell(&self) -> bool {
+        self.spec.connection.is_local()
+            && self.restore_cfg.is_some()
+            && self.shell_fallback_task.is_none()
+    }
+
+    fn should_auto_drop_to_shell(&self) -> bool {
+        if !self.can_restart_local_shell() || self.dropped_to_shell {
+            return false;
+        }
+        if self
+            .spec
+            .meta
+            .get("close_on_exit")
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
+        {
+            return false;
+        }
+        self.restore_cfg
+            .as_ref()
+            .and_then(|cfg| cfg.argv_of.as_ref())
+            .and_then(|f| f(&self.spec))
+            .is_some()
+    }
+
+    /// Drop cleanly into the user's normal interactive shell inside this pane (`cwd` preserved)
+    /// when a custom `argv` command (such as `agy` or `zt run`) exits, or when clicking
+    /// "Restart shell" on an exited local pane.
+    pub(crate) fn drop_to_local_shell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(cfg) = self.restore_cfg.clone() else {
+            return;
+        };
+        if !self.spec.connection.is_local() || self.shell_fallback_task.is_some() {
+            return;
+        }
+        self.dropped_to_shell = true;
+        self.exited = false;
+        let (rows, cols) = if self.render.size.0 > 0 && self.render.size.1 > 0 {
+            self.render.size
+        } else {
+            (24, 80)
+        };
+        let size = crate::backend::GridSize {
+            rows: rows.max(1),
+            cols: cols.max(2),
+            pixel_width: 0,
+            pixel_height: 0,
+        };
+        let hot = self.host.hot_cwd(cx).cwd;
+        let mut shell_spec = self.spec.clone();
+        if let Some(cur) = self.session.cwd()
+            && std::path::Path::new(cur).is_dir()
+        {
+            shell_spec.cwd = Some(cur.to_owned());
+        } else if !shell_spec
+            .cwd
+            .as_deref()
+            .is_some_and(|c| std::path::Path::new(c).is_dir())
+        {
+            shell_spec.cwd = Some(hot.clone());
+        }
+        shell_spec.meta.remove(crate::restore::META_JOB);
+        shell_spec.meta.remove(crate::restore::META_AGENT);
+        shell_spec.meta.remove(crate::restore::META_PENDING_INPUT);
+
+        let shell_cfg = crate::restore::RestoreConfig {
+            durable: cfg.durable.clone(),
+            shell: cfg.shell.clone(),
+            argv_of: None,
+            resume_agents: false,
+        };
+        self.shell_fallback_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { crate::restore::open(&shell_cfg, &shell_spec, size, Some(&hot)) })
+                .await;
+            let _ = this.update_in(cx, |v, w, cx| {
+                v.finish_local_shell_fallback(res, size, cfg, w, cx);
+            });
+        }));
+        cx.notify();
+    }
+
+    fn finish_local_shell_fallback(
+        &mut self,
+        result: std::io::Result<crate::restore::Opened>,
+        size: crate::backend::GridSize,
+        cfg: crate::restore::RestoreConfig,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.shell_fallback_task = None;
+        match result {
+            Ok(opened) => {
+                let (rows, cols) = if self.render.size.0 > 0 && self.render.size.1 > 0 {
+                    self.render.size
+                } else {
+                    (size.rows.max(1), size.cols.max(2))
+                };
+                let terminal = zenterm_vt::Terminal::new(rows, cols, self.opts.scrollback, self.opts.policy);
+                let pipe_cfg = zenterm_vt::PipelineConfig {
+                    ring_bytes: self.opts.ring_bytes,
+                    ..zenterm_vt::PipelineConfig::default()
+                };
+                let meta = opened.initial_meta(&self.spec);
+                let pane_restore = opened.pane_restore(&self.spec);
+                let durable = cfg.durable.zip(opened.job.clone());
+                match PaneIo::start_with_config(opened.backend, terminal, pipe_cfg) {
+                    Ok((io, bell)) => {
+                        self.io = io;
+                        if rows > 0 && cols > 0 {
+                            self.io.resize(crate::backend::GridSize {
+                                rows,
+                                cols,
+                                pixel_width: 0,
+                                pixel_height: 0,
+                            });
+                        }
+                        self.exited = false;
+                        self.session.set_restore(pane_restore);
+                        self.restore.durable = durable;
+                        crate::restore::merge_meta(&mut self.spec, &meta);
+                        if !meta.is_empty() {
+                            self.persist_meta(meta, window, cx);
+                        }
+                        self._tasks.push(cx.spawn_in(window, async move |this, cx| {
+                            let mut bell = bell;
+                            while bell.next().await.is_some() {
+                                if this.update_in(cx, |v, w, cx| v.drain_events(w, cx)).is_err() {
+                                    break;
+                                }
+                            }
+                        }));
+                        let _ = self.host.request(
+                            HostRequest::HeaderChanged {
+                                block_id: self.spec.block_id.clone(),
+                            },
+                            window,
+                            cx,
+                        );
+                        cx.notify();
+                    }
+                    Err(e) => {
+                        tracing::warn!(error = %e, "fallback shell pipeline start failed");
+                        self.exited = true;
+                        cx.notify();
+                    }
+                }
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "fallback local shell spawn failed");
+                self.exited = true;
+                cx.notify();
+            }
+        }
+    }
 
     /// Install the restore state chosen by the factory (job id, replayed state, tokens).
     pub(crate) fn install_restore(
