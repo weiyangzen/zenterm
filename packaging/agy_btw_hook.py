@@ -11,6 +11,8 @@
   - Strictly fail-open: always emits `{}` on stdout and exits 0 so AGY is never blocked.
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
