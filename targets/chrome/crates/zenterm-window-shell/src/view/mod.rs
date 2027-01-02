@@ -2012,8 +2012,32 @@ impl WindowShell {
         self.after_change(window, cx);
     }
 
-    /// Restore a minimized pane from the PAGE dock back into the split tree (`CHR-026`).
+    /// Restore a minimized pane from the PAGE dock back into the split tree (`CHR-026`),
+    /// or — when it carries `archive:origin_*` metadata inside the `Archived` TAB — restore
+    /// the archived session (and its `/btw` siblings) directly back to its original TAB/PAGE.
     pub fn restore_pane(&mut self, block: &BlockId, window: &mut Window, cx: &mut Context<Self>) {
+        match self.core.restore_archived_block(block) {
+            Ok(Some(outcome)) => {
+                self.toast(
+                    ToastKind::Info,
+                    format!(
+                        "Restored '{}' ({} grid{}) → {}",
+                        outcome.dest_tab_title,
+                        outcome.restored_count,
+                        if outcome.restored_count == 1 { "" } else { "s" },
+                        outcome.dest_workspace_alias,
+                    ),
+                    cx,
+                );
+                self.after_change(window, cx);
+                return;
+            }
+            Ok(None) => {}
+            Err(e) => {
+                self.toast(ToastKind::Error, format!("{e:#}"), cx);
+                return;
+            }
+        }
         if let Err(e) = self.core.restore_block(block) {
             self.toast(ToastKind::Error, format!("{e:#}"), cx);
             return;
@@ -2177,6 +2201,26 @@ impl WindowShell {
                 }))
             }
             PaneOp::Restore { block_id } => {
+                if let Some(outcome) = self
+                    .core
+                    .restore_archived_block(&block_id)
+                    .map_err(|e| HostError::Other(format!("{e:#}")))?
+                {
+                    let grid_num = self.core.block_grid_num(&outcome.primary_block);
+                    self.after_change(window, cx);
+                    return Ok(serde_json::json!({
+                        "ok": true,
+                        "block_id": outcome.primary_block.as_str(),
+                        "workspace_id": outcome.dest_workspace_id.as_str(),
+                        "workspace": outcome.dest_workspace_alias,
+                        "tab_id": outcome.dest_tab_id.as_str(),
+                        "tab_title": outcome.dest_tab_title,
+                        "restored_count": outcome.restored_count,
+                        "grid_num": grid_num,
+                        "minimized": false,
+                        "restored_from_archive": true,
+                    }));
+                }
                 let tab = self
                     .core
                     .restore_block(&block_id)

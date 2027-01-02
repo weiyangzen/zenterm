@@ -7,6 +7,18 @@ use std::collections::BTreeMap;
 pub const META_GRID_NUM: &str = "grid:num";
 /// Metadata key for the per-pane pinned state (`AGY GUI`-style) on a block (`PLT-020`).
 pub const META_GRID_PINNED: &str = "grid:pinned";
+/// Metadata key storing an archived block's original Layer-1 TAB (`WorkspaceId`) for direct restore.
+pub const META_ARCHIVE_ORIGIN_WORKSPACE_ID: &str = "archive:origin_workspace_id";
+/// Metadata key storing an archived block's original Layer-1 TAB display alias.
+pub const META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS: &str = "archive:origin_workspace_alias";
+/// Metadata key storing an archived block's original Layer-2 PAGE title.
+pub const META_ARCHIVE_ORIGIN_TAB_TITLE: &str = "archive:origin_tab_title";
+/// Metadata key storing an archived block's original working directory.
+pub const META_ARCHIVE_ORIGIN_CWD: &str = "archive:origin_cwd";
+/// Metadata key storing whether the archived PAGE was pinned before archiving.
+pub const META_ARCHIVE_ORIGIN_PINNED: &str = "archive:origin_pinned";
+/// Metadata key grouping an archived main session block with any sibling `/btw` blocks.
+pub const META_ARCHIVE_GROUP_ID: &str = "archive:group_id";
 
 /// Well-known `view` kinds registered by leaves.
 pub mod view_kind {

@@ -488,7 +488,13 @@ impl WindowShell {
                 None => (None, None, None, None, Vec::new(), Vec::new()),
             };
         const MINIMIZED_DOCK_H: f32 = 30.0;
-        let dock_h = if minimized_blocks.is_empty() {
+        let is_archived_space = !minimized_blocks.is_empty()
+            && minimized_blocks
+                .iter()
+                .any(|b| self.core.is_block_archived(b));
+        let all_minimized_archive =
+            tiled_blocks.is_empty() && ephemeral.is_none() && is_archived_space;
+        let dock_h = if minimized_blocks.is_empty() || all_minimized_archive {
             0.0
         } else {
             MINIMIZED_DOCK_H
@@ -550,7 +556,7 @@ impl WindowShell {
         }
         let empty = panes.is_empty() && overlay.is_none();
         let has_workspace = self.core.active_tab_id().is_some();
-        let minimized_dock = (!minimized_blocks.is_empty())
+        let minimized_dock = (!minimized_blocks.is_empty() && !all_minimized_archive)
             .then(|| self.render_minimized_dock(&minimized_blocks, MINIMIZED_DOCK_H, cx));
         let drop = if virtualized {
             None
@@ -626,7 +632,7 @@ impl WindowShell {
             })
             .when(empty, |d| {
                 if !minimized_blocks.is_empty() {
-                    d.child(self.render_all_minimized_empty(minimized_blocks.len(), dock_h, cx))
+                    d.child(self.render_all_minimized_empty(&minimized_blocks, dock_h, cx))
                 } else if has_workspace {
                     d.child(self.render_empty_page(cx))
                 } else {
@@ -815,12 +821,256 @@ impl WindowShell {
             .into_any_element()
     }
 
-    /// Calm prompt shown when every pane on the active PAGE is minimized (`CHR-026`).
-    fn render_all_minimized_empty(&self, count: usize, dock_h: f32, cx: &mut Context<Self>) -> AnyElement {
+    /// Calm prompt or scrollable Archived Space card grid shown when every pane on the active
+    /// PAGE is minimized (`CHR-026`). Archived sessions carry `archive:origin_*` metadata and
+    /// restore directly back into their original Layer-1 TAB and Layer-2 PAGE on click.
+    fn render_all_minimized_empty(
+        &self,
+        minimized: &[BlockId],
+        dock_h: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let count = minimized.len();
         let t = &self.tokens;
         let c = &self.colors;
         let s = &t.spacing;
         let hover = !self.style.ignore_hover;
+
+        let is_archived = minimized.iter().any(|b| self.core.is_block_archived(b));
+        if is_archived {
+            use std::collections::HashMap;
+            use zenterm_view_api::{
+                META_ARCHIVE_GROUP_ID, META_ARCHIVE_ORIGIN_PINNED, META_ARCHIVE_ORIGIN_TAB_TITLE,
+                META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS,
+            };
+
+            let mut btw_counts: HashMap<String, usize> = HashMap::new();
+            for bid in minimized {
+                if let Some(sp) = self.core.spec(bid)
+                    && let Some(gid) = sp
+                        .meta
+                        .get(META_ARCHIVE_GROUP_ID)
+                        .and_then(serde_json::Value::as_str)
+                    && sp.meta.get("agy:role").and_then(serde_json::Value::as_str) == Some("btw")
+                {
+                    *btw_counts.entry(gid.to_owned()).or_insert(0) += 1;
+                }
+            }
+
+            let primary_blocks: Vec<BlockId> = minimized
+                .iter()
+                .filter(|bid| {
+                    self.core.spec(bid).is_none_or(|sp| {
+                        sp.meta.get("agy:role").and_then(serde_json::Value::as_str) != Some("btw")
+                    })
+                })
+                .cloned()
+                .collect();
+            let session_count = primary_blocks.len();
+
+            let cards = primary_blocks.into_iter().map(|block_id| {
+                let spec = self.core.spec(&block_id);
+                let num = self.core.block_grid_num(&block_id);
+                let title = spec
+                    .and_then(|sp| {
+                        sp.meta
+                            .get(META_ARCHIVE_ORIGIN_TAB_TITLE)
+                            .or_else(|| sp.meta.get("title"))
+                            .and_then(serde_json::Value::as_str)
+                            .filter(|v| !v.trim().is_empty())
+                            .map(str::to_owned)
+                    })
+                    .unwrap_or_else(|| "Archived session".to_owned());
+                let origin_ws = spec
+                    .and_then(|sp| {
+                        sp.meta
+                            .get(META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS)
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_owned)
+                    })
+                    .unwrap_or_default();
+                let was_pinned = spec
+                    .and_then(|sp| {
+                        sp.meta
+                            .get(META_ARCHIVE_ORIGIN_PINNED)
+                            .and_then(serde_json::Value::as_bool)
+                    })
+                    .unwrap_or(false);
+                let btw_n = spec
+                    .and_then(|sp| {
+                        sp.meta
+                            .get(META_ARCHIVE_GROUP_ID)
+                            .and_then(serde_json::Value::as_str)
+                    })
+                    .and_then(|gid| btw_counts.get(gid).copied())
+                    .unwrap_or(0);
+
+                let id_str = block_id.to_string();
+                let restore_sel = format!("archive-restore-{id_str}");
+                let close_sel = format!("archive-close-{id_str}");
+                let b_restore = block_id.clone();
+                let b_close = block_id.clone();
+
+                div()
+                    .id(SharedString::from(restore_sel.clone()))
+                    .debug_selector(move || restore_sel.clone())
+                    .w(px(272.0))
+                    .p(px(s.sm))
+                    .flex()
+                    .flex_col()
+                    .gap(px(s.xs))
+                    .rounded(px(t.geometry.tab_radius))
+                    .bg(c.header)
+                    .border_1()
+                    .border_color(if was_pinned { c.ring } else { c.hairline_strong })
+                    .cursor_pointer()
+                    .when(hover, |d| d.hover(|d| d.bg(c.hover)))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.restore_pane(&b_restore, window, cx);
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(s.xs))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(s.xs))
+                                    .min_w_0()
+                                    .when_some(num, |d, n| {
+                                        d.child(
+                                            div()
+                                                .font_family(t.typography.mono_family.clone())
+                                                .text_size(px(t.typography.ui_size_small))
+                                                .text_color(if was_pinned {
+                                                    c.ring
+                                                } else {
+                                                    c.text_muted
+                                                })
+                                                .child(SharedString::from(format!("#{n}"))),
+                                        )
+                                    })
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_size(px(t.typography.ui_size))
+                                            .text_color(c.text)
+                                            .child(SharedString::from(title)),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id(SharedString::from(close_sel.clone()))
+                                    .debug_selector(move || close_sel.clone())
+                                    .size(px(16.0))
+                                    .flex_shrink_0()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(3.0))
+                                    .text_color(c.text_muted)
+                                    .when(hover, |d| {
+                                        d.hover(|d| d.bg(c.selected).text_color(c.text))
+                                    })
+                                    .child(icon(Icon::Close, 10.0, c.text_muted))
+                                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                        cx.stop_propagation()
+                                    })
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        cx.stop_propagation();
+                                        this.close_block(&b_close, window, cx);
+                                    })),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(s.xs))
+                            .text_size(px(t.typography.ui_size_small))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(s.xs))
+                                    .min_w_0()
+                                    .when(!origin_ws.is_empty(), |d| {
+                                        d.child(
+                                            div()
+                                                .truncate()
+                                                .text_color(c.text_secondary)
+                                                .child(SharedString::from(format!("→ {origin_ws}"))),
+                                        )
+                                    })
+                                    .when(btw_n > 0, |d| {
+                                        d.child(
+                                            div()
+                                                .px(px(4.0))
+                                                .rounded(px(3.0))
+                                                .bg(c.selected)
+                                                .text_color(c.text)
+                                                .child(SharedString::from(format!("+{btw_n} btw"))),
+                                        )
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .text_color(c.ring)
+                                    .child("Restore ↗"),
+                            ),
+                    )
+                    .into_any_element()
+            });
+
+            return div()
+                .id("archived-minimized-space")
+                .debug_selector(|| "archived-minimized-space".into())
+                .absolute()
+                .inset_0()
+                .p(px(s.lg))
+                .flex()
+                .flex_col()
+                .gap(px(s.md))
+                .overflow_y_scroll()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(px(t.typography.ui_size))
+                                .text_color(c.text)
+                                .child(SharedString::from(format!(
+                                    "Archived Space · {session_count} minimized session{} ({count} grid{})",
+                                    if session_count == 1 { "" } else { "s" },
+                                    if count == 1 { "" } else { "s" },
+                                ))),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(t.typography.ui_size_small))
+                                .text_color(c.text_muted)
+                                .child("Click any card to restore directly to its original TAB / PAGE"),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(s.sm))
+                        .children(cards),
+                )
+                .into_any_element();
+        }
+
         div()
             .id("all-minimized-empty")
             .debug_selector(|| "all-minimized-empty".into())

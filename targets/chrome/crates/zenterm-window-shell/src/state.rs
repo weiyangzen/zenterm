@@ -115,6 +115,18 @@ pub struct CallGridOutcome {
     pub restored_from_minimized: bool,
 }
 
+/// Result of [`ShellCore::restore_archived_block`]: restoring a minimized block from the
+/// dedicated `Archived` TAB directly back into its original Layer-1 TAB and Layer-2 PAGE.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RestoreArchiveOutcome {
+    pub primary_block: BlockId,
+    pub dest_workspace_id: WorkspaceId,
+    pub dest_workspace_alias: String,
+    pub dest_tab_id: TabId,
+    pub dest_tab_title: String,
+    pub restored_count: usize,
+}
+
 /// Directory entry returned by [`ShellCore::list_all_grids`] for the right-rail `Call for Grid` drawer (`CHR-026`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GridDirectoryEntry {
@@ -234,6 +246,282 @@ impl ShellCore {
         let _ = self.ensure_block_loaded(block).context("unknown block")?;
         let next = !self.is_block_pinned(block);
         self.set_block_pinned(block, next)
+    }
+
+    /// Whether `block` carries archive-origin metadata (lives in the minimized `Archived` space).
+    pub fn is_block_archived(&self, block: &BlockId) -> bool {
+        self.spec(block).is_some_and(|s| {
+            s.meta.contains_key(zenterm_view_api::META_ARCHIVE_ORIGIN_WORKSPACE_ID)
+                || s.meta.contains_key(zenterm_view_api::META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS)
+        })
+    }
+
+    /// Restore an archived block (and any sibling `/btw` blocks sharing its `archive:group_id`)
+    /// from the dedicated `Archived` TAB directly back into its original Layer-1 TAB and
+    /// Layer-2 PAGE. Returns `Ok(None)` for ordinary non-archived minimized panes so callers
+    /// fall back to in-place [`Self::restore_block`].
+    pub fn restore_archived_block(
+        &mut self,
+        block: &BlockId,
+    ) -> anyhow::Result<Option<RestoreArchiveOutcome>> {
+        use zenterm_view_api::{
+            ConnectionRef, META_ARCHIVE_GROUP_ID, META_ARCHIVE_ORIGIN_CWD,
+            META_ARCHIVE_ORIGIN_PINNED, META_ARCHIVE_ORIGIN_TAB_TITLE,
+            META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS, META_ARCHIVE_ORIGIN_WORKSPACE_ID,
+        };
+
+        let source_tab = self.ensure_block_loaded(block).context("unknown block")?;
+        let Some(anchor_spec) = self
+            .tabs
+            .get(&source_tab)
+            .and_then(|p| p.specs.get(block))
+            .cloned()
+        else {
+            return Ok(None);
+        };
+
+        let origin_ws_id = anchor_spec
+            .meta
+            .get(META_ARCHIVE_ORIGIN_WORKSPACE_ID)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        let origin_ws_alias = anchor_spec
+            .meta
+            .get(META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        if origin_ws_id.is_none() && origin_ws_alias.is_none() {
+            return Ok(None);
+        }
+
+        let origin_tab_title = anchor_spec
+            .meta
+            .get(META_ARCHIVE_ORIGIN_TAB_TITLE)
+            .and_then(serde_json::Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                anchor_spec
+                    .meta
+                    .get("title")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                    .map(str::to_owned)
+            })
+            .unwrap_or_else(|| "Restored Session".to_owned());
+        let origin_cwd = anchor_spec
+            .meta
+            .get(META_ARCHIVE_ORIGIN_CWD)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| anchor_spec.cwd.clone());
+        let origin_pinned = anchor_spec
+            .meta
+            .get(META_ARCHIVE_ORIGIN_PINNED)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let group_id = anchor_spec
+            .meta
+            .get(META_ARCHIVE_GROUP_ID)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+
+        // Collect all blocks in the same archived PAGE that belong to this session group.
+        let mut group_blocks: Vec<(bool, u32, BlockId)> = Vec::new();
+        if let Some(panes) = self.tabs.get(&source_tab)
+            && let Some(ref gid) = group_id
+        {
+            for (bid, sp) in &panes.specs {
+                let same = sp
+                    .meta
+                    .get(META_ARCHIVE_GROUP_ID)
+                    .and_then(serde_json::Value::as_str)
+                    == Some(gid.as_str());
+                if same {
+                    let is_main = sp.meta.get("agy:role").and_then(serde_json::Value::as_str)
+                        == Some("main")
+                        || bid == block;
+                    group_blocks.push((!is_main, sp.grid_num().unwrap_or(u32::MAX), bid.clone()));
+                }
+            }
+        }
+        if group_blocks.is_empty() {
+            group_blocks.push((false, anchor_spec.grid_num().unwrap_or(0), block.clone()));
+        } else {
+            group_blocks.sort_by(|a, b| (a.0, a.1, a.2.as_str()).cmp(&(b.0, b.1, b.2.as_str())));
+        }
+        let ordered_ids: Vec<BlockId> = group_blocks.into_iter().map(|(_, _, id)| id).collect();
+        let primary_block = ordered_ids[0].clone();
+
+        // 1. Locate destination Layer-1 TAB (by origin WorkspaceId, then alias, then folder).
+        let existing_workspaces = self.model.workspaces();
+        let dest_ws = origin_ws_id
+            .as_deref()
+            .and_then(|wid| existing_workspaces.iter().find(|w| w.id.as_str() == wid))
+            .or_else(|| {
+                origin_ws_alias.as_deref().and_then(|alias| {
+                    existing_workspaces
+                        .iter()
+                        .find(|w| w.display_name().eq_ignore_ascii_case(alias))
+                })
+            })
+            .cloned();
+
+        let (dest_workspace_id, dest_workspace_alias) = if let Some(ws) = dest_ws {
+            (ws.id.clone(), ws.display_name().to_owned())
+        } else {
+            let folder = origin_cwd
+                .as_deref()
+                .filter(|p| std::path::Path::new(p).is_dir())
+                .map(std::path::PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(std::path::PathBuf::from))
+                .unwrap_or_else(|| std::path::PathBuf::from("/"));
+            let outcome = self.model.open_folder(&folder, ConnectionRef::Local)?;
+            let wid = match outcome {
+                zenterm_workspace_model::OpenOutcome::Opened(id)
+                | zenterm_workspace_model::OpenOutcome::Selected(id) => id,
+                zenterm_workspace_model::OpenOutcome::LimitReached => {
+                    anyhow::bail!("cannot restore archived session: workspace limit reached");
+                }
+            };
+            if let Some(ref alias) = origin_ws_alias {
+                let _ = self.model.rename(&wid, alias);
+            }
+            let name = self
+                .model
+                .workspaces()
+                .into_iter()
+                .find(|w| w.id == wid)
+                .map(|w| w.display_name().to_owned())
+                .or(origin_ws_alias)
+                .unwrap_or_else(|| "Workspace".to_owned());
+            (wid, name)
+        };
+
+        // 2. Find or create the destination Layer-2 PAGE inside `dest_workspace_id`.
+        let existing_tab = self
+            .model
+            .tabs(&dest_workspace_id)
+            .into_iter()
+            .find(|t| t.title == origin_tab_title);
+
+        let (dest_tab_id, dest_tab_title) = if let Some(tab) = existing_tab {
+            let _ = self.ensure_tab_by_id(&tab.id)?;
+            (tab.id, tab.title)
+        } else {
+            let new_tab = self.model.new_term_tab(&dest_workspace_id)?;
+            let mut final_title = origin_tab_title.clone();
+            if self.model.rename_tab(&new_tab, &final_title).is_err() {
+                for n in 2..=99 {
+                    let cand = format!("{origin_tab_title} #{n}");
+                    if self.model.rename_tab(&new_tab, &cand).is_ok() {
+                        final_title = cand;
+                        break;
+                    }
+                }
+            }
+            if origin_pinned {
+                let _ = self.model.pin_tab(&new_tab, true);
+            }
+            self.tabs.insert(new_tab.clone(), TabPanes::default());
+            self.touch_tab_lru(&new_tab);
+            (new_tab, final_title)
+        };
+
+        // 3. Clear archive:* metadata and move every block in the group from Archived -> origin PAGE.
+        let mut clear_updates = serde_json::Map::new();
+        for key in [
+            META_ARCHIVE_ORIGIN_WORKSPACE_ID,
+            META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS,
+            META_ARCHIVE_ORIGIN_TAB_TITLE,
+            META_ARCHIVE_ORIGIN_CWD,
+            META_ARCHIVE_ORIGIN_PINNED,
+            META_ARCHIVE_GROUP_ID,
+        ] {
+            clear_updates.insert(key.into(), serde_json::Value::Null);
+        }
+        clear_updates.insert("agy:archived".into(), serde_json::Value::Bool(false));
+
+        let mut moved_ids = Vec::with_capacity(ordered_ids.len());
+        for bid in ordered_ids {
+            let Some(mut spec) = self
+                .tabs
+                .get(&source_tab)
+                .and_then(|p| p.specs.get(&bid))
+                .cloned()
+            else {
+                continue;
+            };
+            for key in [
+                META_ARCHIVE_ORIGIN_WORKSPACE_ID,
+                META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS,
+                META_ARCHIVE_ORIGIN_TAB_TITLE,
+                META_ARCHIVE_ORIGIN_CWD,
+                META_ARCHIVE_ORIGIN_PINNED,
+                META_ARCHIVE_GROUP_ID,
+            ] {
+                spec.meta.remove(key);
+            }
+            if spec.meta.contains_key("agy:archived") {
+                spec.meta
+                    .insert("agy:archived".into(), serde_json::Value::Bool(false));
+            }
+            let _ = self.model.store().merge_block_meta(&bid, &clear_updates);
+            if !self.model.store().move_block_to_tab(&bid, &dest_tab_id)? {
+                continue;
+            }
+            self.apply(
+                &source_tab,
+                &LayoutAction::RemoveFromTab { block: bid.clone() },
+            )?;
+            if let Some(src) = self.tabs.get_mut(&source_tab) {
+                src.specs.remove(&bid);
+            }
+            if let Some(dst) = self.tabs.get_mut(&dest_tab_id) {
+                dst.specs.insert(bid.clone(), spec);
+            }
+            self.block_to_tab.insert(bid.clone(), dest_tab_id.clone());
+            self.apply(&dest_tab_id, &LayoutAction::Place { block: bid.clone() })?;
+            moved_ids.push(bid);
+        }
+
+        // Tile multi-pane restored sessions (main + /btw grids) cleanly.
+        if moved_ids.len() > 1 {
+            let n = moved_ids.len();
+            let (rows, cols): (u8, u8) = match n {
+                2 => (1, 2),
+                3 => (1, 3),
+                4 => (2, 2),
+                5..=6 => (2, 3),
+                7..=8 => (2, 4),
+                9 => (3, 3),
+                _ => (3, u8::try_from(n.div_ceil(3)).unwrap_or(u8::MAX)),
+            };
+            let _ = self.apply(
+                &dest_tab_id,
+                &LayoutAction::TileGrid {
+                    blocks: moved_ids.clone(),
+                    rows,
+                    cols,
+                },
+            );
+        }
+
+        // 4. Switch window directly to the restored origin TAB + PAGE and focus the main pane.
+        let _ = self.model.activate(&dest_workspace_id);
+        let _ = self.model.activate_tab(&dest_tab_id);
+        let _ = self.focus(&primary_block);
+        self.bus.set_context(self.active_context());
+        self.bus.set_focus(Some(primary_block.clone()));
+
+        Ok(Some(RestoreArchiveOutcome {
+            primary_block,
+            dest_workspace_id,
+            dest_workspace_alias,
+            dest_tab_id,
+            dest_tab_title,
+            restored_count: moved_ids.len(),
+        }))
     }
 
     /// Minimize `block` inside its current PAGE (hides from split tree into bottom dock
@@ -1698,5 +1986,102 @@ mod tests {
         assert_eq!(back.slot_bindings, proj_map);
         assert!(back.slot_bindings.values().any(|id| id == &b1));
         assert!(back.slot_bindings.values().any(|id| id == &b2));
+    }
+
+    #[test]
+    fn restore_archived_block_returns_group_to_origin_tab_and_page() {
+        use zenterm_view_api::{
+            META_ARCHIVE_GROUP_ID, META_ARCHIVE_ORIGIN_CWD, META_ARCHIVE_ORIGIN_PINNED,
+            META_ARCHIVE_ORIGIN_TAB_TITLE, META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS,
+            META_ARCHIVE_ORIGIN_WORKSPACE_ID,
+        };
+
+        let mut f = fixture(2);
+        let workspaces = f.core.model().workspaces();
+        let origin_ws = workspaces[0].clone();
+        let archive_ws = workspaces[1].clone();
+        f.core.model_mut().rename(&origin_ws.id, "NGP & AI Research").unwrap();
+        f.core.model_mut().rename(&archive_ws.id, "Archived").unwrap();
+
+        // Activate the Archived TAB and add two minimized panes sharing an archive:group_id.
+        f.core.model_mut().activate(&archive_ws.id).unwrap();
+        f.core.refresh().unwrap();
+        let archive_tab = f.core.active_tab_id().expect("archive tab");
+
+        let mut main_spec = BlockSpec::new(BlockId::from(new_id("blk")), view_kind::TERM)
+            .with_cwd("/tmp");
+        main_spec.meta.insert(
+            META_ARCHIVE_ORIGIN_WORKSPACE_ID.into(),
+            serde_json::json!(origin_ws.id.as_str()),
+        );
+        main_spec.meta.insert(
+            META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS.into(),
+            serde_json::json!("NGP & AI Research"),
+        );
+        main_spec.meta.insert(
+            META_ARCHIVE_ORIGIN_TAB_TITLE.into(),
+            serde_json::json!("Analyze arXiv 2612.31513 (+1)"),
+        );
+        main_spec
+            .meta
+            .insert(META_ARCHIVE_ORIGIN_CWD.into(), serde_json::json!("/tmp"));
+        main_spec
+            .meta
+            .insert(META_ARCHIVE_ORIGIN_PINNED.into(), serde_json::json!(true));
+        main_spec
+            .meta
+            .insert(META_ARCHIVE_GROUP_ID.into(), serde_json::json!("grp-arxiv"));
+        main_spec
+            .meta
+            .insert("agy:role".into(), serde_json::json!("main"));
+        main_spec
+            .meta
+            .insert("agy:archived".into(), serde_json::json!(true));
+        let main_id = main_spec.block_id.clone();
+
+        let mut btw_spec = BlockSpec::new(BlockId::from(new_id("blk")), view_kind::TERM)
+            .with_cwd("/tmp");
+        btw_spec.meta.insert(
+            META_ARCHIVE_ORIGIN_WORKSPACE_ID.into(),
+            serde_json::json!(origin_ws.id.as_str()),
+        );
+        btw_spec.meta.insert(
+            META_ARCHIVE_ORIGIN_WORKSPACE_ALIAS.into(),
+            serde_json::json!("NGP & AI Research"),
+        );
+        btw_spec.meta.insert(
+            META_ARCHIVE_ORIGIN_TAB_TITLE.into(),
+            serde_json::json!("Analyze arXiv 2612.31513 (+1)"),
+        );
+        btw_spec
+            .meta
+            .insert(META_ARCHIVE_GROUP_ID.into(), serde_json::json!("grp-arxiv"));
+        btw_spec
+            .meta
+            .insert("agy:role".into(), serde_json::json!("btw"));
+        let btw_id = btw_spec.block_id.clone();
+
+        f.core.add_block(&archive_tab, main_spec, Placement::SplitRight).unwrap();
+        f.core.add_block(&archive_tab, btw_spec, Placement::SplitRight).unwrap();
+        f.core.minimize_block(&main_id).unwrap();
+        f.core.minimize_block(&btw_id).unwrap();
+        assert!(f.core.is_block_archived(&main_id));
+
+        // Restoring the archived main block restores both blocks to origin TAB + new PAGE.
+        let outcome = f
+            .core
+            .restore_archived_block(&main_id)
+            .unwrap()
+            .expect("archived restore outcome");
+        assert_eq!(outcome.dest_workspace_id, origin_ws.id);
+        assert_eq!(outcome.dest_tab_title, "Analyze arXiv 2612.31513 (+1)");
+        assert_eq!(outcome.restored_count, 2);
+        assert_eq!(f.core.model().active_id(), Some(&origin_ws.id));
+        assert_eq!(f.core.active_tab_id(), Some(outcome.dest_tab_id.clone()));
+        assert!(!f.core.is_block_archived(&main_id));
+        assert!(!f.core.is_block_archived(&btw_id));
+        let dest_panes = f.core.panes(&outcome.dest_tab_id).expect("dest panes");
+        assert_eq!(dest_panes.layout.blocks().len(), 2);
+        assert!(dest_panes.layout.minimized().is_empty());
     }
 }
